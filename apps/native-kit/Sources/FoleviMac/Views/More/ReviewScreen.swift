@@ -91,6 +91,8 @@ struct ReviewScreen: View {
     let frame: FrameModel
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focused: Bool
+    /// Under the iPhone's own bar: the phone's 16 pt margin, as its large title has.
+    @Environment(\.screenUnderPhoneBar) private var underPhoneBar
 
     var body: some View {
         let v = model.value
@@ -111,8 +113,10 @@ struct ReviewScreen: View {
             }
             ScrollView(.vertical) {
                 content(v)
-                    .padding(region.padding.edgeInsets)
-                    .frame(width: region.width, alignment: .top)
+                    .padding(underPhoneBar ? EdgeInsets(top: region.padding.top, leading: 16, bottom: region.padding.bottom, trailing: 16) : region.padding.edgeInsets)
+                    // At most the web's column, and no wider than the screen: a fixed width made the whole page wider
+                    // than a phone, which pushed the facts row's "new cards a day" off its right edge.
+                    .frame(maxWidth: region.width, alignment: .top)
                     .frame(maxWidth: .infinity)
             }
         }

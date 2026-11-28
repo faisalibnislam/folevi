@@ -28,7 +28,9 @@ struct RebuildHomeScreen: View {
     private var signedIn: Bool { home.session.value?.mode == .account }
 
     private var homeOptions: PhoneScreenOptions {
-        var o = PhoneScreenOptions(title: "Home", eyebrow: home.eyebrow)
+        // No workspace line under the title: the avatar already shows the place, and Tasks has none (the owner,
+        // 28 November 2026: "Airly Studio" sat cramped under the title and pushed it up into the avatar).
+        var o = PhoneScreenOptions(title: "Home")
         o.trailingEmpty = !signedIn && !RebuildSync.debugShown
         // Customize as a small pencil beside the title (the owner, 28 November 2026); Done and Reset show over the
         // greeting in Customize mode.

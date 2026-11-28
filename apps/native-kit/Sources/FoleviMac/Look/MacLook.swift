@@ -337,6 +337,8 @@ extension EnvironmentValues {
     /// The room the card's floating controls take at its top (FrameModel.barHeight), for a screen's own views that
     /// reach up under them.
     @Entry public var macBarRoom: CGFloat = MacLook.barHeight
+    /// A screen hosted under the iPhone's own navigation bar (DeskScreen): no room for a card bar above it.
+    @Entry public var screenUnderPhoneBar = false
 }
 
 public extension View {

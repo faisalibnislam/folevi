@@ -295,9 +295,13 @@ struct ScreenRoot: View {
     @Environment(\.macNativeLook) private var native
     /// Today's tablet layout: the screen's controls stay in it (CardItems.swift).
     @Environment(\.screensKeepControls) private var keepControls
+    @Environment(\.screenUnderPhoneBar) private var underPhoneBar
 
     /// The room the card's top bar takes: the screen starts below it.
     private var barRoom: CGFloat {
+        // Under the iPhone's own bar (DeskScreen): the screen starts right under it (the owner, 28 November 2026: a
+        // 56 pt empty band over Foli DNA, as a negative safe-area padding can't take the room back).
+        if underPhoneBar { return 0 }
         #if os(iOS)
         // The iPad's bar sits above the screen in the card (IPadScreenBar), not over it: no room to leave.
         if native { return 0 }

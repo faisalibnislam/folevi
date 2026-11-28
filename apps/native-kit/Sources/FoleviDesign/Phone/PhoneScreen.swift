@@ -497,6 +497,9 @@ private struct PhoneLargeTitle: View {
             .accessibilityLabel(action.label)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The toolbar item sits 8 pt higher than iOS's own large title (measured against Tasks on an iPhone 17e,
+        // 28 November 2026): down by that, so Home's title lines up with every other screen's.
+        .offset(y: 8)
     }
 }
 

@@ -672,12 +672,13 @@ private struct PlaceholderScreen: View {
     let desk: FrameModel
     @Environment(\.colorScheme) private var scheme
 
-    /// Under iOS's own bar like every other screen (the owner, 2026-11-23): the title, the system's Back, the frame's
-    /// grey behind the borrowed screen.
+    /// Under iOS's own bar like every other screen (the owner, 2026-11-23): the system's Back, then the large title on
+    /// the left as Tasks and Home have it (the owner, 28 November 2026: not a small centred one), the frame's grey
+    /// behind the borrowed screen.
     var body: some View {
         DeskScreen(model: desk, route: route)
         .navigationTitle(route.fallbackTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .background(PhoneLook.frame.resolve(scheme).color.ignoresSafeArea())
         .onAppear { RebuildDeskBridge.show(route, on: desk) }
     }

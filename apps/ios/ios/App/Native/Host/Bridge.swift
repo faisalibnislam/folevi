@@ -211,41 +211,101 @@ final class MessageRouter: NSObject, WKScriptMessageHandlerWithReply {
 
 /// Bodies of bridge calls too big for a message, and answers too big for a reply: each is taken once (the Mac's
 /// BridgeBodies, apps/mac/Folevi/Host/Shared/App/AppScheme.swift).
+///
+/// Memory (2026-11-28): a body nobody took stayed until 32 more had come (up to 64 MB each). Now each waits at most
+/// `ttl`, and all of them together hold at most `byteCap` (the oldest go first).
 final class BridgeBodies {
     static let shared = BridgeBodies()
     private let lock = NSLock()
-    private var calls: [String: Data] = [:]
-    private var replies: [String: Data] = [:]
+    private var calls = Kept()
+    private var replies = Kept()
     /// Above this, a call's options or an answer go through /_bridge/<id> (bridge.js has the same).
     static let limit = 256 * 1024
     static let maxBody = 64 * 1024 * 1024
+    /// Every body waiting, calls and answers together, at most this many bytes.
+    static let byteCap = 128 * 1024 * 1024
+    /// A body not taken within this long goes.
+    static let ttl: TimeInterval = 60
     private static let idPattern = #"^[A-Za-z0-9_-]{8,64}$"#
+    /// The clock (tests move it).
+    var now: () -> Date = Date.init
+
+    /// Bodies by id, oldest first.
+    private struct Kept {
+        var items: [String: (data: Data, at: Date)] = [:]
+        var order: [String] = []
+        var bytes = 0
+
+        mutating func put(_ id: String, _ data: Data, at: Date) {
+            take(id)
+            items[id] = (data, at)
+            order.append(id)
+            bytes += data.count
+        }
+
+        @discardableResult
+        mutating func take(_ id: String) -> Data? {
+            guard let item = items.removeValue(forKey: id) else { return nil }
+            bytes -= item.data.count
+            order.removeAll { $0 == id }
+            return item.data
+        }
+
+        mutating func dropOldest() {
+            guard let id = order.first else { return }
+            take(id)
+        }
+
+        mutating func expire(before: Date) {
+            while let id = order.first, let item = items[id], item.at < before { take(id) }
+        }
+    }
 
     static func validId(_ id: String) -> Bool { id.range(of: idPattern, options: .regularExpression) != nil }
+
+    /// Bytes waiting (tests).
+    var waitingBytes: Int {
+        lock.lock(); defer { lock.unlock() }
+        return calls.bytes + replies.bytes
+    }
+
+    /// Room for `incoming` more bytes: expired bodies go, then the oldest until it fits. Under the lock.
+    private func makeRoom(_ incoming: Int) {
+        let cutoff = now().addingTimeInterval(-Self.ttl)
+        calls.expire(before: cutoff)
+        replies.expire(before: cutoff)
+        while calls.bytes + replies.bytes + incoming > Self.byteCap, !(calls.order.isEmpty && replies.order.isEmpty) {
+            let callAt = calls.order.first.flatMap { calls.items[$0]?.at } ?? .distantFuture
+            let replyAt = replies.order.first.flatMap { replies.items[$0]?.at } ?? .distantFuture
+            if callAt <= replyAt { calls.dropOldest() } else { replies.dropOldest() }
+        }
+    }
 
     func putCall(_ id: String, _ body: Data) -> Bool {
         guard Self.validId(id), body.count <= Self.maxBody else { return false }
         lock.lock(); defer { lock.unlock() }
-        if calls.count > 32 { calls.removeAll() }
-        calls[id] = body
+        makeRoom(body.count)
+        if calls.order.count > 32 { calls.dropOldest() }
+        calls.put(id, body, at: now())
         return true
     }
 
     func takeCall(_ id: String) -> Data? {
         lock.lock(); defer { lock.unlock() }
-        return calls.removeValue(forKey: id)
+        return calls.take(id)
     }
 
     func putReply(_ body: Data) -> String {
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         lock.lock(); defer { lock.unlock() }
-        if replies.count > 32 { replies.removeAll() }
-        replies[id] = body
+        makeRoom(body.count)
+        if replies.order.count > 32 { replies.dropOldest() }
+        replies.put(id, body, at: now())
         return id
     }
 
     func takeReply(_ id: String) -> Data? {
         lock.lock(); defer { lock.unlock() }
-        return replies.removeValue(forKey: id)
+        return replies.take(id)
     }
 }

@@ -26,8 +26,37 @@ public final class TabPictureStore {
     private var fetched: [String: Date] = [:]
     private var loading: Set<String> = []
     weak var frame: FrameModel?
+    /// Bytes held by `html` (UTF-8) and by `shots` (their bitmaps).
+    @ObservationIgnored private(set) var htmlBytes = 0
+    @ObservationIgnored private(set) var shotBytes = 0
+    /// Tabs in the order their shots were taken, oldest first.
+    @ObservationIgnored private var shotOrder: [String] = []
 
-    init() {}
+    /// At most this much of pages' HTML, and as much again of tabs' pictures (memory, 2026-11-28: the store was
+    /// held to 40 pages however big each was, and kept a picture for every open tab).
+    nonisolated static let byteBudget = 20 << 20
+
+    /// Every store alive, for memory warnings (`relieveAll`).
+    private static let all = NSHashTable<TabPictureStore>.weakObjects()
+
+    init() { Self.all.add(self) }
+
+    /// Memory is short: every page and picture goes (what shows fetches or draws its own again).
+    public func relieve() {
+        html = [:]
+        fetched = [:]
+        htmlBytes = 0
+        shots = [:]
+        shotOrder = []
+        shotBytes = 0
+    }
+
+    /// `relieve` for every store (every window's frame).
+    public static func relieveAll() {
+        for store in all.allObjects { store.relieve() }
+    }
+
+    private static func bytes(_ image: CGImage) -> Int { image.bytesPerRow * image.height }
 
     func load(_ id: String, title: String) {
         if loading.contains(id) { return }
@@ -39,7 +68,9 @@ public final class TabPictureStore {
             guard let self else { return }
             self.loading.remove(id)
             if let page = got?.html {
+                self.htmlBytes -= self.html[id]?.utf8.count ?? 0
                 self.html[id] = page
+                self.htmlBytes += page.utf8.count
                 self.fetched[id] = Date()
                 self.trim()
             }
@@ -76,17 +107,31 @@ public final class TabPictureStore {
     }
 
     /// A note's row, if it's among the latest notes.
-    func row(_ id: String) -> NoteRow? { rowsStore?.rows.first { $0.id == id } }
+    func row(_ id: String) -> NoteRow? { rowsStore?.state.rowsById[id] }
     /// The latest notes haven't come yet.
     var rowsLoading: Bool { rowsStore == nil || rowsStore?.status == .loading }
 
     /// A tab's picture as it's drawn now (nil forgets it: a screen that mustn't be pictured, the Vault).
     func setShot(_ image: CGImage?, for tab: String) {
-        shots[tab] = image
+        removeShot(tab)
+        if let image {
+            shots[tab] = image
+            shotOrder.append(tab)
+            shotBytes += Self.bytes(image)
+        }
         // (Only the open tabs keep theirs.)
         if let open = frame.map({ Set($0.tabs.tabs.map(\.id)) }) {
-            for id in shots.keys where !open.contains(id) { shots[id] = nil }
+            for id in Array(shots.keys) where !open.contains(id) { removeShot(id) }
         }
+        // Within the budget: the oldest pictures go (those tabs show their note's page or folder's notes drawn
+        // from the engine, as a tab not pictured yet does); the newest always stays.
+        while shotBytes > Self.byteBudget, shotOrder.count > 1 { removeShot(shotOrder[0]) }
+    }
+
+    private func removeShot(_ tab: String) {
+        guard let old = shots.removeValue(forKey: tab) else { return }
+        shotBytes -= Self.bytes(old)
+        shotOrder.removeAll { $0 == tab }
     }
 
     /// The most pictures kept: each is a whole page's HTML, pictures and all, and every tab hovered over a long
@@ -95,9 +140,11 @@ public final class TabPictureStore {
 
     private func trim() {
         let limit = max(Self.kept, (frame?.tabs.tabs.count ?? 0) + 8)
-        guard html.count > limit else { return }
-        let oldest = fetched.sorted { $0.value < $1.value }.prefix(html.count - limit).map(\.key)
-        for id in oldest {
+        guard html.count > limit || htmlBytes > Self.byteBudget else { return }
+        // Oldest first: past the count, and then past the bytes (the newest page always stays).
+        for id in fetched.sorted(by: { $0.value < $1.value }).map(\.key) {
+            guard html.count > limit || (htmlBytes > Self.byteBudget && html.count > 1) else { break }
+            htmlBytes -= html[id]?.utf8.count ?? 0
             html[id] = nil
             fetched[id] = nil
         }

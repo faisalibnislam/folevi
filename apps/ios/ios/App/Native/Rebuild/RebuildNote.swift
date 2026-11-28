@@ -530,18 +530,53 @@ struct RebuildNoteScreen: View {
 
 /// One controller per note on screen, holding the page view while it's that note's (a note further down the stack
 /// keeps a still of itself until it's back on top).
+///
+/// Memory (2026-11-28): controllers were kept for every note opened in the session, each with the still of its page
+/// (a full-screen bitmap). Now the most recent `limit` are kept; older ones go once nothing shows them (no slot holds
+/// them and the page view isn't theirs), and a note that left the screen lets its still go.
 @MainActor
 enum NotePageRegistry {
     private static var controllers: [String: NotePageController] = [:]
+    /// Least recently asked for first.
+    private static var recent: [String] = []
+    static let limit = 8
 
     static func controller(for id: String) -> NotePageController {
+        touch(id)
         if let c = controllers[id] { return c }
         let c = NotePageController(noteId: id)
         controllers[id] = c
+        trim()
         return c
     }
 
-    static func forget(_ id: String) { controllers[id] = nil }
+    static func forget(_ id: String) {
+        controllers[id] = nil
+        recent.removeAll { $0 == id }
+    }
+
+    /// How many controllers are kept (tests, the debug overlay).
+    static var count: Int { controllers.count }
+
+    private static func touch(_ id: String) {
+        if let i = recent.firstIndex(of: id) { recent.remove(at: i) }
+        recent.append(id)
+    }
+
+    /// Past the limit, the oldest controllers nothing shows go; the ones off screen drop their stills.
+    static func trim() {
+        for id in recent.dropLast(2) {
+            guard let c = controllers[id], !c.inUse else { continue }
+            c.dropStill()
+        }
+        var over = controllers.count - limit
+        guard over > 0 else { return }
+        for id in recent where over > 0 {
+            guard let c = controllers[id], !c.inUse else { continue }
+            forget(id)
+            over -= 1
+        }
+    }
 }
 
 /// Where the page view goes for one note: under a cover (the note's title on the canvas) until the page says the
@@ -686,6 +721,19 @@ final class NotePageController: UIViewController, PageViewOwner {
             guard let self, self.generation == g, !self.cover.isHidden, self.still == nil else { return }
             self.spinner.startAnimating()
         }
+    }
+
+    /// Shown somewhere (a slot holds it), or holding the page view: never let go.
+    var inUse: Bool {
+        guard isViewLoaded else { return parent != nil }
+        return parent != nil || view.window != nil || (pageView?.isDescendant(of: view) ?? false)
+    }
+
+    /// The still of the page goes (the note isn't on screen any more; it shows its cover if it comes back).
+    func dropStill() {
+        guard let s = still else { return }
+        still = nil
+        s.removeFromSuperview()
     }
 
     func pageViewWillLeave(_ pageView: WKWebView) {

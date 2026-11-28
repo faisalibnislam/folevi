@@ -182,8 +182,13 @@ public struct HomeDnaWeek: Hashable, Sendable {
     public var hub: GraphNode?
     public var around: [GraphNode]
 
-    /// Where the linked notes sit around the hub, as a share of the map (x, y), as the web's RING.
-    public static let ring: [(Double, Double)] = [(0.20, 0.25), (0.80, 0.24), (0.24, 0.78), (0.77, 0.77), (0.50, 0.86), (0.50, 0.14)]
+    /// Which side of the map a linked note sits on.
+    public enum Side: Sendable { case leading, trailing, center }
+
+    /// Where the linked notes sit around the hub, as the web's RING: against the map's leading or trailing edge, or
+    /// centred, and how far down (a share of the map's height). Each row holds at most two chips, each at most half
+    /// the map wide, so on a phone nothing runs past the card or onto another chip (the owner, 28 November 2026).
+    public static let ring: [(side: Side, y: Double)] = [(.leading, 0.30), (.trailing, 0.30), (.leading, 0.70), (.trailing, 0.70), (.center, 0.89), (.center, 0.11)]
 
     /// The note with the most links made this week in the middle, the notes it's linked with around it (DnaWeek). A
     /// week without new links shows the most linked notes of all, so the map isn't empty most weeks.

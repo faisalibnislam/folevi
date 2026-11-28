@@ -21,6 +21,7 @@ On iPhone, Templates shows the built-in templates, the tab bar always stays in v
 
 - The iPhone Templates screen showed none of the built-in templates. It lists them now, and tapping one starts a note in Drafts.
 - Customize on the iPhone Home did not respond to taps. It is in the top bar now and opens.
+- Help and Reviews did not fit the iPhone screen. They do now.
 
 ## Version 1.9.85: Small update
 

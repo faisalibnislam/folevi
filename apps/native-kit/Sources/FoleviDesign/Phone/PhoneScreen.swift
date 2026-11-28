@@ -156,6 +156,7 @@ public struct PhoneScreen<Leading: View, Trailing: View, Header: View, Content: 
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .scrollDismissesKeyboard(.immediately)
         .environment(\.defaultMinListRowHeight, 0)
         .environment(\.phoneInList, true)
         .scrollContentBackground(.hidden)
@@ -189,6 +190,8 @@ public struct PhoneScreen<Leading: View, Trailing: View, Header: View, Content: 
                 .padding(.bottom, 24)
             }
             .scrollContentBackground(.hidden)
+            // Any scroll puts the keyboard away (the owner, 28 November 2026; as HomeScreen and TasksScreen).
+            .scrollDismissesKeyboard(.immediately)
             .scrollPosition($position)
             .task {
                 guard let y = options.startOffset else { return }

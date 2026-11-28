@@ -225,6 +225,8 @@ public struct HomeCaptureField<Destination: View>: View {
                     .ink(C.ink, scheme)
                     .scrollContentBackground(.hidden)
                     .focused($focused)
+                    // Return adds a line, so Done over the keyboard puts it away (the owner, 28 November 2026).
+                    .keyboardDoneButton($focused)
                     .frame(minHeight: field.leading * 3, maxHeight: field.leading * 6)
                     #if os(macOS)
                     .padding(.leading, -5)
@@ -243,6 +245,7 @@ public struct HomeCaptureField<Destination: View>: View {
                 #endif
                 tool(.squareCheckBig, "Add as a task", disabled: value.isEmpty || model.saving) {
                     let t = text
+                    focused = false
                     Task { if await model.addTask(t) { text = "" } }
                 }
                 tool(.layoutTemplate, "Start from a template", disabled: false, action: templates)
@@ -250,9 +253,12 @@ public struct HomeCaptureField<Destination: View>: View {
                 HomeQuietButton("Save", primary: true, disabled: value.isEmpty || model.saving) { save() }
                     .keyboardShortcut(.return, modifiers: .command)
                 #else
-                sendButton
+                if !value.isEmpty { sendButton }
                 #endif
             }
+            #if !os(macOS)
+            .animation(sendMotion, value: value.isEmpty)
+            #endif
         }
         .padding(EdgeInsets(top: 16, leading: 20, bottom: 12, trailing: 20))
         .homeCard()
@@ -261,12 +267,12 @@ public struct HomeCaptureField<Destination: View>: View {
     }
 
     #if !os(macOS)
-    /// The iPhone's Save: a round up arrow, white in dark and black in light, that shows only once there's something
-    /// to save (the owner, 28 November 2026: the "Save" pill was cut to "S…" on a phone). Its place is kept while
-    /// it's hidden, so Saves to and the tools don't move when it shows; its 44 pt tap target reaches past the row.
+    /// The iPhone's Save: a round up arrow, white in dark and black in light, there only once there's something to
+    /// save (the owner, 28 November 2026: the "Save" pill was cut to "S…" on a phone). With the box empty the task
+    /// and template buttons sit at the trailing edge; when it shows they slide left to make room (no empty slot, the
+    /// owner, the same day). Its 44 pt tap target reaches past the row.
     private var sendButton: some View {
-        let shown = !value.isEmpty
-        return Button { save() } label: {
+        Button { save() } label: {
             WebIconView(.arrowUp, size: 17, strokeWidth: 2)
                 .foregroundStyle(C.canvas.resolve(scheme).color)
                 .frame(width: 32, height: 32)
@@ -277,19 +283,20 @@ public struct HomeCaptureField<Destination: View>: View {
         // Round, so an iPad pointer's hover follows the circle.
         .buttonStyle(.webHover(radius: 22))
         .padding(-6)
-        .disabled(!shown || model.saving)
-        .opacity(shown ? (model.saving ? 0.5 : 1) : 0)
-        .scaleEffect(shown || reduceMotion ? 1 : 0.6)
-        .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(duration: 0.22, bounce: 0.2), value: shown)
-        .allowsHitTesting(shown)
-        .accessibilityHidden(!shown)
+        .disabled(model.saving)
+        .opacity(model.saving ? 0.5 : 1)
         .accessibilityLabel("Save note")
         .keyboardShortcut(.return, modifiers: .command)
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
     }
+
+    /// The send button's way in and out: a short spring, a plain fade with Reduce Motion.
+    private var sendMotion: Animation { reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.24, bounce: 0.15) }
     #endif
 
     private func save() {
         let t = text
+        focused = false
         Task { if await model.capture(t) { text = "" } }
     }
 

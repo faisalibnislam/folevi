@@ -122,6 +122,8 @@ public struct PhoneCommentsSheetContent: View {
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 16)
+        // The comment and reply fields add lines on Return: Done over the keyboard puts it away.
+        .keyboardDoneButton()
         .overlay { PhoneMenuLayer(menus: menus) }
     }
 

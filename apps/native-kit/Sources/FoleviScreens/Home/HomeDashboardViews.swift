@@ -274,7 +274,8 @@ public struct HomeCaptureField<Destination: View>: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        // Round, so an iPad pointer's hover follows the circle.
+        .buttonStyle(.webHover(radius: 22))
         .padding(-6)
         .disabled(!shown || model.saving)
         .opacity(shown ? (model.saving ? 0.5 : 1) : 0)

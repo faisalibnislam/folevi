@@ -4,6 +4,10 @@
 // party File Providers notify unreliably, so polling is the real mechanism). Each listing is compared with
 // the last one reported, so the page gets one batch per burst, each path once, and never its own writes back.
 //
+// A library on this device (kind "device", energy 2026-11-28): only this app writes there, so a vnode source on
+// each of its folders nudges a scan when an entry comes, goes or is renamed (an atomic write is a rename), and the
+// periodic scan backs off from 30 s to 2 and then 5 minutes while scans find nothing new.
+//
 // Kinds: "changed" (new or a different etag), "removed", "downloaded" (a placeholder's contents arrived).
 import Foundation
 #if os(iOS)
@@ -30,14 +34,36 @@ final class LibraryWatcher: NSObject {
     /// The periodic scan paused while Folevi isn't in front (no wake every 30 s in the background); it picks up
     /// again, with a scan, when Folevi comes back. Read and written on the main thread.
     private var paused = false
+    /// The library's folder when it's on this device (vnode sources and the backoff), nil for iCloud and other
+    /// providers (their changes arrive without touching our folders, so the 30 s scan stays).
+    private let localRoot: URL?
+    /// The scan's period now. On `queue`.
+    private(set) var interval: TimeInterval = LibraryWatcher.basePeriod
+    /// The folders watched (path: source). On `queue`.
+    private var dirSources: [String: DispatchSourceFileSystemObject] = [:]
+
+    static let basePeriod: TimeInterval = 30
+    static let maxPeriod: TimeInterval = 300
+    /// Folders watched at most (beyond that the periodic scan still finds the changes).
+    static let maxWatchedDirs = 256
+
+    /// The next period after a scan: back to 30 s on a change; otherwise 2 minutes, then 5.
+    static func nextPeriod(after current: TimeInterval, changed: Bool) -> TimeInterval {
+        if changed { return basePeriod }
+        return min(maxPeriod, max(120, current * 2))
+    }
 
     /// `list` and `onChanges` run on `queue` (the library's own).
-    init(queue: DispatchQueue, iCloudScope: Bool, list: @escaping () throws -> [LibraryEntry], onChanges: @escaping ([[String: String]]) -> Void) {
+    init(queue: DispatchQueue, iCloudScope: Bool, localRoot: URL? = nil, list: @escaping () throws -> [LibraryEntry], onChanges: @escaping ([[String: String]]) -> Void) {
         self.queue = queue
         self.list = list
         self.onChanges = onChanges
+        self.localRoot = localRoot
         super.init()
-        queue.async { self.baseline() }
+        queue.async {
+            self.baseline()
+            self.watchDirs()
+        }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(5))
         t.setEventHandler { [weak self] in
@@ -119,6 +145,7 @@ final class LibraryWatcher: NSObject {
     /// A full listing now (the timer, coming to the front, "Sync now"). On `queue`.
     func scan() {
         guard !stopped, let entries = try? list() else { return }
+        defer { watchDirs() }
         var changes: [String: String] = [:]
         var seen = Set<String>()
         for e in entries {
@@ -134,12 +161,58 @@ final class LibraryWatcher: NSObject {
             state.removeValue(forKey: path)
             changes[path] = "removed"
         }
+        reschedule(changed: !changes.isEmpty)
         guard !changes.isEmpty else { return }
         onChanges(changes.keys.sorted().map { ["path": $0, "kind": changes[$0]!] })
     }
 
+    /// A local library's period after a scan. On `queue`.
+    private func reschedule(changed: Bool) {
+        guard localRoot != nil, !stopped else { return }
+        let next = Self.nextPeriod(after: interval, changed: changed)
+        guard next != interval else { return }
+        interval = next
+        timer?.schedule(deadline: .now() + next, repeating: next, leeway: .seconds(max(5, Int(next / 10))))
+    }
+
+    /// A vnode source on each of a local library's folders (new ones picked up after each scan). On `queue`.
+    private func watchDirs() {
+        guard let root = localRoot, !stopped else { return }
+        var dirs: [String] = []
+        let rootPath = (root.path as NSString).resolvingSymlinksInPath
+        var stack = [rootPath]
+        let fm = FileManager.default
+        while let dir = stack.popLast(), dirs.count < Self.maxWatchedDirs {
+            dirs.append(dir)
+            guard let names = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            for name in names where !FolderFS.ignored.contains(name) && !name.hasPrefix(".") {
+                let child = (dir as NSString).appendingPathComponent(name)
+                var st = stat()
+                if lstat(child, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR { stack.append(child) }
+            }
+        }
+        let wanted = Set(dirs)
+        for (path, source) in dirSources where !wanted.contains(path) {
+            source.cancel()
+            dirSources.removeValue(forKey: path)
+        }
+        for path in dirs where dirSources[path] == nil {
+            let fd = open(path, O_EVTONLY)
+            guard fd >= 0 else { continue }
+            let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .delete, .rename, .link, .extend], queue: queue)
+            source.setEventHandler { [weak self] in self?.soon() }
+            source.setCancelHandler { close(fd) }
+            source.resume()
+            dirSources[path] = source
+        }
+    }
+
     func stop() {
         stopped = true
+        queue.async {
+            self.dirSources.values.forEach { $0.cancel() }
+            self.dirSources = [:]
+        }
         // (A suspended dispatch source must be resumed before it's cancelled and released, or libdispatch traps.)
         if paused { paused = false; timer?.resume() }
         timer?.cancel()

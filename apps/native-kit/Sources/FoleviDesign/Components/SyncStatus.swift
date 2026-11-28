@@ -81,6 +81,14 @@ public struct SyncStatusView: View {
         .accessibilityLabel(state.label)
         .onAppear { startPulse() }
         .onChange(of: state) { startPulse() }
+        // Off screen the pulse stops (a repeating animation keeps drawing frames otherwise; energy, 2026-11-28).
+        .onDisappear { stopPulse() }
+    }
+
+    private func stopPulse() {
+        var quiet = Transaction()
+        quiet.disablesAnimations = true
+        withTransaction(quiet) { pulse = false }
     }
 
     private func startPulse() {

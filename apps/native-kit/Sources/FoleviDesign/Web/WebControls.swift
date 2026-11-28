@@ -22,16 +22,22 @@ public struct WebSpinner: View {
         self.tinted = tinted
     }
 
+    /// Turning: one linear turn a second, repeated by the animation system rather than a timeline that re-ran this
+    /// view every frame (energy, 2026-11-28); off screen it stops.
+    @State private var turning = false
+
     public var body: some View {
         let arc = WebIconView(.loaderCircle, size: size)
         Group {
             if reduceMotion {
                 arc
             } else {
-                TimelineView(.animation) { t in
-                    let turn = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-                    arc.rotationEffect(.degrees(turn * 360))
-                }
+                arc
+                    .animation(turning ? .linear(duration: 1).repeatForever(autoreverses: false) : nil) {
+                        $0.rotationEffect(.degrees(turning ? 360 : 0))
+                    }
+                    .onAppear { turning = true }
+                    .onDisappear { turning = false }
             }
         }
         .foregroundStyle(tinted ? AnyShapeStyle(.foreground) : AnyShapeStyle(webColor("color-ink-muted", scheme)))

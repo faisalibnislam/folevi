@@ -71,6 +71,12 @@ struct ListSkeleton: View {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
         }
+        // Off screen the pulse stops (energy, 2026-11-28).
+        .onDisappear {
+            var quiet = Transaction()
+            quiet.disablesAnimations = true
+            withTransaction(quiet) { dim = false }
+        }
         .accessibilityElement()
         .accessibilityLabel("Loading")
     }

@@ -78,7 +78,9 @@ public struct PhoneScreen<Leading: View, Trailing: View, Header: View, Content: 
     @Environment(\.phoneRootCreate) private var rootCreate
     @Environment(\.phoneOpenSearch) private var openSearch
     @State private var filterShown = false
-    @State private var offset: CGFloat = 0
+    /// How far the content has scrolled: read only by the parts that follow it (the bar, the large title, a pinned
+    /// header), so a scroll draws those again and not the whole screen (performance, 2026-11-28).
+    @State private var scroll = PhoneScrollOffset()
     @State private var titleFoot: CGFloat = 60
     @State private var titleHeight: CGFloat = 38
     @State private var largeHeight: CGFloat = 48
@@ -274,9 +276,11 @@ public struct PhoneScreen<Leading: View, Trailing: View, Header: View, Content: 
             let at = max(8, options.collapseAt ?? titleFoot)
             // The bar's material once anything has passed 4 points under it; the small title over the last 12
             // points of the large one going under the bar; the large title fading as it goes.
-            let scrolled = offset > 4
-            let titleIn = options.status != nil ? 1 : (options.large ? min(1, max(0, (offset - (at - 12)) / 12)) : (offset > at - 12 && !options.title.isEmpty ? 1 : 0))
-            let largeOpacity = 1 - min(1, max(0, (offset - (at - titleHeight)) / max(1, titleHeight - 12)))
+            let scroll = scroll
+            let titleIn = { (offset: CGFloat) -> CGFloat in
+                options.status != nil ? 1 : (options.large ? min(1, max(0, (offset - (at - 12)) / 12)) : (offset > at - 12 && !options.title.isEmpty ? 1 : 0))
+            }
+            let largeOpacity = { (offset: CGFloat) -> CGFloat in 1 - min(1, max(0, (offset - (at - titleHeight)) / max(1, titleHeight - 12))) }
             ZStack(alignment: .top) {
                 surface.color
                 ScrollViewReader { proxy in
@@ -284,12 +288,18 @@ public struct PhoneScreen<Leading: View, Trailing: View, Header: View, Content: 
                         VStack(alignment: .leading, spacing: 0) {
                             Color.clear.frame(height: 0).id("top")
                             if options.large {
-                                largeTitle(width: geo.size.width - safe.leading - safe.trailing).opacity(largeOpacity)
+                                let title = largeTitle(width: geo.size.width - safe.leading - safe.trailing)
+                                PhoneScrollFollower(scroll) { title.opacity(largeOpacity($0)) }
                                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { largeHeight = $0 }
                             }
-                            header
-                                .offset(y: options.pinsHeader ? max(0, offset - (options.large ? largeHeight : 0)) : 0)
-                                .zIndex(1)
+                            if options.pinsHeader {
+                                let large = options.large ? largeHeight : 0
+                                let pinned = header
+                                PhoneScrollFollower(scroll) { pinned.offset(y: max(0, $0 - large)) }
+                                    .zIndex(1)
+                            } else {
+                                header.zIndex(1)
+                            }
                             content
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -312,14 +322,15 @@ public struct PhoneScreen<Leading: View, Trailing: View, Header: View, Content: 
                     .onScrollGeometryChange(for: CGFloat.self) { [pins = options.pinsHeader] geo in
                         let y = geo.contentOffset.y + geo.contentInsets.top
                         return pins ? y : min(y, at + 1)
-                    } action: { _, y in offset = y }
+                    } action: { _, y in scroll.y = y }
                     .onChange(of: scrollToTop) { withAnimation(WebMotion.reduced ? nil : .easeInOut(duration: 0.35)) { proxy.scrollTo("top", anchor: .top) } }
                 }
                 .ignoresSafeArea()
-                barFade(height: safe.top + Self.barRoom)
-                    .opacity(scrolled ? 1 : 0)
-                    .animation(.easeOut(duration: 0.12), value: scrolled)
-                bar(top: safe.top, titleIn: titleIn)
+                let fade = barFade(height: safe.top + Self.barRoom)
+                PhoneScrollFollower(scroll) { y in
+                    fade.opacity(y > 4 ? 1 : 0).animation(.easeOut(duration: 0.12), value: y > 4)
+                }
+                PhoneScrollFollower(scroll) { y in bar(top: safe.top, titleIn: titleIn(y)) }
             }
             .ignoresSafeArea()
         }
@@ -467,4 +478,22 @@ public extension PhoneScreen where Header == EmptyView {
     init(_ options: PhoneScreenOptions, root: Bool = false, scrollToTop: Int = 0, back: @escaping () -> Void = {}, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content) {
         self.init(options, root: root, scrollToTop: scrollToTop, back: back, leading: leading, trailing: trailing, header: { EmptyView() }, content: content)
     }
+}
+
+/// How far a PhoneScreen's content has scrolled (an object, so only the views that read it draw again).
+@MainActor
+@Observable
+final class PhoneScrollOffset {
+    var y: CGFloat = 0
+}
+
+/// A part of a PhoneScreen drawn from the scroll offset: the one view that reads it.
+struct PhoneScrollFollower<V: View>: View {
+    let scroll: PhoneScrollOffset
+    let make: (CGFloat) -> V
+    init(_ scroll: PhoneScrollOffset, @ViewBuilder make: @escaping (CGFloat) -> V) {
+        self.scroll = scroll
+        self.make = make
+    }
+    var body: some View { make(scroll.y) }
 }

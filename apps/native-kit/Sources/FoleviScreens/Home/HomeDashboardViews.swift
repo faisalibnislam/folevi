@@ -658,17 +658,20 @@ public struct HomeDnaMap: View {
         }
         .background {
             Canvas { ctx, size in
-                // The dots, 16 pt apart.
+                // The dots, 16 pt apart: one path filled once (they never touch, so it draws the same as a fill
+                // each; performance, 2026-11-28).
                 let dot = C.ink.resolve(scheme).color.opacity(0.14)
+                var dots = Path()
                 var y: CGFloat = 8
                 while y < size.height {
                     var x: CGFloat = 8
                     while x < size.width {
-                        ctx.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(dot))
+                        dots.addEllipse(in: CGRect(x: x - 1, y: y - 1, width: 2, height: 2))
                         x += 16
                     }
                     y += 16
                 }
+                ctx.fill(dots, with: .color(dot))
             }
         }
         .homeCard()

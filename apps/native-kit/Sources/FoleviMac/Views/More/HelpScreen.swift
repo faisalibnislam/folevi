@@ -26,6 +26,10 @@ struct HelpScreen: View {
     let model: FrameModel
     @Environment(\.nativeChrome) private var chrome
     @Environment(\.colorScheme) private var scheme
+    /// Under the iPhone's own bar, which already says "Help" in its large title.
+    @Environment(\.screenUnderPhoneBar) private var underPhoneBar
+    /// The width the page has (a phone's is narrower than the web's column).
+    @State private var available: CGFloat = .infinity
 
     static let shortcuts: [(String, String)] = [
         ("Search or jump anywhere", "⌘ K"),
@@ -86,10 +90,13 @@ struct HelpScreen: View {
                     shortcuts.id(Self.shortcutsAnchor)
                     statuses
                 }
-                .padding(column.padding.edgeInsets)
-                .frame(width: column.width, alignment: .topLeading)
+                .padding(insets(column))
+                // At most the web's column, and no wider than the screen (the owner, 28 November 2026: on a phone
+                // the fixed column ran past both sides).
+                .frame(maxWidth: column.width, alignment: .topLeading)
                 .frame(maxWidth: .infinity)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
             // Help > Keyboard Shortcuts opens the page at its shortcuts table (the web's /help#h-shortcuts).
             .onAppear { showShortcuts(proxy) }
             .onChange(of: model.helpAtShortcuts) { _, _ in showShortcuts(proxy) }
@@ -98,6 +105,12 @@ struct HelpScreen: View {
     }
 
     private static let shortcutsAnchor = "shortcuts"
+
+    /// The web's column padding; under the iPhone's bar, the phone's 16 pt margin (the large title's) and a short gap
+    /// under the title.
+    private func insets(_ column: WebComputedStyle) -> EdgeInsets {
+        underPhoneBar ? EdgeInsets(top: 8, leading: 16, bottom: column.padding.bottom, trailing: 16) : column.padding.edgeInsets
+    }
 
     private func showShortcuts(_ proxy: ScrollViewProxy) {
         guard model.helpAtShortcuts else { return }
@@ -109,7 +122,10 @@ struct HelpScreen: View {
     private var header: some View {
         let h2 = s("h2"), intro = s("intro"), link = s("link")
         let words = "The full guide lives at folevi.com/docs. Questions or problems? Contact support below, or write to support@folevi.com. Security reports: security@folevi.com."
-        var text = AttributedString(WebPrettyWrap.lines(words, style: intro.text, width: intro.width).joined(separator: "\n"))
+        // The web's balanced lines where the column has the web's width; narrower, the text wraps on its own.
+        let column = s("title")
+        let inner = available - insets(column).leading - insets(column).trailing
+        var text = AttributedString(inner >= intro.width ? WebPrettyWrap.lines(words, style: intro.text, width: intro.width).joined(separator: "\n") : words)
         // Only the link's words open the guide (MAC-55), as links in a sentence do; the addresses open mail.
         if let r = text.range(of: "folevi.com/docs") {
             text[r].foregroundColor = link.color.color
@@ -122,7 +138,9 @@ struct HelpScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             // (On the Mac the card's bar already says "Help": the page starts at its first words.)
             #if !os(macOS)
-            Text("Help").webText(h2.text).lineLimit(1).foregroundStyle(h2.color.color)
+            if !underPhoneBar {
+                Text("Help").webText(h2.text).lineLimit(1).foregroundStyle(h2.color.color)
+            }
             #endif
             Text(text).webText(intro.text).foregroundStyle(intro.color.color)
                 .tint(link.color.color)
@@ -197,7 +215,9 @@ struct HelpScreen: View {
     private var statuses: some View {
         let h3 = s("sync.h3"), grid = s("grid")
         let items = account ? Self.statuses : Self.localStatuses
-        let pairs = stride(from: 0, to: items.count, by: 2).map { Array(items[$0..<min($0 + 2, items.count)]) }
+        // Two cards a row, one on a phone (under 520 pt), where two were too narrow to read.
+        let perRow = available < 520 ? 1 : 2
+        let pairs = stride(from: 0, to: items.count, by: perRow).map { Array(items[$0..<min($0 + perRow, items.count)]) }
         return VStack(alignment: .leading, spacing: 0) {
             Text("What the save status means").webText(h3.text).lineLimit(1).foregroundStyle(h3.color.color)
                 .padding(.bottom, h3.margin.bottom)
@@ -205,7 +225,7 @@ struct HelpScreen: View {
                 ForEach(Array(pairs.enumerated()), id: \.offset) { _, pair in
                     HStack(alignment: .top, spacing: grid.gap) {
                         ForEach(pair, id: \.0) { card($0.0, $0.1) }
-                        if pair.count == 1 { Color.clear.frame(maxWidth: .infinity) }
+                        if pair.count < perRow { Color.clear.frame(maxWidth: .infinity) }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }

@@ -148,7 +148,8 @@ public struct PhoneFrameView<Screen: View>: View {
                     .environment(\.phoneZoom, zoom)
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        // The bar stays whole while scrolling (the owner, 28 November 2026: "don't collapse the bottom bar").
+        .tabBarMinimizeBehavior(.never)
         // Foli AI's tab never becomes the selected one: the tab bar is told not to select it and its sheet opens
         // instead, so the screen doesn't blank to the tab's empty page and back before the sheet comes up (the
         // owner's video, 2026-11-25).
@@ -231,7 +232,7 @@ private struct PhoneTabStackView<Screen: View>: View {
         return NavigationStack(path: path) {
             screen(first)
                 .environment(\.phoneRootCreate, rootCreate)
-                .toolbarVisibility(barHidden(first, onShow: onShow, top: top) ? .hidden : .automatic, for: .tabBar)
+                .toolbarVisibility(barVisibility(first, onShow: onShow, top: top), for: .tabBar)
                 .navigationDestination(for: PhoneStackEntry.self) { entry in
                     destination(entry.route, onShow: onShow, top: top)
                 }
@@ -239,7 +240,15 @@ private struct PhoneTabStackView<Screen: View>: View {
         .environment(\.phoneZoom, zoom)
     }
 
-    /// The tab bar steps away for a note (which has its own bars), the Foli AI page, the keyboard and Select.
+    /// The tab bar steps away for a note (which has its own bars), the Foli AI page and Select. The screen on top
+    /// otherwise asks for it as `.visible`, not `.automatic`, so a hidden one left by a note or Select comes back (the
+    /// owner, 28 November 2026: the bar vanished at random); the screens under it stay `.automatic`, or their
+    /// `.visible` would win over a note's `.hidden` and the bar would show through the note's own bars.
+    private func barVisibility(_ route: FrameRoute, onShow: Bool, top: FrameRoute?) -> Visibility {
+        if barHidden(route, onShow: onShow, top: top) { return .hidden }
+        return route == top ? .visible : .automatic
+    }
+
     private func barHidden(_ route: FrameRoute, onShow: Bool, top: FrameRoute?) -> Bool {
         route.isNote || Self.isAI(route) || (tabBarHidden && onShow && route == top)
     }
@@ -256,7 +265,7 @@ private struct PhoneTabStackView<Screen: View>: View {
                 .toolbarVisibility(onShow && top?.isNote == true ? .hidden : .automatic, for: .tabBar)
                 .navigationTransition(.zoom(sourceID: id, in: zoom))
         } else {
-            screen(route).toolbarVisibility(barHidden(route, onShow: onShow, top: top) ? .hidden : .automatic, for: .tabBar)
+            screen(route).toolbarVisibility(barVisibility(route, onShow: onShow, top: top), for: .tabBar)
         }
     }
 }

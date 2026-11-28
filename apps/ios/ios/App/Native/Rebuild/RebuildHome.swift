@@ -31,13 +31,8 @@ struct RebuildHomeScreen: View {
         // No workspace line under the title: the avatar already shows the place, and Tasks has none (the owner,
         // 28 November 2026: "Airly Studio" sat cramped under the title and pushed it up into the avatar).
         var o = PhoneScreenOptions(title: "Home")
-        o.trailingEmpty = !signedIn && !RebuildSync.debugShown
-        // Customize as a small pencil beside the title (the owner, 28 November 2026); Done and Reset show over the
-        // greeting in Customize mode.
-        let dash = home.dashboard
-        o.titleAction = PhoneTitleAction(icon: dash.editing ? .check : .pencilLine, label: dash.editing ? "Done customizing Home" : "Customize Home") {
-            withAnimation(.easeOut(duration: 0.18)) { dash.editing.toggle() }
-        }
+        // Customize is always there now (in the bar), so the bar's trailing pill is never empty.
+        o.trailingEmpty = false
         return o
     }
 
@@ -50,15 +45,22 @@ struct RebuildHomeScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(home.spaceName): account and places")
         } trailing: {
-            // The sync status and the bell (signed in: a library in the cloud). No More: what it held, All folders
-            // and Foli DNA, are rows on Home, and Home makes no folders (the owner, 2026-11-19).
-            if signedIn || RebuildSync.debugShown {
-                WebGlassPill {
+            // Customize Home first (the owner, 28 November 2026: a pencil next to the title did nothing, as iOS's
+            // large title doesn't take taps on a button in it, so it's here in the bar, a check while customizing),
+            // then the sync status and the bell (signed in: a library in the cloud). No More: what it held, All
+            // folders and Foli DNA, are rows on Home, and Home makes no folders (the owner, 2026-11-19).
+            let dash = home.dashboard
+            WebGlassPill {
+                WebPillButton(dash.editing ? "Done customizing Home" : "Customize Home", pressed: dash.editing, action: {
+                    withAnimation(.easeOut(duration: 0.18)) { dash.editing.toggle() }
+                }) {
+                    WebIconView(dash.editing ? .check : .pencilLine, size: 21, strokeWidth: 1.9)
+                }
+                .accessibilityIdentifier("home-customize")
+                if signedIn || RebuildSync.debugShown {
                     RebuildSyncButton(phone: phone, action: openSync)
-                    if signedIn || RebuildSync.debugShown {
-                        WebPillButton("Notifications", action: openNotifications) {
-                            WebIconView(.bell, size: 21, strokeWidth: 1.9)
-                        }
+                    WebPillButton("Notifications", action: openNotifications) {
+                        WebIconView(.bell, size: 21, strokeWidth: 1.9)
                     }
                 }
             }

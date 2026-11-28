@@ -154,10 +154,21 @@ public struct PhoneFrameView<Screen: View>: View {
         // instead, so the screen doesn't blank to the tab's empty page and back before the sheet comes up (the
         // owner's video, 2026-11-25).
         .background { TabActionTabs(title: "Foli AI") { actions.openAI() }.frame(width: 0, height: 0) }
+        // The bar's last word (owner, 29 November 2026: it still vanished at random): SwiftUI's per-screen visibility
+        // can be left hidden by a transition it didn't finish (a note's zoom closing by a swipe, a keyboard toolbar
+        // coming and going), so UIKit's tab bar is checked after each change and put back when it should show.
+        .background { TabBarKeeper(hidden: keeperHidden).frame(width: 0, height: 0) }
         .phoneSideBarsReader()
         // A note's bottom bars, where the tab bar is (PhoneNoteBarsSlot): they trade places with it, not ride the page.
         .overlay { PhoneNoteBarsLayer(model: model) }
         .overlay { PhoneMenuLayer(menus: menus) }
+    }
+
+    /// Whether the tab bar should be away: a note (its own bars), the Foli AI page or Select, on the tab on show.
+    private var keeperHidden: Bool {
+        guard !model.searching else { return false }
+        let top = model.top
+        return tabBarHidden || top.isNote || top == .web("/ai") || PhoneTabStackView<Screen>.isAI(top)
     }
 
     /// + in a tab's first screen's bar (the owner, 2026-11-25: at the top, before the sync and the bell, with iOS's
@@ -384,6 +395,77 @@ struct TabActionTabs: UIViewRepresentable {
             let p = TabActionDelegate(original: tabs.delegate, title: title, action: action)
             proxy = p
             tabs.delegate = p
+        }
+    }
+}
+
+/// Keeps UIKit's tab bar where the frame wants it. Each check runs once transitions have finished (a pushed or
+/// popped screen, the keyboard leaving, the app coming back); while one is running it waits for it.
+struct TabBarKeeper: UIViewRepresentable {
+    let hidden: Bool
+
+    func makeUIView(context: Context) -> Keeper { Keeper() }
+
+    func updateUIView(_ view: Keeper, context: Context) {
+        view.barHidden = hidden
+        view.check(after: 0.05)
+        view.check(after: 0.6)
+    }
+
+    final class Keeper: UIView {
+        var barHidden = false
+        private var observers: [NSObjectProtocol] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            guard window != nil else { return }
+            for name in [UIResponder.keyboardDidHideNotification, UIApplication.didBecomeActiveNotification] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.check(after: 0.05) }
+                })
+            }
+            check(after: 0.3)
+        }
+
+        func check(after delay: TimeInterval) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.enforce(tries: 8) }
+        }
+
+        private func enforce(tries: Int) {
+            guard let tabs = Self.tabBarController(from: window?.rootViewController) else { return }
+            let nav = tabs.selectedViewController.flatMap(Self.navigation)
+            // A push, pop, zoom or sheet still moving: look again once it's done.
+            if tabs.transitionCoordinator != nil || nav?.transitionCoordinator != nil || tabs.presentedViewController?.isBeingDismissed == true {
+                if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.enforce(tries: tries - 1) } }
+                return
+            }
+            Self.apply(hidden: barHidden, to: tabs, navigation: nav)
+        }
+
+        /// Puts the bar where `hidden` says, and never leaves a stack's bottom toolbar up (the iPhone uses none; one
+        /// shown takes the tab bar's place).
+        static func apply(hidden: Bool, to tabs: UITabBarController, navigation nav: UINavigationController?) {
+            if let nav, !nav.isToolbarHidden { nav.setToolbarHidden(true, animated: false) }
+            if tabs.isTabBarHidden != hidden { tabs.setTabBarHidden(hidden, animated: true) }
+            if !hidden {
+                if tabs.tabBar.isHidden { tabs.tabBar.isHidden = false }
+                if tabs.tabBar.alpha < 1 { tabs.tabBar.alpha = 1 }
+            }
+        }
+
+        static func tabBarController(from vc: UIViewController?) -> UITabBarController? {
+            guard let vc else { return nil }
+            if let t = vc as? UITabBarController { return t }
+            for child in vc.children { if let t = tabBarController(from: child) { return t } }
+            return nil
+        }
+
+        static func navigation(_ vc: UIViewController) -> UINavigationController? {
+            if let n = vc as? UINavigationController { return n }
+            for child in vc.children { if let n = navigation(child) { return n } }
+            return nil
         }
     }
 }

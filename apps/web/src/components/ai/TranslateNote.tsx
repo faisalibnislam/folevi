@@ -101,8 +101,11 @@ export function TranslateNote({ documentId, editor, readOnly, disabled }: { docu
           </button>
         </div>
         <p className="basis-full px-1 text-footnote text-muted">{how === "note" ? `Makes a copy titled "… (${language})" next to this note.` : "Shows the translation first. A version of the note is saved before anything changes."}</p>
-        <button type="button" disabled={Boolean(busy) || disabled} onClick={() => void translate()} className="ui-btn ui-btn-secondary h-control px-2.5 text-callout">
-          <Languages size={14} aria-hidden /> Translate
+        {/* The sheet's main action, as the app's other primary actions: full width under the switch, the primary
+            fill, and a spinner while it works (the owner, 28 November 2026: "Translate
+            button looks different than other buttons"). */}
+        <button type="button" disabled={Boolean(busy) || disabled} aria-busy={busy ? true : undefined} onClick={() => void translate()} className="ui-btn ui-btn-primary h-control w-full basis-full text-callout">
+          {busy ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Languages size={14} aria-hidden />} Translate
         </button>
       </div>
       <div aria-live="polite" className="space-y-2 empty:hidden">

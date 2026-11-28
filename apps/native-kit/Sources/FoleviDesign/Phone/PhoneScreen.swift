@@ -39,8 +39,6 @@ public struct PhoneScreenOptions {
     /// The content is iOS's own List, inset grouped (the owner, 2026-11-24: system lists): its PhoneListSection,
     /// PhoneGroupedSection and swipe rows become the List's sections, rows and swipe actions.
     public var list = false
-    /// A small icon button right after the large title (Home's Customize, the owner, 28 November 2026), iOS 26 on.
-    public var titleAction: PhoneTitleAction?
 
     public init(title: String, large: Bool = true, eyebrow: String? = nil, subtitle: String? = nil, status: String? = nil, grouped: Bool = false, collapseAt: CGFloat? = nil) {
         self.title = title
@@ -53,19 +51,6 @@ public struct PhoneScreenOptions {
         #if DEBUG
         startOffset = ProcessInfo.processInfo.environment["FOLEVI_REBUILD_SCROLL"].flatMap(Double.init).map { CGFloat($0) }
         #endif
-    }
-}
-
-/// A small icon-only button beside a screen's large title: muted at rest, a 44 pt tap target, named for VoiceOver.
-public struct PhoneTitleAction {
-    public var icon: WebIcon
-    public var label: String
-    public var action: @MainActor () -> Void
-
-    public init(icon: WebIcon, label: String, action: @escaping @MainActor () -> Void) {
-        self.icon = icon
-        self.label = label
-        self.action = action
     }
 }
 
@@ -224,13 +209,6 @@ public struct PhoneScreen<Leading: View, Trailing: View, Header: View, Content: 
                         ToolbarItem(placement: .topBarLeading) { leadingItem }.sharedBackgroundVisibility(.hidden)
                     } else {
                         ToolbarItem(placement: .topBarLeading) { leadingItem }
-                    }
-                }
-                if #available(iOS 26, *) {
-                    if options.large, !options.pinsHeader, let action = options.titleAction {
-                        // The large title drawn here so the button can sit right after it; collapsed, the bar shows
-                        // the plain navigationTitle.
-                        ToolbarItem(placement: .largeTitle) { PhoneLargeTitle(title: options.title, action: action) }
                     }
                 }
                 if let status = options.status {
@@ -472,34 +450,6 @@ private struct EdgeToEdgeSection: ViewModifier {
 }
 
 /// The line under the large title (iOS 26's navigation subtitle).
-/// A large title with its button (PhoneTitleAction), in the large title's own font (RebuildFrame's
-/// largeTitleTextAttributes: Spectral semibold 34, -0.68 kern).
-@available(iOS 26, *)
-private struct PhoneLargeTitle: View {
-    let title: String
-    let action: PhoneTitleAction
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 0) {
-            Text(title)
-                .font(FoleviFonts.font(.display, size: 34, weight: .semibold, relativeTo: .largeTitle))
-                .kerning(-0.68)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Button(action: action.action) {
-                WebIconView(action.icon, size: 20, strokeWidth: 1.25)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .hoverEffect(.highlight)
-            .accessibilityLabel(action.label)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 private struct PhoneScreenSubtitle: ViewModifier {
     let text: String?
 

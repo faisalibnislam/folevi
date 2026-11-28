@@ -459,8 +459,8 @@ public struct DeskScreen: View {
 
     public var body: some View {
         ScreenRoot(model: model, models: models, route: route)
-            // (No glass bar over it here: the phone's own bar sits above.)
-            .safeAreaPadding(.top, -ContentViewController.barHeight)
+            // (No glass bar over it here: the phone's own bar sits above, so no room is left for one.)
+            .environment(\.screenUnderPhoneBar, true)
             .background(WindowCatcher { FrameSheets.attach(model, window: $0) })
     }
 }

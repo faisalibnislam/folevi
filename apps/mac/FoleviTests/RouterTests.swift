@@ -49,7 +49,9 @@ final class RouterTests: XCTestCase {
         let bodies = BridgeBodies()
         let small = MessageRouter.envelope(["value": "hi"], bodies: bodies)
         XCTAssertEqual(small["ok"] as? Bool, true)
-        XCTAssertEqual((small["value"] as? [String: Any])?["value"] as? String, "hi")
+        let text = try? XCTUnwrap(small["json"] as? String, "the value goes as its JSON text")
+        let parsed = text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        XCTAssertEqual(parsed?["value"] as? String, "hi")
         let big = MessageRouter.envelope(["bytes": String(repeating: "A", count: BridgeBodies.limit + 10)], bodies: bodies)
         let id = try? XCTUnwrap(big["bodyId"] as? String)
         XCTAssertNotNil(id.flatMap { bodies.takeReply($0) }, "a big answer waits for its GET")

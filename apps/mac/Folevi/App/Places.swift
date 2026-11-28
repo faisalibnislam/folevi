@@ -87,13 +87,11 @@ final class Places {
             // timers may stretch and its process nap like any page's (energy, docs/perf/apple-results.md).
             // The menu bar note's quiet page too: it is in no window, so without these WebKit suspends it and a save
             // waits for an answer that never comes (1.9.82, the owner's report of 28 November 2026).
+            // The menu bar note's page starts this way (it has to load while hidden); MacMenuBarNote puts WebKit's
+            // defaults back once the page listens and nothing runs in it, and drops the page a minute after the
+            // panel closes (energy, 2026-11-28).
             guard role == .runner || role == .menuNote else { return }
-            for (name, value) in [("_setHiddenPageDOMTimerThrottlingEnabled:", false), ("_setPageVisibilityBasedProcessSuppressionEnabled:", false)] {
-                let selector = Selector((name))
-                guard config.preferences.responds(to: selector) else { continue }
-                typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-                unsafeBitCast(config.preferences.method(for: selector), to: Setter.self)(config.preferences, selector, value)
-            }
+            WebViewFactory.keepRunningHidden(config.preferences, true)
         }
         WebViewFactory.scheme.files = attachments
         NotificationCenter.default.addObserver(forName: ShellPlaces.changed, object: nil, queue: .main) { _ in

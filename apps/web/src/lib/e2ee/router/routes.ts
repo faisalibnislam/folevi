@@ -156,6 +156,9 @@ export const E2EE_ROUTES: Record<string, Route> = {
   "documents:info": { kind: "device", locks: "overlay", merge: info, serverToo: true },
   "documents:recent": device,
   "documents:recentNotes": device,
+  // Which notes an import made before: matched by import key, or by folder and title, which only the replica can
+  // read in an encrypted space.
+  "imports:importedState": device,
   "documents:backlinks": deviceAppend,
   "organization:sidebar": device,
   "organization:index": device,

@@ -8,12 +8,15 @@
 //   Range for audio and video, nosniff and a sandboxing policy of their own;
 // - /_bridge/<id>: bridge calls too big for a message (POST the JSON body, then name the id in the message) and
 //   answers too big for a reply (the router keeps them for one GET);
+// - /_import/<token>: a big Apple Notes attachment on its way into Folevi (FoleviMac's AppleNotesStaging),
+//   streamed from its file in pieces so no size is too big;
 // - /_folevi-offline: the failed-load page.
 // The handler itself is a plain request -> response function (`AppScheme.respond`), so SchemeTests drives it
 // without a web view.
 import CryptoKit
 import Foundation
 import WebKit
+import FoleviMac
 
 /// One library attachment, by the SHA-256 of its (decrypted) bytes.
 struct LibraryFileInfo {
@@ -138,6 +141,9 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         var request = AppRequest(url: url, method: task.request.httpMethod ?? "GET", headers: task.request.allHTTPHeaderFields ?? [:], body: task.request.httpBody, mode: modeOf(webView), server: serverOf(webView), signIn: signInOf(webView))
         if request.body == nil, let stream = task.request.httpBodyStream { request.body = Self.drain(stream) }
         let id = ObjectIdentifier(task)
+        if url.scheme == Self.scheme, url.host == Self.host, request.method == "GET", let file = AppleNotesStaging.shared.file(forPath: url.path(percentEncoded: true)) {
+            return stream(file, url: url, task: task, id: id)
+        }
         work.async {
             let response = self.respond(request)
             DispatchQueue.main.async {
@@ -161,6 +167,34 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
     private func take(_ id: ObjectIdentifier) -> Bool {
         lock.lock(); defer { lock.unlock() }
         return stopped.remove(id) != nil
+    }
+
+    /// A staged import file in 4 MB pieces, so it never sits in memory whole.
+    private func stream(_ file: URL, url: URL, task: WKURLSchemeTask, id: ObjectIdentifier) {
+        work.async {
+            guard let handle = try? FileHandle(forReadingFrom: file) else {
+                DispatchQueue.main.async { if !self.take(id) { task.didFailWithError(URLError(.fileDoesNotExist)) } }
+                return
+            }
+            defer { try? handle.close() }
+            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let headers = ["Content-Type": "application/octet-stream", "Content-Length": String(size), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"]
+            guard let http = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
+            var live = true
+            DispatchQueue.main.sync { live = !self.isStopped(id); if live { task.didReceive(http) } }
+            while live {
+                let chunk = (try? handle.read(upToCount: 4 * 1024 * 1024)) ?? Data()
+                if chunk.isEmpty { break }
+                DispatchQueue.main.sync { live = !self.isStopped(id); if live { task.didReceive(chunk) } }
+            }
+            DispatchQueue.main.async { if !self.take(id), live { task.didFinish() } }
+        }
+    }
+
+    /// Whether the task was stopped (keeping it known until `take`).
+    private func isStopped(_ id: ObjectIdentifier) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return stopped.contains(id)
     }
 
     private static func drain(_ stream: InputStream) -> Data {

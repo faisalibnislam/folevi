@@ -8,6 +8,7 @@ export * from "./parse";
 export * from "./migrations";
 export * from "./tree";
 export * from "./markdown";
+export * from "./importSync";
 export * from "./html";
 export * from "./imageAlt";
 export * from "./search";

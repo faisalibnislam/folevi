@@ -432,8 +432,24 @@ export default defineSchema({
     sealing: v.optional(vDocumentSealing),
     /** Files this sealed note references (public ids), for access checks and clean-up. */
     fileIds: v.optional(v.array(v.string())),
+    /**
+     * The note in another app this page was imported from ("apple-notes:" and Notes' own note id), so importing
+     * the same library again updates the page instead of making a second one (imports.importText).
+     */
+    importKey: v.optional(v.string()),
+    /** That import: the source's last change then, a fingerprint of the page right after it, the attachments it brought, how many it couldn't (packages/editor-schema importSync.ts). */
+    importSource: v.optional(
+      v.object({
+        modified: v.optional(v.number()),
+        hash: v.string(),
+        attachments: v.array(v.string()),
+        missing: v.number(),
+      }),
+    ),
   })
     .index("by_public_id", ["publicId"])
+    // A page by the note it was imported from (imports.importText and importedState; checked against its scope).
+    .index("by_import_key", ["importKey"])
     .index("by_workspace_updated", ["workspaceId", "updatedAt"])
     .index("by_workspace_created", ["workspaceId", "createdAt"])
     .index("by_workspace_seq", ["workspaceId", "seq"])

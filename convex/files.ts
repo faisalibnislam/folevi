@@ -52,6 +52,13 @@ import { aiPrefsOf } from "./lib/ai/prefs";
 import { failE2ee, requirePlainWrite } from "./lib/e2ee/state";
 
 const INTENT_TTL_MS = 10 * 60_000;
+/**
+ * An import's attachment may be bigger than a file added in the editor (Apple Notes hands over files of any
+ * size). Past MAX_FILE_BYTES, finalize never holds the bytes: it checks the size and checksum the storage
+ * recorded and reads only the start to tell the type (finalizeLarge). Its intent lasts long enough for a slow upload.
+ */
+export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024 * 1024;
+const LARGE_INTENT_TTL_MS = 3 * 60 * 60_000;
 /** How much earlier than its intent an upload's bytes may seem to be stored (clocks, not order: the address comes from the intent). */
 const UPLOAD_CLOCK_SLACK_MS = 60_000;
 const vKind = v.union(
@@ -87,6 +94,8 @@ export const generateUploadUrl = mutation({
     size: v.number(),
     mimeType: v.string(),
     kind: vKind,
+    /** Made by an import (Settings > Import, Apple Notes): its own upload budget, and files past MAX_FILE_BYTES. */
+    forImport: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const profile = await requireProfile(ctx);
@@ -130,8 +139,9 @@ export const generateUploadUrl = mutation({
       if (!args.scope) fail("invalid_argument", "Say where the file goes.");
       scope = (await resolveScope(ctx, profile, args.scope, "edit")).scope;
     }
-    await consume(ctx, "upload", profile._id);
-    const max = maxBytesFor(args.kind);
+    const forImport = args.forImport === true && (args.kind === "image" || args.kind === "file");
+    await consume(ctx, forImport ? "importUpload" : "upload", profile._id);
+    const max = forImport && args.kind === "file" ? MAX_IMPORT_FILE_BYTES : maxBytesFor(args.kind);
     if (!Number.isFinite(args.size) || args.size <= 0 || args.size > max)
       fail("invalid_argument", `Files can be up to ${Math.round(max / 1024 / 1024)} MB.`);
     // Under the scope's own rule (lib/entitlements.ts): the owner's free pool, the uploader's own quota in a
@@ -146,7 +156,7 @@ export const generateUploadUrl = mutation({
       declaredSize: args.size,
       declaredMime: args.mimeType.slice(0, 100),
       createdAt: Date.now(),
-      expiresAt: Date.now() + INTENT_TTL_MS,
+      expiresAt: Date.now() + (args.size > MAX_FILE_BYTES ? LARGE_INTENT_TTL_MS : INTENT_TTL_MS),
     });
     return { uploadUrl: await ctx.storage.generateUploadUrl(), intentId: intentId as string };
   },
@@ -238,6 +248,41 @@ export const currentProfileId = internalQuery({
   handler: async (ctx) => (await requireProfile(ctx))._id,
 });
 
+/** The storage's SHA-256 (base64, as `_storage` keeps it) as hex. */
+export function storedSha256Hex(b64: string): string {
+  const bin = atob(b64);
+  let out = "";
+  for (let i = 0; i < bin.length; i++) out += bin.charCodeAt(i).toString(16).padStart(2, "0");
+  return out;
+}
+
+/** The first bytes of a stored file (enough to tell its type), read without loading the rest. */
+async function headOf(ctx: { storage: { getUrl(id: Id<"_storage">): Promise<string | null> } }, storageId: Id<"_storage">, bytes = 4096): Promise<Uint8Array> {
+  const url = await ctx.storage.getUrl(storageId);
+  if (!url) return new Uint8Array();
+  const res = await fetch(url, { headers: { Range: `bytes=0-${bytes - 1}` } });
+  const reader = res.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let have = 0;
+  while (have < bytes) {
+    const { value, done } = await reader.read();
+    if (done || !value) break;
+    chunks.push(value);
+    have += value.length;
+  }
+  await reader.cancel().catch(() => undefined);
+  const out = new Uint8Array(Math.min(have, bytes));
+  let at = 0;
+  for (const c of chunks) {
+    const part = c.subarray(0, out.length - at);
+    out.set(part, at);
+    at += part.length;
+    if (at >= out.length) break;
+  }
+  return out;
+}
+
 /**
  * Step 2: verify the uploaded bytes. Sniffs the real type, enforces limits, checks the client
  * checksum, strips image metadata (re-storing a clean copy), and records the file.
@@ -283,6 +328,26 @@ export const finalize = action({
       held
     )
       return await reject("Upload expired. Try again.");
+    // Only an import's file is ever this big (generateUploadUrl): checked without holding its bytes.
+    if (intent.kind === "file" && intent.declaredSize > MAX_FILE_BYTES) {
+      if (intent.declaredSize > MAX_IMPORT_FILE_BYTES || meta.size !== intent.declaredSize) return await reject("The file size didn't match.");
+      const stored = storedSha256Hex(meta.sha256);
+      // (A file this big is hashed on the device only when it can be: "unchecked" leaves the storage's own check.)
+      if (args.sha256 !== "unchecked" && stored !== args.sha256.toLowerCase()) return await reject("The file was damaged during upload. Try again.");
+      const head = await headOf(ctx, args.storageId);
+      const sniffedLarge = sniffAudio(head) ? ({ kind: "file", mime: sniffAudio(head)! } as const) : sniff(head);
+      const mimeType = sniffedLarge.kind === "image" ? "application/octet-stream" : sniffedLarge.mime;
+      const fileId: string = await ctx.runMutation(internal.files.commitFile, {
+        intentId,
+        profileId,
+        storageId: args.storageId,
+        mimeType,
+        size: meta.size,
+        sha256: stored,
+        kind: "file",
+      });
+      return { fileId, mimeType, width: null, height: null, size: meta.size };
+    }
     const blob = await ctx.storage.get(args.storageId);
     if (!blob) return await reject("Upload not found.");
     let bytes = new Uint8Array(await blob.arrayBuffer());

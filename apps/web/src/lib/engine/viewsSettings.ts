@@ -26,7 +26,8 @@ import { desktopChanged } from "./desktopChanged";
 import { source } from "./views";
 import { BridgeError, oneOf, only } from "./validate";
 import { importDocs, importFiles } from "@/lib/import/run";
-import { appleNotesDocs, cleanFolder, type AppleNote, type AppleNoteAttachment } from "@/lib/import/appleNotes";
+import { appleNotesDocs, cleanFolder, notesToRead, type AppleNote, type AppleNoteAttachment, type AppleNoteRef } from "@/lib/import/appleNotes";
+import type { ImportStep } from "@/lib/import/run";
 import { importTakeout } from "@/lib/migrate/takeout";
 import { accountUpload, clientTarget, libraryPutFile } from "@/lib/migrate/target";
 import type { MigrationClient } from "@/lib/migrate/types";
@@ -557,13 +558,41 @@ function appleNotesOf(a: Args): AppleNote[] {
     const text = (v: unknown) => (typeof v === "string" ? v : undefined);
     const attachments: AppleNoteAttachment[] = (Array.isArray(n.attachments) ? n.attachments : []).map((x) => {
       const t = obj(x);
-      return { name: text(t.name) ?? "", cid: text(t.cid), url: text(t.url), mime: text(t.mime), data: text(t.data), error: text(t.error) };
+      return { name: text(t.name) ?? "", id: text(t.id), cid: text(t.cid), url: text(t.url), mime: text(t.mime), data: text(t.data), src: importSrc(text(t.src)), size: num(t.size), error: text(t.error) };
     });
     return { id: str(n, "id"), title: text(n.title) ?? "", html: str(n, "html"), folder: strings(n.folder), created: num(n.created), modified: num(n.modified), attachments };
   });
 }
 
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
+
+/** A big attachment the Mac keeps for the import to fetch: only ever from the app's own /_import/ (AppScheme). */
+function importSrc(src: string | undefined): string | undefined {
+  return src && /^app:\/\/folevi\/_import\/[A-Za-z0-9-]{8,80}$/.test(src) ? src : undefined;
+}
+
+/**
+ * The import running now (data.import, data.importAppleNotes): where it is, for the Mac's progress bar to ask
+ * ({ progress: true }), and how to stop it ({ cancel: true }). One at a time.
+ */
+let running: { step: ImportStep | null; abort: AbortController } | null = null;
+function importControl(a: Args): unknown | undefined {
+  if (a.progress === true) return { step: running?.step ?? null, running: running !== null };
+  if (a.cancel === true) {
+    running?.abort.abort();
+    return { cancelled: running !== null };
+  }
+  return undefined;
+}
+async function tracked<T>(work: (o: { signal: AbortSignal; onStep: (s: ImportStep) => void }) => Promise<T>): Promise<T> {
+  const mine = { step: null as ImportStep | null, abort: new AbortController() };
+  running = mine;
+  try {
+    return await work({ signal: mine.abort.signal, onStep: (s) => void (mine.step = s) });
+  } finally {
+    if (running === mine) running = null;
+  }
+}
 
 async function runKey(deps: EngineDeps, key: SettingsRunKey, a: Args): Promise<unknown> {
   const lib = shell()?.library;
@@ -775,28 +804,58 @@ async function runKey(deps: EngineDeps, key: SettingsRunKey, a: Args): Promise<u
       }
     }
     case "data.import": {
+      const control = importControl(a);
+      if (control !== undefined) return control;
       const scope: WireScope = typeof a.workspaceId === "string" ? { kind: "workspace", workspaceId: a.workspaceId } : { kind: "personal" };
       const notes: string[] = [];
-      const results = await importFiles(deps.client as never, scope, filesOf(a), {
-        importText: (x) => deps.client.mutation(api.imports.importText, x) as never,
-        createFolder: (x) => deps.client.mutation(api.organization.createFolder, x),
-        onNote: (m) => notes.push(m),
+      const files = filesOf(a);
+      return await tracked(async ({ signal, onStep }) => {
+        const results = await importFiles(deps.client as never, scope, files, {
+          importText: (x) => deps.client.mutation(api.imports.importText, x) as never,
+          createFolder: (x) => deps.client.mutation(api.organization.createFolder, x),
+          onNote: (m) => notes.push(m),
+          onStep,
+          signal,
+        });
+        const ok = results.filter((r) => r.id).length;
+        const failed = results.length - ok;
+        return { results, notes, ok, cancelled: signal.aborted, message: `${signal.aborted ? "Stopped: imported" : "Imported"} ${ok} ${ok === 1 ? "page" : "pages"}${failed ? `, ${failed} failed` : ""}`, allOk: ok === results.length && !signal.aborted };
       });
-      const ok = results.filter((r) => r.id).length;
-      return { results, notes, ok, message: `Imported ${ok} of ${results.length} ${results.length === 1 ? "page" : "pages"}`, allOk: ok === results.length };
     }
     case "data.importAppleNotes": {
       // A batch of notes the Mac read from Apple Notes (FoleviMac's AppleNotesReader), imported like any other
-      // source's pages; the Mac sends the next batch, so `offset` and `total` keep the progress line whole.
+      // source's pages; the Mac sends the next batch. `{ progress: true }` and `{ cancel: true }` ask about and stop
+      // the batch going in; `{ refs }` (the scan, before any is read) answers which notes an earlier import holds
+      // as they are now, which the Mac then doesn't read (`skip`).
+      const control = importControl(a);
+      if (control !== undefined) return control;
       const scope: WireScope = typeof a.workspaceId === "string" ? { kind: "workspace", workspaceId: a.workspaceId } : { kind: "personal" };
+      if (Array.isArray(a.refs)) {
+        const refs: AppleNoteRef[] = a.refs.slice(0, 50_000).map((raw) => {
+          const n = obj(raw);
+          const modified = typeof n.modified === "number" && Number.isFinite(n.modified) ? n.modified : undefined;
+          return { id: str(n, "id"), title: typeof n.title === "string" ? n.title : "", folder: Array.isArray(n.folder) ? n.folder.filter((x): x is string => typeof x === "string") : [], ...(modified !== undefined ? { modified } : {}) };
+        });
+        const { unchanged } = await notesToRead(deps.client as never, scope, refs);
+        return { skip: unchanged.map((r) => r.id) };
+      }
       // The first batch also brings every Notes folder, empty ones too.
       const folders = (Array.isArray(a.folders) ? a.folders : []).slice(0, 2000).map((f) => cleanFolder(Array.isArray(f) ? f.filter((x): x is string => typeof x === "string") : [])).filter((f) => f.length);
-      const results = await importDocs(deps.client as never, scope, appleNotesDocs(appleNotesOf(a)), {
-        importText: (x) => deps.client.mutation(api.imports.importText, x) as never,
-        createFolder: (x) => deps.client.mutation(api.organization.createFolder, x),
-        folders,
+      const notes = appleNotesOf(a);
+      const offset = typeof a.offset === "number" && Number.isFinite(a.offset) ? a.offset : 0;
+      const total = typeof a.total === "number" && Number.isFinite(a.total) ? a.total : notes.length;
+      return await tracked(async ({ signal, onStep }) => {
+        const results = await importDocs(deps.client as never, scope, appleNotesDocs(notes), {
+          importText: (x) => deps.client.mutation(api.imports.importText, x) as never,
+          createFolder: (x) => deps.client.mutation(api.organization.createFolder, x),
+          folders,
+          offset,
+          total,
+          onStep,
+          signal,
+        });
+        return { results, ok: results.filter((r) => r.id).length, cancelled: signal.aborted };
       });
-      return { results, ok: results.filter((r) => r.id).length };
     }
     case "takeout.import": {
       const [file] = filesOf(a);

@@ -18,6 +18,8 @@ struct MoreEmptyState: View {
     var hint: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
+    /// The width the empty state is offered: on a phone it's narrower than the web's box.
+    @State private var available: CGFloat = .infinity
 
     var body: some View {
         let box = moreStyle("more.empty", scheme)
@@ -25,7 +27,9 @@ struct MoreEmptyState: View {
         let t = moreStyle("more.empty.title", scheme)
         let b = moreStyle("more.empty.body", scheme)
         let h = moreStyle("more.review.empty.hint", scheme)
-        let inner = box.width - box.padding.left - box.padding.right
+        // The lines are broken for the web's box, or for the screen where it's narrower (the owner, 28 November 2026:
+        // on a phone the fixed lines made Reviews 48 pt wider than the screen, and its facts row ran off the side).
+        let inner = min(box.width, available) - box.padding.left - box.padding.right
         VStack(spacing: 0) {
             if let icon {
                 WebIconView(icon, size: 19, strokeWidth: 1.9)
@@ -46,6 +50,7 @@ struct MoreEmptyState: View {
         .padding(box.padding.edgeInsets)
         .frame(maxWidth: box.width)
         .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
     }
 }
 
@@ -61,6 +66,8 @@ struct WebFactsRow<Actions: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
     @Environment(\.cardSlot) private var slot
+    /// Under the iPhone's own bar: the phone's 16 pt margin, as its large title has.
+    @Environment(\.screenUnderPhoneBar) private var underPhoneBar
 
     var body: some View {
         if slot != nil, title != nil {
@@ -85,10 +92,9 @@ struct WebFactsRow<Actions: View>: View {
             Spacer(minLength: 0)
             HStack(spacing: 6) { actions() }
         }
-        .padding(.horizontal, row.padding.left)
+        .padding(.horizontal, underPhoneBar ? 16 : row.padding.left + row.margin.left)
         .frame(height: chrome != nil && title != nil ? 52 : row.height)
         .padding(.top, chrome != nil && title != nil ? 8 : 0)
-        .padding(.horizontal, row.margin.left)
     }
 }
 

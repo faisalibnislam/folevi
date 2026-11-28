@@ -48,12 +48,17 @@ final class MacMenuBarNote: MenuBarNoteHost {
 
     // MARK: the quiet page
 
+    #if DEBUG
+    /// Scripts (ChromeEval "menuNote"): the quiet page, made if needed.
+    var debugPage: FoleviWebView { page() }
+    #endif
+
     /// The place's quiet page, made once per place.
     private func page() -> FoleviWebView {
         let place = WindowManager.shared.currentPlace()
         if let view, view.place == place { return view }
         dropPage()
-        let made = WebViewFactory.make(place: place, role: .float, bootstrap: WindowManager.shared.bootstrapOf(place, .float), frame: NSRect(x: 0, y: 0, width: 400, height: 300), window: { nil })
+        let made = WebViewFactory.make(place: place, role: .menuNote, bootstrap: WindowManager.shared.bootstrapOf(place, .float), frame: NSRect(x: 0, y: 0, width: 400, height: 300), window: { nil })
         made.load(URLRequest(url: Links.appURL("/float/menu?panel=1")))
         view = made
         return made
@@ -65,12 +70,17 @@ final class MacMenuBarNote: MenuBarNoteHost {
         old.load(URLRequest(url: URL(string: "about:blank")!))
     }
 
-    /// The page once it has loaded (up to 15 seconds), else an error to show.
+    /// The page once it is listening (up to 20 seconds), else an error to show. Loaded isn't enough: the page's
+    /// listener (apps/web components/app/MenuBarNote.tsx) starts once the app inside has opened, and a command sent
+    /// before then reaches no one, so the panel waited out the whole timeout (1.9.82). The page sets
+    /// `__foleviMenuNoteReady` when it listens.
     private func ready() async throws -> FoleviWebView {
         let v = page()
-        for _ in 0..<150 where !v.loaded { try? await Task.sleep(for: .milliseconds(100)) }
-        guard v.loaded else { throw MenuBarNoteError("Folevi is still starting. Try again in a moment.") }
-        return v
+        for _ in 0..<200 {
+            if v.loaded, (try? await v.evaluateJavaScript("window.__foleviMenuNoteReady === true")) as? Bool == true { return v }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        throw MenuBarNoteError("Folevi is still starting. Try again in a moment.")
     }
 
     private func ask(_ command: [String: Any], timeout: TimeInterval) async throws -> [String: Any] {

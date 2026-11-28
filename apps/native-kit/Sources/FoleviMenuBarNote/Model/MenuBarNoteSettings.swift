@@ -40,7 +40,7 @@ public final class MenuBarNoteSettings {
         static let prefix = "folevi.menubarnote."
         static let panelWidth = prefix + "panelWidth", panelHeight = prefix + "panelHeight"
         static let panelPinned = prefix + "pinned", panelDetached = prefix + "detached", pinnedOrigin = prefix + "pinnedOrigin"
-        static let drafts = prefix + "drafts", destination = prefix + "destination"
+        static let drafts = prefix + "drafts", destination = prefix + "destination", recent = prefix + "recentDestinations"
         static let screenshotSound = prefix + "screenshotSound"
     }
 
@@ -74,6 +74,14 @@ public final class MenuBarNoteSettings {
         }
     }
 
+    /// The places picked last, newest first, per place (the picker's Recent).
+    var recentDestinations: [String: [NoteDestination]] = [:] {
+        didSet {
+            guard !isLoading, let data = try? JSONEncoder().encode(recentDestinations) else { return }
+            defaults.set(data, forKey: Key.recent)
+        }
+    }
+
     public init(defaults: UserDefaults) {
         self.defaults = defaults
         let d = defaults
@@ -85,6 +93,7 @@ public final class MenuBarNoteSettings {
         drafts = (d.dictionary(forKey: Key.drafts) as? [String: String]) ?? [:]
         if let p = d.array(forKey: Key.pinnedOrigin) as? [Double], p.count == 2 { pinnedOrigin = CGPoint(x: p[0], y: p[1]) }
         if let data = d.data(forKey: Key.destination), let saved = try? JSONDecoder().decode([String: NoteDestination].self, from: data) { destinations = saved }
+        if let data = d.data(forKey: Key.recent), let saved = try? JSONDecoder().decode([String: [NoteDestination]].self, from: data) { recentDestinations = saved }
         isLoading = false
     }
 

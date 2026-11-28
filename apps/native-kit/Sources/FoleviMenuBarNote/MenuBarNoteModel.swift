@@ -152,8 +152,15 @@ public final class MenuBarNoteModel {
 
     func choose(_ destination: NoteDestination) {
         settings.destinations[place] = destination
+        var recent = settings.recentDestinations[place] ?? []
+        recent.removeAll { $0.space == destination.space && $0.folderId == destination.folderId }
+        recent.insert(destination, at: 0)
+        settings.recentDestinations[place] = Array(recent.prefix(6))
         focusRequest += 1
     }
+
+    /// The places picked last here, newest first.
+    var recentDestinations: [NoteDestination] { settings.recentDestinations[place] ?? [] }
 
     func refreshDestinations() {
         guard let host else { return }

@@ -7,6 +7,8 @@
 //   screenshots uploaded into it, as Home's Save does (imports.importText);
 // - menu-note-task: the text's first line as a task, as Home's Add as a task does;
 // - menu-note-unsave: Undo of a save (the note to the Trash).
+// The page says it is listening with `window.__foleviMenuNoteReady`: the app waits for it before its first command,
+// since a command sent while the page is still starting reaches no one (1.9.82's save that never finished).
 import { useEffect, useRef } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { api } from "@/lib/convex/api";
@@ -37,7 +39,8 @@ export function useMenuBarCommands(enabled: boolean) {
     const bridge = desktop() as (ReturnType<typeof desktop> & { commandDone?: (id: string, value: Record<string, unknown>) => void }) | null;
     if (!enabled || !bridge?.onCommand || !bridge.commandDone) return;
     const done = bridge.commandDone;
-    return bridge.onCommand((raw) => {
+    const flag = window as unknown as { __foleviMenuNoteReady?: boolean };
+    const stop = bridge.onCommand((raw) => {
       const c = raw as { type?: unknown; id?: unknown; note?: unknown; text?: unknown; space?: unknown; noteId?: unknown };
       if (typeof c.id !== "string" || typeof c.type !== "string" || !c.type.startsWith("menu-note-")) return;
       const id = c.id;
@@ -78,5 +81,10 @@ export function useMenuBarCommands(enabled: boolean) {
           });
       }
     });
+    flag.__foleviMenuNoteReady = true;
+    return () => {
+      flag.__foleviMenuNoteReady = false;
+      stop();
+    };
   }, [enabled]);
 }

@@ -22,6 +22,9 @@ alone); web eslint and typecheck; the Foli AI sheet at phone width in light and 
 
 Also checked: the iOS app builds for the Simulator (iPhone 18 Pro), which caught one call the macOS build skips.
 
-Left: the iPhone Templates screen itself was not seen running. The Debug app opens on sign-in, it signs in against
-production, and no test account was used; a signed-in Simulator or the next TestFlight build is needed to see it.
+Simulator (iPhone 18 Pro, iOS 27.2) on a scratch local library, no account (the Home session's recipe: the
+`folevi.rebuild` default, "Keep notes on my devices", then `SIMCTL_CHILD_FOLEVI_REBUILD_OPEN=/templates`): Templates
+shows the built-in gallery under the left-aligned large title with the tab bar, light and dark; tapping Meeting Notes
+made a note from it in Drafts and opened it.
 
+Left: a signed-in account on a real device (the next TestFlight build).

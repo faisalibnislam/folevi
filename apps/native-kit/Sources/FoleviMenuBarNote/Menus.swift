@@ -22,18 +22,25 @@ final class ActionMenuItem: NSMenuItem {
 }
 
 extension MenuBarNoteModel {
+    /// A screenshot thumbnail's right-click menu.
+    func imageMenu(_ id: UUID) -> NSMenu {
+        let menu = NSMenu(title: "Screenshot")
+        menu.autoenablesItems = false
+        menu.addItem(ActionMenuItem("Copy") { [weak self] in self?.copyImage(id) })
+        menu.addItem(ActionMenuItem("Save to…") { [weak self] in self?.saveImageAs(id) })
+        menu.addItem(ActionMenuItem("Show Larger") { [weak self] in self?.quickLook(id) })
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("Remove") { [weak self] in self?.removeImage(id) })
+        return menu
+    }
+
     func panelMenu() -> NSMenu {
         let menu = NSMenu(title: "Note")
         menu.autoenablesItems = false
         menu.addItem(ActionMenuItem("Save Note", key: "\r", enabled: canSave) { [weak self] in self?.save() })
         menu.addItem(ActionMenuItem("Add as a Task", key: "\r", modifiers: [.command, .shift], enabled: canAddTask) { [weak self] in self?.addTask() })
-        let shots = NSMenu(title: "Screenshot")
-        shots.addItem(ActionMenuItem("Area…", key: "5", modifiers: [.command, .shift]) { [weak self] in self?.capture(.region) })
-        shots.addItem(ActionMenuItem("Window…") { [weak self] in self?.capture(.window) })
-        shots.addItem(ActionMenuItem("Entire Screen…") { [weak self] in self?.capture(.display) })
-        let shotItem = NSMenuItem(title: "Screenshot", action: nil, keyEquivalent: "")
-        shotItem.submenu = shots
-        menu.addItem(shotItem)
+        // One screenshot command (owner, 2026-11-29): click a window, drag an area or press Return for the screen.
+        menu.addItem(ActionMenuItem("Take Screenshot…", key: "5", modifiers: [.command, .shift]) { [weak self] in self?.capture() })
         menu.addItem(.separator())
         if !settings.isDetached {
             menu.addItem(ActionMenuItem(settings.isPinned ? "Unpin" : "Pin on Top", key: "p", modifiers: [.command, .shift]) { [weak self] in self?.panel?.togglePin() })

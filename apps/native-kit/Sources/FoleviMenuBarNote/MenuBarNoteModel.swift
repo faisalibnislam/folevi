@@ -48,6 +48,8 @@ public final class MenuBarNoteModel {
 
     public init(settings: MenuBarNoteSettings) {
         self.settings = settings
+        // Screenshots handed out in an earlier run (ImageExport).
+        Task.detached(priority: .background) { ImageExport.discardAll() }
     }
 
     private var place: String { host?.placeID ?? "default" }
@@ -138,7 +140,58 @@ public final class MenuBarNoteModel {
     }
 
     func removeImage(_ id: UUID) {
+        for image in images where image.id == id { if let file = image.file { ImageExport.discard(file) } }
         images.removeAll { $0.id == id }
+    }
+
+    // MARK: Screenshots out of the note
+
+    /// The full-size PNG of a screenshot on disk, named the Folevi way, made now if it isn't there yet.
+    func exportFile(_ id: UUID) -> URL? {
+        guard let i = images.firstIndex(where: { $0.id == id }) else { return nil }
+        if let file = images[i].file, FileManager.default.fileExists(atPath: file.path) { return file }
+        let image = images[i]
+        let png = image.mime == "image/png" ? image.data : ImageEncoder.normalizePNG(image.data)
+        guard let png, let file = ImageExport.write(png, name: ImageExport.fileName(captured: image.captured)) else { return nil }
+        images[i].file = file
+        return file
+    }
+
+    /// Copy: the picture and its file, to paste into a chat, a document or Finder.
+    func copyImage(_ id: UUID) {
+        guard let file = exportFile(id), let png = try? Data(contentsOf: file) else { return showToast("Folevi couldn't copy that screenshot.") }
+        ImageExport.copy(png: png, file: file)
+    }
+
+    /// Save to…: a copy wherever it's put. The panel stays while the save sheet is up.
+    func saveImageAs(_ id: UUID) {
+        guard let file = exportFile(id) else { return showToast("Folevi couldn't save that screenshot.") }
+        let save = NSSavePanel()
+        save.nameFieldStringValue = file.lastPathComponent
+        save.allowedContentTypes = [.png]
+        save.canCreateDirectories = true
+        save.level = MenuBarNotePanel.popoverLevel + 1
+        panel?.suppressAutoHide += 1
+        NSApp.activate()
+        save.begin { [weak self] response in
+            MainActor.assumeIsolated {
+                self?.panel?.suppressAutoHide -= 1
+                guard response == .OK, let target = save.url else { return }
+                do {
+                    if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+                    try FileManager.default.copyItem(at: file, to: target)
+                } catch {
+                    self?.showToast("Folevi couldn't save that screenshot.")
+                }
+            }
+        }
+    }
+
+    /// Quick Look: the screenshot large, the others a step away with the arrow keys.
+    func quickLook(_ id: UUID) {
+        let files = images.compactMap { exportFile($0.id) }
+        guard let start = images.firstIndex(where: { $0.id == id }), start < files.count else { return }
+        MenuNoteQuickLook.shared.show(files, at: start)
     }
 
     // MARK: Destination
@@ -178,11 +231,11 @@ public final class MenuBarNoteModel {
     // MARK: Screenshots
 
     /// A screenshot for the note, the way macOS's own work: Screen Recording asked for once (ScreenshotService).
-    func capture(_ mode: ScreenshotService.Mode = .region) {
-        Task { await performCapture(mode) }
+    func capture() {
+        Task { await performCapture() }
     }
 
-    func performCapture(_ mode: ScreenshotService.Mode) async {
+    func performCapture() async {
         guard let panel else { return }
         let wasVisible = panel.isVisible
         if wasVisible {
@@ -190,7 +243,7 @@ public final class MenuBarNoteModel {
             try? await Task.sleep(for: .milliseconds(220))
         }
         let image: CGImage
-        switch await screenshots.take(mode) {
+        switch await screenshots.take() {
         case .image(let taken): image = taken
         case .cancelled:
             if wasVisible { panel.show() }
@@ -211,9 +264,21 @@ public final class MenuBarNoteModel {
         guard let encoded = await Task.detached(priority: .userInitiated, operation: { ImageEncoder.encode(sendable.image, format: format) }).value else {
             return showToast("Folevi couldn't keep that screenshot.")
         }
-        let name = "Screenshot \(Date.now.formatted(date: .abbreviated, time: .shortened)).\(encoded.type.preferredFilenameExtension ?? "png")"
-        images.append(MenuNoteImage(mime: encoded.type.preferredMIMEType ?? "image/png", name: name, data: encoded.data))
+        let captured = Date.now
+        let name = "Screenshot \(captured.formatted(date: .abbreviated, time: .shortened)).\(encoded.type.preferredFilenameExtension ?? "png")"
+        var added = MenuNoteImage(mime: encoded.type.preferredMIMEType ?? "image/png", name: name, data: encoded.data)
+        added.captured = captured
+        images.append(added)
         focusRequest += 1
+        // The full-size PNG that dragging, Copy, Save to… and Quick Look hand out (owner, 2026-11-29), written off the
+        // main thread; the note itself keeps the smaller upload.
+        let id = added.id, full = SendableImage(image: image), reuse = encoded.type == .png && Int(encoded.pixelSize.width) == image.width ? encoded.data : nil
+        let exportName = ImageExport.fileName(captured: captured)
+        let file = await Task.detached(priority: .utility) { () -> URL? in
+            guard let png = reuse ?? ImageEncoder.data(full.image, type: .png) else { return nil }
+            return ImageExport.write(png, name: exportName)
+        }.value
+        if let i = images.firstIndex(where: { $0.id == id }) { images[i].file = file } else if let file { ImageExport.discard(file) }
     }
 
     // MARK: Toast

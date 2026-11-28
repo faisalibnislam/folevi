@@ -1,17 +1,15 @@
 import AppKit
 import AudioToolbox
-import CoreImage
 import ScreenCaptureKit
 
 /// Screenshots the way macOS's own work (owner, 2026-11-28): Folevi asks once for Screen Recording (the system's
-/// prompt; afterwards System Settings > Privacy & Security), then every capture is immediate: the display under the
-/// pointer is grabbed with ScreenCaptureKit (Folevi's own windows left out) and an area is chosen on Notlet's overlay
-/// (dimmed backdrop, crosshair, live size, Esc cancels, Return takes the whole display). A window is chosen with the
-/// system's picker, which needs no permission (Notlet's route).
+/// prompt; afterwards System Settings > Privacy & Security), then every capture is immediate. One mode, nothing to
+/// pick first (owner, 2026-11-29): the display under the pointer is frozen with ScreenCaptureKit (Folevi's own
+/// windows left out) and shown on an overlay where hovering an app window highlights it and a click takes that whole
+/// window with its shadow (even the parts other windows cover), a drag takes an area, Return takes the whole display
+/// and Esc cancels.
 @MainActor
-final class ScreenshotService: NSObject, SCContentSharingPickerObserver {
-    enum Mode: String, CaseIterable, Sendable { case region, window, display }
-
+final class ScreenshotService {
     enum Outcome {
         case image(CGImage)
         case cancelled
@@ -19,9 +17,7 @@ final class ScreenshotService: NSObject, SCContentSharingPickerObserver {
         case needsPermission
     }
 
-    private var continuation: CheckedContinuation<FilterBox?, Never>?
-    private var grabber: FrameGrabber?
-    private var regionWindow: RegionSelectionWindow?
+    private var overlay: ScreenshotOverlayWindow?
     private var isCapturing = false
 
     /// Whether Folevi may record the screen. Asks the system the first time (its prompt); false until it's allowed.
@@ -35,10 +31,7 @@ final class ScreenshotService: NSObject, SCContentSharingPickerObserver {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(url) }
     }
 
-    func take(_ mode: Mode) async -> Outcome {
-        if mode == .window {
-            return await capture(.window).map(Outcome.image) ?? .cancelled
-        }
+    func take() async -> Outcome {
         guard Self.ensureAccess() else { return .needsPermission }
         guard !isCapturing else { return .cancelled }
         isCapturing = true
@@ -46,9 +39,10 @@ final class ScreenshotService: NSObject, SCContentSharingPickerObserver {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main,
               let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-              let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+              let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true),
               let display = content.displays.first(where: { $0.displayID == number.uint32Value }) else { return .needsPermission }
-        let mine = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let mine = content.applications.filter { $0.processID == me }
         let filter = SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: [])
         let config = SCStreamConfiguration()
         let scale = CGFloat(filter.pointPixelScale)
@@ -56,92 +50,69 @@ final class ScreenshotService: NSObject, SCContentSharingPickerObserver {
         config.height = max(1, Int(filter.contentRect.height * scale))
         config.showsCursor = false
         guard let frame = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else { return .cancelled }
-        if mode == .display { return .image(frame) }
-        return await selectRegion(in: frame, on: screen).map(Outcome.image) ?? .cancelled
+        let targets = Self.windowTargets(on: screen, content: content, excluding: me)
+        switch await pick(in: frame, on: screen, windows: targets) {
+        case .cancel: return .cancelled
+        case .image(let image): return .image(image)
+        case .window(let id):
+            guard let window = content.windows.first(where: { $0.windowID == id }) else { return .cancelled }
+            return await Self.captureWindow(window).map(Outcome.image) ?? .cancelled
+        }
     }
 
-    func capture(_ mode: Mode) async -> CGImage? {
-        // One capture at a time: a second request would replace the pending picker continuation
-        // and leave the first caller suspended forever.
-        guard !isCapturing else { return nil }
-        isCapturing = true
-        defer { isCapturing = false }
-        let picker = SCContentSharingPicker.shared
-        var config = SCContentSharingPickerConfiguration()
-        config.allowedPickerModes = mode == .window ? [.singleWindow] : [.singleDisplay]
-        if let id = Bundle.main.bundleIdentifier { config.excludedBundleIDs = [id] }
-        picker.defaultConfiguration = config
-        picker.add(self)
-        picker.isActive = true
-        let box: FilterBox? = await withCheckedContinuation { cont in
-            continuation = cont
-            picker.present(using: mode == .window ? .window : .display)
+    /// App windows on `screen`, front to back, in the overlay's coordinates (the screen's, bottom-left origin).
+    /// The window server lists windows front to back; ScreenCaptureKit's list isn't ordered.
+    static func windowTargets(on screen: NSScreen, content: SCShareableContent, excluding pid: pid_t) -> [WindowTarget] {
+        let capturable = Set(content.windows.filter { $0.owningApplication?.processID != pid && $0.windowLayer == 0 }.map(\.windowID))
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+        var out: [WindowTarget] = []
+        for info in list {
+            guard let number = info[kCGWindowNumber as String] as? NSNumber, capturable.contains(CGWindowID(number.uint32Value)),
+                  (info[kCGWindowLayer as String] as? Int ?? 1) == 0,
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+                  let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let cg = CGRect(dictionaryRepresentation: boundsDict) else { continue }
+            out.append(WindowTarget(id: CGWindowID(number.uint32Value), rect: overlayRect(cg, screen: screen, primaryHeight: primaryHeight)))
         }
-        picker.remove(self)
-        picker.isActive = false
-        guard let box else { return nil }
-        let contentSize = box.filter.contentRect.size
-        guard let frame = await grabFrame(box) else { return nil }
-        if mode == .region {
-            return await selectRegion(in: frame, contentSize: contentSize)
-        }
-        return frame
+        return windowTargets(filtering: out, screenSize: screen.frame.size)
     }
 
-    private func grabFrame(_ box: FilterBox) async -> CGImage? {
-        let filter = box.filter
+    /// Windows that are on this screen and big enough to aim at (tiny helper windows are left out).
+    static func windowTargets(filtering targets: [WindowTarget], screenSize: CGSize) -> [WindowTarget] {
+        let bounds = CGRect(origin: .zero, size: screenSize)
+        return targets.filter { $0.rect.width >= 40 && $0.rect.height >= 40 && $0.rect.intersects(bounds) }
+    }
+
+    /// A window's bounds (global, top-left origin) on the overlay of `screen` (bottom-left origin).
+    static func overlayRect(_ cg: CGRect, screen: NSScreen, primaryHeight: CGFloat) -> CGRect {
+        CGRect(x: cg.minX - screen.frame.minX, y: primaryHeight - cg.maxY - screen.frame.minY, width: cg.width, height: cg.height)
+    }
+
+    /// The whole window, covered parts too, with its shadow and see-through corners, like ⇧⌘5's window capture.
+    static func captureWindow(_ window: SCWindow) async -> CGImage? {
+        let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()
         let scale = CGFloat(filter.pointPixelScale)
         config.width = max(1, Int(filter.contentRect.width * scale))
         config.height = max(1, Int(filter.contentRect.height * scale))
         config.showsCursor = false
-        config.pixelFormat = kCVPixelFormatType_32BGRA
-        config.queueDepth = 3
-        let grabber = FrameGrabber()
-        self.grabber = grabber
-        defer { self.grabber = nil }
-        return try? await grabber.grab(box, config: ConfigBox(config: config))
+        config.ignoreShadowsSingleWindow = false
+        config.shouldBeOpaque = false
+        config.captureResolution = .best
+        return try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    private func selectRegion(in image: CGImage, contentSize: CGSize) async -> CGImage? {
-        let screen = NSScreen.screens.first { $0.frame.size == contentSize && $0.frame.contains(NSEvent.mouseLocation) }
-            ?? NSScreen.screens.first { $0.frame.size == contentSize } ?? NSScreen.main
-        guard let screen else { return image }
-        return await selectRegion(in: image, on: screen)
-    }
-
-    private func selectRegion(in image: CGImage, on screen: NSScreen) async -> CGImage? {
+    private func pick(in image: CGImage, on screen: NSScreen, windows: [WindowTarget]) async -> ScreenshotPick {
         await withCheckedContinuation { cont in
-            let window = RegionSelectionWindow(screen: screen, image: image) { [weak self] cropped in
-                self?.regionWindow?.orderOut(nil)
-                self?.regionWindow = nil
-                cont.resume(returning: cropped)
+            let window = ScreenshotOverlayWindow(screen: screen, image: image, windows: windows) { [weak self] pick in
+                self?.overlay?.orderOut(nil)
+                self?.overlay = nil
+                cont.resume(returning: pick)
             }
-            regionWindow = window
+            overlay = window
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
-        }
-    }
-
-    nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
-        let box = FilterBox(filter: filter)
-        Task { @MainActor in
-            self.continuation?.resume(returning: box)
-            self.continuation = nil
-        }
-    }
-
-    nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
-        Task { @MainActor in
-            self.continuation?.resume(returning: nil)
-            self.continuation = nil
-        }
-    }
-
-    nonisolated func contentSharingPickerStartDidFailWithError(_ error: any Error) {
-        Task { @MainActor in
-            self.continuation?.resume(returning: nil)
-            self.continuation = nil
         }
     }
 
@@ -160,68 +131,28 @@ final class ScreenshotService: NSObject, SCContentSharingPickerObserver {
     }
 }
 
-struct FilterBox: @unchecked Sendable { let filter: SCContentFilter }
-struct ConfigBox: @unchecked Sendable { let config: SCStreamConfiguration }
-
-/// Captures a single frame from a stream, then stops it.
-final class FrameGrabber: NSObject, SCStreamOutput, @unchecked Sendable {
-    private var continuation: CheckedContinuation<CGImage, any Error>?
-    private var stream: SCStream?
-    private let lock = NSLock()
-    private let context = CIContext(options: [.cacheIntermediates: false])
-
-    enum GrabError: Error { case noFrame }
-
-    /// A display that never produces a complete frame must not leave a capture stream running.
-    private static let timeout: DispatchTimeInterval = .seconds(5)
-
-    func grab(_ box: FilterBox, config: ConfigBox) async throws -> CGImage {
-        let stream = SCStream(filter: box.filter, configuration: config.config, delegate: nil)
-        self.stream = stream
-        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: .global(qos: .userInitiated))
-        return try await withCheckedThrowingContinuation { cont in
-            lock.withLock { continuation = cont }
-            stream.startCapture { [weak self] error in
-                guard let self, let error else { return }
-                self.finish(.failure(error))
-            }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.timeout) { [weak self] in
-                self?.finish(.failure(GrabError.noFrame))
-            }
-        }
-    }
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, let pixels = sampleBuffer.imageBuffer else { return }
-        // Skip frames the compositor marks as idle/blank.
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-           let raw = attachments.first?[.status] as? Int, let status = SCFrameStatus(rawValue: raw), status != .complete {
-            return
-        }
-        let image = CIImage(cvPixelBuffer: pixels)
-        guard let cg = context.createCGImage(image, from: image.extent) else { return }
-        finish(.success(cg))
-    }
-
-    private func finish(_ result: Result<CGImage, any Error>) {
-        let cont: CheckedContinuation<CGImage, any Error>? = lock.withLock {
-            let c = continuation
-            continuation = nil
-            return c
-        }
-        guard let cont else { return }
-        stream?.stopCapture { _ in }
-        cont.resume(with: result)
-    }
+/// An app window the overlay can highlight: its id and where it is on the overlay.
+struct WindowTarget: Equatable, Sendable {
+    let id: CGWindowID
+    let rect: CGRect
 }
 
-/// Full-screen overlay for choosing a region on a frozen frame: dimmed backdrop, crosshair,
-/// live size label, Esc to cancel, Return for the whole display.
-final class RegionSelectionWindow: NSWindow {
-    private let completion: (CGImage?) -> Void
+/// What the overlay ends with.
+enum ScreenshotPick: Equatable {
+    case cancel
+    /// An area, or the whole display (Return), cut from the frozen frame.
+    case image(CGImage)
+    /// A window clicked: captured on its own afterwards.
+    case window(CGWindowID)
+}
+
+/// Full-screen overlay on a frozen frame: dimmed backdrop, the window under the pointer lit, crosshair and live size
+/// while dragging, Return for the whole display, Esc to cancel.
+final class ScreenshotOverlayWindow: NSWindow {
+    private let completion: (ScreenshotPick) -> Void
     private var done = false
 
-    init(screen: NSScreen, image: CGImage, completion: @escaping (CGImage?) -> Void) {
+    init(screen: NSScreen, image: CGImage, windows: [WindowTarget], completion: @escaping (ScreenshotPick) -> Void) {
         self.completion = completion
         super.init(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         level = .screenSaver
@@ -229,33 +160,41 @@ final class RegionSelectionWindow: NSWindow {
         backgroundColor = .black
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         ignoresMouseEvents = false
+        acceptsMouseMovedEvents = true
         isReleasedWhenClosed = false
-        let view = RegionSelectionView(frame: NSRect(origin: .zero, size: screen.frame.size), image: image)
+        let view = ScreenshotOverlayView(frame: NSRect(origin: .zero, size: screen.frame.size), image: image, windows: windows)
         view.onDone = { [weak self] in self?.finish($0) }
         contentView = view
         setFrame(screen.frame, display: true)
         makeFirstResponder(view)
+        view.hover(at: NSPoint(x: NSEvent.mouseLocation.x - screen.frame.minX, y: NSEvent.mouseLocation.y - screen.frame.minY))
     }
 
     override var canBecomeKey: Bool { true }
 
-    private func finish(_ image: CGImage?) {
+    private func finish(_ pick: ScreenshotPick) {
         guard !done else { return }
         done = true
-        completion(image)
+        completion(pick)
     }
 }
 
-final class RegionSelectionView: NSView {
+final class ScreenshotOverlayView: NSView {
     let image: CGImage
-    var onDone: ((CGImage?) -> Void)?
+    let windows: [WindowTarget]
+    var onDone: ((ScreenshotPick) -> Void)?
     private var start: NSPoint?
     private var current: NSPoint?
+    /// The window under the pointer (front-most), lit while nothing is being dragged.
+    private(set) var hovered: WindowTarget?
+    /// A drag shorter than this (points) is a click.
+    static let dragThreshold: CGFloat = 4
 
-    init(frame: NSRect, image: CGImage) {
+    init(frame: NSRect, image: CGImage, windows: [WindowTarget]) {
         self.image = image
+        self.windows = windows
         super.init(frame: frame)
-        setAccessibilityLabel(String(localized: "Drag to select a region. Press Escape to cancel, Return for the whole display."))
+        setAccessibilityLabel(String(localized: "Click a window to capture it, drag to select an area, press Return for the whole screen or Escape to cancel."))
         setAccessibilityRole(.group)
     }
 
@@ -264,8 +203,31 @@ final class RegionSelectionView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    /// The front-most window at `point`.
+    static func window(at point: NSPoint, in windows: [WindowTarget]) -> WindowTarget? {
+        windows.first { $0.rect.contains(point) }
+    }
+
+    func hover(at point: NSPoint) {
+        let next = Self.window(at: point, in: windows)
+        guard next != hovered else { return }
+        hovered = next
+        needsDisplay = true
+    }
+
+    private var isDragging: Bool {
+        guard let start, let current else { return false }
+        return abs(current.x - start.x) >= Self.dragThreshold || abs(current.y - start.y) >= Self.dragThreshold
+    }
+
     private var selection: NSRect? {
-        guard let start, let current else { return nil }
+        guard let start, let current, isDragging else { return nil }
         return NSRect(x: min(start.x, current.x), y: min(start.y, current.y),
                       width: abs(current.x - start.x), height: abs(current.y - start.y)).integral
     }
@@ -275,8 +237,9 @@ final class RegionSelectionView: NSView {
         ctx.draw(image, in: bounds)
         NSColor.black.withAlphaComponent(0.42).setFill()
         let dim = NSBezierPath(rect: bounds)
-        if let sel = selection, sel.width > 0, sel.height > 0 {
-            dim.append(NSBezierPath(roundedRect: sel, xRadius: 2, yRadius: 2).reversed)
+        let lit = selection ?? (start == nil ? hovered?.rect : nil)
+        if let lit, lit.width > 0, lit.height > 0 {
+            dim.append(NSBezierPath(roundedRect: lit, xRadius: 2, yRadius: 2).reversed)
         }
         dim.fill()
         if let sel = selection, sel.width > 1 {
@@ -285,18 +248,18 @@ final class RegionSelectionView: NSView {
             border.lineWidth = 1
             border.stroke()
             let scale = CGFloat(image.width) / bounds.width
-            let label = "\(Int(sel.width * scale)) × \(Int(sel.height * scale))" as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
-                                                        .foregroundColor: NSColor.white]
-            let size = label.size(withAttributes: attrs)
-            var origin = NSPoint(x: sel.maxX - size.width - 12, y: sel.minY - size.height - 14)
-            if origin.y < 8 { origin.y = sel.minY + 8 }
-            let pill = NSRect(x: origin.x - 8, y: origin.y - 4, width: size.width + 16, height: size.height + 8)
-            NSColor.black.withAlphaComponent(0.6).setFill()
-            NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
-            label.draw(at: origin, withAttributes: attrs)
-        } else {
-            let hint = String(localized: "Drag to select · Return for whole display · Esc to cancel") as NSString
+            drawPill("\(Int(sel.width * scale)) × \(Int(sel.height * scale))", near: sel, font: .monospacedDigitSystemFont(ofSize: 12, weight: .semibold))
+        } else if let window = lit {
+            // The window that a click takes: a light blue wash and border, as macOS's own window capture.
+            NSColor.systemBlue.withAlphaComponent(0.18).setFill()
+            NSBezierPath(rect: window).fill()
+            NSColor.systemBlue.withAlphaComponent(0.9).setStroke()
+            let border = NSBezierPath(rect: window.insetBy(dx: 1, dy: 1))
+            border.lineWidth = 2
+            border.stroke()
+        }
+        if selection == nil {
+            let hint = String(localized: "Click a window · Drag for an area · Return for the whole screen · Esc to cancel") as NSString
             let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white]
             let size = hint.size(withAttributes: attrs)
             let pill = NSRect(x: bounds.midX - size.width / 2 - 14, y: bounds.maxY - 90, width: size.width + 28, height: size.height + 14)
@@ -306,43 +269,58 @@ final class RegionSelectionView: NSView {
         }
     }
 
+    private func drawPill(_ text: String, near sel: NSRect, font: NSFont) {
+        let label = text as NSString
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
+        let size = label.size(withAttributes: attrs)
+        var origin = NSPoint(x: sel.maxX - size.width - 12, y: sel.minY - size.height - 14)
+        if origin.y < 8 { origin.y = sel.minY + 8 }
+        let pill = NSRect(x: origin.x - 8, y: origin.y - 4, width: size.width + 16, height: size.height + 8)
+        NSColor.black.withAlphaComponent(0.6).setFill()
+        NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
+        label.draw(at: origin, withAttributes: attrs)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard start == nil else { return }
+        hover(at: convert(event.locationInWindow, from: nil))
+    }
+
     override func mouseDown(with event: NSEvent) {
         start = convert(event.locationInWindow, from: nil)
         current = start
-        needsDisplay = true   // the hint pill disappears
     }
 
     override func mouseDragged(with event: NSEvent) {
-        let before = selection
         current = convert(event.locationInWindow, from: nil)
-        invalidateSelectionChange(from: before, to: selection)
-    }
-
-    /// Redraws only around the old and new selection (plus its size label) instead of the whole
-    /// display-sized frozen frame on every drag event.
-    func invalidateSelectionChange(from old: NSRect?, to new: NSRect?) {
-        for rect in [old, new].compactMap({ $0 }) {
-            // The size label sits below the selection's trailing edge and can be wider than it.
-            setNeedsDisplay(rect.insetBy(dx: -4, dy: -4).union(NSRect(x: rect.maxX - 240, y: rect.minY - 56, width: 244, height: 60)))
-        }
+        needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
         current = convert(event.locationInWindow, from: nil)
-        guard let sel = selection, sel.width >= 4, sel.height >= 4 else {
+        let point = current ?? .zero
+        if !isDragging {
+            start = nil; current = nil
+            // A click: the window under it, if any.
+            if let window = Self.window(at: point, in: windows) { return onDone?(.window(window.id)) ?? () }
+            needsDisplay = true
+            return
+        }
+        guard let sel = selection, sel.width >= Self.dragThreshold, sel.height >= Self.dragThreshold else {
             start = nil; current = nil; needsDisplay = true
             return
         }
         let scale = CGFloat(image.width) / bounds.width
         // CGImage origin is top-left; view origin is bottom-left.
         let crop = CGRect(x: sel.minX * scale, y: (bounds.height - sel.maxY) * scale, width: sel.width * scale, height: sel.height * scale)
-        onDone?(image.cropping(to: crop.integral))
+        guard let cut = image.cropping(to: crop.integral) else { return onDone?(.cancel) ?? () }
+        onDone?(.image(cut))
     }
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 53: onDone?(nil)          // Esc
-        case 36, 76: onDone?(image)    // Return / Enter
+        case 53: onDone?(.cancel)          // Esc
+        case 36, 76: onDone?(.image(image)) // Return / Enter
         default: super.keyDown(with: event)
         }
     }

@@ -47,7 +47,7 @@ extension MenuBarNoteModel {
         switch action {
         case .save: save()
         case .addTask: addTask()
-        case .screenshot: capture(.region)
+        case .screenshot: capture()
         case .pin: panel?.togglePin()
         case .window: panel?.toggleDetach()
         }

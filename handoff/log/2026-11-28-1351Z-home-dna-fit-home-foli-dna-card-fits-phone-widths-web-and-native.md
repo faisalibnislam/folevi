@@ -1,4 +1,4 @@
-# Home: Foli DNA card fits phone widths (web and native)
+# Home: Foli DNA card fits phone widths (web and native), and the iPhone Home's top tidied
 
 - Date: 2026-11-28 13:51 UTC
 - Area: web
@@ -26,4 +26,24 @@ Checked:
   same widths and 560 pt, light and dark. Looked at: everything fits.
 - Web vitest 292 files / 2,510 pass; tsc and eslint clean; native `swift build --build-tests` and the full `swift test`.
 
-Left: the iPhone app itself wasn't run in the Simulator; the native view was checked through the offscreen pictures.
+Also on the iPhone Home (native, the owner's screenshots of 28 November 2026):
+- No "Search in <place>" field under the title (`RebuildHome.swift`): the floating bar's Search is the way in. The web
+  desktop Home never had one.
+- Customize is a small pencil right after the large title (`PhoneScreenOptions.titleAction`, drawn with iOS 26's
+  `.largeTitle` toolbar placement in the title's own font; a check while customizing), named "Customize Home".
+  Done and Reset still show over the greeting in Customize mode. The Mac keeps Customize in its top line.
+- The date sits 2 pt over the greeting, as its eyebrow (it was 20 pt plus a 36 pt row).
+- Catch me up has a round arrow at its right (white in dark, black in light), hidden from VoiceOver; the card stays
+  the button.
+- The capture field's Save is a round up arrow (white in dark, black in light) that shows only once there's text,
+  with a spring in (a fade with Reduce Motion); its place is kept so Saves to and the tools don't move; 44 pt tap
+  target; "Save note"; Cmd+Return still saves. The Mac keeps its Save button.
+
+Also checked: the iPhone app built for the Simulator and run headlessly on an iPhone 17e (a fresh "This device only"
+library, driven through `scripts/simulator.mjs eval`, screenshots with `simctl io`), dark and light: the pencil sits
+after "Home", there's no search field, the date sits close over the greeting, Catch me up shows its arrow, and the
+empty composer shows no send button. `swift build --build-tests` and `swift test` pass.
+
+Left: not seen live: the send button appearing as you type (the Simulator's tap needed an approval nobody was there
+to give), Customize mode from the pencil, and a phone Foli DNA card with links (the fresh library has none; the
+offscreen pictures cover it).

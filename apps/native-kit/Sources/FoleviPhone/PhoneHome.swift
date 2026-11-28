@@ -60,8 +60,12 @@ public struct PhoneHomeContent: View {
             let now = ScreenClock.fixed ?? tl.date
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 20) {
-                    HomeTopLine(now: now, editing: dash.editing, toggle: { withAnimation(.easeOut(duration: 0.18)) { dash.editing.toggle() } }, reset: { dash.reset() })
-                    HomeGreeting(HomeWords.greeting(hour: Calendar.current.component(.hour, from: now), name: model.profileName), size: 30)
+                    // The date is the greeting's eyebrow, close over it; Customize is beside the large title
+                    // (RebuildHome), and Done and Reset show here in Customize mode (the owner, 28 November 2026).
+                    VStack(alignment: .leading, spacing: dash.editing ? 8 : 2) {
+                        HomeTopLine(now: now, editing: dash.editing, customize: false, toggle: { withAnimation(.easeOut(duration: 0.18)) { dash.editing.toggle() } }, reset: { dash.reset() })
+                        HomeGreeting(HomeWords.greeting(hour: Calendar.current.component(.hour, from: now), name: model.profileName), size: 30)
+                    }
                     if model.aiOn {
                         PhoneCatchUpCard { actions.open("/catch-up") }
                     }
@@ -509,6 +513,13 @@ struct PhoneCatchUpCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // An arrow in a small round button, so it reads as something to tap (the owner, 28 November 2026);
+                // the card is the button, and its label says what it does.
+                WebIconView(.arrowRight, size: 16, strokeWidth: 1.75)
+                    .foregroundStyle(ink(FoleviTokens.Chrome.canvas))
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(ink(FoleviTokens.Chrome.heading)))
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)

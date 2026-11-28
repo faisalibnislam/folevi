@@ -47,11 +47,15 @@ public struct HomeTopLine: View {
     let editing: Bool
     let toggle: () -> Void
     let reset: () -> Void
+    /// Customize sits in the line (the Mac). The iPhone puts it beside the large title instead (the owner,
+    /// 28 November 2026), so the date stands alone over the greeting; Done and Reset still show in Customize mode.
+    var customize = true
     @Environment(\.colorScheme) private var scheme
 
-    public init(now: Date, editing: Bool, toggle: @escaping () -> Void, reset: @escaping () -> Void) {
+    public init(now: Date, editing: Bool, customize: Bool = true, toggle: @escaping () -> Void, reset: @escaping () -> Void) {
         self.now = now
         self.editing = editing
+        self.customize = customize
         self.toggle = toggle
         self.reset = reset
     }
@@ -66,10 +70,12 @@ public struct HomeTopLine: View {
                 HomeQuietButton("Reset", icon: .rotateCcw, action: reset)
                     .foleviTooltip("Put Home back to its default sections and order")
             }
-            HomeQuietButton(editing ? "Done" : "Customize", icon: editing ? .check : .pencilLine, primary: editing, action: toggle)
-                .accessibilityAddTraits(editing ? .isSelected : [])
+            if customize || editing {
+                HomeQuietButton(editing ? "Done" : "Customize", icon: editing ? .check : .pencilLine, primary: editing, action: toggle)
+                    .accessibilityAddTraits(editing ? .isSelected : [])
+            }
         }
-        .frame(minHeight: 36)
+        .frame(minHeight: customize || editing ? 36 : nil)
         .accessibilityElement(children: .contain)
     }
 }
@@ -196,6 +202,7 @@ public struct HomeCaptureField<Destination: View>: View {
     @State private var text = ""
     @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: HomeDashboardModel, templates: @escaping () -> Void, @ViewBuilder destination: @escaping () -> Destination) {
         self.model = model
@@ -239,8 +246,12 @@ public struct HomeCaptureField<Destination: View>: View {
                     Task { if await model.addTask(t) { text = "" } }
                 }
                 tool(.layoutTemplate, "Start from a template", disabled: false, action: templates)
+                #if os(macOS)
                 HomeQuietButton("Save", primary: true, disabled: value.isEmpty || model.saving) { save() }
                     .keyboardShortcut(.return, modifiers: .command)
+                #else
+                sendButton
+                #endif
             }
         }
         .padding(EdgeInsets(top: 16, leading: 20, bottom: 12, trailing: 20))
@@ -248,6 +259,33 @@ public struct HomeCaptureField<Destination: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.capture")
     }
+
+    #if !os(macOS)
+    /// The iPhone's Save: a round up arrow, white in dark and black in light, that shows only once there's something
+    /// to save (the owner, 28 November 2026: the "Save" pill was cut to "S…" on a phone). Its place is kept while
+    /// it's hidden, so Saves to and the tools don't move when it shows; its 44 pt tap target reaches past the row.
+    private var sendButton: some View {
+        let shown = !value.isEmpty
+        return Button { save() } label: {
+            WebIconView(.arrowUp, size: 17, strokeWidth: 2)
+                .foregroundStyle(C.canvas.resolve(scheme).color)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(C.heading.resolve(scheme).color))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(-6)
+        .disabled(!shown || model.saving)
+        .opacity(shown ? (model.saving ? 0.5 : 1) : 0)
+        .scaleEffect(shown || reduceMotion ? 1 : 0.6)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(duration: 0.22, bounce: 0.2), value: shown)
+        .allowsHitTesting(shown)
+        .accessibilityHidden(!shown)
+        .accessibilityLabel("Save note")
+        .keyboardShortcut(.return, modifiers: .command)
+    }
+    #endif
 
     private func save() {
         let t = text

@@ -1,6 +1,7 @@
 // Home in the rebuild frame (docs/IOS_REBUILD_PLAN.md, I3): the web's iPhone Home drawn natively (FoleviPhone's
 // PhoneHomeContent) under the root bar: the place's avatar (account and places), the pill (notifications when
-// signed in, with the sync status before it), the large title with the workspace above it, and the search field.
+// signed in, with the sync status before it), the large title with the workspace under it and Customize beside it.
+// No search field: the floating bar's Search is the way in (the owner, 28 November 2026).
 import SwiftUI
 import FoleviDesign
 import FoleviEngine
@@ -29,6 +30,12 @@ struct RebuildHomeScreen: View {
     private var homeOptions: PhoneScreenOptions {
         var o = PhoneScreenOptions(title: "Home", eyebrow: home.eyebrow)
         o.trailingEmpty = !signedIn && !RebuildSync.debugShown
+        // Customize as a small pencil beside the title (the owner, 28 November 2026); Done and Reset show over the
+        // greeting in Customize mode.
+        let dash = home.dashboard
+        o.titleAction = PhoneTitleAction(icon: dash.editing ? .check : .pencilLine, label: dash.editing ? "Done customizing Home" : "Customize Home") {
+            withAnimation(.easeOut(duration: 0.18)) { dash.editing.toggle() }
+        }
         return o
     }
 
@@ -53,9 +60,6 @@ struct RebuildHomeScreen: View {
                     }
                 }
             }
-        } header: {
-            // As today's app: "Search in <place>" under the title, opening Search (the owner, 2026-11-25).
-            PhoneSearchOpener("Search in \(home.spaceName)") { openSearch?() }
         } content: {
             PhoneHomeContent(model: home, actions: homeActions)
             .padding(.bottom, 24)

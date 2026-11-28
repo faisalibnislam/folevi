@@ -47,11 +47,15 @@ public struct HomeTopLine: View {
     let editing: Bool
     let toggle: () -> Void
     let reset: () -> Void
+    /// Customize sits in the line (the Mac). The iPhone puts it beside the large title instead (the owner,
+    /// 28 November 2026), so the date stands alone over the greeting; Done and Reset still show in Customize mode.
+    var customize = true
     @Environment(\.colorScheme) private var scheme
 
-    public init(now: Date, editing: Bool, toggle: @escaping () -> Void, reset: @escaping () -> Void) {
+    public init(now: Date, editing: Bool, customize: Bool = true, toggle: @escaping () -> Void, reset: @escaping () -> Void) {
         self.now = now
         self.editing = editing
+        self.customize = customize
         self.toggle = toggle
         self.reset = reset
     }
@@ -66,10 +70,12 @@ public struct HomeTopLine: View {
                 HomeQuietButton("Reset", icon: .rotateCcw, action: reset)
                     .foleviTooltip("Put Home back to its default sections and order")
             }
-            HomeQuietButton(editing ? "Done" : "Customize", icon: editing ? .check : .pencilLine, primary: editing, action: toggle)
-                .accessibilityAddTraits(editing ? .isSelected : [])
+            if customize || editing {
+                HomeQuietButton(editing ? "Done" : "Customize", icon: editing ? .check : .pencilLine, primary: editing, action: toggle)
+                    .accessibilityAddTraits(editing ? .isSelected : [])
+            }
         }
-        .frame(minHeight: 36)
+        .frame(minHeight: customize || editing ? 36 : nil)
         .accessibilityElement(children: .contain)
     }
 }
@@ -196,6 +202,7 @@ public struct HomeCaptureField<Destination: View>: View {
     @State private var text = ""
     @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: HomeDashboardModel, templates: @escaping () -> Void, @ViewBuilder destination: @escaping () -> Destination) {
         self.model = model
@@ -239,8 +246,12 @@ public struct HomeCaptureField<Destination: View>: View {
                     Task { if await model.addTask(t) { text = "" } }
                 }
                 tool(.layoutTemplate, "Start from a template", disabled: false, action: templates)
+                #if os(macOS)
                 HomeQuietButton("Save", primary: true, disabled: value.isEmpty || model.saving) { save() }
                     .keyboardShortcut(.return, modifiers: .command)
+                #else
+                sendButton
+                #endif
             }
         }
         .padding(EdgeInsets(top: 16, leading: 20, bottom: 12, trailing: 20))
@@ -248,6 +259,34 @@ public struct HomeCaptureField<Destination: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.capture")
     }
+
+    #if !os(macOS)
+    /// The iPhone's Save: a round up arrow, white in dark and black in light, that shows only once there's something
+    /// to save (the owner, 28 November 2026: the "Save" pill was cut to "S…" on a phone). Its place is kept while
+    /// it's hidden, so Saves to and the tools don't move when it shows; its 44 pt tap target reaches past the row.
+    private var sendButton: some View {
+        let shown = !value.isEmpty
+        return Button { save() } label: {
+            WebIconView(.arrowUp, size: 17, strokeWidth: 2)
+                .foregroundStyle(C.canvas.resolve(scheme).color)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(C.heading.resolve(scheme).color))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        // Round, so an iPad pointer's hover follows the circle.
+        .buttonStyle(.webHover(radius: 22))
+        .padding(-6)
+        .disabled(!shown || model.saving)
+        .opacity(shown ? (model.saving ? 0.5 : 1) : 0)
+        .scaleEffect(shown || reduceMotion ? 1 : 0.6)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(duration: 0.22, bounce: 0.2), value: shown)
+        .allowsHitTesting(shown)
+        .accessibilityHidden(!shown)
+        .accessibilityLabel("Save note")
+        .keyboardShortcut(.return, modifiers: .command)
+    }
+    #endif
 
     private func save() {
         let t = text
@@ -562,50 +601,68 @@ public struct HomeDnaMap: View {
         }
     }
 
+    /// The map's inset from the card's edges, and the caption row's height under it.
+    private static let inset: CGFloat = 12
+    private static let captionRow: CGFloat = 32
+
     private func map(_ week: HomeDnaWeek, hub: GraphNode) -> some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let faint = C.inkFaint.resolve(scheme).color
-            ZStack(alignment: .topLeading) {
-                Canvas { ctx, size in
-                    // The dots, 16 pt apart.
-                    let dot = C.ink.resolve(scheme).color.opacity(0.14)
-                    var y: CGFloat = 8
-                    while y < size.height {
-                        var x: CGFloat = 8
-                        while x < size.width {
-                            ctx.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(dot))
-                            x += 16
+        let faint = C.inkFaint.resolve(scheme).color
+        return VStack(alignment: .leading, spacing: 0) {
+            GeometryReader { geo in
+                let w = geo.size.width, h = geo.size.height, inset = Self.inset
+                let side = max(0, w / 2 - inset - 6), across = max(0, w - inset * 2)
+                ZStack(alignment: .topLeading) {
+                    chip(hub, hubStyle: true).frame(width: across).position(x: w / 2, y: h / 2)
+                    ForEach(Array(week.around.enumerated()), id: \.element.id) { i, n in
+                        let slot = HomeDnaWeek.ring[i]
+                        switch slot.side {
+                        case .leading: chip(n, hubStyle: false).frame(width: side, alignment: .leading).position(x: inset + side / 2, y: slot.y * h)
+                        case .trailing: chip(n, hubStyle: false).frame(width: side, alignment: .trailing).position(x: w - inset - side / 2, y: slot.y * h)
+                        case .center: chip(n, hubStyle: false).frame(width: across).position(x: w / 2, y: slot.y * h)
                         }
-                        y += 16
-                    }
-                    for i in week.around.indices {
-                        let (rx, ry) = HomeDnaWeek.ring[i]
-                        let p = CGPoint(x: rx * size.width, y: ry * size.height)
-                        var path = Path()
-                        path.move(to: CGPoint(x: size.width / 2, y: size.height / 2))
-                        path.addCurve(to: p, control1: CGPoint(x: (size.width / 2 + p.x) / 2, y: size.height / 2 + (p.y - size.height / 2) * 0.2),
-                                      control2: CGPoint(x: p.x, y: ry < 0.5 ? p.y + 0.12 * size.height : p.y - 0.12 * size.height))
-                        ctx.stroke(path, with: .color(faint.opacity(0.45)), lineWidth: 1)
                     }
                 }
-                chip(hub, hubStyle: true, maxWidth: w * 0.4).position(x: w / 2, y: h / 2)
-                ForEach(Array(week.around.enumerated()), id: \.element.id) { i, n in
-                    chip(n, hubStyle: false, maxWidth: w * 0.4).position(x: HomeDnaWeek.ring[i].0 * w, y: HomeDnaWeek.ring[i].1 * h)
+                // The curves run from the middle chip to each chip's centre, wherever the card's width puts them.
+                .backgroundPreferenceValue(DnaChipCentres.self) { anchors in
+                    GeometryReader { proxy in
+                        if let hubAnchor = anchors[hub.id] {
+                            let from = proxy[hubAnchor]
+                            Path { path in
+                                for n in week.around {
+                                    guard let a = anchors[n.id] else { continue }
+                                    let p = proxy[a]
+                                    path.move(to: from)
+                                    path.addCurve(to: p, control1: CGPoint(x: (from.x + p.x) / 2, y: from.y + (p.y - from.y) * 0.2), control2: CGPoint(x: p.x, y: from.y + (p.y - from.y) * 0.6))
+                                }
+                            }
+                            .stroke(faint.opacity(0.45), lineWidth: 1)
+                        }
+                    }
                 }
             }
-        }
-        .frame(height: height)
-        .overlay(alignment: .bottomLeading) {
+            .frame(height: max(0, height - Self.captionRow))
             Text(week.count > 0 ? "\(week.count) new \(week.count == 1 ? "link" : "links") between your notes this week" : "No new links this week: your most linked notes")
                 .webText(.role(.footnote))
-                .lineLimit(1)
+                .lineLimit(2)
                 .ink(C.inkMuted, scheme)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(C.surface.resolve(scheme).color.opacity(0.9)))
-                .padding(.leading, 12)
-                .padding(.bottom, 10)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                .frame(minHeight: Self.captionRow, alignment: .top)
+        }
+        .background {
+            Canvas { ctx, size in
+                // The dots, 16 pt apart.
+                let dot = C.ink.resolve(scheme).color.opacity(0.14)
+                var y: CGFloat = 8
+                while y < size.height {
+                    var x: CGFloat = 8
+                    while x < size.width {
+                        ctx.fill(Path(ellipseIn: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)), with: .color(dot))
+                        x += 16
+                    }
+                    y += 16
+                }
+            }
         }
         .homeCard()
         .accessibilityElement(children: .contain)
@@ -613,12 +670,13 @@ public struct HomeDnaMap: View {
         .accessibilityIdentifier("home.dna")
     }
 
-    private func chip(_ n: GraphNode, hubStyle: Bool, maxWidth: CGFloat) -> some View {
+    /// One note's chip. Its frame gives it at most the width it's offered, and a long name is cut short with an ellipsis.
+    private func chip(_ n: GraphNode, hubStyle: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: FoleviTokens.Radius.panel, style: .continuous)
         return Button { open(n.id) } label: {
             HStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 2).fill(folderColor(n.folderId)).frame(width: 7, height: 7)
-                Text(n.label.isEmpty ? "Untitled" : n.label).webText(.role(.footnote, weight: 500)).lineLimit(1)
+                Text(n.label.isEmpty ? "Untitled" : n.label).webText(.role(.footnote, weight: 500)).lineLimit(1).truncationMode(.tail)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -626,12 +684,19 @@ public struct HomeDnaMap: View {
             .background(shape.fill(hubStyle ? C.heading.resolve(scheme).color : C.surface.resolve(scheme).color))
             .overlay { if !hubStyle { shape.strokeBorder(C.line.resolve(scheme).color, lineWidth: 1) } }
             .background { if hubStyle { shape.fill(C.heading.resolve(scheme).color).foleviShadow(.raised, in: shape) } }
-            .frame(maxWidth: maxWidth)
-            .fixedSize()
             .contentShape(shape)
         }
         .buttonStyle(.webHover(radius: FoleviTokens.Radius.panel))
+        .anchorPreference(key: DnaChipCentres.self, value: .center) { [n.id: $0] }
         .accessibilityLabel(n.label)
+    }
+}
+
+/// Where each Foli DNA chip's centre is, by note id, for the curves between them.
+private struct DnaChipCentres: PreferenceKey {
+    static let defaultValue: [String: Anchor<CGPoint>] = [:]
+    static func reduce(value: inout [String: Anchor<CGPoint>], nextValue: () -> [String: Anchor<CGPoint>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 

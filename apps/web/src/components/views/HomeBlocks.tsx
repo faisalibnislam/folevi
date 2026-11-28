@@ -4,7 +4,7 @@
 // greeting, the capture field (with where a capture saves), the Today card (today's events and due tasks on one
 // timeline), My tasks, Foli DNA of the week, the sections' heads, and the frame and Add-a-block tile of Customize
 // mode. The layout and the pinned note are one person's, synced (convex/homePrefs.ts).
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, Check, ChevronDown, RotateCcw, EyeOff, LayoutTemplate, NotebookPen, PencilLine, Plus, SquareCheckBig } from "lucide-react";
 import { scopeIdKey, type WireScope } from "@folevi/editor-schema";
@@ -380,15 +380,27 @@ export function TasksPreview({ twoColumns }: { twoColumns: boolean }) {
   );
 }
 
-/** Where the linked notes sit around the week's most linked one, as a share of the map (x, y). */
-const RING: readonly [number, number][] = [
-  [20, 25],
-  [80, 24],
-  [24, 78],
-  [77, 77],
-  [50, 86],
-  [50, 14],
+/**
+ * Where the linked notes sit around the week's most linked one: against the map's left or right edge, or centred, and
+ * how far down (a share of the map's height). Each row holds at most two chips, each at most half the map wide, so on
+ * a phone nothing runs past the card or onto another chip (the owner, 28 November 2026).
+ */
+const RING: readonly { side: "left" | "right" | "center"; y: number }[] = [
+  { side: "left", y: 30 },
+  { side: "right", y: 30 },
+  { side: "left", y: 70 },
+  { side: "right", y: 70 },
+  { side: "center", y: 89 },
+  { side: "center", y: 11 },
 ];
+
+const RING_PLACE = {
+  left: "left-3 max-w-[calc(50%-1.125rem)]",
+  right: "right-3 max-w-[calc(50%-1.125rem)]",
+  center: "left-1/2 max-w-[calc(100%-1.5rem)] -translate-x-1/2",
+} as const;
+
+type DnaLines = { w: number; h: number; hub: [number, number]; ends: [number, number][] };
 
 /**
  * Foli DNA of the week: the note with the most links made this week in the middle, the notes it's linked with around
@@ -415,6 +427,30 @@ export function DnaWeek({ load }: { load: boolean }) {
       : [];
     return { count: thisWeek.length, hub, around };
   }, [graph]);
+  // The lines run from the middle chip to each chip's centre, measured once the chips are laid out (and again when
+  // the card or a chip changes size), so they meet the chips wherever the card's width puts them.
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [lines, setLines] = useState<DnaLines | null>(null);
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const measure = () => {
+      const box = map.getBoundingClientRect();
+      const centre = (el: Element): [number, number] => {
+        const r = el.getBoundingClientRect();
+        return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top];
+      };
+      const hub = map.querySelector("[data-dna-hub]");
+      if (!hub) return;
+      setLines({ w: box.width, h: box.height, hub: centre(hub), ends: [...map.querySelectorAll("[data-dna-note]")].map(centre) });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(map);
+    map.querySelectorAll("a").forEach((a) => watch.observe(a));
+    return () => watch.disconnect();
+  }, [week]);
   const colorOf = (folderId: string | null | undefined) => {
     const f = folderId ? tree?.folders.find((x) => x.id === folderId) : undefined;
     return f ? folderHex(f.color) : "var(--color-ink-faint)";
@@ -426,30 +462,34 @@ export function DnaWeek({ load }: { load: boolean }) {
         No links between your notes yet. Link one note to another with [[ and it shows here.
       </p>
     );
-  const chip = "absolute inline-flex max-w-[40%] -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-panel px-2.5 py-1 text-footnote font-medium transition-[filter] hover:brightness-95";
+  const chip = "absolute inline-flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-panel px-2.5 py-1 text-footnote font-medium transition-[filter] hover:brightness-95";
   return (
-    <div className="relative h-72 overflow-hidden rounded-container border border-[var(--color-line)] bg-surface bg-[radial-gradient(circle,color-mix(in_oklab,var(--color-ink)_14%,transparent)_1px,transparent_1.2px)] bg-[length:16px_16px] shadow-[var(--shadow-resting)]">
-      <svg aria-hidden width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0">
-        <g fill="none" stroke="var(--color-ink-faint)" strokeOpacity="0.45" strokeWidth="1">
-          {week.around.map((_, i) => {
-            const [x, y] = RING[i]!;
-            return <path key={i} d={`M50 50 C ${(50 + x) / 2} ${50 + (y - 50) * 0.2}, ${x} ${y < 50 ? y + 12 : y - 12}, ${x} ${y}`} vectorEffect="non-scaling-stroke" />;
-          })}
-        </g>
-      </svg>
-      <AppLink href={`/d/${week.hub.id}`} className={`${chip} left-1/2 top-1/2 bg-heading text-canvas shadow-[var(--shadow-raised)]`}>
-        <span aria-hidden className="h-[7px] w-[7px] flex-none rounded-tiny" style={{ background: colorOf(week.hub.folderId) }} />
-        <span className="truncate">{week.hub.label}</span>
-      </AppLink>
-      {week.around.map((n, i) => (
-        <AppLink key={n.id} href={`/d/${n.id}`} className={`${chip} bg-surface text-ink shadow-[0_0_0_1px_var(--color-line)]`} style={{ left: `${RING[i]![0]}%`, top: `${RING[i]![1]}%` }}>
-          <span aria-hidden className="h-[7px] w-[7px] flex-none rounded-tiny" style={{ background: colorOf(n.folderId) }} />
-          <span className="truncate">{n.label}</span>
+    <div className="overflow-hidden rounded-container border border-[var(--color-line)] bg-surface bg-[radial-gradient(circle,color-mix(in_oklab,var(--color-ink)_14%,transparent)_1px,transparent_1.2px)] bg-[length:16px_16px] shadow-[var(--shadow-resting)]">
+      <div ref={mapRef} className="relative h-60">
+        {lines ? (
+          <svg aria-hidden width={lines.w} height={lines.h} viewBox={`0 0 ${lines.w} ${lines.h}`} className="absolute inset-0">
+            <g fill="none" stroke="var(--color-ink-faint)" strokeOpacity="0.45" strokeWidth="1">
+              {lines.ends.map(([x, y], i) => {
+                const [hx, hy] = lines.hub;
+                return <path key={i} d={`M${hx} ${hy} C ${(hx + x) / 2} ${hy + (y - hy) * 0.2}, ${x} ${hy + (y - hy) * 0.6}, ${x} ${y}`} />;
+              })}
+            </g>
+          </svg>
+        ) : null}
+        <AppLink data-dna-hub href={`/d/${week.hub.id}`} className={`${chip} ${RING_PLACE.center} top-1/2 bg-heading text-canvas shadow-[var(--shadow-raised)]`}>
+          <span aria-hidden className="h-[7px] w-[7px] flex-none rounded-tiny" style={{ background: colorOf(week.hub.folderId) }} />
+          <span className="truncate">{week.hub.label}</span>
         </AppLink>
-      ))}
-      <span className="absolute bottom-3 left-4 rounded-chip bg-surface/90 px-2 py-0.5 text-footnote text-muted backdrop-blur-sm">
+        {week.around.map((n, i) => (
+          <AppLink key={n.id} data-dna-note href={`/d/${n.id}`} title={n.label} className={`${chip} ${RING_PLACE[RING[i]!.side]} bg-surface text-ink shadow-[0_0_0_1px_var(--color-line)]`} style={{ top: `${RING[i]!.y}%` }}>
+            <span aria-hidden className="h-[7px] w-[7px] flex-none rounded-tiny" style={{ background: colorOf(n.folderId) }} />
+            <span className="truncate">{n.label}</span>
+          </AppLink>
+        ))}
+      </div>
+      <p className="px-4 pb-3 text-footnote text-muted">
         {week.count ? `${week.count} new ${week.count === 1 ? "link" : "links"} between your notes this week` : "No new links this week: your most linked notes"}
-      </span>
+      </p>
     </div>
   );
 }

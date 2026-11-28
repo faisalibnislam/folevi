@@ -4,6 +4,21 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.84: Small update
+
+Released 2026-11-28 20:44:33+06:00 (build 115, tag v1.9.84)
+
+Home on iPhone is tidier, and the Foli DNA card stays inside its edges on a phone.
+
+### Improved
+
+- iPhone Home: Customize is a small pencil beside the title, the date sits right above the greeting, and Catch me up has an arrow. The search field under the title is gone; Search in the bar at the bottom opens it.
+- On iPhone, Save in Home's quick note is a round arrow that shows once you've typed something.
+
+### Fixed
+
+- Foli DNA on Home: on a phone, note names ran past the card's edge and the bottom one sat on the caption. They now keep inside the card, and a long name ends in an ellipsis. This is fixed on the web and in the apps.
+
 ## Version 1.9.83: Small update
 
 Released 2026-11-28 18:58:28+06:00 (build 114, tag v1.9.83)

@@ -4,6 +4,17 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.85: Small update
+
+Released 2026-11-28 21:52:38+06:00 (build 116, tag v1.9.85)
+
+On iPhone and iPad the keyboard can always be put away.
+
+### Fixed
+
+- On iPhone and iPad the keyboard could stay up with no way to hide it. Done above the keyboard hides it now, and so does scrolling or tapping an empty part of Home.
+- Home's quick note on iPhone no longer leaves an empty space where its Save arrow goes.
+
 ## Version 1.9.84: Small update
 
 Released 2026-11-28 20:44:33+06:00 (build 115, tag v1.9.84)

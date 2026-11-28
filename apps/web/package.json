@@ -22,6 +22,7 @@
     "@folevi/design-tokens": "workspace:*",
     "@folevi/editor-schema": "workspace:*",
     "@folevi/local-store": "workspace:*",
+    "@jsquash/webp": "1.5.0",
     "@tiptap/core": "3.31.3",
     "@tiptap/extensions": "3.31.3",
     "@tiptap/pm": "3.31.3",

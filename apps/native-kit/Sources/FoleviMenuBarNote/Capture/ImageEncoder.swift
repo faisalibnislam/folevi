@@ -2,9 +2,11 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Encodes images for storage: PNG, or JPEG when the PNG would exceed 2 MB (every browser shows both, unlike HEIC), never above 8 MB.
+/// Encodes images for the note: PNG, or JPEG only when the PNG would exceed 8 MB (every browser shows both, unlike
+/// HEIC). The uploader turns the PNG into lossless WebP (apps/web lib/images/compressionPolicy.ts, owner 2026-11-29),
+/// so a screenshot is compressed once and keeps every pixel; a JPEG here would be compressed twice.
 enum ImageEncoder {
-    static let heicThreshold = 2 * 1024 * 1024
+    static let pngThreshold = 8 * 1024 * 1024
     static let maxBytes = 8 * 1024 * 1024
 
     struct Encoded: Sendable {
@@ -24,7 +26,7 @@ enum ImageEncoder {
                 if let heic = data(current, type: .jpeg, quality: 0.85), heic.count <= maxBytes { return Encoded(data: heic, type: .jpeg, pixelSize: size) }
             case .automatic:
                 if let png = data(current, type: .png) {
-                    if png.count <= heicThreshold { return Encoded(data: png, type: .png, pixelSize: size) }
+                    if png.count <= pngThreshold { return Encoded(data: png, type: .png, pixelSize: size) }
                     if let heic = data(current, type: .jpeg, quality: 0.85), heic.count <= maxBytes {
                         return Encoded(data: heic, type: .jpeg, pixelSize: size)
                     }

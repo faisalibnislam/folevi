@@ -115,6 +115,56 @@ struct HomeDashboardTests {
         #expect(demo.notes.contains { $0.folder?.id == "fld_trips" && $0.title == "Packing list" })
     }
 
+    /// Foli DNA of the week on a phone (the owner, 28 November 2026: long names ran past the card and the bottom chip
+    /// sat on the caption), with the owner's own long names, at the card widths of 320, 375 and 430 pt phones and a
+    /// wide column. Drawn to FOLEVI_HOME_OUT when set.
+    @Test func dnaCardPicturesAtPhoneWidths() async throws {
+        guard let path = ProcessInfo.processInfo.environment["FOLEVI_HOME_OUT"] else { return }
+        let out = URL(fileURLWithPath: path)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        _ = FoleviFonts.register()
+        let template = DemoEngine.graph.nodes[0]
+        func node(_ id: String, _ label: String) -> GraphNode {
+            var n = template
+            n.id = id
+            n.kind = "note"
+            n.label = label
+            n.folderId = nil
+            return n
+        }
+        let names = ["Web Design Artifacts", "In-house Products and Services", "Airly Studio Website Redesign Notes", "One Dashboard", "Company Structure", "Folevi"]
+        var graph = DemoEngine.graph
+        graph.nodes = [node("hub", "Airly Studio Website Launch Plan")] + names.enumerated().map { node("n\($0.offset)", $0.element) }
+        graph.edges = names.indices.map { GraphEdge(source: "hub", target: "n\($0)", kind: "link", inferred: false, createdAt: 1000) }
+        let week = HomeDnaWeek.of(graph, now: Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(week.hub?.id == "hub" && week.around.count == 6)
+        for (width, height) in [(CGFloat(296), CGFloat(260)), (351, 260), (406, 260), (560, 288)] {
+            for scheme in [ColorScheme.light, .dark] {
+                let root = HomeDnaMap(week: week, height: height, folderColor: { _ in .gray }, open: { _ in })
+                    .padding(12)
+                    .frame(width: width + 24)
+                    .environment(\.colorScheme, scheme)
+                    .background(MacLook.Colors.container)
+                let view = NSHostingView(rootView: root)
+                let size = view.fittingSize
+                view.frame = CGRect(origin: .zero, size: size)
+                let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+                window.contentView = view
+                window.setFrameOrigin(CGPoint(x: -20000, y: -20000))
+                window.orderFrontRegardless()
+                for _ in 0..<4 {
+                    view.layoutSubtreeIfNeeded()
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                if let image = DnaSnapshotTests.image(view, scale: 2), let data = DnaSnapshotTests.png(image) {
+                    try? data.write(to: out.appendingPathComponent("dna-\(Int(width))-\(scheme == .dark ? "dark" : "light").png"))
+                }
+                window.orderOut(nil)
+            }
+        }
+    }
+
     @Test func homePictures() async throws {
         guard let path = ProcessInfo.processInfo.environment["FOLEVI_HOME_OUT"] else { return }
         let out = URL(fileURLWithPath: path)

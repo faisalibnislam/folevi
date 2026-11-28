@@ -15,6 +15,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 ## Next steps
 
 - The owner tries the native build from TestFlight.
+- Performance pass (branch `claude/native-perf`, 2026-11-28, not merged): a library on the device is watched by vnode sources with the scan backing off to 5 minutes; note page controllers are kept to the 8 most recent; bridge bodies are capped at 128 MB and 60 s. Built for the Simulator; not tried with a real library or on a device: open and close many notes, edit a device library's files from the Files app (the 5-minute scan still finds edits made in place).
 - The next upload needs a build above 107 (`setBuild` in `scripts/version.mjs`; `version.mjs build` alone counts up from `version.json`); the 1.8.79 release expects 108.
 
 Detail from before 2026-11-26 is in `handoff/archive/` (search it for this area's name); nothing there is kept up to date.

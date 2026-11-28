@@ -25,6 +25,11 @@ export const DEFAULT_RATE_RULES = {
   /** Bulk note actions (move, star, archive, trash, restore, delete, empty Trash); each call is up to 50 notes. */
   bulk: { limit: 60, windowMs: 60_000 },
   upload: { limit: 120, windowMs: 60 * 60_000 },
+  /**
+   * Uploads made by an import (Settings > Import, Apple Notes), per person: a library's pictures and files come
+   * in by the thousand, which `upload` would stop after 120 (storage quotas still apply).
+   */
+  importUpload: { limit: 6000, windowMs: 60 * 60_000 },
   // Text found in files and drawings, saved for search (convex/fileText.ts): a note full of PDFs opened once.
   fileText: { limit: 600, windowMs: 60 * 60_000 },
   comment: { limit: 120, windowMs: 60_000 },

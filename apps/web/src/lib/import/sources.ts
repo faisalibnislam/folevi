@@ -41,6 +41,16 @@ export interface ImportDoc {
   /** Tag names to put on it. */
   tags?: string[];
   warnings: { message: string }[];
+  /**
+   * Importing a library again (Apple Notes): the note's key at its source, its last change there, which of its
+   * attachments each image or file src is, and how many attachments couldn't come (imports.importText).
+   */
+  importKey?: string;
+  importModified?: number;
+  attachmentKeys?: Record<string, string>;
+  missingAttachments?: number;
+  /** Reads what the page needs just before it's imported (Apple Notes' attachments), so a batch never holds them all at once. */
+  prepare?: () => Promise<void>;
 }
 
 export class ImportSourceError extends Error {}

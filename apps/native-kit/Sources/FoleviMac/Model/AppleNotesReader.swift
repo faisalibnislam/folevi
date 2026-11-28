@@ -9,6 +9,12 @@
 // and can stop between batches. Locked notes can't be read: the scan counts them and leaves them out. The web's
 // importer (apps/web/src/lib/import/appleNotes.ts) turns it all into pages.
 //
+// Every attachment comes, whatever its size: each one's type is read from its bytes (Notes saves some without an
+// extension), pictures browsers can't show (HEIC, TIFF, ...) become JPEG, a picture past what Folevi shows
+// (40 megapixels, 18 MB) is scaled down to fit, and a file past 16 MB isn't sent as base64 but kept for the
+// importer to fetch (AppleNotesStaging). Each attachment carries Notes' own id, so importing again can tell
+// which a page already holds.
+//
 // Every Apple Event goes out from one serial queue, off the main thread.
 #if os(macOS)
 import AppKit
@@ -40,18 +46,26 @@ public final class AppleNotesReader: @unchecked Sendable {
     /// One attachment, saved out of Notes: its file (base64), or a web link's address, or why Notes didn't hand it over.
     public struct Attachment: Sendable, Codable, Equatable {
         public var name: String
+        /// Notes' own id for it (x-coredata://.../ICAttachment/...).
+        public var id: String?
         public var cid: String?
         public var url: String?
         public var mime: String?
         public var data: String?
+        /// A big file kept for the importer to fetch (app://folevi/_import/...), instead of `data`.
+        public var src: String?
+        public var size: Int?
         public var error: String?
 
-        public init(name: String, cid: String? = nil, url: String? = nil, mime: String? = nil, data: String? = nil, error: String? = nil) {
+        public init(name: String, id: String? = nil, cid: String? = nil, url: String? = nil, mime: String? = nil, data: String? = nil, src: String? = nil, size: Int? = nil, error: String? = nil) {
             self.name = name
+            self.id = id
             self.cid = cid
             self.url = url
             self.mime = mime
             self.data = data
+            self.src = src
+            self.size = size
             self.error = error
         }
     }
@@ -80,6 +94,11 @@ public final class AppleNotesReader: @unchecked Sendable {
 
     /// Bytes of attachments one read hands back (at least one note always comes, whatever its size).
     static let readBudget = 48 * 1024 * 1024
+    /// Past this, an attachment waits in AppleNotesStaging for the importer to fetch rather than going as base64.
+    static let stageOver = 16 * 1024 * 1024
+    /// The biggest picture Folevi shows as a picture (the server's limits are 50 megapixels and 20 MB).
+    static let maxImagePixels = 40_000_000
+    static let maxImageBytes = 18 * 1024 * 1024
 
     public struct Failure: Error, Sendable, LocalizedError {
         public var code: String
@@ -96,8 +115,11 @@ public final class AppleNotesReader: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.folevi.apple-notes", qos: .userInitiated)
     private var app: SBApplication?
     private let errors = ErrorCatcher()
+    let staging: AppleNotesStaging
 
-    public init() {}
+    public init(staging: AppleNotesStaging = .shared) {
+        self.staging = staging
+    }
 
     /// Opens System Settings at Privacy & Security > Automation.
     @MainActor
@@ -143,7 +165,9 @@ public final class AppleNotesReader: @unchecked Sendable {
     // MARK: Reading
 
     public func scan() async throws -> Scan {
-        try await onQueue { try self.scanNow() }
+        // A new import: files an earlier one left for fetching go.
+        staging.discardAll()
+        return try await onQueue { try self.scanNow() }
     }
 
     public func read(ids: [String]) async throws -> Read {
@@ -245,6 +269,8 @@ public final class AppleNotesReader: @unchecked Sendable {
     }
 
     private func readNow(_ ids: [String]) throws -> Read {
+        // The batch before this one is in Folevi by now: its big files have been fetched.
+        staging.discardAll()
         let app = try application()
         let all = try elements(app, "notes")
         var out = Read(notes: [], missing: [])
@@ -269,41 +295,37 @@ public final class AppleNotesReader: @unchecked Sendable {
         return out
     }
 
-    /// Every attachment of a note: names, content ids and web links in one Apple Event each, then each file saved
-    /// out of Notes into a temporary folder, read, and the folder removed.
+    /// Every attachment of a note: names, ids, content ids and web links in one Apple Event each, then each file
+    /// saved out of Notes into a temporary folder, read (or kept for fetching when big), and the folder removed.
     private func attachments(of note: SBObject) throws -> [Attachment] {
         let list = try elements(note, "attachments")
         let names = try get(list, "name", as: [Any].self) ?? []
         guard !names.isEmpty else { return [] }
+        let ids = (try? get(list, "id", as: [Any].self)) ?? []
         let cids = (try? get(list, "contentIdentifier", as: [Any].self)) ?? []
         let urls = (try? get(list, "URL", as: [Any].self)) ?? []
         var out: [Attachment] = []
         for i in 0..<names.count {
             let name = names[i] as? String ?? ""
+            let id = (i < ids.count ? ids[i] as? String : nil).flatMap { $0.isEmpty ? nil : $0 }
             let cid = (i < cids.count ? cids[i] as? String : nil).flatMap { $0.isEmpty ? nil : $0 }
             let url = (i < urls.count ? urls[i] as? String : nil).flatMap { $0.isEmpty ? nil : $0 }
-            var a = Attachment(name: name, cid: cid, url: url)
-            if url == nil {
-                if let item = list.object(at: i) as? SBObject {
-                    do {
-                        let (data, fileName) = try save(item, name: name)
-                        let type = UTType(filenameExtension: (fileName as NSString).pathExtension)
-                        var mime = type?.preferredMIMEType ?? "application/octet-stream"
-                        var bytes = data
-                        // Pictures in formats the web can't show (HEIC, TIFF, ...) come as JPEG, so they show.
-                        if let type, type.conforms(to: .image), !["image/png", "image/jpeg", "image/gif", "image/webp"].contains(mime), let jpeg = Self.jpeg(data) {
-                            bytes = jpeg
-                            mime = "image/jpeg"
-                            a.name = ((name.isEmpty ? fileName : name) as NSString).deletingPathExtension + ".jpg"
-                        }
-                        if a.name.isEmpty { a.name = fileName }
-                        a.mime = mime
-                        a.data = bytes.base64EncodedString()
-                    } catch let f as Failure where f.code == "denied" || f.code == "unavailable" {
-                        throw f
-                    } catch {
-                        if url == nil { a.error = (error as? Failure)?.message ?? error.localizedDescription }
-                    }
+            var a = Attachment(name: name, id: id, cid: cid, url: url)
+            if url == nil, let item = list.object(at: i) as? SBObject {
+                let dir = FileManager.default.temporaryDirectory.appendingPathComponent("folevi-apple-notes-\(UUID().uuidString)", isDirectory: true)
+                defer { try? FileManager.default.removeItem(at: dir) }
+                do {
+                    let file = try save(item, name: name, into: dir)
+                    let ready = try Self.prepare(file: file, name: name, staging: staging)
+                    a.name = ready.name
+                    a.mime = ready.mime
+                    a.size = ready.size
+                    a.data = ready.data?.base64EncodedString()
+                    a.src = ready.src
+                } catch let f as Failure where f.code == "denied" || f.code == "unavailable" {
+                    throw f
+                } catch {
+                    a.error = (error as? Failure)?.message ?? error.localizedDescription
                 }
             }
             out.append(a)
@@ -311,16 +333,11 @@ public final class AppleNotesReader: @unchecked Sendable {
         return out
     }
 
-    /// Biggest attachment Folevi takes out of Notes.
-    static let maxAttachment = 512 * 1024 * 1024
-
-    /// Notes' `save` command (Cocoa's standard suite) on one attachment, into a fresh temporary folder.
-    private func save(_ item: SBObject, name: String) throws -> (Data, String) {
+    /// Notes' `save` command (Cocoa's standard suite) on one attachment, into `dir`: the file it wrote.
+    private func save(_ item: SBObject, name: String, into dir: URL) throws -> URL {
         let selector = Selector(("saveIn:as:"))
         guard item.responds(to: selector) else { throw Failure(code: "failed", message: "This version of Apple Notes can’t save its attachments") }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("folevi-apple-notes-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
         let target = dir.appendingPathComponent(Self.safeFileName(name))
         errors.last = nil
         _ = item.perform(selector, with: target, with: nil)
@@ -331,13 +348,90 @@ public final class AppleNotesReader: @unchecked Sendable {
         // Notes may add its own extension: take whatever it wrote.
         let written = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])) ?? []
         guard let file = written.first else { throw Failure(code: "failed", message: "Notes didn’t save it") }
+        return file
+    }
+
+    /// An attachment as the importer gets it: its name, real type and size, and its bytes or (big) its address.
+    struct Prepared: Equatable {
+        var name: String
+        var mime: String
+        var size: Int
+        var data: Data?
+        var src: String?
+    }
+
+    /// A saved attachment, ready for the importer: a package zipped, the type read from the bytes when the name
+    /// doesn't say, a picture made one browsers show (JPEG when it isn't PNG, JPEG, GIF or WebP, scaled down past
+    /// Folevi's limits), and anything past `stageOver` kept in `staging` for fetching. No size limit.
+    static func prepare(file: URL, name: String, staging: AppleNotesStaging?, stageOver: Int = stageOver) throws -> Prepared {
+        var file = file
+        var displayName = name.isEmpty ? file.lastPathComponent : name
         let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         if values?.isRegularFile != true {
             // A package (a Pages or Keynote file): kept as a ZIP so nothing inside is lost.
-            return (try Self.zip(file), file.lastPathComponent + ".zip")
+            let zipped = file.deletingLastPathComponent().appendingPathComponent(file.lastPathComponent + ".zip")
+            try zip(file).write(to: zipped)
+            file = zipped
+            displayName = (name.isEmpty ? file.deletingPathExtension().lastPathComponent : name) + ".zip"
         }
-        if let size = values?.fileSize, size > Self.maxAttachment { throw Failure(code: "failed", message: "it’s over 512 MB") }
-        return (try Data(contentsOf: file), file.lastPathComponent)
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let type = fileType(file)
+        if let type, type.conforms(to: .image), size <= 1024 * 1024 * 1024, let original = try? Data(contentsOf: file), let shown = webImage(original) {
+            let mime = shown.mime
+            if shown.data != original || mime != (type.preferredMIMEType ?? "") {
+                displayName = (displayName as NSString).deletingPathExtension + (mime == "image/jpeg" ? ".jpg" : "." + (type.preferredFilenameExtension ?? "img"))
+            }
+            if let staging, shown.data.count > stageOver {
+                return Prepared(name: displayName, mime: mime, size: shown.data.count, data: nil, src: try staging.store(shown.data))
+            }
+            return Prepared(name: displayName, mime: mime, size: shown.data.count, data: shown.data, src: nil)
+        }
+        let mime = type?.preferredMIMEType ?? "application/octet-stream"
+        if let staging, size > stageOver {
+            return Prepared(name: displayName, mime: mime, size: size, data: nil, src: try staging.adopt(file))
+        }
+        return Prepared(name: displayName, mime: mime, size: size, data: try Data(contentsOf: file), src: nil)
+    }
+
+    /// A file's type: what its bytes say for pictures and unnamed files, else its extension's.
+    static func fileType(_ file: URL) -> UTType? {
+        let byName = UTType(filenameExtension: file.pathExtension)
+        var head = Data()
+        if let h = try? FileHandle(forReadingFrom: file) {
+            head = (try? h.read(upToCount: 64)) ?? Data()
+            try? h.close()
+        }
+        if let sniffed = sniffType(head) {
+            // The bytes win for pictures (a ".png" that is really HEIC) and when the name says nothing useful.
+            if byName == nil || byName == .data || sniffed.conforms(to: .image) || byName?.conforms(to: .image) == true { return sniffed }
+        }
+        return byName
+    }
+
+    /// The type a file's first bytes say: the picture formats Notes keeps, PDF, ZIP and the audio and video it records.
+    static func sniffType(_ b: Data) -> UTType? {
+        let bytes = [UInt8](b.prefix(64))
+        func at(_ i: Int, _ sig: [UInt8]) -> Bool { bytes.count >= i + sig.count && Array(bytes[i..<(i + sig.count)]) == sig }
+        func text(_ i: Int, _ n: Int) -> String { bytes.count >= i + n ? String(decoding: bytes[i..<(i + n)], as: UTF8.self) : "" }
+        if at(0, [0x89, 0x50, 0x4E, 0x47]) { return .png }
+        if at(0, [0xFF, 0xD8, 0xFF]) { return .jpeg }
+        if at(0, [0x47, 0x49, 0x46, 0x38]) { return .gif }
+        if text(0, 4) == "RIFF", text(8, 4) == "WEBP" { return .webP }
+        if text(0, 4) == "RIFF", text(8, 4) == "WAVE" { return .wav }
+        if at(0, [0x49, 0x49, 0x2A, 0x00]) || at(0, [0x4D, 0x4D, 0x00, 0x2A]) { return .tiff }
+        if at(0, [0x42, 0x4D]) { return .bmp }
+        if text(0, 4) == "%PDF" { return .pdf }
+        if at(0, [0x50, 0x4B, 0x03, 0x04]) { return .zip }
+        if text(4, 4) == "ftyp" {
+            let brand = text(8, 4).lowercased()
+            if ["heic", "heix", "hevc", "hevx", "heim", "heis"].contains(brand) { return .heic }
+            if ["mif1", "msf1", "heif"].contains(brand) { return .heif }
+            if brand == "avif" { return UTType("public.avif") ?? .image }
+            if brand.hasPrefix("m4a") { return .mpeg4Audio }
+            if brand == "qt  " { return .quickTimeMovie }
+            return .mpeg4Movie
+        }
+        return nil
     }
 
     static func safeFileName(_ name: String) -> String {
@@ -361,7 +455,7 @@ public final class AppleNotesReader: @unchecked Sendable {
     /// Notes' images in formats the web can't show (HEIC, TIFF, ...) as JPEG, so they come along.
     static func webImages(_ html: String) -> String {
         guard html.contains("data:image/") else { return html }
-        let pattern = #"data:image/(heic|heif|tiff|bmp|jp2|x-[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)"#
+        let pattern = #"data:image/(heic|heif|tiff|bmp|jp2|avif|x-[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return html }
         let ns = html as NSString
         var result = ""
@@ -369,8 +463,8 @@ public final class AppleNotesReader: @unchecked Sendable {
         for m in regex.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
             result += ns.substring(with: NSRange(location: last, length: m.range.location - last))
             let b64 = ns.substring(with: m.range(at: 2))
-            if let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), let jpeg = jpeg(data) {
-                result += "data:image/jpeg;base64," + jpeg.base64EncodedString()
+            if let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), let shown = webImage(data), shown.mime == "image/jpeg" {
+                result += "data:image/jpeg;base64," + shown.data.base64EncodedString()
             } else {
                 result += ns.substring(with: m.range)
             }
@@ -380,12 +474,51 @@ public final class AppleNotesReader: @unchecked Sendable {
         return result
     }
 
-    static func jpeg(_ data: Data) -> Data? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+    /// A picture as browsers show it: PNG, JPEG, GIF and WebP within Folevi's limits as they are; anything else,
+    /// or anything bigger, as a JPEG (upright, scaled down to `maxPixels` and under `maxBytes`). Nil when the bytes
+    /// aren't a picture ImageIO reads.
+    static func webImage(_ data: Data, maxPixels: Int = maxImagePixels, maxBytes: Int = maxImageBytes) -> (data: Data, mime: String)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+        let height = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+        guard width > 0, height > 0 else { return nil }
+        let type = (CGImageSourceGetType(source) as String?).flatMap { UTType($0) }
+        let web: [UTType: String] = [.png: "image/png", .jpeg: "image/jpeg", .gif: "image/gif", .webP: "image/webp"]
+        if let type, let mime = web[type], width * height <= maxPixels, data.count <= maxBytes { return (data, mime) }
+        var side = max(width, height)
+        if width * height > maxPixels { side = Int(Double(side) * (Double(maxPixels) / Double(width * height)).squareRoot()) }
+        for _ in 0..<6 {
+            for quality in [0.85, 0.7, 0.55] {
+                if let jpeg = jpeg(source, maxSide: side, quality: quality), jpeg.count <= maxBytes { return (jpeg, "image/jpeg") }
+            }
+            side = Int(Double(side) * 0.75)
+        }
+        return nil
+    }
+
+    /// The first image of `source` as a JPEG, upright (its orientation applied), its longer side at most `maxSide`.
+    static func jpeg(_ source: CGImageSource, maxSide: Int, quality: Double) -> Data? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, maxSide),
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         let out = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+
+    /// A picture's bytes as a JPEG (any format ImageIO reads), or nil.
+    static func jpeg(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let side = max((props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0, (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0)
+        guard side > 0 else { return nil }
+        return jpeg(source, maxSide: side, quality: 0.85)
     }
 }
 

@@ -25,14 +25,26 @@ struct DataSettings: View {
     @State private var exportNote: String?
     @State private var notesTask: Task<Void, Never>?
     @State private var notesDenied = false
+    /// The progress bar: where the import is, its clock for the time estimate, what it counts, Stop, the summary.
+    @State private var step: ImportProgress?
+    @State private var clock: ImportClock?
+    @State private var noun = (one: "page", many: "pages")
+    @State private var stopping = false
+    @State private var summary: String?
+    @State private var fileTask: Task<Void, Never>?
     @Environment(\.colorScheme) private var scheme
 
     struct Result: Decodable, Identifiable {
         struct Warning: Decodable { var line: Int?; var message: String }
         var name: String, id: String?, warnings: [Warning], error: String?, images: Int?
         var files: Int?
+        /// What an import did with a page it made before (Apple Notes): "created", "updated", "merged", "unchanged".
+        var outcome: String?
         var key: String { "\(name)|\(id ?? "")|\(error ?? "")" }
     }
+
+    /// What the engine says about the import going in (data.import / data.importAppleNotes with progress: true).
+    struct EngineStep: Decodable { var done: Int; var total: Int; var folder: String? }
 
     private var whereName: String { workspace?.name ?? "Personal" }
 
@@ -45,7 +57,6 @@ struct DataSettings: View {
                         SButton("Import a folder…", icon: .folderUp, iconSize: 14) { pick(folder: true) }.disabled(importing)
                         #if os(macOS)
                         SButton("Import from Apple Notes…", icon: .notebookText, iconSize: 14) { importAppleNotes() }.disabled(importing)
-                        if notesTask != nil { SButton("Stop") { notesTask?.cancel() } }
                         #endif
                     }
                     #if os(macOS)
@@ -61,7 +72,11 @@ struct DataSettings: View {
                     #endif
                     // (Only while there is progress to show: its room under the buttons made this card's bottom
                     // padding larger than its top and than the other cards'.)
-                    if !progress.isEmpty { SText(progress, "progress").padding(.top, SettingsStyle.pair("progress").light.margin.top) }
+                    if importing {
+                        ImportProgressView(progress: step, clock: clock, one: noun.one, many: noun.many, status: progress, stopping: stopping, onStop: (notesTask != nil || fileTask != nil) ? { stop() } : nil)
+                    } else if let summary {
+                        SText(summary, "progress").padding(.top, SettingsStyle.pair("progress").light.margin.top)
+                    }
                     if !results.isEmpty { resultList.padding(.top, 12) }
                 }
             }
@@ -99,9 +114,10 @@ struct DataSettings: View {
                     }
                     if let n = r.images, n > 0 { SText(n == 1 ? "1 image uploaded" : "\(n) images uploaded", "progress") }
                     if let n = r.files, n > 0 { SText(n == 1 ? "1 attachment uploaded" : "\(n) attachments uploaded", "progress") }
+                    if let o = r.outcome, let line = Self.outcomeLine[o] { SText(line, "progress") }
                     if !r.warnings.isEmpty {
                         ForEach(Array(r.warnings.enumerated()), id: \.offset) { _, w in SText("• \(w.line.map { "Line \($0): " } ?? "")\(w.message)", "progress") }
-                    } else if r.id != nil {
+                    } else if r.id != nil, r.outcome == nil || r.outcome == "created" {
                         SText("Imported without changes.", "progress")
                     }
                 }
@@ -110,6 +126,49 @@ struct DataSettings: View {
                 .webBox(SettingsStyle.pair("card"))
             }
         }
+    }
+
+    /// What an import did with a page it had made before (the web's DataSection says the same).
+    static let outcomeLine = ["updated": "Updated with the note’s changes in Apple Notes", "merged": "Kept your edits and added what was missing", "unchanged": "Already up to date"]
+
+    /// Starts the bar for a new import.
+    private func startProgress(one: String, many: String) {
+        step = nil
+        clock = nil
+        stopping = false
+        summary = nil
+        noun = (one, many)
+    }
+
+    /// Where the import is now (moves only forward).
+    private func moved(_ p: ImportProgress) {
+        let now = Date().timeIntervalSince1970
+        if clock == nil { clock = ImportClock(done: p.done, at: now) }
+        clock?.step(p.done, at: now)
+        if let s = step, p.done < s.done, p.total == s.total { return }
+        step = p
+    }
+
+    /// Stop: the import ends after the page going in now; what's imported stays.
+    private func stop() {
+        stopping = true
+        notesTask?.cancel()
+        let key: SettingsRunKey = notesTask != nil ? .dataImportAppleNotes : .dataImport
+        Task { _ = try? await model.client.command(.settingsRun(key: key, args: ["cancel": .bool(true)])) }
+    }
+
+    /// Asks the engine, twice a second while `work` runs, where the import it's running is.
+    private func watching<T>(_ key: SettingsRunKey, _ work: () async -> T) async -> T {
+        let poll = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let r = try? await model.client.command(.settingsRun(key: key, args: ["progress": .bool(true)])),
+                      case .object(let o) = r.data, let s = o["step"]?.decoded(EngineStep.self) else { continue }
+                moved(ImportProgress(done: s.done, total: s.total, folder: s.folder))
+            }
+        }
+        defer { poll.cancel() }
+        return await work()
     }
 
     private func pick(folder: Bool) {
@@ -149,34 +208,42 @@ struct DataSettings: View {
         guard !files.isEmpty else { return }
         importing = true
         results = []
+        startProgress(one: "page", many: "pages")
         progress = "Reading files…"
-        Task {
+        fileTask = Task {
+            defer { fileTask = nil }
             var args: [String: JSONValue] = ["files": Self.payload(files)]
             if let w = workspace { args["workspaceId"] = .string(w.id) }
-            progress = files.count == 1 ? "Importing \(files[0].0.lastPathComponent)…" : "Importing \(files.count) files…"
-            let r = await model.run(.dataImport, args, quiet: true)
+            progress = files.count == 1 ? "Reading \(files[0].0.lastPathComponent)…" : "Reading \(files.count) files…"
+            let r = await watching(.dataImport) { await model.run(.dataImport, args, quiet: true) }
             progress = ""
             importing = false
             guard case .object(let o)? = r else { return }
             if case .array(let notes)? = o["notes"] { for case .string(let n) in notes { model.frame.toast(n) } }
             results = o["results"]?.decoded([Result].self) ?? []
-            if case .string(let m)? = o["message"] { model.frame.toast(m, tone: o["allOk"] == .bool(true) ? .success : .error) }
+            if case .string(let m)? = o["message"] {
+                summary = m
+                model.frame.toast(m, tone: o["allOk"] == .bool(true) ? .success : .error)
+            }
         }
     }
 
     #if os(macOS)
-    /// Apple Notes: asks once for permission, finds every note, then reads and imports 20 at a time (the engine
-    /// runs the web's importer on each batch) until done or Stop.
+    /// Apple Notes: asks once for permission, finds every note, leaves out the ones an earlier import holds as
+    /// they are now (the engine asks Folevi), then reads and imports the rest 20 at a time (the engine runs the
+    /// web's importer on each batch, the bar following it note by note) until done or Stop. Imported notes stay.
     private func importAppleNotes() {
         importing = true
         results = []
         notesDenied = false
+        startProgress(one: "note", many: "notes")
         progress = "Asking Apple Notes…"
         notesTask = Task {
             defer {
                 importing = false
                 progress = ""
                 notesTask = nil
+                stopping = false
             }
             let reader = AppleNotesReader.shared
             switch await reader.access(ask: true) {
@@ -190,13 +257,23 @@ struct DataSettings: View {
                 let scan = try await reader.scan()
                 let total = scan.notes.count
                 var all: [Result] = []
-                var queue = scan.notes[...]
-                var done = 0
+                // Notes an earlier import holds as they are now aren't read again.
+                progress = "Checking which notes are already in Folevi…"
+                var planArgs: [String: JSONValue] = ["refs": .array(scan.notes.map(Self.json))]
+                if let w = workspace { planArgs["workspaceId"] = .string(w.id) }
+                var skip = Set<String>()
+                if case .object(let o)? = await model.run(.dataImportAppleNotes, planArgs, quiet: true), case .array(let ids)? = o["skip"] {
+                    for case .string(let id) in ids { skip.insert(id) }
+                }
+                var queue = scan.notes.filter { !skip.contains($0.id) }[...]
+                var done = scan.notes.count - queue.count
+                let unchanged = done
+                moved(ImportProgress(done: done, total: total, folder: queue.first?.folder.last))
                 // The first call also makes every Notes folder, empty ones too.
                 var folders: JSONValue? = .array(scan.folders.map { .array($0.map { .string($0) }) })
                 while (!queue.isEmpty || folders != nil), !Task.isCancelled {
                     let refs = Array(queue.prefix(20))
-                    progress = total == 0 ? "Making folders…" : "Importing notes from \(done + 1) of \(total)…"
+                    progress = total == 0 ? "Making folders…" : "Reading notes from Apple Notes…"
                     let read = refs.isEmpty ? AppleNotesReader.Read(notes: [], missing: []) : try await reader.read(ids: refs.map(\.id))
                     var bodies: [String: AppleNotesReader.Body] = [:]
                     for b in read.notes { bodies[b.id] = b }
@@ -217,19 +294,22 @@ struct DataSettings: View {
                     queue = queue.dropFirst(handled)
                     if Task.isCancelled { break }
                     if !notes.isEmpty || folders != nil {
-                        var args: [String: JSONValue] = ["notes": .array(notes)]
+                        var args: [String: JSONValue] = ["notes": .array(notes), "offset": .number(Double(done + handled - notes.count)), "total": .number(Double(total))]
                         if let folders { args["folders"] = folders }
                         if let w = workspace { args["workspaceId"] = .string(w.id) }
-                        if case .object(let o)? = await model.run(.dataImportAppleNotes, args, quiet: true) { all += o["results"]?.decoded([Result].self) ?? [] }
+                        let r = await watching(.dataImportAppleNotes) { await model.run(.dataImportAppleNotes, args, quiet: true) }
+                        if case .object(let o)? = r { all += o["results"]?.decoded([Result].self) ?? [] }
                         folders = nil
                     }
                     results = all
                     done += handled
+                    moved(ImportProgress(done: done, total: total, folder: queue.first?.folder.last))
                 }
-                let ok = all.filter { $0.id != nil }.count
-                var line = Task.isCancelled ? "Stopped: imported \(ok) of \(total) notes" : "Imported \(ok) of \(total) notes from Apple Notes"
-                if scan.locked > 0 { line += "; \(scan.locked) locked \(scan.locked == 1 ? "note" : "notes") skipped (remove \(scan.locked == 1 ? "its lock" : "their locks") in Notes to import \(scan.locked == 1 ? "it" : "them"))" }
-                model.frame.toast(line, tone: !Task.isCancelled && ok == all.count ? .success : .error)
+                var tally = ImportTally(unchanged: unchanged)
+                for r in all { tally.add(outcome: r.outcome, ok: r.id != nil) }
+                let line = tally.summary(total: total, cancelled: Task.isCancelled || stopping, locked: scan.locked)
+                summary = line
+                model.frame.toast(line, tone: !Task.isCancelled && !stopping && tally.failed == 0 ? .success : .error)
             } catch let f as AppleNotesReader.Failure where f.code == "denied" {
                 notesDenied = true
             } catch {
@@ -238,16 +318,26 @@ struct DataSettings: View {
         }
     }
 
+    /// A scanned note as the engine's plan asks about it (no body).
+    nonisolated static func json(_ r: AppleNotesReader.NoteRef) -> JSONValue {
+        var o: [String: JSONValue] = ["id": .string(r.id), "title": .string(r.title), "folder": .array(r.folder.map { .string($0) })]
+        if let m = r.modified { o["modified"] = .number(m) }
+        return .object(o)
+    }
+
     nonisolated static func json(_ r: AppleNotesReader.NoteRef, _ b: AppleNotesReader.Body) -> JSONValue {
         var o: [String: JSONValue] = [
             "id": .string(r.id), "title": .string(r.title), "html": .string(b.html),
             "folder": .array(r.folder.map { .string($0) }),
             "attachments": .array(b.attachments.map { a in
                 var o: [String: JSONValue] = ["name": .string(a.name)]
+                if let v = a.id { o["id"] = .string(v) }
                 if let v = a.cid { o["cid"] = .string(v) }
                 if let v = a.url { o["url"] = .string(v) }
                 if let v = a.mime { o["mime"] = .string(v) }
                 if let v = a.data { o["data"] = .string(v) }
+                if let v = a.src { o["src"] = .string(v) }
+                if let v = a.size { o["size"] = .number(Double(v)) }
                 if let v = a.error { o["error"] = .string(v) }
                 return .object(o)
             }),

@@ -12,8 +12,10 @@ import { ActionRow, IosRow, IosSection, IosText, Subscreen } from "@/components/
 import { RowIcon } from "@/components/iphone/Grouped";
 import { Button } from "@/components/ui/Button";
 import { useToast, errorMessage } from "@/components/ui/Toast";
-import { importFiles, type ImportResult as Result } from "@/lib/import/run";
+import { importFiles, type ImportResult as Result, type ImportStep } from "@/lib/import/run";
 import { appleNotesSummary, importAppleNotes } from "@/lib/import/appleNotes";
+import { ImportClock } from "@/lib/import/progress";
+import { ImportProgress } from "./ImportProgress";
 import { Card } from "./Card";
 import { EmailToNoteCard } from "./EmailToNote";
 import { SaveFromAnywhereCard } from "./SaveFromAnywhere";
@@ -21,6 +23,9 @@ import { MoveBetweenModes } from "@/components/migrate/MoveBetweenModes";
 import { TakeoutCard } from "@/components/places/TakeoutCard";
 
 
+
+/** What an import did with a page it had made before (Apple Notes). */
+const OUTCOME = { updated: "Updated with the note’s changes in Apple Notes", merged: "Kept your edits and added what was missing", unchanged: "Already up to date" } as const;
 
 /** Where to import into and export from: your Personal, or a team workspace (under that workspace's settings). */
 export type DataTarget = { kind: "personal" } | { kind: "workspace"; workspaceId: string; name: string };
@@ -41,6 +46,39 @@ export function DataSection({ target }: { target: DataTarget }) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [exportNote, setExportNote] = useState<string | null>(null);
+  // The progress bar: pages done of all (and the one going in), its clock for the time estimate, Stop, and the
+  // summary once it's done.
+  const [step, setStep] = useState<ImportStep | null>(null);
+  const clock = useRef<ImportClock | null>(null);
+  const importAbort = useRef<AbortController | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [summary, setSummary] = useState<string | null>(null);
+  const [noun, setNoun] = useState({ one: "page", many: "pages" });
+  const onStep = (s: ImportStep) => {
+    if (!clock.current) clock.current = new ImportClock(s.done);
+    clock.current.step(s.done);
+    setStep(s);
+  };
+  const startProgress = (n: { one: string; many: string }) => {
+    clock.current = null;
+    setStep(null);
+    setStopping(false);
+    setSummary(null);
+    setNoun(n);
+    const abort = new AbortController();
+    importAbort.current = abort;
+    return abort;
+  };
+  const endProgress = () => {
+    importAbort.current = null;
+    clock.current = null;
+    setStep(null);
+    setStopping(false);
+  };
+  const stop = () => {
+    setStopping(true);
+    importAbort.current?.abort();
+  };
   const iphone = useIphoneLook();
   const { navigate } = useAppRouter();
 
@@ -54,16 +92,20 @@ export function DataSection({ target }: { target: DataTarget }) {
     if (!files.length) return;
     setBusy(true);
     setResults([]);
-    const out = await importFiles(client, scope, files, { importText, createFolder, onProgress: setProgress, onResults: setResults, onNote: (m) => toast.show(m) });
+    const abort = startProgress({ one: "page", many: "pages" });
+    const out = await importFiles(client, scope, files, { importText, createFolder, onProgress: setProgress, onResults: setResults, onNote: (m) => toast.show(m), onStep, signal: abort.signal });
     setResults(out);
     setBusy(false);
     setProgress("");
+    endProgress();
     const ok = out.filter((r) => r.id).length;
-    toast.show(`Imported ${ok} of ${out.length} ${out.length === 1 ? "page" : "pages"}`, { tone: ok === out.length ? "success" : "error" });
+    const failed = out.length - ok;
+    const line = `${abort.signal.aborted ? "Stopped: imported" : "Imported"} ${ok.toLocaleString("en-US")} ${ok === 1 ? "page" : "pages"}${failed ? `, ${failed.toLocaleString("en-US")} failed` : ""}`;
+    setSummary(line);
+    toast.show(line, { tone: !abort.signal.aborted && !failed ? "success" : "error" });
   };
   // Apple Notes, in the Mac app only (foleviDesktop.appleNotes): Notes asks once to let Folevi read it.
   const appleNotes = typeof window !== "undefined" ? window.foleviDesktop?.appleNotes : undefined;
-  const notesAbort = useRef<AbortController | null>(null);
   const [notesDenied, setNotesDenied] = useState(false);
   const runAppleNotes = async () => {
     if (!appleNotes) return;
@@ -71,8 +113,7 @@ export function DataSection({ target }: { target: DataTarget }) {
     setBusy(true);
     setResults([]);
     setProgress("Asking Apple Notes…");
-    const abort = new AbortController();
-    notesAbort.current = abort;
+    const abort = startProgress({ one: "note", many: "notes" });
     try {
       const access = await appleNotes.access(true);
       if (access !== "granted") {
@@ -80,14 +121,16 @@ export function DataSection({ target }: { target: DataTarget }) {
         else toast.show(access === "unavailable" ? "Apple Notes isn’t on this Mac." : "Folevi wasn’t allowed to read Apple Notes.", { tone: "error" });
         return;
       }
-      const r = await importAppleNotes(client, scope, appleNotes, { importText, createFolder, onProgress: setProgress, onResults: setResults, signal: abort.signal });
+      const r = await importAppleNotes(client, scope, appleNotes, { importText, createFolder, onProgress: setProgress, onResults: setResults, onStep, signal: abort.signal });
       setResults(r.results);
       const ok = r.results.filter((x) => x.id).length;
-      toast.show(appleNotesSummary(r), { tone: !r.cancelled && ok === r.results.length ? "success" : "error" });
+      const line = appleNotesSummary(r);
+      setSummary(line);
+      toast.show(line, { tone: !r.cancelled && ok === r.results.length ? "success" : "error" });
     } catch (e) {
       toast.show(errorMessage(e), { tone: "error" });
     } finally {
-      notesAbort.current = null;
+      endProgress();
       setBusy(false);
       setProgress("");
     }
@@ -157,12 +200,18 @@ export function DataSection({ target }: { target: DataTarget }) {
           {inputs}
           <ActionRow label="Choose files" icon={<RowIcon><Upload /></RowIcon>} busy={busy ? "Importing…" : null} onClick={() => input.current?.click()} />
           <ActionRow label="Import a folder" icon={<RowIcon><FolderUp /></RowIcon>} disabled={busy} onClick={() => folderInput.current?.click()} />
-          {progress ? (
+          {busy && importAbort.current ? (
+            <IosText muted>
+              <ImportProgress step={step} clock={clock.current} noun={noun} status={progress} onStop={stop} stopping={stopping} />
+            </IosText>
+          ) : progress ? (
             <IosText muted>
               <span role="status" aria-live="polite">
                 {progress}
               </span>
             </IosText>
+          ) : summary ? (
+            <IosText muted>{summary}</IosText>
           ) : null}
           {results.length ? <IosRow label="Results" value={failed ? `${results.length - failed} imported, ${failed} failed` : `${results.length} imported`} screen="import-results" /> : null}
         </IosSection>
@@ -176,7 +225,7 @@ export function DataSection({ target }: { target: DataTarget }) {
                   r.error ? (
                     <span className="text-danger">{r.error}</span>
                   ) : (
-                    [r.images ? (r.images === 1 ? "1 image uploaded" : `${r.images} images uploaded`) : null, r.files ? (r.files === 1 ? "1 attachment uploaded" : `${r.files} attachments uploaded`) : null, ...r.warnings.map((w) => `${w.line ? `Line ${w.line}: ` : ""}${w.message}`)].filter(Boolean).join(" · ") || "Imported without changes."
+                    [r.images ? (r.images === 1 ? "1 image uploaded" : `${r.images} images uploaded`) : null, r.files ? (r.files === 1 ? "1 attachment uploaded" : `${r.files} attachments uploaded`) : null, r.outcome && r.outcome !== "created" ? OUTCOME[r.outcome] : null, ...r.warnings.map((w) => `${w.line ? `Line ${w.line}: ` : ""}${w.message}`)].filter(Boolean).join(" · ") || "Imported without changes."
                   )
                 }
                 onClick={r.id ? () => navigate(`/d/${r.id}`) : undefined}
@@ -215,7 +264,6 @@ export function DataSection({ target }: { target: DataTarget }) {
               <NotebookText size={14} aria-hidden /> Import from Apple Notes…
             </Button>
           ) : null}
-          {busy && notesAbort.current ? <Button onClick={() => notesAbort.current?.abort()}>Stop</Button> : null}
         </div>
         {appleNotes ? (
           <p className="mt-2 text-footnote text-muted">
@@ -230,9 +278,13 @@ export function DataSection({ target }: { target: DataTarget }) {
             </Button>
           </div>
         ) : null}
-        <p className="mt-2 text-footnote text-muted" role="status" aria-live="polite">
-          {progress}
-        </p>
+        {busy && importAbort.current ? (
+          <ImportProgress step={step} clock={clock.current} noun={noun} status={progress} onStop={stop} stopping={stopping} />
+        ) : (
+          <p className="mt-2 text-footnote text-muted" role="status" aria-live="polite">
+            {progress || summary}
+          </p>
+        )}
         {results.length ? (
           <ul className="mt-3 space-y-2 text-subheadline" aria-label="Import results">
             {results.map((r, i) => (
@@ -249,6 +301,7 @@ export function DataSection({ target }: { target: DataTarget }) {
                 </p>
                 {r.images ? <p className="text-footnote text-muted">{r.images === 1 ? "1 image uploaded" : `${r.images} images uploaded`}</p> : null}
                 {r.files ? <p className="text-footnote text-muted">{r.files === 1 ? "1 attachment uploaded" : `${r.files} attachments uploaded`}</p> : null}
+                {r.outcome && r.outcome !== "created" ? <p className="text-footnote text-muted">{OUTCOME[r.outcome]}</p> : null}
                 {r.warnings.length ? (
                   <ul className="mt-1 list-disc pl-5 text-footnote text-muted">
                     {r.warnings.map((w, j) => (
@@ -258,7 +311,7 @@ export function DataSection({ target }: { target: DataTarget }) {
                       </li>
                     ))}
                   </ul>
-                ) : r.id ? (
+                ) : r.id && (!r.outcome || r.outcome === "created") ? (
                   <p className="text-footnote text-muted">Imported without changes.</p>
                 ) : null}
               </li>

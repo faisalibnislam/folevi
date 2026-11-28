@@ -13,6 +13,9 @@ async function uploadSealedFile(u: Pick<PendingUpload, "documentId" | "filename"
   return await uploadSealed(u as PendingUpload);
 }
 
+/** Past this, an upload's bytes aren't read into memory to hash them (only an import's file is this big; convex/files.ts). */
+export const UNHASHED_UPLOAD_BYTES = 256 * 1024 * 1024;
+
 export async function sha256Hex(blob: Blob): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -25,7 +28,7 @@ export async function sha256Hex(blob: Blob): Promise<string> {
  */
 export async function uploadFileNow(
   client: FoleviClient,
-  input: { scope?: WireScope; blob: Blob; filename: string; mimeType: string; kind: "image" | "file" | "cover" | "attachment"; documentId?: string },
+  input: { scope?: WireScope; blob: Blob; filename: string; mimeType: string; kind: "image" | "file" | "cover" | "attachment"; documentId?: string; forImport?: boolean },
 ): Promise<string> {
   // Local mode: the bytes go straight into the library (no upload address, no server).
   const local = localApiOf(client);
@@ -40,11 +43,14 @@ export async function uploadFileNow(
     size: input.blob.size,
     mimeType: input.mimeType,
     kind: input.kind,
+    ...(input.forImport ? { forImport: true } : {}),
   });
   const res = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": input.mimeType }, body: input.blob });
   if (!res.ok) throw new Error(`The upload failed (${res.status}).`);
   const { storageId } = (await res.json()) as { storageId: string };
-  const result = await client.action(api.files.finalize, { intentId, storageId: storageId as never, sha256: await sha256Hex(input.blob) });
+  // A file too big to hash here in one piece (an import's): the server checks the checksum its storage recorded.
+  const sha256 = input.blob.size > UNHASHED_UPLOAD_BYTES ? "unchecked" : await sha256Hex(input.blob);
+  const result = await client.action(api.files.finalize, { intentId, storageId: storageId as never, sha256 });
   return result.fileId;
 }
 

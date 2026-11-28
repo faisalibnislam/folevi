@@ -3,7 +3,7 @@
 // is what makes local queries reactive (queryCache.ts). `LibraryStore` (store/libraryStore.ts) keeps the rows
 // in IndexedDB and the library folder (note files, the library index, history; packages/local-store) behind
 // this same interface; `MemoryStore` is the in-memory one used by tests and by development builds without a shell.
-import type { StudySchedule, WireBlock } from "@folevi/editor-schema";
+import type { ImportSource, StudySchedule, WireBlock } from "@folevi/editor-schema";
 import type { Doc } from "@/lib/convex/api";
 import type { LocalMutationCtx } from "./registry";
 import type { LibraryControl } from "./store/types";
@@ -70,6 +70,9 @@ export interface LocalDocument {
   lockedVia?: string | null;
   /** End-to-end encryption's replica of a workspace: who made the note (local mode's notes are all the owner's). */
   createdBy?: string;
+  /** The note in another app it was imported from, and that import (the server's documents.importKey and importSource; importSync.ts). */
+  importKey?: string;
+  importSource?: ImportSource;
 }
 
 /** A link from one of a note's blocks to another note (a page card, a page link, a synced block's content). */

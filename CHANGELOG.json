@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.9.85",
+      "build": 116,
+      "released": "2026-11-28T21:52:38+06:00",
+      "type": "patch",
+      "summary": "On iPhone and iPad the keyboard can always be put away.",
+      "fixed": [
+        "On iPhone and iPad the keyboard could stay up with no way to hide it. Done above the keyboard hides it now, and so does scrolling or tapping an empty part of Home.",
+        "Home's quick note on iPhone no longer leaves an empty space where its Save arrow goes."
+      ],
+      "tag": "v1.9.85"
+    },
+    {
       "version": "1.9.84",
       "build": 115,
       "released": "2026-11-28T20:44:33+06:00",

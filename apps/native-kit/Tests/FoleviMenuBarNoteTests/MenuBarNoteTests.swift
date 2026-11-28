@@ -173,18 +173,40 @@ struct DestinationTests {
         await until("relisted") { model.destination.folderName == "Ideas 2" }
     }
 
-    @Test func theMenuListsSpacesAndFolders() async {
+    @Test func thePickerBrowsesOneSpaceWithRecentFirst() async {
         let (model, _, _) = makeNote()
         model.refreshDestinations()
         await until("listed") { model.spaces != nil }
-        let menu = model.destinationMenu()
-        let titles = menu.items.map(\.title)
-        #expect(titles.contains("Ideas"))
-        #expect(titles.contains("Projects"))
-        #expect(menu.items.first { $0.title == "Later" }?.indentationLevel == 1)
-        #expect(menu.items.first { $0.title == "Drafts" }?.state == .on)
-        #expect(menu.items.last { $0.title == "Drafts" }?.isEnabled == false)
+        model.choose(NoteDestination(space: "ws_1", spaceName: "Studio", folderId: "fld_s", folderName: "Projects"))
+        let rows = DestinationSearch.rows(spaces: model.spaces ?? [], space: "personal", query: "", recents: model.recentDestinations)
+        #expect(rows.map(\.title) == ["Projects", "Drafts", "Ideas", "Later"])
+        #expect(rows[0].section == "Recent")
+        #expect(rows[0].path == "Studio")
+        #expect(rows.first { $0.title == "Later" }?.depth == 1)
         #expect(model.spaces?.first { $0.id == "ws_1" }?.imageUrl == "https://files/studio.png")
+        // A place picked again moves to the front, once.
+        model.choose(NoteDestination(space: "personal", spaceName: "Personal"))
+        model.choose(NoteDestination(space: "ws_1", spaceName: "Studio", folderId: "fld_s", folderName: "Projects"))
+        #expect(model.recentDestinations.map(\.folderId) == ["fld_s", nil])
+    }
+
+    @Test func searchFindsFoldersInEverySpaceWithWhereTheyAre() {
+        var many = (0..<300).map { NoteFolder(id: "f\($0)", name: "Folder \($0)", depth: 0) }
+        many.insert(NoteFolder(id: "c", name: "Clients", depth: 0), at: 0)
+        many.insert(NoteFolder(id: "acme", name: "Acme Corp", depth: 1), at: 1)
+        let spaces = [
+            NoteSpace(id: "personal", name: "Personal", kind: "personal", canEdit: true, folders: [NoteFolder(id: "p", name: "Corporate taxes", depth: 0)]),
+            NoteSpace(id: "ws", name: "Studio", kind: "workspace", canEdit: true, folders: many),
+            NoteSpace(id: "ro", name: "Read only", kind: "workspace", canEdit: false, folders: [NoteFolder(id: "r", name: "Corp archive", depth: 0)]),
+        ]
+        let hits = DestinationSearch.rows(spaces: spaces, space: nil, query: "corp", recents: [])
+        // Every word must match; a name that starts with it first; the read-only space's folder last.
+        #expect(hits.map(\.title) == ["Corporate taxes", "Acme Corp", "Corp archive"])
+        #expect(hits[1].path == "Studio › Clients")
+        #expect(hits.last?.enabled == false)
+        #expect(DestinationSearch.rows(spaces: spaces, space: nil, query: "studio drafts", recents: []).first?.kind == .drafts)
+        #expect(DestinationSearch.rows(spaces: spaces, space: nil, query: "folder", recents: []).count == DestinationSearch.searchLimit)
+        #expect(DestinationSearch.rows(spaces: spaces, space: nil, query: "zzz", recents: []).isEmpty)
     }
 
     @Test func thePanelMenuEndsWithFolevisItems() {

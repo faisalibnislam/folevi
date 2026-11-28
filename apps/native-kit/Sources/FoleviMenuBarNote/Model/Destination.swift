@@ -74,6 +74,9 @@ public struct MenuNotePayload: Sendable, Equatable {
     public var destination: NoteDestination
     public var text: String
     public var images: [MenuNoteImage]
+    public init(destination: NoteDestination, text: String, images: [MenuNoteImage]) {
+        self.destination = destination; self.text = text; self.images = images
+    }
 }
 
 /// The Mac app's side: a quiet page of its place that saves, lists folders and adds tasks, and its menus.

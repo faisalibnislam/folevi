@@ -16,9 +16,45 @@
 import AppKit
 import WebKit
 import FoleviMac
+import FoleviMenuBarNote
 
 @MainActor
 enum ChromeEval {
+    /// The menu bar note's saving without the panel (`cmd menuNote {"action": "save", "side": 2000}`): a note of a
+    /// made-up screenshot (random pixels, `side` points square) in Personal's Drafts, timed; "destinations" lists the
+    /// places; "eval" runs `script` in the quiet page.
+    static func menuNote(_ req: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
+        let host = MacMenuBarNote.shared
+        let t0 = Date()
+        let ms = { Int(Date().timeIntervalSince(t0) * 1000) }
+        Task { @MainActor in
+            do {
+                switch req["action"] as? String ?? "save" {
+                case "destinations":
+                    let spaces = try await host.destinations()
+                    done(["value": ["spaces": spaces.map(\.name), "ms": ms()] as [String: Any]])
+                case "ask":
+                    let answer = await Capabilities.ask(req["command"] as? [String: Any] ?? [:], to: host.debugPage, timeout: 15)
+                    done(["value": ["answer": answer ?? NSNull(), "ms": ms()] as [String: Any]])
+                case "eval":
+                    let page = host.debugPage
+                    let value = try await page.callAsyncJavaScript(req["script"] as? String ?? "return 1", contentWorld: .page)
+                    done(["value": value ?? NSNull()])
+                default:
+                    let side = req["side"] as? Int ?? 1200
+                    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                    if let p = rep.bitmapData { for i in 0..<(rep.bytesPerRow * side) { p[i] = (i % 4 == 3) ? 255 : UInt8.random(in: 0...255) } }
+                    let png = rep.representation(using: .png, properties: [:]) ?? Data()
+                    let image = MenuNoteImage(mime: "image/png", name: "Screenshot", data: png)
+                    let id = try await host.save(MenuNotePayload(destination: .personalDrafts, text: req["text"] as? String ?? "", images: [image]))
+                    done(["value": ["noteId": id, "ms": ms(), "bytes": png.count] as [String: Any]])
+                }
+            } catch {
+                done(["error": error.localizedDescription, "ms": ms()])
+            }
+        }
+    }
+
     static func install() {
         MacEval.commands["menu"] = menu
         MacEval.commands["quickAdd"] = quickAdd
@@ -29,6 +65,7 @@ enum ChromeEval {
             guard let content = q.panel?.contentView, let view = q.view, let path = req["out"] as? String else { return done(["error": "no panel or no out"]) }
             MacEval.windowShot(content: content, page: view, path: path, done: done)
         }
+        MacEval.commands["menuNote"] = menuNote
         MacEval.commands["evalIn"] = evalIn
         MacEval.commands["titleBar"] = titleBar
         MacEval.commands["hitTest"] = hitTest

@@ -53,37 +53,4 @@ extension MenuBarNoteModel {
         }
         return menu
     }
-
-    /// Where new notes go: each space with Drafts first, then its folders (sub-folders indented). A space the
-    /// person can't add notes to is shown but can't be picked.
-    func destinationMenu() -> NSMenu {
-        refreshDestinations()
-        let menu = NSMenu(title: "Saves To")
-        menu.autoenablesItems = false
-        let current = destination
-        menu.addItem(.sectionHeader(title: "Saves to"))
-        guard let spaces, !spaces.isEmpty else {
-            let item = NSMenuItem(title: spacesError.map { "Couldn't list the folders: \($0)" } ?? "Loading folders…", action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-            menu.addItem(ActionMenuItem("Personal › Drafts", state: current == .personalDrafts ? .on : .off) { [weak self] in self?.choose(.personalDrafts) })
-            return menu
-        }
-        for space in spaces {
-            menu.addItem(.separator())
-            menu.addItem(.sectionHeader(title: space.canEdit ? space.name : "\(space.name) (view only)"))
-            let drafts = NoteDestination(space: space.id, spaceName: space.name)
-            let d = ActionMenuItem("Drafts", state: current.space == space.id && current.folderId == nil ? .on : .off, enabled: space.canEdit) { [weak self] in self?.choose(drafts) }
-            d.image = QNStyle.menuImage(.inbox)
-            menu.addItem(d)
-            for folder in space.folders {
-                let target = NoteDestination(space: space.id, spaceName: space.name, folderId: folder.id, folderName: folder.name)
-                let item = ActionMenuItem(folder.name, state: current.space == space.id && current.folderId == folder.id ? .on : .off, enabled: space.canEdit) { [weak self] in self?.choose(target) }
-                item.image = QNStyle.menuImage(.folder)
-                item.indentationLevel = min(folder.depth, 6)
-                menu.addItem(item)
-            }
-        }
-        return menu
-    }
 }

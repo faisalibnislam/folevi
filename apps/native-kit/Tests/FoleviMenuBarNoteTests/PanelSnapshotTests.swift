@@ -50,10 +50,50 @@ struct PanelSnapshotTests {
         }
     }
 
+    /// "Saves to": the picker browsing a space with Recent first, light and dark, and searching across spaces.
+    @Test func destinationPicker() async throws {
+        _ = FoleviFonts.register()
+        let folders = [NoteFolder(id: "c", name: "Clients", depth: 0), NoteFolder(id: "acme", name: "Acme Corp", depth: 1), NoteFolder(id: "glo", name: "Globex", depth: 1)]
+            + ["Brainstorming", "Design reviews", "Hiring", "Launch plan", "Marketing", "Meeting notes", "Research", "Roadmap", "Travel"].enumerated().map { NoteFolder(id: "f\($0.offset)", name: $0.element, depth: 0) }
+        let host = FakeHost()
+        host.spaces = [
+            NoteSpace(id: "personal", name: "Personal", kind: "personal", canEdit: true, markName: "Sam", folders: [NoteFolder(id: "p1", name: "Projects", depth: 0), NoteFolder(id: "p2", name: "Archive", depth: 0)]),
+            NoteSpace(id: "ws_1", name: "Airly Studio", kind: "workspace", canEdit: true, markName: "Airly Studio", folders: folders),
+            NoteSpace(id: "ws_2", name: "Macloving", kind: "workspace", canEdit: true, markName: "Macloving", folders: [NoteFolder(id: "m1", name: "Client calls", depth: 0)]),
+        ]
+        let cases: [(name: String, scheme: ColorScheme, query: String)] = [("light", .light, ""), ("dark", .dark, ""), ("search", .light, "cl")]
+        for (caseName, scheme, query) in cases {
+            let (model, _, _) = makeNote(host: host)
+            model.refreshDestinations()
+            for _ in 0..<50 where model.spaces == nil { try? await Task.sleep(for: .milliseconds(20)) }
+            model.choose(NoteDestination(space: "personal", spaceName: "Personal", folderId: "p1", folderName: "Projects"))
+            model.choose(NoteDestination(space: "ws_1", spaceName: "Airly Studio", folderId: "acme", folderName: "Acme Corp"))
+            let root = DestinationPicker(query: query) {}.environment(model).environment(\.colorScheme, scheme)
+                .background(scheme == .dark ? Color(white: 0.16) : Color.white)
+            let view = NSHostingView(rootView: root)
+            view.frame = CGRect(origin: .zero, size: view.fittingSize)
+            let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            window.contentView = view
+            window.setFrameOrigin(CGPoint(x: -20000, y: -20000))
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil) }
+            for _ in 0..<6 {
+                view.layoutSubtreeIfNeeded()
+                view.frame.size = view.fittingSize
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            let label = "menu-bar-note-saves-to-\(caseName)"
+            let image = try #require(Self.image(view, scale: 1), "\(label): couldn't draw")
+            Self.check(image, view: view, named: label)
+        }
+    }
+
     /// A small picture standing in for a screenshot.
     static func swatch() -> Data {
         let image = NSImage(size: NSSize(width: 120, height: 80), flipped: false) { r in
-            NSColor.systemTeal.setFill()
+            // A fixed colour: systemTeal follows the Mac's own light or dark setting, so the pictures changed with it.
+            NSColor(srgbRed: 0, green: 0.78, blue: 0.8, alpha: 1).setFill()
             r.fill()
             return true
         }

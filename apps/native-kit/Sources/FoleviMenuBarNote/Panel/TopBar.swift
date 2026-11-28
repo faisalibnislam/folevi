@@ -288,17 +288,18 @@ struct FooterRow: View {
     }
 }
 
-/// Where the note goes: the place's mark, then Drafts or the folder, and a chevron; a menu picks it.
+/// Where the note goes: the place's mark, then Drafts or the folder, and a chevron; a small searchable picker
+/// (DestinationPicker) chooses it.
 struct DestinationButton: View {
     @Environment(MenuBarNoteModel.self) private var model
     @Environment(\.colorScheme) private var scheme
-    @State private var anchor = MenuAnchor()
+    @State private var picking = false
     @State private var hovering = false
 
     var body: some View {
         let destination = model.destination
         Button {
-            anchor.pop(model.destinationMenu())
+            picking.toggle()
         } label: {
             HStack(spacing: 6) {
                 SpaceMark(space: model.spaces?.first { $0.id == destination.space }, name: destination.spaceName, size: 16)
@@ -318,10 +319,12 @@ struct DestinationButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .background(MenuAnchorView(anchor: anchor))
+        .popover(isPresented: $picking, arrowEdge: .bottom) {
+            DestinationPicker { picking = false }.environment(model)
+        }
         .foleviTooltip("Where it saves")
         .accessibilityLabel("Saves to \(destination.spaceName), \(destination.folderName ?? "Drafts")")
-        .accessibilityHint("Opens a menu of workspaces and folders.")
+        .accessibilityHint("Opens a list of workspaces and folders to search.")
     }
 }
 

@@ -78,14 +78,16 @@ final class Places {
         WebViewFactory.configure.append { config, place, role in
             // Electron's applyThrottling, and §6.6: a runner, and the library's windows (its sync and reminders
             // run in the page), keep their timers behind other windows.
-            guard role == .runner || ShellPlaces.modeOf(place) == "local" else { return }
+            guard role == .runner || role == .menuNote || ShellPlaces.modeOf(place) == "local" else { return }
             config.preferences.inactiveSchedulingPolicy = .none
             // A page in no window counts as hidden, and WebKit also stretches a hidden page's timers (1 s became 2 s
             // in a 30-minute check) and lets its process nap: both off for a runner, which exists only while its
             // place has work (BackgroundSync), through WebKit's own switches where this macOS has them. A library
             // window keeps WebKit's defaults for these: it is hidden only when minimized or covered, and then its
             // timers may stretch and its process nap like any page's (energy, docs/perf/apple-results.md).
-            guard role == .runner else { return }
+            // The menu bar note's quiet page too: it is in no window, so without these WebKit suspends it and a save
+            // waits for an answer that never comes (1.9.82, the owner's report of 28 November 2026).
+            guard role == .runner || role == .menuNote else { return }
             for (name, value) in [("_setHiddenPageDOMTimerThrottlingEnabled:", false), ("_setPageVisibilityBasedProcessSuppressionEnabled:", false)] {
                 let selector = Selector((name))
                 guard config.preferences.responds(to: selector) else { continue }

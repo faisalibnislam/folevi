@@ -4,6 +4,20 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.83: Small update
+
+Released 2026-11-28 18:58:28+06:00 (build 114, tag v1.9.83)
+
+The quick note in the Mac menu bar saves reliably, and choosing where it goes is quicker.
+
+### Improved
+
+- Saves to in the quick note is a small picker you can search. It shows your spaces as tabs, the places you picked recently, and the space's Drafts and folders. Typing searches the folders in every space. Up and Down move, Return picks, Esc closes.
+
+### Fixed
+
+- The quick note in the Mac menu bar could stay on Save and never finish, most often on the first save after opening Folevi. It saves in a second or two now, with a screenshot too.
+
 ## Version 1.9.82: Small update
 
 Released 2026-11-28 17:40:25+06:00 (build 113, tag v1.9.82)

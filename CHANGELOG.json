@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "1.9.83",
+      "build": 114,
+      "released": "2026-11-28T18:58:28+06:00",
+      "type": "patch",
+      "summary": "The quick note in the Mac menu bar saves reliably, and choosing where it goes is quicker.",
+      "improved": [
+        "Saves to in the quick note is a small picker you can search. It shows your spaces as tabs, the places you picked recently, and the space's Drafts and folders. Typing searches the folders in every space. Up and Down move, Return picks, Esc closes."
+      ],
+      "fixed": [
+        "The quick note in the Mac menu bar could stay on Save and never finish, most often on the first save after opening Folevi. It saves in a second or two now, with a screenshot too."
+      ],
+      "tag": "v1.9.83"
+    },
+    {
       "version": "1.9.82",
       "build": 113,
       "released": "2026-11-28T17:40:25+06:00",

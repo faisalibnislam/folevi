@@ -15,6 +15,9 @@
 import Foundation
 import Observation
 import os
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @MainActor
 @Observable
@@ -59,6 +62,11 @@ public final class EngineClient {
     /// page reloaded) goes out in that order, so the last note asked for is the one the page shows.
     @ObservationIgnored private var readyWaiters: [(id: UUID, c: CheckedContinuation<Void, any Error>)] = []
     @ObservationIgnored private var connectTask: Task<Void, Never>?
+    /// Window moves sent within the last 50 ms hold later ones here; the latest per list goes when the time is up.
+    @ObservationIgnored private var pendingWindows: [String: ListWindow] = [:]
+    @ObservationIgnored private var windowFlush: Task<Void, Never>?
+    /// How long window moves are gathered into one message.
+    @ObservationIgnored public var windowCoalescing: Duration = .milliseconds(50)
     @ObservationIgnored private let pipeline = InboundPipeline()
     @ObservationIgnored private static let signposter = OSSignposter(subsystem: "com.folevi.engine", category: "bridge")
     @ObservationIgnored private static let log = Logger(subsystem: "com.folevi.engine", category: "bridge")
@@ -226,15 +234,47 @@ public final class EngineClient {
         if state == .ready { sendWatch(sub, entry) }
     }
 
+    /// The first move goes at once; moves in the next 50 ms are gathered and only each list's latest is sent
+    /// (performance, 2026-11-28: a fast scroll sent a message for every step of the window).
     func moveWindow(_ sub: String, to window: ListWindow) {
         guard var entry = entries[sub] else { return }
         entry.window = window
         entries[sub] = entry
         guard state == .ready, !entry.paused else { return }
+        if windowFlush != nil {
+            pendingWindows[sub] = window
+            return
+        }
+        sendWindow(sub, window)
+        startWindowFlush()
+    }
+
+    private func sendWindow(_ sub: String, _ window: ListWindow) {
         var m = OutgoingMessage(id: newId("w"), kind: .window)
         m.sub = sub
         m.window = window
         fireAndForget(m)
+    }
+
+    private func startWindowFlush() {
+        let wait = windowCoalescing
+        windowFlush = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            self?.flushWindows()
+        }
+    }
+
+    private func flushWindows() {
+        windowFlush = nil
+        let waiting = pendingWindows
+        pendingWindows = [:]
+        var sent = false
+        for (sub, window) in waiting.sorted(by: { $0.key < $1.key }) {
+            guard state == .ready, let entry = entries[sub], !entry.paused, entry.window == window else { continue }
+            sendWindow(sub, window)
+            sent = true
+        }
+        if sent { startWindowFlush() }
     }
 
     /// How many subscriptions are registered (tests, the debug overlay).
@@ -284,15 +324,39 @@ public final class EngineClient {
         if state != .disconnected { state = .connecting }
         connectTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
-            var backoff: Duration = .milliseconds(150)
+            var backoff = Self.firstBackoff
             // The client is held only while it tries (not over the wait between tries), so a client nobody keeps
             // goes, and its loop with it.
             while !Task.isCancelled {
                 guard let finished = await self?.connectOnce(), !finished else { return }
+                // In the background the page can't answer anyway: wait for the app to come back, then try at once.
+                if await Self.waitForForeground() { backoff = Self.firstBackoff; continue }
                 try? await Task.sleep(for: backoff)
-                backoff = min(backoff * 2, .seconds(2))
+                backoff = Self.nextBackoff(after: backoff)
             }
         }
+    }
+
+    nonisolated static let firstBackoff: Duration = .milliseconds(150)
+    nonisolated static let maxBackoff: Duration = .seconds(10)
+
+    /// The wait before the next hello: doubling, at most 10 s (energy, 2026-11-28: it was 2 s for as long as the
+    /// engine stayed down).
+    nonisolated static func nextBackoff(after current: Duration) -> Duration {
+        min(current * 2, maxBackoff)
+    }
+
+    /// Waits while the app is in the background (iPhone and iPad); true when it waited.
+    private static func waitForForeground() async -> Bool {
+        #if canImport(UIKit) && !os(watchOS)
+        guard UIApplication.shared.applicationState == .background else { return false }
+        for await _ in NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification) {
+            break
+        }
+        return true
+        #else
+        return false
+        #endif
     }
 
     /// One hello. True when connecting is over (connected, a protocol mismatch, or cancelled); false to try again.
@@ -399,33 +463,41 @@ public final class EngineClient {
 
     func send<T: Decodable & Sendable>(_ message: OutgoingMessage, as: T.Type) async throws -> T {
         let json: String
-        do { json = try message.json() } catch { throw EngineFailure.decoding("Couldn't encode \(message.kind.rawValue): \(error)") }
+        do { json = try message.json(Self.encoder) } catch { throw EngineFailure.decoding("Couldn't encode \(message.kind.rawValue): \(error)") }
         let interval = Self.signposter.beginInterval("engine.call", id: Self.signposter.makeSignpostID(), "\(message.kind.rawValue) \(message.name ?? "")")
         defer { Self.signposter.endInterval("engine.call", interval) }
         let transport = self.transport
         let timeout = self.timeout
         let label = "\(message.kind.rawValue) \(message.name ?? "")"
         // The call races a timer; whichever finishes first answers (a JavaScript call can't be cancelled).
+        // One timer per call on the main queue (no task of its own), cancelled when the answer comes.
         let data: Data = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, any Error>) in
             let once = ResumeOnce(continuation)
-            let timer = Task {
-                try? await Task.sleep(for: timeout)
-                once.resume(throwing: EngineFailure.timeout(label))
-            }
+            let timer = DispatchWorkItem { once.resume(throwing: EngineFailure.timeout(label)) }
+            let c = timeout.components
+            let nanos = Int(c.seconds) * 1_000_000_000 + Int(c.attoseconds / 1_000_000_000)
+            DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(nanos), execute: timer)
             Task { @MainActor in
                 do { once.resume(returning: try await transport.call(json)) } catch { once.resume(throwing: error) }
                 timer.cancel()
             }
         }
+        // A reply nobody reads (unwatch, window moves): nothing to decode.
+        if T.self == Ignored.self, let none = Ignored() as? T { return none }
         // Decode off the main thread: replies can be big (a list's first window).
+        let decoder = Self.decoder
         let reply = try await Task.detached(priority: .userInitiated) { () throws -> ReplyEnvelope<T> in
-            do { return try JSONDecoder().decode(ReplyEnvelope<T>.self, from: data) } catch { throw EngineFailure.decoding("\(label): \(error)") }
+            do { return try decoder.decode(ReplyEnvelope<T>.self, from: data) } catch { throw EngineFailure.decoding("\(label): \(error)") }
         }.value
         if reply.ok, let value = reply.value { return value }
         // An ok reply without a value: fine for types that read from nothing (Ignored, empty results).
-        if reply.ok, let empty = try? JSONDecoder().decode(T.self, from: Data("{}".utf8)) { return empty }
+        if reply.ok, let empty = try? decoder.decode(T.self, from: Data("{}".utf8)) { return empty }
         throw EngineFailure.from(reply.error ?? EngineError(code: "failed", message: "Something went wrong."))
     }
+
+    /// One encoder and decoder for every call (both are safe to share between threads).
+    nonisolated static let encoder = JSONEncoder()
+    nonisolated static let decoder = JSONDecoder()
 
     private func newId(_ prefix: String) -> String {
         nextId += 1

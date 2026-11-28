@@ -155,7 +155,9 @@ require("./$inner");
 EOF
 fi
 if [ -n "${WEB_STATIC:-}" ]; then mkdir -p "$app_dir/.next"; cp -a "$WEB_STATIC" "$app_dir/.next/static"; fi
-if [ -n "${WEB_PUBLIC:-}" ]; then cp -a "$WEB_PUBLIC" "$app_dir/public"; fi
+# Copy the folder's contents: when public/ already exists (the standalone output can include it), `cp -a dir dest`
+# would nest a second copy at public/public (about 95 MB in 1.9.83).
+if [ -n "${WEB_PUBLIC:-}" ]; then mkdir -p "$app_dir/public"; cp -a "$WEB_PUBLIC/." "$app_dir/public/"; fi
 rm -rf "$app_dir/.next/cache"
 find "$DEST/web" -maxdepth 3 -name '.env*' -type f -delete
 

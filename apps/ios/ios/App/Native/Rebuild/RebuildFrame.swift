@@ -88,9 +88,12 @@ final class RebuildFrameController: UIViewController, PhoneRouting {
     let snapshot: LaunchSnapshotStore
     /// The place this frame opened (its snapshot is that place's).
     private let place: String
+    /// The desk has been made (it's made the first time it's needed; retire stops only one that was).
+    private var deskMade = false
     /// The iPad's wide layout: the Mac frame's model on the same engine (RebuildIPad.swift).
     lazy var desk: FrameModel = {
         let f = FrameModel(client: model.client)
+        deskMade = true
         f.host = self
         // FOLEVI_REBUILD_OPEN: the routes to open at launch, as on the phone (each in a tab of its own).
         for path in (ProcessInfo.processInfo.environment["FOLEVI_REBUILD_OPEN"] ?? "").split(separator: ",") {
@@ -220,6 +223,8 @@ final class RebuildFrameController: UIViewController, PhoneRouting {
                     CoverFiles.shared.relieve()
                     WebLineLayout.shared.relieve()
                     CardPictures.shared.relieve()
+                    // The desk's tab pages and pictures (memory, 2026-11-28).
+                    TabPictureStore.relieveAll()
                 }
             },
         ]
@@ -239,8 +244,11 @@ final class RebuildFrameController: UIViewController, PhoneRouting {
             }
         })
         // Small web text drawn natively asks the page how WebKit breaks it (`text.layout`).
+        // (Both are the app's for good: they hold the client weakly, so a retired frame's engine can go. Memory,
+        // 2026-11-28.)
         let client = model.client
-        WebLineLayout.shared.requester = { style, texts in
+        WebLineLayout.shared.requester = { [weak client] style, texts in
+            guard let client else { throw CancellationError() }
             let r = try await client.command(.textLayout(
                 texts: texts,
                 family: style.family == .display ? .display : .sans,
@@ -251,7 +259,10 @@ final class RebuildFrameController: UIViewController, PhoneRouting {
             return r.lines
         }
         // Note cards with the person's own style image fetch it, and its colours, through `files.urls`.
-        CoverFiles.shared.loader = CoverFiles.engineLoader(client)
+        CoverFiles.shared.loader = { [weak client] ids in
+            guard let client else { throw CancellationError() }
+            return try await CoverFiles.engineLoader(client)(ids)
+        }
         // FOLEVI_REBUILD_NEWNOTE=1: a new note at launch (for checking the note page headlessly; scratch data only).
         if ProcessInfo.processInfo.environment["FOLEVI_REBUILD_NEWNOTE"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
@@ -280,6 +291,8 @@ final class RebuildFrameController: UIViewController, PhoneRouting {
     /// Before a new mode's web view (FoleviViewController.restart): the engine stops and the page goes away first.
     func retire(then done: @escaping () -> Void) {
         model.stop()
+        // The iPad's desk: its stores and observers end with the frame (memory, 2026-11-28).
+        if deskMade { desk.stop() }
         transport.detach()
         // Leaving this place (signed out, another place chosen): its snapshot goes; the same place again keeps it.
         if ShellPlaces.state.current != place { snapshot.clear() } else { snapshot.flush() }

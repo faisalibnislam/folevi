@@ -1161,7 +1161,9 @@ struct GraphCanvasView: View {
         fitted = true
     }
     private var searching: Bool { !model.query.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var matches: Set<String> { GraphMath.match(nodes, model.query) }
+    private var matches: Set<String> { memo.matches(nodes, model.query) }
+    /// What the drawing works out again only when its inputs change (the query's matches, the labels' widths).
+    @State private var memo = GraphDrawMemo()
 
     var body: some View {
         // The Canvas draws from this body's copy of the state, and SwiftUI only runs the body again for what it read.
@@ -1385,6 +1387,10 @@ struct GraphCanvasView: View {
 
     private func draw(_ ctx: inout GraphicsContext, t: GraphMath.Transform, deg: [String: Int], labelled: Set<String>, near: Set<String>?, visible: Set<String>?, fresh: Set<String>?, suggested: [GraphSuggestion], large: Bool) {
         let k = t.k
+        // Worked out once a frame (performance, 2026-11-28: the property matched the query against every node again
+        // for each line and each dot drawn).
+        let searching = self.searching
+        let matches = searching ? self.matches : []
         let shows = { (id: String) in visible?.contains(id) ?? true }
         // Clusters: a faint wash behind each; its name goes above it, drawn after the nodes (so no dot covers it) and
         // kept clear of the notes' labels.
@@ -1488,7 +1494,11 @@ struct GraphCanvasView: View {
                 blocked: names.map(\.rect),
                 center: { id in at(id).map { GraphMath.screen(t, $0) } },
                 radius: { id in GraphMath.drawn(GraphMath.radius(deg[id] ?? 0, entity: byId[id]?.kind != "note"), k) * k },
-                width: { id in byId[id].map { ctx.resolve(Text(verbatim: text($0)).font(font)).measure(in: CGSize(width: 600, height: 40)).width } ?? 0 },
+                // (Each label measured once: its width doesn't change with the zoom.)
+                width: { id in byId[id].map { n in
+                    let label = text(n)
+                    return memo.labelWidth(label, chrome: chrome != nil) { ctx.resolve(Text(verbatim: label).font(font)).measure(in: CGSize(width: 600, height: 40)).width }
+                } ?? 0 },
                 // Fewer labels zoomed out (they only crowded each other), every one with room zoomed in.
                 limit: always.count + DnaMath.labelBudget(k, order.count)
             )
@@ -2203,3 +2213,35 @@ struct GraphListView: View {
     }
 }
 #endif
+
+/// The Foli DNA map's drawing memory (performance, 2026-11-28): the query's matches, kept until the nodes or the query
+/// change, and each label's width, measured once (the font is fixed; the zoom doesn't change it).
+@MainActor
+final class GraphDrawMemo {
+    private var matchKey: (ids: [String], query: String)?
+    private var matched: Set<String> = []
+    private var widths: [String: CGFloat] = [:]
+    private var widthsChrome: Bool?
+    /// How many label widths were measured (tests).
+    private(set) var measured = 0
+
+    func matches(_ nodes: [GraphNode], _ query: String) -> Set<String> {
+        if let k = matchKey, k.query == query, k.ids.count == nodes.count, k.ids.elementsEqual(nodes.lazy.map(\.id)) { return matched }
+        matched = GraphMath.match(nodes, query)
+        matchKey = (nodes.map(\.id), query)
+        return matched
+    }
+
+    func labelWidth(_ label: String, chrome: Bool, measure: () -> CGFloat) -> CGFloat {
+        if widthsChrome != chrome {
+            widths.removeAll()
+            widthsChrome = chrome
+        }
+        if let w = widths[label] { return w }
+        let w = measure()
+        measured += 1
+        if widths.count > 4000 { widths.removeAll() }
+        widths[label] = w
+        return w
+    }
+}

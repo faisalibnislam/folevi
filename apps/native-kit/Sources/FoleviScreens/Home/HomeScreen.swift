@@ -13,7 +13,9 @@ public struct HomeScreen: View {
     @Bindable var model: HomeModel
     let showsHeader: Bool
     @State private var tagsOpen = false
-    @State private var width: CGFloat = 390
+    /// Narrower than 600 pt (a Bool, so the screen draws again only when that flips, not on every width; performance,
+    /// 2026-11-28).
+    @State private var compact = true
     @Environment(\.screenNavigator) private var navigator
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var searchGlyph: CGFloat = 14
@@ -23,7 +25,6 @@ public struct HomeScreen: View {
         self.showsHeader = showsHeader
     }
 
-    private var compact: Bool { width < 600 }
     private var gutter: CGFloat { compact ? 16 : 28 }
 
     public var body: some View {
@@ -53,7 +54,7 @@ public struct HomeScreen: View {
         .scrollDismissesKeyboard(.immediately)
         .background(Folevi.color.canvas)
         .refreshable { await model.refresh() }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { compact = $0 }
         .folderDialogs(model.dialogs, actions: model.actions, tree: model.tree.value?.folders ?? [])
         .onAppear { model.setVisible(true) }
         .onDisappear { model.setVisible(false) }
@@ -124,19 +125,7 @@ public struct HomeScreen: View {
     }
 
     private func recentCard(_ row: NoteRow) -> some View {
-        let starred = model.actions.isStarred(row)
-        return NoteCardCell(
-            row: row,
-            model: CardMapping.noteCard(row, starred: starred),
-            onTap: { navigator.open(.note(id: row.id), $0) },
-            accessibilityActions: [
-                (starred ? "Remove bookmark" : "Bookmark", { Task { await model.actions.star([row.id], !starred) } }),
-                ("Remove from recent", { Task { await model.actions.removeFromRecent([row.id]) } }),
-                ("Move to Trash", { Task { await model.actions.trash([row.id]) } }),
-            ]
-        ) {
-            HomeNoteMenu(row: row, starred: starred, recent: true, model: model)
-        }
+        HomeRecentCard(row: row, model: model)
     }
 
     // MARK: Rows
@@ -407,5 +396,29 @@ struct SectionDrop: DropDelegate {
             Task { @MainActor in onFolder(item) }
         }
         return true
+    }
+}
+
+/// A recent note's card on Home. Its own view, so a bookmark set or cleared draws that card again, not the screen
+/// (performance, 2026-11-28).
+struct HomeRecentCard: View {
+    let row: NoteRow
+    let model: HomeModel
+    @Environment(\.screenNavigator) private var navigator
+
+    var body: some View {
+        let starred = model.actions.isStarred(row)
+        NoteCardCell(
+            row: row,
+            model: CardMapping.noteCard(row, starred: starred),
+            onTap: { navigator.open(.note(id: row.id), $0) },
+            accessibilityActions: [
+                (starred ? "Remove bookmark" : "Bookmark", { Task { await model.actions.star([row.id], !starred) } }),
+                ("Remove from recent", { Task { await model.actions.removeFromRecent([row.id]) } }),
+                ("Move to Trash", { Task { await model.actions.trash([row.id]) } }),
+            ]
+        ) {
+            HomeNoteMenu(row: row, starred: starred, recent: true, model: model)
+        }
     }
 }

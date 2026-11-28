@@ -86,13 +86,15 @@ final class MessageRouter: NSObject, WKScriptMessageHandlerWithReply {
         return .success(Call(plugin: plugin, method: method, options: options))
     }
 
-    /// The reply envelope for a value (kept for a GET when it's big).
+    /// The reply envelope for a value (kept for a GET when it's big). The value is serialized once, here, and goes
+    /// to the page as its JSON text (mac-bridge.js parses `json`): WebKit no longer converts the whole object a
+    /// second time (performance, 2026-11-28).
     static func envelope(_ value: [String: Any], bodies: BridgeBodies) -> [String: Any] {
         guard JSONSerialization.isValidJSONObject(value), let data = try? JSONSerialization.data(withJSONObject: value) else {
             return ["ok": false, "error": BridgeError(code: "io", message: "Folevi couldn't send that answer.").json]
         }
         if data.count > BridgeBodies.limit { return ["ok": true, "bodyId": bodies.putReply(data)] }
-        return ["ok": true, "value": value]
+        return ["ok": true, "json": String(decoding: data, as: UTF8.self)]
     }
 
     static func envelope(_ error: Error) -> [String: Any] {

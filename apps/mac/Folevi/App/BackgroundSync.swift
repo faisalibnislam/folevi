@@ -209,12 +209,41 @@ final class BackgroundSync {
             poll?.invalidate()
             poll = nil
         } else if poll == nil {
-            let t = Timer(timeInterval: pollInterval, repeats: true) { _ in MainActor.assumeIsolated { BackgroundSync.shared.pollUnread(timer: true) } }
-            t.tolerance = min(10, pollInterval / 4)
-            RunLoop.main.add(t, forMode: .common)
-            poll = t
+            schedulePoll()
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { MainActor.assumeIsolated { BackgroundSync.shared.pollUnread() } }
         }
+    }
+
+    /// The unread poll's period: a minute while Folevi is the app in front, three (at least) while it isn't
+    /// (energy, 2026-11-28: the timer used to fire every minute regardless and skip two of three ticks).
+    nonisolated static func pollPeriod(base: TimeInterval, active: Bool) -> TimeInterval {
+        active ? base : max(180, base * 3)
+    }
+
+    private var activeObservers: [NSObjectProtocol] = []
+
+    /// (Re)makes the poll timer at the pace for whether Folevi is in front, and follows that from now on.
+    private func schedulePoll() {
+        if activeObservers.isEmpty {
+            for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+                activeObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated {
+                        let s = BackgroundSync.shared
+                        guard s.poll != nil else { return }
+                        s.schedulePoll()
+                    }
+                })
+            }
+        }
+        let period = Self.pollPeriod(base: pollInterval, active: NSApp.isActive)
+        if let poll, poll.timeInterval == period { return }
+        poll?.invalidate()
+        let t = Timer(timeInterval: period, repeats: true) { _ in MainActor.assumeIsolated { BackgroundSync.shared.pollUnread(timer: true) } }
+        t.tolerance = min(10, period / 4)
+        RunLoop.main.add(t, forMode: .common)
+        poll = t
+        // Back in front after a long while: the count now rather than up to a minute later.
+        if NSApp.isActive, let last = lastPoll, Date().timeIntervalSince(last) >= pollInterval { pollUnread() }
     }
 
     private var releasing: Set<String> = []
@@ -238,14 +267,13 @@ final class BackgroundSync {
     // MARK: notifications without a page
 
     /// Every account in the background, asleep: its unread count from Folevi. A new one wakes its page.
-    /// From the timer while Folevi isn't the app in front, every third tick (3 minutes, not 1): a person away from
+    /// While Folevi isn't the app in front the timer comes every 3 minutes, not 1 (schedulePoll): a person away from
     /// the app doesn't need each account's count every minute, and each ask wakes the network.
     func pollUnread(timer: Bool = false) {
         guard !polling, !Paths.offline else { return }
         let cloudConvex = Self.convexURL
         let accounts = wanted.filter { ShellPlaces.userIdOf($0) != nil }
         guard !accounts.isEmpty else { return }
-        if timer, !NSApp.isActive, let last = lastPoll, Date().timeIntervalSince(last) < pollInterval * 3 - 1 { return }
         lastPoll = Date()
         polling = true
         Task { @MainActor in

@@ -34,8 +34,8 @@ struct OutgoingMessage: Encodable, Sendable {
         try c.encodeIfPresent(window, forKey: .window)
     }
 
-    func json() throws -> String {
-        let data = try JSONEncoder().encode(self)
+    func json(_ encoder: JSONEncoder = JSONEncoder()) throws -> String {
+        let data = try encoder.encode(self)
         return String(decoding: data, as: UTF8.self)
     }
 }
@@ -69,6 +69,7 @@ extension ReplyEnvelope: Sendable where Value: Sendable {}
 
 /// An empty value for replies whose value native ignores (unwatch, window).
 struct Ignored: Decodable, Sendable {
+    init() {}
     init(from decoder: any Decoder) throws {}
 }
 

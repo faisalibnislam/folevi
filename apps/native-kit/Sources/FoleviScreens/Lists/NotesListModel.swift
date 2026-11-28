@@ -24,6 +24,57 @@ public struct NotesListKind: Hashable, Sendable {
 
 public enum NotesLayout: String, Sendable, CaseIterable { case cards, list }
 
+/// The list's positions as the screen shows them, worked out when read (performance, 2026-11-28): a list of
+/// thousands of notes no longer builds thousands of slots on the main thread on every update. Either the matches of
+/// the filter (a few hundred at most, from the window), or every position of the list with the notes that just left
+/// it skipped.
+public struct NoteSlots: RandomAccessCollection, Sendable {
+    private enum Storage: Sendable {
+        case matches([NoteSlot])
+        /// Every position of `state`, skipping `hidden` (positions of the whole list, ascending).
+        case all(ListState<NoteRow>, hidden: [Int])
+    }
+    private let storage: Storage
+
+    public init(_ slots: [NoteSlot]) { storage = .matches(slots) }
+
+    init(state: ListState<NoteRow>, hidden: [Int]) { storage = .all(state, hidden: hidden) }
+
+    public var startIndex: Int { 0 }
+    public var endIndex: Int {
+        switch storage {
+        case .matches(let s): s.count
+        case .all(let state, let hidden): Swift.max(0, state.total - hidden.count)
+        }
+    }
+
+    public subscript(position: Int) -> NoteSlot {
+        switch storage {
+        case .matches(let s):
+            return s[position]
+        case .all(let state, let hidden):
+            // The position in the whole list: one further on for each skipped position at or before it.
+            var index = position
+            for h in hidden {
+                if h <= index { index += 1 } else { break }
+            }
+            return NoteSlot(index: index, row: state.row(at: index))
+        }
+    }
+
+    /// Each slot with its position on screen, without copying the list.
+    public var positioned: LazyMapCollection<Range<Int>, PositionedSlot> {
+        (startIndex..<endIndex).lazy.map { PositionedSlot(at: $0, slot: self[$0]) }
+    }
+}
+
+/// A slot and its position on screen (a card's wiggle alternates by it).
+public struct PositionedSlot: Identifiable, Sendable {
+    public let at: Int
+    public let slot: NoteSlot
+    public var id: String { slot.id }
+}
+
 /// One position of the list: a row when it's loaded, a placeholder otherwise.
 public struct NoteSlot: Identifiable, Hashable, Sendable {
     public var index: Int
@@ -107,13 +158,21 @@ public final class NotesListModel {
     public let kind: NotesListKind
     public let actions: NoteActions
     private struct SlotsMemo {
+        let store: ObjectIdentifier
         let version: Int
         let filter: String
         let hidden: Set<String>
-        let slots: [NoteSlot]
+        let slots: NoteSlots
         let identity: Int
     }
     @ObservationIgnored private var slotsMemo: SlotsMemo?
+    private struct RowsMemo {
+        let store: ObjectIdentifier
+        let version: Int
+        let hidden: Set<String>
+        let rows: [NoteRow]
+    }
+    @ObservationIgnored private var rowsMemo: RowsMemo?
     public private(set) var store: ListStore<NoteRow>
     public let tree: ValueStore<FoldersTreeValue>
     public let session: ValueStore<SessionValue>
@@ -271,7 +330,7 @@ public final class NotesListModel {
 
     /// Every position of the list (placeholders where the window hasn't loaded), or the loaded rows that match
     /// the filter. Notes that just left the list are skipped until the engine's update arrives.
-    public var slots: [NoteSlot] { currentSlots().slots }
+    public var slots: NoteSlots { currentSlots().slots }
 
     /// Changes exactly when the slots' ids do (their position, or a placeholder turning into a note), without
     /// making anyone compare the ids of every position.
@@ -283,36 +342,48 @@ public final class NotesListModel {
         let version = store.version
         let q = filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let hidden = actions.hidden
-        if let m = slotsMemo, m.version == version, m.filter == q, m.hidden == hidden { return m }
-        let made = buildSlots(q)
-        var hasher = Hasher()
-        for slot in made {
-            if let row = slot.row { hasher.combine(row.id) } else { hasher.combine(slot.index) }
-        }
-        let memo = SlotsMemo(version: version, filter: q, hidden: hidden, slots: made, identity: hasher.finalize())
-        slotsMemo = memo
-        return memo
-    }
-
-    private func buildSlots(_ q: String) -> [NoteSlot] {
+        let storeID = ObjectIdentifier(store)
+        if let m = slotsMemo, m.store == storeID, m.version == version, m.filter == q, m.hidden == hidden { return m }
         let state = store.state
+        var hasher = Hasher()
+        let made: NoteSlots
         if !q.isEmpty {
+            // The matches come from the window only (the engine filters the whole list a moment later).
             var out: [NoteSlot] = []
             for (i, row) in state.rows.enumerated() where !actions.isHidden(row.id) {
                 if (row.title.isEmpty ? "untitled" : row.title.lowercased()).contains(q) || row.excerpt.lowercased().contains(q) {
                     out.append(NoteSlot(index: state.start + i, row: row))
                 }
             }
-            return out
+            for slot in out { hasher.combine(slot.id) }
+            made = NoteSlots(out)
+        } else {
+            // Every position, worked out when read; only the window's notes can be hidden. The identity covers
+            // what decides the slots' ids (the size, where the window is, its notes, the hidden ones), so it changes
+            // exactly when they do, at the cost of the window rather than the whole list.
+            var hiddenAt: [Int] = []
+            if !hidden.isEmpty {
+                for i in 0..<state.order.count where hidden.contains(state.order[i]) && state.rowsById[state.order[i]] != nil {
+                    hiddenAt.append(state.start + i)
+                }
+            }
+            hasher.combine(state.total)
+            hasher.combine(state.start)
+            hasher.combine(state.order.count)
+            for id in state.order { hasher.combine(state.rowsById[id] == nil ? "" : id) }
+            hasher.combine(hiddenAt)
+            made = NoteSlots(state: state, hidden: hiddenAt)
         }
-        var out: [NoteSlot] = []
-        out.reserveCapacity(state.total)
-        for i in 0..<state.total {
-            let row = state.row(at: i)
-            if let row, actions.isHidden(row.id) { continue }
-            out.append(NoteSlot(index: i, row: row))
-        }
-        return out
+        let memo = SlotsMemo(store: storeID, version: version, filter: q, hidden: hidden, slots: made, identity: hasher.finalize())
+        slotsMemo = memo
+        return memo
+    }
+
+    /// What a grid or list draws: the filter's matches, or every position of the list (a note that just left it
+    /// still there, faded, until the engine's update takes it out: `slot(at:)`), each with its note's id as its
+    /// identity (a position's own while it's a placeholder).
+    public var drawnSlots: NoteSlots {
+        isFiltering ? slots : NoteSlots(state: store.state, hidden: [])
     }
 
     /// The filter field has words in it (the screen shows `slots`, the matches, instead of every position).
@@ -344,7 +415,17 @@ public final class NotesListModel {
         subfolders.filter { selection.contains($0.id) }.map { FolderRef(id: $0.id, name: $0.name, parentId: kind.folderId) }
     }
 
-    public var loadedRows: [NoteRow] { store.rows.filter { !actions.isHidden($0.id) } }
+    /// The window's notes less the hidden ones, worked out once per change of the list (the select bar reads it in
+    /// every body).
+    public var loadedRows: [NoteRow] {
+        let version = store.version
+        let hidden = actions.hidden
+        let storeID = ObjectIdentifier(store)
+        if let m = rowsMemo, m.store == storeID, m.version == version, m.hidden == hidden { return m.rows }
+        let rows = hidden.isEmpty ? store.rows : store.rows.filter { !hidden.contains($0.id) }
+        rowsMemo = RowsMemo(store: storeID, version: version, hidden: hidden, rows: rows)
+        return rows
+    }
 
     public func card(_ row: NoteRow) -> NoteCardModel { CardMapping.noteCard(row, starred: actions.isStarred(row), inTrash: isTrash) }
 

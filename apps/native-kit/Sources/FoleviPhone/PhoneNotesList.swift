@@ -227,12 +227,12 @@ public struct PhoneNotesListScreen: View {
     }
 
     /// The cards in the order on show: the list's, or the one a drag is making.
-    private var shownSlots: [NoteSlot] {
+    private var shownSlots: NoteSlots {
         let slots = model.slots
         guard let order else { return slots }
         let byId = Dictionary(slots.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let shown = order.compactMap { byId[$0] }
-        return shown.count == slots.count ? shown : slots
+        return shown.count == slots.count ? NoteSlots(shown) : slots
     }
 
     /// A card's long-press menu, with Arrange notes when the cards can be arranged.
@@ -374,7 +374,9 @@ public struct PhoneNotesListScreen: View {
         } else if model.layout == .cards {
             let arrangeable = canArrange
             LazyVGrid(columns: columns(grid), spacing: 20) {
-                ForEach(Array(shownSlots.enumerated()), id: \.element.id) { at, slot in
+                ForEach(shownSlots.positioned) { positioned in
+                    let at = positioned.at
+                    let slot = positioned.slot
                     let held = slot.row.map { drag?.id == $0.id } ?? false
                     let key = PhoneCardCellKey(slot: slot, at: at, held: held, lift: slot.row.map { liftOffset($0.id) } ?? .zero,
                                                starred: slot.row.map(model.isStarred) ?? false, selecting: model.selecting,

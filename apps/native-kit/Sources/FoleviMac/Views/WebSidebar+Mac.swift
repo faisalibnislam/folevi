@@ -317,7 +317,8 @@ extension WebSidebar {
             .accessibilityLabel("New folder")
         } rows: {
             if roots.isEmpty { note("No folders yet") }
-            ForEach(shown, id: \.id) { f in macFolder(f, all: all, sort: sort) }
+            let tree = SidebarFolderIndex(all, closed: closedFolders, activePath: activePath(all))
+            ForEach(shown, id: \.id) { f in macFolder(f, all: all, tree: tree, sort: sort) }
             if shown.count < roots.count {
                 linkRow("Show more") { withAnimation(MacLook.animation(reduceMotion)) { allFoldersShown = true } }
             } else if allFoldersShown && roots.count > Self.limit {
@@ -332,11 +333,11 @@ extension WebSidebar {
     /// A folder's row and, open, its folders under it: one indent step per level, the disclosure chevron in the
     /// step before its icon, its "…" at the end under the pointer. Drop notes on it to move them in, a folder on its
     /// upper or lower edge to put it beside, in the middle to put it inside.
-    private func macFolder(_ f: FolderNode, all: [FolderNode], sort: SidebarFolderSort) -> AnyView {
-        let children = all.filter { $0.parentId == f.id }
-        let closed = Set(closedFolders.split(separator: ",").map(String.init))
+    private func macFolder(_ f: FolderNode, all: [FolderNode], tree: SidebarFolderIndex, sort: SidebarFolderSort) -> AnyView {
+        let children = tree.children(of: f.id)
+        let closed = tree.closed
         // The open folder's own ancestors are always open (Sidebar.tsx activePath).
-        let open = !closed.contains(f.id) || activePath(all).contains(f.id)
+        let open = !closed.contains(f.id) || tree.activePath.contains(f.id)
         return AnyView(VStack(alignment: .leading, spacing: 0) {
             HoverReveal { hovered in
                 macItem(.folder(f.id), title: f.name, level: f.depth + 1) {
@@ -398,7 +399,7 @@ extension WebSidebar {
             ))
             .draggable(FolderDragItem(id: f.id, name: f.name, parentId: f.parentId))
             if open {
-                ForEach(children, id: \.id) { c in macFolder(c, all: all, sort: sort).transition(.opacity) }
+                ForEach(children, id: \.id) { c in macFolder(c, all: all, tree: tree, sort: sort).transition(.opacity) }
             }
         })
     }
@@ -571,3 +572,24 @@ struct SidebarRowButtonStyle: ButtonStyle {
 }
 
 #endif
+
+/// The sidebar's folders looked up once per drawing (performance, 2026-11-28): each folder's row searched every
+/// folder for its children, and parsed the closed list and walked the open folder's path again, row by row.
+struct SidebarFolderIndex {
+    private let byParent: [String: [FolderNode]]
+    /// Folders closed by hand (`closedFolders`, ids joined by commas).
+    let closed: Set<String>
+    /// The open folder's ancestors (always open).
+    let activePath: Set<String>
+
+    init(_ all: [FolderNode], closed: String, activePath: Set<String>) {
+        var byParent: [String: [FolderNode]] = [:]
+        for f in all { if let p = f.parentId { byParent[p, default: []].append(f) } }
+        self.byParent = byParent
+        self.closed = Set(closed.split(separator: ",").map(String.init))
+        self.activePath = activePath
+    }
+
+    /// A folder's folders, in the order of the list.
+    func children(of id: String) -> [FolderNode] { byParent[id] ?? [] }
+}

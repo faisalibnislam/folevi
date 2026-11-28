@@ -85,12 +85,30 @@ public enum TaskDates {
     /// "Next week" in the task sheet's quick dates: the coming Monday.
     public static func nextWeek(_ today: String) -> String { add(today, days: 7 - weekdayIndex(today)) }
 
+    /// One formatter per template and locale, made once (performance, 2026-11-28: a new DateFormatter for every
+    /// date label drawn, in every row of Tasks and the calendar). DateFormatter is safe to share between threads.
     static func formatter(_ template: String, locale: Locale) -> DateFormatter {
+        let key = "\(locale.identifier)|\(template)"
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        if let f = formatterCache[key] { return f }
         let f = DateFormatter()
         f.locale = locale
         f.timeZone = utc.timeZone
         f.setLocalizedDateFormatFromTemplate(template)
+        if formatterCache.count > 64 { formatterCache.removeAll() }
+        formatterCache[key] = f
         return f
+    }
+
+    private static let formatterLock = NSLock()
+    nonisolated(unsafe) private static var formatterCache: [String: DateFormatter] = [:]
+
+    /// How many formatters are kept (tests).
+    static var cachedFormatterCount: Int {
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        return formatterCache.count
     }
 
     public static func format(_ day: String, _ template: String, locale: Locale = .current) -> String {

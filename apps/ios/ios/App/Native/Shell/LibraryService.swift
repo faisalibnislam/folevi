@@ -245,7 +245,7 @@ final class LibraryService {
     private func startWatching() {
         guard let base else { return }
         watcher?.stop()
-        watcher = LibraryWatcher(queue: queue, iCloudScope: stored?.kind == "icloud", list: { [weak self] in
+        watcher = LibraryWatcher(queue: queue, iCloudScope: stored?.kind == "icloud", localRoot: stored?.kind == "device" ? base.root : nil, list: { [weak self] in
             guard let self else { return [] }
             if self.header != nil {
                 // Locked: only the library file matters (a passphrase change elsewhere).

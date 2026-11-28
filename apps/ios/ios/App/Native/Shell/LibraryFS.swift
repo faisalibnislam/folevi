@@ -74,6 +74,34 @@ final class FolderFS: LibraryFS {
     /// A folder the person chose in the Files app: reached only between start/stopAccessingSecurityScopedResource.
     private let scoped: URL?
     private let fm = FileManager.default
+    /// Files this size or bigger are read mapped.
+    static let mapAtLeast: Int64 = 1 << 20
+    /// The last stat and download state of each listed file that isn't in a cloud (performance, 2026-11-28): a local
+    /// file's state never changes on its own, so `list` skips its resource values while its stat is the same. Files
+    /// in iCloud or another provider are looked up every time (their download and conflict state can change while
+    /// the stat doesn't).
+    private var statusCache: [String: (stat: FileStat, downloaded: Bool, hasConflicts: Bool)] = [:]
+    private let cacheLock = NSLock()
+
+    /// `status` through the cache for `list`.
+    func cachedStatus(_ abs: String, stat s: FileStat) -> (downloaded: Bool, hasConflicts: Bool) {
+        cacheLock.lock()
+        let hit = statusCache[abs]
+        cacheLock.unlock()
+        if let hit, hit.stat == s { return (hit.downloaded, hit.hasConflicts) }
+        let st = Self.status(abs)
+        cacheLock.lock()
+        if st.ubiquitous { statusCache.removeValue(forKey: abs) } else { statusCache[abs] = (s, st.downloaded, st.hasConflicts) }
+        cacheLock.unlock()
+        return (st.downloaded, st.hasConflicts)
+    }
+
+    /// Drops cached entries for files no longer listed.
+    private func pruneStatusCache(keeping: Set<String>) {
+        cacheLock.lock()
+        if statusCache.count > keeping.count { statusCache = statusCache.filter { keeping.contains($0.key) } }
+        cacheLock.unlock()
+    }
 
     /// Names never listed: the temp folder, the system's and the providers' own files.
     static let ignored: Set<String> = [LibraryPaths.tmpDir, ".DS_Store", ".dropbox", ".dropbox.attr", ".dropbox.cache", "Icon\r", ".tmp.drivedownload", ".tmp.driveupload", ".Trash", ".Trashes"]
@@ -170,10 +198,11 @@ final class FolderFS: LibraryFS {
                 if f.placeholder {
                     out.append(LibraryEntry(path: f.path, size: 0, mtimeMs: s.mtimeMs, etag: "p" + s.etag, downloaded: false, hasConflicts: false))
                 } else {
-                    let st = Self.status(f.abs)
+                    let st = cachedStatus(f.abs, stat: s)
                     out.append(LibraryEntry(path: f.path, size: Int(s.size), mtimeMs: s.mtimeMs, etag: s.etag, downloaded: st.downloaded, hasConflicts: st.hasConflicts))
                 }
             }
+            if dir.isEmpty { pruneStatusCache(keeping: Set(byPath.values.map(\.abs))) }
             return out.sorted { $0.path < $1.path }
         }
     }
@@ -213,7 +242,10 @@ final class FolderFS: LibraryFS {
             NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: URL(fileURLWithPath: a), options: [.withoutChanges], error: &error) { url in
                 for _ in 0..<3 {
                     let before = FileStat.of(url.path)
-                    guard let data = try? Data(contentsOf: url) else {
+                    // Big files (attachments, written once under their hash) are mapped rather than copied into memory
+                    // (memory, 2026-11-28); notes stay plain reads, so the before/after check covers their bytes.
+                    let big = (before?.size ?? 0) >= Self.mapAtLeast
+                    guard let data = try? Data(contentsOf: url, options: big ? .mappedIfSafe : []) else {
                         inner = FileStat.of(url.path) == nil ? LibraryError(.notFound, "No such file.", path: path) : LibraryError(.io, "The file couldn't be read.", path: path)
                         return
                     }

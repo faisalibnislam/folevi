@@ -10,6 +10,7 @@
 // fonts, compiled code, a garbage collection); this adds what only the app knows.
 import AppKit
 import FoleviDesign
+import FoleviMac
 import WebKit
 
 @MainActor
@@ -52,6 +53,8 @@ enum Memory {
         CoverFiles.shared.relieve()
         WebLineLayout.shared.relieve()
         CardPictures.shared.relieve()
+        // The tabs' pages and pictures (Tab Overview, the strip's hover), every window's (memory, 2026-11-28).
+        TabPictureStore.relieveAll()
         lastRelief = ["level": level, "why": why, "at": Date().timeIntervalSince1970, "pages": pages, "runnersReleased": runners]
     }
 }

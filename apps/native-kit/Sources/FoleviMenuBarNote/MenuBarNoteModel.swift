@@ -235,14 +235,21 @@ public final class MenuBarNoteModel {
             try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled, self?.toast?.id == id else { return }
             Motion.animate(Motion.fade) { self?.toast = nil }
+            // (The handlers hold what Undo would put back, screenshots too: they go with the toast. Memory,
+            // 2026-11-28.)
+            self?.toastHandlers.removeAll()
         }
     }
 
     func perform(_ action: Toast.Action) {
         let run = toastHandlers[action.id]
+        toastHandlers.removeAll()
         Motion.animate(Motion.fade) { toast = nil }
         run?()
     }
+
+    /// Toast actions waiting (tests).
+    var toastHandlerCount: Int { toastHandlers.count }
 
     func hidePanel() { panel?.hide() }
 }

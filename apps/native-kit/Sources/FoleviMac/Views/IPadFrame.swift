@@ -139,6 +139,8 @@ public struct IPadFrameView<Page: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             CoverFiles.shared.relieve()
             WebLineLayout.shared.relieve()
+            // The tabs' pages and pictures too (memory, 2026-11-28).
+            model.pictures.relieve()
         }
         .onChange(of: model.route, initial: true) {
             models.keep(only: Set(model.tabs.tabs.map(\.route)))

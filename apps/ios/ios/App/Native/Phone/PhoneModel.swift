@@ -102,6 +102,20 @@ final class PhoneModel {
 
     // MARK: Events
 
+    /// The notes whose meta came, oldest first: the most recent `metaKept` stay (memory, 2026-11-28: every note opened
+    /// in a session kept its meta).
+    private var metaOrder: [String] = []
+    static let metaKept = 64
+
+    private func keepMeta(_ id: String) {
+        metaOrder.removeAll { $0 == id }
+        metaOrder.append(id)
+        // (The note on screen keeps its meta, however old.)
+        while metaOrder.count > Self.metaKept, let i = metaOrder.firstIndex(where: { $0 != shownNote }) {
+            noteMeta[metaOrder.remove(at: i)] = nil
+        }
+    }
+
     private func handle(_ event: EngineEvent) {
         switch event {
         case .engineReady:
@@ -117,6 +131,7 @@ final class PhoneModel {
             gateKnown = true
         case .noteMeta(let meta):
             noteMeta[meta.id] = meta
+            keepMeta(meta.id)
         case .noteReady(let e):
             readyNotes.insert(e.id)
         case .editorState(let e):

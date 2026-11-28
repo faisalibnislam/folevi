@@ -43,6 +43,8 @@
         return res.json();
       });
     }
+    // (The app sends the value as JSON text it made once: MessageRouter.envelope.)
+    if (typeof r.json === "string") return JSON.parse(r.json);
     return r.value === undefined ? {} : r.value;
   };
 

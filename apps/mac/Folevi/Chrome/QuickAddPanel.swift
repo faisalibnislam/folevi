@@ -220,10 +220,10 @@ final class QuickAddPanel: NSObject, NSWindowDelegate {
         old?.removeFromSuperview()
         content.addSubview(next)
         view = next
-        next.load(URLRequest(url: Links.appURL(path)))
         ready = false
         held = []
         watchReady(next, until: Date().addingTimeInterval(5))
+        next.load(URLRequest(url: Links.appURL(path)))
     }
 
     /// Opens the page a task went to in the main window (the Inbox when it has none) and closes the panel.
@@ -233,28 +233,38 @@ final class QuickAddPanel: NSObject, NSWindowDelegate {
         NSApp.activate()
     }
 
-    /// Once the new page's field has the keyboard, the keys typed meanwhile go to it, in order.
+    static let focusMessage = "foleviQuickAddFocus"
+    /// Tells the app when the page's field (#qa-title) takes the keyboard, in place of a 20 ms poll (energy, 2026-11-28).
+    static let focusScript = """
+    document.addEventListener('focusin',function(e){if(e.target&&e.target.id==='qa-title'){try{window.webkit.messageHandlers.\(focusMessage).postMessage(true)}catch(_){}}},true);
+    """
+    private lazy var focusHandler: QuickAddFocusHandler = {
+        let h = QuickAddFocusHandler()
+        h.onFocus = { webView in
+            let q = QuickAddPanel.shared
+            guard let v = q.view, v === webView else { return }
+            q.readyNow(v)
+        }
+        return h
+    }()
+
+    /// Once the new page's field has the keyboard (the page's focusin message), the keys typed meanwhile go to it, in
+    /// order; after `until` they go anyway.
     private func watchReady(_ v: FoleviWebView, until: Date) {
         guard view === v, !ready else { return }
-        let done = {
-            self.ready = true
-            let keys = self.held
-            self.held = []
-            for e in keys { self.panel?.sendEvent(e) }
-        }
-        guard Date() < until else { return done() }
-        guard v.loaded else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { MainActor.assumeIsolated { QuickAddPanel.shared.watchReady(v, until: until) } }
-            return
-        }
-        v.callAsyncJavaScript("return !!document.activeElement && document.activeElement.id === 'qa-title'", arguments: [:], in: nil, in: .page) { result in
-            MainActor.assumeIsolated {
-                let q = QuickAddPanel.shared
-                guard q.view === v, !q.ready else { return }
-                if case .success(let focused as Bool) = result, focused { return done() }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { MainActor.assumeIsolated { QuickAddPanel.shared.watchReady(v, until: until) } }
-            }
-        }
+        let ucc = v.configuration.userContentController
+        ucc.addUserScript(WKUserScript(source: Self.focusScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.add(focusHandler, contentWorld: .page, name: Self.focusMessage)
+        let wait = max(0, until.timeIntervalSinceNow)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { MainActor.assumeIsolated { QuickAddPanel.shared.readyNow(v) } }
+    }
+
+    private func readyNow(_ v: FoleviWebView) {
+        guard view === v, !ready else { return }
+        ready = true
+        let keys = held
+        held = []
+        for e in keys { panel?.sendEvent(e) }
     }
 
     /// Keeps a key the page isn't ready for (true: kept). Escape goes through (it closes the panel).
@@ -298,5 +308,15 @@ final class QuickAddPanel: NSObject, NSWindowDelegate {
             if let key = NSApp.keyWindow, key === self.panel || key.parent === self.panel { return }
             self.hide()
         }
+    }
+}
+
+/// QuickAddPanel.focusScript's messages: the page's field took the keyboard.
+@MainActor
+final class QuickAddFocusHandler: NSObject, WKScriptMessageHandler {
+    var onFocus: ((WKWebView?) -> Void)?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        onFocus?(message.webView)
     }
 }

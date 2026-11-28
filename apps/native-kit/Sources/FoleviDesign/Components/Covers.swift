@@ -63,6 +63,8 @@ public struct CoverArtProvider: Sendable {
     /// Looks for `<key>-thumb.webp` in the app bundle's shell export (web/covers, covers) and caches it.
     public static let bundle = CoverArtProvider { key in
         if let cached = CoverArtCache.shared.image(key) { return cached }
+        // (A key with no thumbnail is looked for once, not in four folders every time a card draws.)
+        if CoverArtCache.shared.isMissing(key) { return nil }
         let name = "\(key)-thumb"
         let dirs = ["web/covers", "covers", "public/covers", "Resources/web/covers"]
         for dir in dirs {
@@ -77,6 +79,7 @@ public struct CoverArtProvider: Sendable {
             CoverArtCache.shared.set(key, image)
             return image
         }
+        CoverArtCache.shared.setMissing(key)
         return nil
     }
 
@@ -87,10 +90,19 @@ final class CoverArtCache: @unchecked Sendable {
     static let shared = CoverArtCache()
     private let lock = NSLock()
     private var images: [String: Image] = [:]
+    /// Keys the bundle has no thumbnail for.
+    private var missing: Set<String> = []
     func image(_ key: String) -> Image? { lock.withLock { images[key] } }
     func set(_ key: String, _ image: Image) { lock.withLock { images[key] = image } }
+    func isMissing(_ key: String) -> Bool { lock.withLock { missing.contains(key) } }
+    func setMissing(_ key: String) { lock.withLock { _ = missing.insert(key) } }
     /// Memory warnings and the app lock call this.
-    func clear() { lock.withLock { images.removeAll() } }
+    func clear() {
+        lock.withLock {
+            images.removeAll()
+            missing.removeAll()
+        }
+    }
 }
 
 public extension EnvironmentValues {
@@ -261,8 +273,21 @@ public final class CoverFiles {
         }
         return Image(uiImage: ui.preparingForDisplay() ?? ui)
         #else
-        guard let ns = NSImage(data: data) else { return nil }
-        return Image(nsImage: ns)
+        // Decoded here, off the main thread, at most `longestSide` pixels on its longer side (performance,
+        // 2026-11-28: the Mac decoded the whole picture the first time a card drew it, on the main thread).
+        let options: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, options as CFDictionary) else { return nil }
+        let thumb: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(longestSide),
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, thumb as CFDictionary) else {
+            guard let ns = NSImage(data: data) else { return nil }
+            return Image(nsImage: ns)
+        }
+        return Image(decorative: cg, scale: 1)
         #endif
     }
 }

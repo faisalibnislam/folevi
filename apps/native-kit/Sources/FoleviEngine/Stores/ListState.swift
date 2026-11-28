@@ -9,6 +9,9 @@ public struct ListState<Row: EngineRow>: Equatable, Sendable {
     public private(set) var start = 0
     public private(set) var order: [String] = []
     public private(set) var rowsById: [String: Row] = [:]
+    /// The window's rows, in order (a hole, which a correct diff never leaves, is skipped). Kept with each change,
+    /// so reading it costs nothing (it was rebuilt on every read, several times per update; performance 2026-11-28).
+    public private(set) var rows: [Row] = []
 
     public init() {}
 
@@ -19,6 +22,7 @@ public struct ListState<Row: EngineRow>: Equatable, Sendable {
         start = 0
         order = snapshot.rows.map(\.id)
         rowsById = Dictionary(snapshot.rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        rows = order.compactMap { rowsById[$0] }
     }
 
     /// The first `limit` rows, for the launch snapshot; nil when the window isn't at the top (nothing to save:
@@ -27,9 +31,6 @@ public struct ListState<Row: EngineRow>: Equatable, Sendable {
         guard start == 0 else { return nil }
         return ListSnapshot(total: total, complete: complete, rows: Array(order.prefix(limit).compactMap { rowsById[$0] }))
     }
-
-    /// The window's rows, in order (a hole, which a correct diff never leaves, is skipped).
-    public var rows: [Row] { order.compactMap { rowsById[$0] } }
 
     /// The row at a position of the whole list, or nil outside the window (draw a placeholder and move the window).
     public func row(at index: Int) -> Row? {
@@ -47,9 +48,13 @@ public struct ListState<Row: EngineRow>: Equatable, Sendable {
         for id in diff.remove ?? [] { rowsById.removeValue(forKey: id) }
         for (id, row) in diff.upsert ?? [:] { rowsById[id] = row }
         if let newOrder = diff.order { order = newOrder }
-        if rowsById.count > order.count || diff.order != nil || diff.reset == true {
+        rows = order.compactMap { rowsById[$0] }
+        // Rows that left the window go. Every row is in the order when there are as many rows as found in it, so
+        // the usual update skips this; otherwise only the ones that left are removed (the dictionary isn't rebuilt).
+        if rowsById.count != rows.count {
             let keep = Set(order)
-            rowsById = rowsById.filter { keep.contains($0.key) }
+            let gone = rowsById.keys.filter { !keep.contains($0) }
+            for id in gone { rowsById.removeValue(forKey: id) }
         }
         total = diff.total
         complete = diff.complete

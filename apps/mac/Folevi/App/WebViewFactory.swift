@@ -165,6 +165,18 @@ enum WebViewFactory {
     /// the library's windows keep running behind other windows, `inactiveSchedulingPolicy`).
     static var configure: [(WKWebViewConfiguration, String?, ViewRole) -> Void] = []
 
+    /// True: a page in no window keeps its timers at full speed and its process awake (WebKit's hidden-page timer
+    /// throttling and visibility-based process suppression off), through WebKit's own switches where this macOS has
+    /// them. False puts WebKit's defaults back. WKPreferences changes reach a page that is already open.
+    static func keepRunningHidden(_ preferences: WKPreferences, _ on: Bool) {
+        for name in ["_setHiddenPageDOMTimerThrottlingEnabled:", "_setPageVisibilityBasedProcessSuppressionEnabled:"] {
+            let selector = Selector((name))
+            guard preferences.responds(to: selector) else { continue }
+            typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+            unsafeBitCast(preferences.method(for: selector), to: Setter.self)(preferences, selector, !on)
+        }
+    }
+
     static func origin(_ url: URL) -> String {
         guard let scheme = url.scheme, let host = url.host else { return url.absoluteString }
         return "\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")"

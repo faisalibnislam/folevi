@@ -121,6 +121,19 @@ public struct PhoneNotesListScreen: View {
                 }
                 .padding(.top, 8)
             }
+            // Templates: Folevi's own templates first, then "Your templates" (the web's DocumentBrowser on a phone;
+            // the owner, 28 November 2026: "Template page is empty").
+            if !builtIns.isEmpty {
+                PhoneListSection("Built-in templates") {
+                    ForEach(builtIns, id: \.key) { t in
+                        PhoneTemplateRow(template: t) { useBuiltIn(t) }
+                    }
+                }
+                .padding(.top, 8)
+                if !model.slots.isEmpty || model.isLoading {
+                    PhoneSectionHeading("Your templates").padding(.top, 16)
+                }
+            }
             notes
         }
         .overlay(alignment: .bottom) {
@@ -155,6 +168,22 @@ public struct PhoneNotesListScreen: View {
             if model.selecting { setSelecting(false) }
             stopArranging()
         }
+    }
+
+    /// The built-in templates on show (Templates only), narrowed by the filter as the notes are.
+    private var builtIns: [BuiltInTemplate] {
+        guard model.kind.view == .templates, let all = model.builtIns?.value?.templates else { return [] }
+        let words = model.filter.lowercased().split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return all }
+        return all.filter { t in
+            let text = "\(t.name) \(t.description)".lowercased()
+            return words.allSatisfy { text.contains($0) }
+        }
+    }
+
+    /// A new note from a built-in template, opened (the web's createDocument({ title, templateId })).
+    private func useBuiltIn(_ t: BuiltInTemplate) {
+        Task { if let id = await model.actions.create(folderId: nil, templateId: t.key, title: t.name) { actions.openNote(id) } }
     }
 
     /// The bar's title, Select mode's status, and a folder's colour washed over its screen.
@@ -450,6 +479,37 @@ public struct PhoneNotesListScreen: View {
 
 /// A note as a row (the list layout): its page glyph, the title (a star after it when starred), and when it
 /// changed with its folder or "Draft" under it; 64 tall at least, the hairline from the text.
+/// A built-in template: its pastel tile, the name over what it's for; a tap makes a note from it (the web's phone
+/// row in DocumentBrowser: TemplateTile, the name at Body, the description at Subheadline in the muted ink).
+struct PhoneTemplateRow: View {
+    let template: BuiltInTemplate
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.phoneRowGrouped) private var grouped
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                WebTemplateTile(name: template.icon)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(template.name).webText(.role(.body)).lineLimit(1)
+                        .foregroundStyle(WebStyles.vars["color-ink"]?.resolve(scheme).color ?? .primary)
+                    Text(template.description).webText(.role(.subheadline)).lineLimit(2)
+                        .foregroundStyle(WebStyles.vars["color-ink-muted"]?.resolve(scheme).color ?? .secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 10)
+            .padding(.leading, grouped ? PhoneRowGroupMetrics.leading : 20)
+            .padding(.trailing, grouped ? PhoneRowGroupMetrics.trailing : 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PhonePressableStyle(scale: 1, highlight: true))
+        .accessibilityLabel("New note from \(template.name)")
+        .accessibilityHint(template.description)
+    }
+}
+
 struct PhoneNoteRow: View {
     let row: NoteRow
     let starred: Bool

@@ -36,6 +36,9 @@ struct WebTasksScreen: View {
     @Bindable var model: TasksModel
     let frame: FrameModel
     @State private var tasks: PlannerTasks
+    @State private var memo = TaskRowsMemo()
+    /// The filter as the list applies it: the field's words 150 ms after the last key (at once when cleared).
+    @State private var appliedFilter = ""
     @FocusState private var filterFocused: Bool
     @Environment(\.colorScheme) private var scheme
     /// The Mac's native look (NativeChrome): a page title, small headings.
@@ -47,22 +50,14 @@ struct WebTasksScreen: View {
         self.model = model
         self.frame = frame
         _tasks = State(initialValue: PlannerTasks(frame: frame, host: model))
+        _appliedFilter = State(initialValue: model.filter)
     }
 
     /// The rows in the web's order (convex/tasks.ts list: by due date, then time, newest change first;
     /// Completed as it comes), with changes made here, without those that left.
+    /// Worked out once per change (TaskRowsMemo), and narrowed by the filter a moment after typing stops.
     var rows: [TaskRow] {
-        guard let v = model.list.value, v.view == model.view else { return [] }
-        let all = v.groups.flatMap(\.tasks).filter { !model.edits.isGone($0.id) }
-        let sorted = model.view == .completed ? all : all.sorted { a, b in
-            let ad = a.dueDate ?? "9999", bd = b.dueDate ?? "9999"
-            if ad != bd { return ad < bd }
-            let at = a.dueTime ?? "99", bt = b.dueTime ?? "99"
-            if at != bt { return at < bt }
-            return a.updatedAt > b.updatedAt
-        }
-        let needle = model.filter.lowercased()
-        return sorted.filter { needle.isEmpty || $0.title.lowercased().contains(needle) || $0.noteTitle.lowercased().contains(needle) }
+        memo.rows(model.list.value, view: model.view, gone: model.edits.gone, filter: model.filter.isEmpty ? "" : appliedFilter)
     }
 
     var body: some View {
@@ -126,6 +121,13 @@ struct WebTasksScreen: View {
         .background(TasksKeys(model: model, open: { frame.showQuickAdd(in: tasks.window) }, filter: { filterFocused = true }))
         .plannerAnchor(tasks.anchor)
         .onChange(of: model.list.value) { _, _ in model.reconcile() }
+        .task(id: model.filter) {
+            if !model.filter.isEmpty, model.filter != appliedFilter {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+            }
+            appliedFilter = model.filter
+        }
         // Scripts open the dialogs (the Debug app's `frame {"do":"post"}`): "quick", "edit" and "move" (the first task).
         .onReceive(NotificationCenter.default.publisher(for: .init("folevi.planner.show"))) { n in
             switch n.object as? String {

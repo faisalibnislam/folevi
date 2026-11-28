@@ -10,15 +10,38 @@ public enum JSONValue: Hashable, Sendable, Codable {
     case array([JSONValue])
     case object([String: JSONValue])
 
+    /// Each failed guess throws (and an error is costly to make), so the kinds are tried most common first: strings
+    /// and objects fill the payloads, then numbers (performance, 2026-11-28: a string used to cost two thrown
+    /// errors and an object four). A JSON number never decodes as a Bool nor a Bool as a number, so their order
+    /// doesn't change what a value becomes.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.singleValueContainer()
-        if c.decodeNil() { self = .null }
-        else if let b = try? c.decode(Bool.self) { self = .bool(b) }
-        else if let n = try? c.decode(Double.self) { self = .number(n) }
-        else if let s = try? c.decode(String.self) { self = .string(s) }
-        else if let a = try? c.decode([JSONValue].self) { self = .array(a) }
-        else if let o = try? c.decode([String: JSONValue].self) { self = .object(o) }
-        else { throw DecodingError.dataCorruptedError(in: c, debugDescription: "Not a JSON value") }
+        if c.decodeNil() { self = .null; return }
+        if let s = try? c.decode(String.self) { self = .string(s); return }
+        if let o = try? decoder.container(keyedBy: AnyKey.self) {
+            var out: [String: JSONValue] = [:]
+            out.reserveCapacity(o.allKeys.count)
+            for key in o.allKeys { out[key.stringValue] = try o.decode(JSONValue.self, forKey: key) }
+            self = .object(out)
+            return
+        }
+        if let n = try? c.decode(Double.self) { self = .number(n); return }
+        if let b = try? c.decode(Bool.self) { self = .bool(b); return }
+        if var a = try? decoder.unkeyedContainer() {
+            var out: [JSONValue] = []
+            if let n = a.count { out.reserveCapacity(n) }
+            while !a.isAtEnd { out.append(try a.decode(JSONValue.self)) }
+            self = .array(out)
+            return
+        }
+        throw DecodingError.dataCorruptedError(in: c, debugDescription: "Not a JSON value")
+    }
+
+    private struct AnyKey: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
     }
 
     public func encode(to encoder: any Encoder) throws {

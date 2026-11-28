@@ -1718,10 +1718,10 @@ struct WebNoteBrowser: View {
         let compactCols = MacCards.scale < 1 ? (viewport >= 1280 ? 7 : viewport >= 1024 ? 5 : viewport >= 640 ? 4 : 3) : (viewport >= 1280 ? 5 : viewport >= 1024 ? 4 : viewport >= 640 ? 3 : 2)
         let cols: Int = compact ? compactCols : max(1, Int((width + gap) / (MacCards.s(230) + gap)))
         let colW = (width - gap * CGFloat(cols - 1)) / CGFloat(cols)
-        let count = model.isFiltering ? model.slots.count : model.total
+        // (Each cell is its note's, by id: a window moving or a note arriving no longer gives every cell after it new
+        // content in the same place. Performance, 2026-11-28.)
         return LazyVGrid(columns: Array(repeating: GridItem(.fixed(colW), spacing: gap, alignment: .top), count: cols), alignment: .leading, spacing: MacCards.g(40)) {
-            ForEach(0..<count, id: \.self) { i in
-                let slot = model.isFiltering ? model.slots[i] : model.slot(at: i)
+            ForEach(model.drawnSlots) { slot in
                 Group {
                     if let row = slot.row {
                         cell(row, compact: compact)
@@ -1739,10 +1739,12 @@ struct WebNoteBrowser: View {
     }
 
     private func cell(_ row: NoteRow, compact: Bool) -> some View {
+        // (The selection is read in the cell's own view, so picking a note draws that cell again, not the grid.)
+        NoteSelectionReader(model: model, row: row) { selected, drag in
         WebNoteCell(
             card: model.card(row),
-            drag: model.dragItem(for: row),
-            selected: model.selection.contains(row.id),
+            drag: drag,
+            selected: selected,
             compact: compact,
             unsynced: row.sync != .saved,
             menu: menu(for: row.id) { noteMenuEntries(row, list: model, frame: frame) },
@@ -1755,6 +1757,7 @@ struct WebNoteBrowser: View {
                 Task { if let id = await model.actions.create(folderId: nil, templateId: row.id, title: row.title) { frame.open(.note(id)) } }
             } : nil
         )
+        }
     }
 
     // MARK: list
@@ -1765,15 +1768,14 @@ struct WebNoteBrowser: View {
 
     /// The Mac's native look: rows straight on the page with rounded highlights and no line between them.
     private var nativeListLayout: some View {
-        let count = model.isFiltering ? model.slots.count : model.total
         // (No line between rows, so the page no longer needs to know which row the pointer is on: it kept that to
         // hide the lines beside it, and every row the list had built was made again each time the pointer crossed
         // into another.)
         return LazyVStack(spacing: 0) {
-            ForEach(0..<count, id: \.self) { i in
-                let slot = model.isFiltering ? model.slots[i] : model.slot(at: i)
+            ForEach(model.drawnSlots.positioned) { positioned in
+                let slot = positioned.slot
                 VStack(spacing: 0) {
-                    if i > 0 { NativeRowGap() }
+                    if positioned.at > 0 { NativeRowGap() }
                     if let row = slot.row {
                         WebNoteListRow(row: row, model: model, frame: frame, menu: menu(for: row.id) { noteMenuEntries(row, list: model, frame: frame) })
                     } else {
@@ -1788,12 +1790,11 @@ struct WebNoteBrowser: View {
 
     private var webListLayout: some View {
         let list = WebStyles.named("notes.list")
-        let count = model.isFiltering ? model.slots.count : model.total
         return LazyVStack(spacing: 0) {
-            ForEach(0..<count, id: \.self) { i in
-                let slot = model.isFiltering ? model.slots[i] : model.slot(at: i)
+            ForEach(model.drawnSlots.positioned) { positioned in
+                let slot = positioned.slot
                 VStack(spacing: 0) {
-                    if i > 0 { Rectangle().fill(webVar("color-line", scheme).color).frame(height: 1) }
+                    if positioned.at > 0 { Rectangle().fill(webVar("color-line", scheme).color).frame(height: 1) }
                     if let row = slot.row {
                         WebNoteListRow(row: row, model: model, frame: frame, menu: menu(for: row.id) { noteMenuEntries(row, list: model, frame: frame) })
                     } else {
@@ -2841,6 +2842,12 @@ struct WebCatchUpCard: View {
                     guard !reduceMotion else { return }
                     withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) { pulse = true }
                 }
+                // Off screen the pulse stops (energy, 2026-11-28).
+                .onDisappear {
+                    var quiet = Transaction()
+                    quiet.disablesAnimations = true
+                    withTransaction(quiet) { pulse = false }
+                }
                 .accessibilityLabel("Reading this week’s notes")
             }
         }
@@ -2884,4 +2891,16 @@ enum MacCards {
     static func s(_ v: CGFloat) -> CGFloat { (v * scale).rounded() }
     /// A gap, scaled down to the 4 pt grid (32 to 24, 40 to 28, 24 to 16).
     static func g(_ v: CGFloat) -> CGFloat { (v * scale / 4).rounded(.down) * 4 }
+}
+
+/// Reads whether a note is selected (and what dragging it carries) in a view of its own, so a selection change draws
+/// the cells it touches rather than the whole grid.
+struct NoteSelectionReader<Content: View>: View {
+    let model: NotesListModel
+    let row: NoteRow
+    @ViewBuilder let content: (_ selected: Bool, _ drag: NoteDragItem) -> Content
+
+    var body: some View {
+        content(model.selection.contains(row.id), model.dragItem(for: row))
+    }
 }

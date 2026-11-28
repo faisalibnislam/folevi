@@ -4,6 +4,20 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.88: Small update
+
+Released 2026-11-29 04:50:20+06:00 (build 119, tag v1.9.88)
+
+Folevi for Mac, iPhone and iPad does less work in the background and keeps less in memory.
+
+### Improved
+
+- On the Mac, the quick note under the menu bar icon rests when you aren't using it and closes its hidden page a minute after you put it away. Folevi also checks for unread items less often while it is behind other apps.
+- Lists of notes and tasks redo less work when something changes. Typing in the Tasks filter waits a moment before it filters.
+- Spinners and loading pulses stop animating when they are off screen, and scrolling on iPhone redraws fewer parts of the screen.
+- Folevi holds fewer open note pages and tab pictures in memory, and lets go of pictures when the system runs low.
+- On iPhone and iPad, a library kept on the device is watched for changes, so Folevi scans it less often.
+
 ## Version 1.9.87: Small update
 
 Released 2026-11-28 23:21:52+06:00 (build 118, tag v1.9.87)

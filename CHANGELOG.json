@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "1.9.88",
+      "build": 119,
+      "released": "2026-11-29T04:50:20+06:00",
+      "type": "patch",
+      "summary": "Folevi for Mac, iPhone and iPad does less work in the background and keeps less in memory.",
+      "improved": [
+        "On the Mac, the quick note under the menu bar icon rests when you aren't using it and closes its hidden page a minute after you put it away. Folevi also checks for unread items less often while it is behind other apps.",
+        "Lists of notes and tasks redo less work when something changes. Typing in the Tasks filter waits a moment before it filters.",
+        "Spinners and loading pulses stop animating when they are off screen, and scrolling on iPhone redraws fewer parts of the screen.",
+        "Folevi holds fewer open note pages and tab pictures in memory, and lets go of pictures when the system runs low.",
+        "On iPhone and iPad, a library kept on the device is watched for changes, so Folevi scans it less often."
+      ],
+      "tag": "v1.9.88"
+    },
+    {
       "version": "1.9.87",
       "build": 118,
       "released": "2026-11-28T23:21:52+06:00",

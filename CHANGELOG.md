@@ -4,6 +4,25 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.86: Small update
+
+Released 2026-11-28 22:32:22+06:00 (build 117, tag v1.9.86)
+
+On iPhone, Templates shows the built-in templates, the tab bar always stays in view, and the screen titles match Tasks.
+
+### Improved
+
+- iPhone titles match Tasks. Home drops the workspace line and its title lines up with the other screens. Foli DNA and the other screens get a large title on the left, with no empty band above it.
+- The tab bar on iPhone always shows. It no longer shrinks when you scroll.
+- Catch me up on the iPhone Home fills the width of the screen.
+- Translate in a note's Foli AI sheet is a full-width button.
+
+### Fixed
+
+- The iPhone Templates screen showed none of the built-in templates. It lists them now, and tapping one starts a note in Drafts.
+- Customize on the iPhone Home did not respond to taps. It is in the top bar now and opens.
+- Help and Reviews did not fit the iPhone screen. They do now.
+
 ## Version 1.9.85: Small update
 
 Released 2026-11-28 21:52:38+06:00 (build 116, tag v1.9.85)

@@ -4,6 +4,23 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.87: Small update
+
+Released 2026-11-28 23:21:52+06:00 (build 118, tag v1.9.87)
+
+Importing from Apple Notes on the Mac brings in every picture and attachment, and importing again makes no duplicates.
+
+### Improved
+
+- Apple Notes import shows its progress: how many notes are done, the folder it is on and about how long is left.
+- Importing the same Apple Notes library again skips notes that haven't changed and updates the ones you changed in Notes, keeping the old page in its history. A page you edited in Folevi keeps its text and only gets the attachments it was missing.
+- Large attachments come in. The Mac no longer caps their size, and very large pictures are scaled down.
+
+### Fixed
+
+- Pictures imported from Apple Notes could show as links that went nowhere, most often in a large library. They import as pictures now, and importing again repairs the pages that already have those links.
+- Attachments inside a list, a table or a line of text in Apple Notes are no longer left out.
+
 ## Version 1.9.86: Small update
 
 Released 2026-11-28 22:32:22+06:00 (build 117, tag v1.9.86)

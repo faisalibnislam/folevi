@@ -108,6 +108,7 @@ private struct PhoneVaultField: View {
             .autocorrectionDisabled(mono)
             .textInputAutocapitalization(mono ? .never : .sentences)
             .focused($focused)
+            .keyboardDoneButton($focused)
             .foregroundStyle(input.color.color)
             .webBox(PV.pair("gate.input"))
             .accessibilityLabel(label)
@@ -469,6 +470,7 @@ private struct PhoneVaultNote: View {
     @State private var note: VaultNoteValue?
     @State private var text = ""
     @State private var busy = false
+    @FocusState private var editing: Bool
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -480,6 +482,8 @@ private struct PhoneVaultNote: View {
                         .foregroundStyle(FoleviTokens.Chrome.ink.resolve(scheme).color)
                         .scrollContentBackground(.hidden)
                         .disabled(note?.canChange != true)
+                        .focused($editing)
+                        .keyboardDoneButton($editing)
                         .frame(maxHeight: .infinity)
                 } else {
                     RoundedRectangle(cornerRadius: FoleviTokens.Radius.chip).fill(FoleviTokens.Chrome.surface.resolve(scheme).color).frame(height: 160)

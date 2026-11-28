@@ -109,6 +109,9 @@ public struct PhoneHomeContent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // A tap on Home's empty space puts the keyboard away (the composer keeps what was typed); cards and buttons
+        // take their own taps first.
+        .background { Color.clear.contentShape(Rectangle()).onTapGesture { PhoneKeyboard.dismiss() } }
         .environment(\.webPhoneCards, true)
         .onAppear {
             dash.setVisible(true)

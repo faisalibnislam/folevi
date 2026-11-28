@@ -139,6 +139,7 @@ public struct QuickAddView: View {
             TextField(model.placeholder, text: $model.text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .focused($focused)
+                .keyboardDoneButton($focused)
                 .foregroundStyle(Folevi.color.ink)
                 .accessibilityLabel("Note")
                 .accessibilityIdentifier("quick-add-field")

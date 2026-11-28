@@ -80,6 +80,7 @@ public struct GenerateSheet: View {
     let onSaved: (String) -> Void
     let onCancel: () -> Void
     @FocusState private var nameFocused: Bool
+    @FocusState private var promptFocused: Bool
 
     public init(model: GenerateModel, onSaved: @escaping (String) -> Void, onCancel: @escaping () -> Void) {
         self.model = model
@@ -108,6 +109,8 @@ public struct GenerateSheet: View {
                     } else {
                         Text(model.question).foleviFont(.bodyStrong).foregroundStyle(Folevi.color.heading)
                         TextField(model.placeholder, text: $model.prompt, axis: .vertical)
+                            .focused($promptFocused)
+                            .keyboardDoneButton($promptFocused)
                             .lineLimit(3...6)
                             .textFieldStyle(.roundedBorder)
                             .disabled(model.busy)

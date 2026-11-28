@@ -236,6 +236,7 @@ struct AddTaskOnDaySheet: View {
                     .textFieldStyle(.plain)
                     .foleviFont(.body)
                     .focused($focused)
+                    .keyboardDoneButton($focused)
                     .lineLimit(1...4)
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: FoleviTokens.Radius.control, style: .continuous).fill(Folevi.color.surfaceSunken))

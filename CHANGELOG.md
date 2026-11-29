@@ -4,6 +4,20 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.90: Small update
+
+Released 2026-11-29 08:22:10+06:00 (build 121, tag v1.9.90)
+
+The menu bar note on Mac picks the right window for a screenshot, and the screenshot overlay looks like the one in macOS.
+
+### Improved
+
+- Menu bar note on Mac: the screenshot overlay no longer dims the screen. The window under the pointer gets a blue rounded highlight, and the pointer is a camera.
+
+### Fixed
+
+- Menu bar note on Mac: a window screenshot takes the window on top. Before, a window behind one of Folevi's own windows could light up instead.
+
 ## Version 1.9.89: Small update
 
 Released 2026-11-29 07:05:37+06:00 (build 120, tag v1.9.89)

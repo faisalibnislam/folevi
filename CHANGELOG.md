@@ -4,6 +4,27 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.89: Small update
+
+Released 2026-11-29 07:05:37+06:00 (build 120, tag v1.9.89)
+
+Pictures are compressed on your device before they upload, Home's Foli DNA card is a live map of your week, and on iPhone the hide-keyboard button floats above the keyboard.
+
+### Added
+
+- Home's Foli DNA card shows this week's notes and their links as a small live map. Hover or tap a dot to light it and its links, and click or tap again to open the note.
+- Menu bar note on Mac: drag a screenshot out to Finder or any app as a full-size PNG, click it for Quick Look, or right-click to copy, save or remove it.
+
+### Improved
+
+- Pictures are compressed to WebP on your device before they upload, so notes take less space. PNGs and GIFs keep every pixel, and photos look the same.
+- Menu bar note on Mac: one screenshot mode. Click a window, drag an area, or press Return for the whole display.
+
+### Fixed
+
+- iPhone: the hide-keyboard button is now a round button above the keyboard, where it no longer blends into the keys.
+- iPhone: the tab bar at the bottom no longer disappears.
+
 ## Version 1.9.88: Small update
 
 Released 2026-11-29 04:50:20+06:00 (build 119, tag v1.9.88)

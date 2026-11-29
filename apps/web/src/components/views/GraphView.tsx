@@ -1033,6 +1033,7 @@ export function GraphCanvas({
   center = null,
   exportRef,
   compact = false,
+  still = false,
   selected: selectedProp,
   onSelect,
   sparse: sparseProp,
@@ -1062,6 +1063,11 @@ export function GraphCanvas({
   exportRef?: React.MutableRefObject<{ svg: () => string; markdown: () => string } | null>;
   /** The Inspector's small map: no zoom buttons, tips or selection. */
   compact?: boolean;
+  /**
+   * Home's map of the week: it stays where it's laid out (no pan, zoom or dragging, so the page scrolls over it);
+   * hovering a dot lights it and its links, a click opens it. On a touch screen the first tap lights, the second opens.
+   */
+  still?: boolean;
   /**
    * The node whose panel is open, when the page shows one (why it's connected): a click picks a node, a
    * double-click (or Enter) opens a note. Without it a click opens a note and an entity lists its notes here.
@@ -1229,7 +1235,7 @@ export function GraphCanvas({
   // Wheel zoom around the pointer (a non-passive listener, so the page doesn't scroll too).
   useEffect(() => {
     const el = wrap.current;
-    if (!el) return;
+    if (!el || still) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       moved.current = true;
@@ -1239,7 +1245,7 @@ export function GraphCanvas({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [still]);
 
   const toWorld = (sx: number, sy: number): Point => ({ x: (sx - t.x) / t.k, y: (sy - t.y) / t.k });
 
@@ -1249,7 +1255,7 @@ export function GraphCanvas({
   const press = useRef<{ x: number; y: number; node: string | null; far: boolean; shift: boolean; meta: boolean } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
-    (e.currentTarget as HTMLDivElement).setPointerCapture?.(e.pointerId);
+    if (!still) (e.currentTarget as HTMLDivElement).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const node = (e.target as Element).closest?.("[data-node]")?.getAttribute("data-node") ?? null;
     press.current = pointers.current.size === 1 ? { x: e.clientX, y: e.clientY, node, far: false, shift: e.shiftKey || (boxMode && !compact), meta: e.metaKey || e.ctrlKey } : null;
@@ -1261,6 +1267,10 @@ export function GraphCanvas({
     const now = { x: e.clientX, y: e.clientY };
     const p = press.current;
     if (p && Math.hypot(now.x - p.x, now.y - p.y) > 5) p.far = true;
+    if (still) {
+      pointers.current.set(e.pointerId, now);
+      return;
+    }
     const r = wrap.current!.getBoundingClientRect();
     if (pointers.current.size === 1) {
       if (p?.far && p.node && !compact && !boxMode) {
@@ -1322,6 +1332,12 @@ export function GraphCanvas({
       return;
     }
     if (!p || p.far) return;
+    if (still) {
+      // A tap lights a dot (a touch screen has no hover); a second tap, or a click, opens it.
+      if (!p.node) return setHover(null);
+      if (e.pointerType !== "mouse" && hover !== p.node) return setHover(p.node);
+      return activate(p.node, p.meta);
+    }
     if (!p.node) {
       setSelected(null);
       if (!p.shift) setPicked(new Set());
@@ -1383,7 +1399,9 @@ export function GraphCanvas({
       if (next) focusNode(next);
       return;
     }
-    if (dir) {
+    if (dir && still) {
+      // Home's map doesn't move: the arrows only go between dots.
+    } else if (dir) {
       // Shift and an arrow (or an arrow anywhere else in the map): pan.
       e.preventDefault();
       moved.current = true;
@@ -1394,6 +1412,8 @@ export function GraphCanvas({
       e.preventDefault();
       // Space shows why it's connected (where the page has that panel); Enter opens.
       activate(on, e.metaKey || e.ctrlKey, e.key === " ");
+    } else if (still) {
+      // (No zoom keys on Home's map.)
     } else if (e.key === "+" || e.key === "=") zoomBy(1.25);
     else if (e.key === "-") zoomBy(0.8);
     else if (e.key === "0") refit();
@@ -1641,7 +1661,7 @@ export function GraphCanvas({
               <circle r={r} fill={fill} stroke={outline} strokeWidth={isPicked ? 2.5 : 1.5} vectorEffect="non-scaling-stroke" />
             )}
             {pins.has(n.id) ? <circle r={2 / k} cy={-r - 3 / k} fill="var(--color-heading)" /> : null}
-            {showLabel && n.id !== hover && n.id !== focused ? (
+            {showLabel && (compact || (n.id !== hover && n.id !== focused)) ? (
               <text y={r + 12 / k} textAnchor="middle" fontSize={11.5 / k} fill="var(--color-ink)" style={{ paintOrder: "stroke", stroke: "var(--color-canvas)", strokeWidth: 3 / k }}>
                 {shortLabel(n.label)}
               </text>
@@ -1650,7 +1670,7 @@ export function GraphCanvas({
         );
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nodes, at, deg, k, near, searching, matches, labels, selected, tabStop, hover, focused, ring, colorFor, picked, fresh, bridges, pins, visible, dimTo, large, center],
+    [nodes, at, deg, k, near, searching, matches, labels, selected, tabStop, hover, focused, ring, colorFor, picked, fresh, bridges, pins, visible, dimTo, large, center, compact],
   );
 
   // The hovered or focused node's name and what it does, next to it.
@@ -1706,7 +1726,7 @@ export function GraphCanvas({
         onPointerCancel={onPointerUp}
         onDoubleClick={onDoubleClick}
         onKeyDown={onKeyDown}
-        className="absolute inset-0 cursor-grab touch-none select-none overflow-hidden outline-none active:cursor-grabbing"
+        className={`absolute inset-0 select-none overflow-hidden outline-none ${still ? "cursor-default touch-pan-y" : "cursor-grab touch-none active:cursor-grabbing"}`}
       >
         <svg width="100%" height="100%" className="block">
           <defs>

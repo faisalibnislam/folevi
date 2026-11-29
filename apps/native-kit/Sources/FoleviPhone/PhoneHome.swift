@@ -140,7 +140,7 @@ public struct PhoneHomeContent: View {
             HomeStatsGrid(stats: dash.stats.value, now: now).padding(.horizontal, inset)
         case .dna:
             HomeSectionHead("Foli DNA · this week", icon: .waypoints, link: "Open") { actions.open("/graph") }.padding(.horizontal, inset)
-            HomeDnaMap(week: dash.dnaWeek(now: now), height: 260, folderColor: folderColor) { actions.openNote($0) }
+            HomeDnaMap(week: dash.dnaWeek(now: now), height: 260) { actions.openNote($0) }
                 .padding(.horizontal, inset)
                 .onAppear { dash.loadGraph() }
         case .today:
@@ -165,11 +165,6 @@ public struct PhoneHomeContent: View {
 
     private func hint(_ text: String) -> some View {
         Text(text).webText(PhoneType.body()).foregroundStyle(FoleviTokens.Chrome.inkMuted.resolve(scheme).color).padding(.horizontal, inset)
-    }
-
-    private func folderColor(_ id: String?) -> Color {
-        guard let id, let f = model.tree.value?.folders.first(where: { $0.id == id }) else { return FoleviTokens.Chrome.inkFaint.resolve(scheme).color }
-        return FolderColor.resolve(f.color).color.color
     }
 
     @ViewBuilder private var myTasks: some View {

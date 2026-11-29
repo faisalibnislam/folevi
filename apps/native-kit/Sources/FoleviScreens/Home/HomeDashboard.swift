@@ -177,47 +177,6 @@ public struct HomeAgendaItem: Hashable, Sendable, Identifiable {
     public var color: String
 }
 
-public struct HomeDnaWeek: Hashable, Sendable {
-    public var count: Int
-    public var hub: GraphNode?
-    public var around: [GraphNode]
-
-    /// Which side of the map a linked note sits on.
-    public enum Side: Sendable { case leading, trailing, center }
-
-    /// Where the linked notes sit around the hub, as the web's RING: against the map's leading or trailing edge, or
-    /// centred, and how far down (a share of the map's height). Each row holds at most two chips, each at most half
-    /// the map wide, so on a phone nothing runs past the card or onto another chip (the owner, 28 November 2026).
-    public static let ring: [(side: Side, y: Double)] = [(.leading, 0.30), (.trailing, 0.30), (.leading, 0.70), (.trailing, 0.70), (.center, 0.89), (.center, 0.11)]
-
-    /// The note with the most links made this week in the middle, the notes it's linked with around it (DnaWeek). A
-    /// week without new links shows the most linked notes of all, so the map isn't empty most weeks.
-    public static func of(_ graph: GraphValue, now: Date) -> HomeDnaWeek {
-        let since = now.timeIntervalSince1970 * 1000 - 7 * 86_400_000
-        let notes = Dictionary(graph.nodes.filter { $0.kind == "note" }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let between = graph.edges.filter { notes[$0.source] != nil && notes[$0.target] != nil }
-        let thisWeek = between.filter { ($0.createdAt ?? 0) >= since }
-        let edges = thisWeek.isEmpty ? between : thisWeek
-        var degree: [String: Int] = [:]
-        var firstSeen: [String: Int] = [:]
-        for (i, e) in edges.enumerated() {
-            for id in [e.source, e.target] {
-                degree[id, default: 0] += 1
-                if firstSeen[id] == nil { firstSeen[id] = i }
-            }
-        }
-        let hubId = degree.max { a, b in a.value != b.value ? a.value < b.value : (firstSeen[a.key] ?? 0) > (firstSeen[b.key] ?? 0) }?.key
-        guard let hubId, let hub = notes[hubId] else { return HomeDnaWeek(count: thisWeek.count, hub: nil, around: []) }
-        var seen = Set<String>()
-        var around: [GraphNode] = []
-        for e in edges {
-            let other = e.source == hubId ? e.target : e.target == hubId ? e.source : nil
-            if let other, other != hubId, seen.insert(other).inserted, let n = notes[other] { around.append(n) }
-        }
-        return HomeDnaWeek(count: thisWeek.count, hub: hub, around: Array(around.prefix(ring.count)))
-    }
-}
-
 /// Where a capture saves: a space and a folder in it (nil: its Drafts).
 public struct HomeCaptureDest: Codable, Hashable, Sendable {
     public var space: SpaceRef

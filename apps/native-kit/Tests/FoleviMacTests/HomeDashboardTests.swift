@@ -62,7 +62,7 @@ struct HomeDashboardTests {
         #expect(HomeWords.upNextTag(at: nil, end: nil, now: now) == nil)
     }
 
-    @Test func foliDnaOfTheWeekPutsTheMostLinkedNoteInTheMiddle() {
+    @Test func foliDnaOfTheWeekIsTheWeeksNotesAndWhatTheyLinkTo() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let ms = now.timeIntervalSince1970 * 1000
         var graph = DemoEngine.graph
@@ -80,10 +80,63 @@ struct HomeDashboardTests {
             GraphEdge(source: "c", target: "b", kind: "link", inferred: false, createdAt: ms - 2000),
             GraphEdge(source: "d", target: "a", kind: "link", inferred: false, createdAt: ms - 30 * 86_400_000),
         ]
+        // The demo graph's notes were edited long ago, so only the links made this week bring notes in.
+        for i in graph.nodes.indices { graph.nodes[i].createdAt = ms - 60 * 86_400_000; graph.nodes[i].updatedAt = ms - 60 * 86_400_000 }
         let week = HomeDnaWeek.of(graph, now: now)
         #expect(week.count == 2)
-        #expect(week.hub?.id == "b")
-        #expect(week.around.map(\.id) == ["a", "c"])
+        #expect(!week.quiet)
+        // a, b and c were linked this week; d is what a links to.
+        #expect(Set(week.nodes.map(\.id)) == ["a", "b", "c", "d"])
+        #expect(week.edges.count == 3)
+        #expect(week.line == "2 new links between your notes this week")
+        // Laid out once, every dot placed, linked ones closer than the farthest pair.
+        #expect(week.positions.count == 4)
+        #expect(week.near("b") == ["a", "b", "c"])
+    }
+
+    @Test func foliDnaOfTheWeekCapsAndFallsBackOnAQuietWeek() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let ms = now.timeIntervalSince1970 * 1000
+        var graph = DemoEngine.graph
+        let template = graph.nodes[0]
+        func node(_ id: String, edited: Double) -> GraphNode {
+            var n = template
+            n.id = id
+            n.kind = "note"
+            n.label = id
+            n.createdAt = edited
+            n.updatedAt = edited
+            return n
+        }
+        graph.nodes = [node("hub", edited: ms - 86_400_000)] + (0..<60).map { node("n\($0)", edited: ms - 90 * 86_400_000) }
+        graph.edges = (0..<60).map { GraphEdge(source: "hub", target: "n\($0)", kind: "link", inferred: false, createdAt: ms - 90 * 86_400_000) }
+        let busy = HomeDnaWeek.of(graph, now: now)
+        #expect(busy.nodes.count == HomeDnaWeek.cap)
+        #expect(busy.nodes.contains { $0.id == "hub" })
+        #expect(busy.line == "No new links this week: the notes you worked on and what they link to")
+        graph.nodes[0].updatedAt = ms - 90 * 86_400_000
+        graph.nodes[0].createdAt = ms - 90 * 86_400_000
+        let quiet = HomeDnaWeek.of(graph, now: now)
+        #expect(quiet.quiet && quiet.count == 0)
+        #expect(quiet.nodes.contains { $0.id == "hub" })
+        #expect(quiet.line == "No new links this week: your most linked notes")
+        // The same graph lays out the same way (the web's layout, deterministic).
+        #expect(HomeDnaWeek.of(graph, now: now).positions == quiet.positions)
+    }
+
+    @Test func foliDnaOfTheWeekFindsTheDotUnderAPoint() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let ms = now.timeIntervalSince1970 * 1000
+        var graph = DemoEngine.graph
+        let template = graph.nodes[0]
+        graph.nodes = ["a", "b"].map { id in var n = template; n.id = id; n.kind = "note"; n.updatedAt = ms; return n }
+        graph.edges = [GraphEdge(source: "a", target: "b", kind: "link", inferred: false, createdAt: ms)]
+        let week = HomeDnaWeek.of(graph, now: now)
+        let size = CGSize(width: 400, height: 240)
+        let t = week.fit(size)
+        let a = week.positions["a"]!
+        #expect(week.node(at: CGPoint(x: a.x * t.k + t.x, y: a.y * t.k + t.y), in: size) == "a")
+        #expect(week.node(at: CGPoint(x: 1, y: 1), in: size) == nil)
     }
 
     @Test func customizeAndResetSaveTheLayoutThroughTheEngine() async {
@@ -137,10 +190,10 @@ struct HomeDashboardTests {
         graph.nodes = [node("hub", "Airly Studio Website Launch Plan")] + names.enumerated().map { node("n\($0.offset)", $0.element) }
         graph.edges = names.indices.map { GraphEdge(source: "hub", target: "n\($0)", kind: "link", inferred: false, createdAt: 1000) }
         let week = HomeDnaWeek.of(graph, now: Date(timeIntervalSince1970: 1_800_000_000))
-        #expect(week.hub?.id == "hub" && week.around.count == 6)
+        #expect(week.nodes.count == 7)
         for (width, height) in [(CGFloat(296), CGFloat(260)), (351, 260), (406, 260), (560, 288)] {
             for scheme in [ColorScheme.light, .dark] {
-                let root = HomeDnaMap(week: week, height: height, folderColor: { _ in .gray }, open: { _ in })
+                let root = HomeDnaMap(week: week, height: height, open: { _ in })
                     .padding(12)
                     .frame(width: width + 24)
                     .environment(\.colorScheme, scheme)

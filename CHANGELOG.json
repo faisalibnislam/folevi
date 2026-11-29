@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "1.9.90",
+      "build": 121,
+      "released": "2026-11-29T08:22:10+06:00",
+      "type": "patch",
+      "summary": "The menu bar note on Mac picks the right window for a screenshot, and the screenshot overlay looks like the one in macOS.",
+      "improved": [
+        "Menu bar note on Mac: the screenshot overlay no longer dims the screen. The window under the pointer gets a blue rounded highlight, and the pointer is a camera."
+      ],
+      "fixed": [
+        "Menu bar note on Mac: a window screenshot takes the window on top. Before, a window behind one of Folevi's own windows could light up instead."
+      ],
+      "tag": "v1.9.90"
+    },
+    {
       "version": "1.9.89",
       "build": 120,
       "released": "2026-11-29T07:05:37+06:00",

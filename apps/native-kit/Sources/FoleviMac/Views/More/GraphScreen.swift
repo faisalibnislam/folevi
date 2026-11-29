@@ -338,17 +338,10 @@ enum GraphMath {
     }
 
     /// A node's label on the map: at most 40 characters, cut with an ellipsis.
-    static func shortLabel(_ label: String) -> String {
-        let l = label.isEmpty ? "Untitled" : label
-        return l.count > 40 ? String(l.prefix(39)).trimmingCharacters(in: .whitespaces) + "…" : l
-    }
+    static func shortLabel(_ label: String) -> String { DnaStyle.shortLabel(label) }
 
     /// A cluster's wash in map units: its notes' middle and the farthest of them plus a margin (drawn the same way).
-    static func clusterCircle(_ pts: [CGPoint]) -> (center: CGPoint, r: CGFloat)? {
-        guard pts.count >= 3 else { return nil }
-        let cx = pts.map(\.x).reduce(0, +) / CGFloat(pts.count), cy = pts.map(\.y).reduce(0, +) / CGFloat(pts.count)
-        return (CGPoint(x: cx, y: cy), (pts.map { hypot($0.x - cx, $0.y - cy) }.max() ?? 0) + 28)
-    }
+    static func clusterCircle(_ pts: [CGPoint]) -> (center: CGPoint, r: CGFloat)? { DnaStyle.clusterCircle(pts) }
 
     /// What the map fits to: every node, plus each cluster's wash and the room for its name above it (before, the
     /// washes and names ran under the filter bar).
@@ -412,8 +405,8 @@ enum GraphMath {
 
     static func screen(_ t: Transform, _ p: CGPoint) -> CGPoint { CGPoint(x: p.x * t.k + t.x, y: p.y * t.k + t.y) }
     static func world(_ t: Transform, _ p: CGPoint) -> CGPoint { CGPoint(x: (p.x - t.x) / t.k, y: (p.y - t.y) / t.k) }
-    static func radius(_ degree: Int, entity: Bool) -> CGFloat { min(entity ? 20 : 18, (entity ? 7 : 6) + sqrt(CGFloat(degree)) * 2.4) }
-    static func drawn(_ r: CGFloat, _ k: CGFloat) -> CGFloat { max(r, 4.5 / k) }
+    static func radius(_ degree: Int, entity: Bool) -> CGFloat { DnaStyle.radius(degree, entity: entity) }
+    static func drawn(_ r: CGFloat, _ k: CGFloat) -> CGFloat { DnaStyle.drawn(r, k) }
 
     static func degrees(_ edges: [GraphEdge]) -> [String: Int] {
         var out: [String: Int] = [:]
@@ -442,39 +435,11 @@ enum GraphMath {
     }
 
     /// A kind's shape around (0, 0) with radius r (lib/graph/layout.ts shapePath), or nil for a circle.
-    static func shape(_ kind: String, _ r: CGFloat, at c: CGPoint) -> Path? {
-        let spec: (Int, CGFloat, CGFloat)?
-        switch kind {
-        case "person": spec = (4, r * 1.2, -.pi / 2)
-        case "project": spec = (4, r * 1.15, .pi / 4)
-        case "organization": spec = (6, r * 1.1, 0)
-        case "topic": spec = (3, r * 1.3, -.pi / 2)
-        case "decision": spec = (5, r * 1.15, -.pi / 2)
-        default: spec = nil
-        }
-        guard let (sides, rr, rot) = spec else { return nil }
-        var p = Path()
-        for i in 0..<sides {
-            let a = rot + CGFloat(i) * 2 * .pi / CGFloat(sides)
-            let pt = CGPoint(x: c.x + cos(a) * rr, y: c.y + sin(a) * rr)
-            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-        }
-        p.closeSubpath()
-        return p
-    }
+    static func shape(_ kind: String, _ r: CGFloat, at c: CGPoint) -> Path? { DnaStyle.shape(kind, r, at: c) }
 
-    static func colorVar(_ kind: String) -> String {
-        switch kind {
-        case "person": "color-coral"
-        case "project": "color-accent"
-        case "organization": "color-moss"
-        case "topic": "color-marigold"
-        case "decision": "color-plum"
-        default: "color-ink-muted"
-        }
-    }
+    static func colorVar(_ kind: String) -> String { DnaStyle.colorVar(kind) }
 
-    static let clusterTints = ["color-accent", "color-moss", "color-marigold", "color-plum", "color-coral", "color-ink-muted"]
+    static let clusterTints = DnaStyle.clusterTints
 
     /// A tag's colour name as a colour (WebSidebar's).
     @MainActor

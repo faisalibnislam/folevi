@@ -767,7 +767,7 @@ struct WebHomeScreen: View {
             HomeStatsGrid(stats: dash.stats.value, now: now)
         case .dna:
             HomeSectionHead("Foli DNA · this week", icon: .waypoints, link: "Open Foli DNA") { frame.open(.web("/graph"), .newTab) }
-            HomeDnaMap(week: dash.dnaWeek(now: now), folderColor: folderColor) { frame.open(.note($0)) }
+            HomeDnaMap(week: dash.dnaWeek(now: now)) { frame.open(.note($0)) }
                 .onAppear { dash.loadGraph() }
         case .today:
             HomeSectionHead("Today", icon: .calendarDays, link: "Calendar") { frame.open(.calendar(nil), .newTab) }
@@ -790,11 +790,6 @@ struct WebHomeScreen: View {
 
     private func hint(_ text: String) -> some View {
         Text(text).webText(.role(.subheadline)).foregroundStyle(webVar("color-ink-muted", scheme).color)
-    }
-
-    private func folderColor(_ id: String?) -> Color {
-        guard let id, let f = home.tree.value?.folders.first(where: { $0.id == id }) else { return FoleviTokens.Chrome.inkFaint.resolve(scheme).color }
-        return FolderColor.resolve(f.color).color.color
     }
 
     /// One row of note cards (as many as fit, six at most).

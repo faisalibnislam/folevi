@@ -568,28 +568,29 @@ public struct HomeTodayCard: View {
     }
 }
 
-// MARK: Foli DNA of the week
+// MARK: Foli DNA of the week (the week and its map: HomeDnaWeekMap.swift)
 
-/// Foli DNA of the week: the week's most linked note in the middle on a dark chip, the notes it's linked with around
-/// it (their folder's colour on each), curves between them, on a dotted card.
+/// Foli DNA of the week on Home: the map on a dotted card, the line under it.
 public struct HomeDnaMap: View {
     let week: HomeDnaWeek?
-    let folderColor: (String?) -> Color
     let open: (String) -> Void
     var height: CGFloat = 288
+    @State private var lit: String?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.nativeChrome) private var chrome
 
-    public init(week: HomeDnaWeek?, height: CGFloat = 288, folderColor: @escaping (String?) -> Color, open: @escaping (String) -> Void) {
+    public init(week: HomeDnaWeek?, height: CGFloat = 288, open: @escaping (String) -> Void) {
         self.week = week
         self.height = height
-        self.folderColor = folderColor
         self.open = open
     }
 
+    private static let captionRow: CGFloat = 32
+
     public var body: some View {
         if let week {
-            if let hub = week.hub {
-                map(week, hub: hub)
+            if !week.edges.isEmpty {
+                map(week)
             } else {
                 Text("No links between your notes yet. Link one note to another with [[ and it shows here.")
                     .webText(.role(.subheadline))
@@ -608,47 +609,36 @@ public struct HomeDnaMap: View {
         }
     }
 
-    /// The map's inset from the card's edges, and the caption row's height under it.
-    private static let inset: CGFloat = 12
-    private static let captionRow: CGFloat = 32
-
-    private func map(_ week: HomeDnaWeek, hub: GraphNode) -> some View {
-        let faint = C.inkFaint.resolve(scheme).color
-        return VStack(alignment: .leading, spacing: 0) {
+    private func map(_ week: HomeDnaWeek) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height, inset = Self.inset
-                let side = max(0, w / 2 - inset - 6), across = max(0, w - inset * 2)
-                ZStack(alignment: .topLeading) {
-                    chip(hub, hubStyle: true).frame(width: across).position(x: w / 2, y: h / 2)
-                    ForEach(Array(week.around.enumerated()), id: \.element.id) { i, n in
-                        let slot = HomeDnaWeek.ring[i]
-                        switch slot.side {
-                        case .leading: chip(n, hubStyle: false).frame(width: side, alignment: .leading).position(x: inset + side / 2, y: slot.y * h)
-                        case .trailing: chip(n, hubStyle: false).frame(width: side, alignment: .trailing).position(x: w - inset - side / 2, y: slot.y * h)
-                        case .center: chip(n, hubStyle: false).frame(width: across).position(x: w / 2, y: slot.y * h)
+                let size = geo.size
+                canvas(week, lit: lit)
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let p): lit = week.node(at: p, in: size)
+                        case .ended: lit = nil
                         }
                     }
-                }
-                // The curves run from the middle chip to each chip's centre, wherever the card's width puts them.
-                .backgroundPreferenceValue(DnaChipCentres.self) { anchors in
-                    GeometryReader { proxy in
-                        if let hubAnchor = anchors[hub.id] {
-                            let from = proxy[hubAnchor]
-                            Path { path in
-                                for n in week.around {
-                                    guard let a = anchors[n.id] else { continue }
-                                    let p = proxy[a]
-                                    path.move(to: from)
-                                    path.addCurve(to: p, control1: CGPoint(x: (from.x + p.x) / 2, y: from.y + (p.y - from.y) * 0.2), control2: CGPoint(x: p.x, y: from.y + (p.y - from.y) * 0.6))
-                                }
-                            }
-                            .stroke(faint.opacity(0.45), lineWidth: 1)
-                        }
-                    }
-                }
+                    .gesture(SpatialTapGesture().onEnded { tap in
+                        guard let id = week.node(at: tap.location, in: size) else { lit = nil; return }
+                        #if os(iOS)
+                        // A touch screen has no hover: the first tap lights a dot, the second opens it.
+                        if lit != id { lit = id; return }
+                        #endif
+                        open(id)
+                    })
             }
             .frame(height: max(0, height - Self.captionRow))
-            Text(week.count > 0 ? "\(week.count) new \(week.count == 1 ? "link" : "links") between your notes this week" : "No new links this week: your most linked notes")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Foli DNA of the week: \(week.nodes.filter { $0.kind == "note" }.count) notes")
+            .accessibilityActions {
+                ForEach(week.nodes.filter { $0.kind == "note" }.prefix(12), id: \.id) { n in
+                    Button("Open \(n.label.isEmpty ? "Untitled" : n.label)") { open(n.id) }
+                }
+            }
+            Text(week.line)
                 .webText(.role(.footnote))
                 .lineLimit(2)
                 .ink(C.inkMuted, scheme)
@@ -656,57 +646,76 @@ public struct HomeDnaMap: View {
                 .padding(.bottom, 12)
                 .frame(minHeight: Self.captionRow, alignment: .top)
         }
-        .background {
-            Canvas { ctx, size in
-                // The dots, 16 pt apart: one path filled once (they never touch, so it draws the same as a fill
-                // each; performance, 2026-11-28).
-                let dot = C.ink.resolve(scheme).color.opacity(0.14)
-                var dots = Path()
-                var y: CGFloat = 8
-                while y < size.height {
-                    var x: CGFloat = 8
-                    while x < size.width {
-                        dots.addEllipse(in: CGRect(x: x - 1, y: y - 1, width: 2, height: 2))
-                        x += 16
-                    }
-                    y += 16
-                }
-                ctx.fill(dots, with: .color(dot))
-            }
-        }
+        .background { dots }
         .homeCard()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Foli DNA of the week")
         .accessibilityIdentifier("home.dna")
     }
 
-    /// One note's chip. Its frame gives it at most the width it's offered, and a long name is cut short with an ellipsis.
-    private func chip(_ n: GraphNode, hubStyle: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: FoleviTokens.Radius.panel, style: .continuous)
-        return Button { open(n.id) } label: {
-            HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 2).fill(folderColor(n.folderId)).frame(width: 7, height: 7)
-                Text(n.label.isEmpty ? "Untitled" : n.label).webText(.role(.footnote, weight: 500)).lineLimit(1).truncationMode(.tail)
+    /// The map: washes, lines, dots by kind, names. Drawn once per change (no animation runs while Home is idle).
+    private func canvas(_ week: HomeDnaWeek, lit: String?) -> some View {
+        let scheme = scheme
+        let font = WebFont.interface(chrome, size: 11.5)
+        let lineStrong = DnaStyle.color("color-line-strong", scheme)
+        let canvasColor = DnaStyle.color("color-canvas", scheme)
+        let ink = DnaStyle.color("color-ink", scheme)
+        return Canvas { ctx, size in
+            let t = week.fit(size)
+            let at = { (id: String) -> CGPoint? in week.positions[id].map { CGPoint(x: $0.x * t.k + t.x, y: $0.y * t.k + t.y) } }
+            var degree: [String: Int] = [:]
+            for e in week.edges { degree[e.source, default: 0] += 1; degree[e.target, default: 0] += 1 }
+            let near = lit.map { week.near($0) }
+            for c in week.washes() {
+                let r = c.r * t.k, center = CGPoint(x: c.center.x * t.k + t.x, y: c.center.y * t.k + t.y)
+                ctx.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)), with: .color(DnaStyle.color(DnaStyle.clusterTints[c.id % DnaStyle.clusterTints.count], scheme).opacity(0.06)))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .ink(hubStyle ? C.canvas : C.ink, scheme)
-            .background(shape.fill(hubStyle ? C.heading.resolve(scheme).color : C.surface.resolve(scheme).color))
-            .overlay { if !hubStyle { shape.strokeBorder(C.line.resolve(scheme).color, lineWidth: 1) } }
-            .background { if hubStyle { shape.fill(C.heading.resolve(scheme).color).foleviShadow(.raised, in: shape) } }
-            .contentShape(shape)
+            for e in week.edges {
+                guard let a = at(e.source), let b = at(e.target) else { continue }
+                let on = near.map { $0.contains(e.source) && $0.contains(e.target) }
+                var path = Path()
+                path.move(to: a)
+                path.addLine(to: b)
+                let dash: [CGFloat] = e.inferred && e.kind != "mention" ? [4, 3] : []
+                ctx.stroke(path, with: .color(lineStrong.opacity(on == nil ? 0.45 : on! ? 0.9 : 0.07)), style: StrokeStyle(lineWidth: e.kind == "link" ? 1.2 : 1, dash: dash))
+            }
+            // Names: the lit dot and its links, else the best connected that fit.
+            let top = Set(week.nodes.sorted { (degree[$0.id] ?? 0) != (degree[$1.id] ?? 0) ? (degree[$0.id] ?? 0) > (degree[$1.id] ?? 0) : $0.id < $1.id }.prefix(8).map(\.id))
+            for n in week.nodes {
+                guard let c = at(n.id) else { continue }
+                let r = DnaStyle.drawn(DnaStyle.radius(degree[n.id] ?? 0, entity: n.kind != "note"), t.k) * t.k
+                let on = near?.contains(n.id) ?? true
+                var layer = ctx
+                layer.opacity = on ? 1 : 0.16
+                let path = DnaStyle.shape(n.kind, r, at: c) ?? Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+                layer.fill(path, with: .color(DnaStyle.color(DnaStyle.colorVar(n.kind), scheme)))
+                layer.stroke(path, with: .color(n.id == lit ? ink : canvasColor), lineWidth: 1.5)
+                guard on, near != nil || top.contains(n.id) else { continue }
+                let label = DnaStyle.shortLabel(n.label)
+                let spot = CGPoint(x: c.x, y: c.y + r + 12)
+                for (dx, dy) in [(-1.5, 0.0), (1.5, 0.0), (0.0, -1.5), (0.0, 1.5)] {
+                    layer.draw(Text(verbatim: label).font(font).foregroundColor(canvasColor), at: CGPoint(x: spot.x + dx, y: spot.y + dy), anchor: .bottom)
+                }
+                layer.draw(Text(verbatim: label).font(font).foregroundColor(ink), at: spot, anchor: .bottom)
+            }
         }
-        .buttonStyle(.webHover(radius: FoleviTokens.Radius.panel))
-        .anchorPreference(key: DnaChipCentres.self, value: .center) { [n.id: $0] }
-        .accessibilityLabel(n.label)
     }
-}
 
-/// Where each Foli DNA chip's centre is, by note id, for the curves between them.
-private struct DnaChipCentres: PreferenceKey {
-    static let defaultValue: [String: Anchor<CGPoint>] = [:]
-    static func reduce(value: inout [String: Anchor<CGPoint>], nextValue: () -> [String: Anchor<CGPoint>]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    /// The card's dots, 16 pt apart, one path filled once.
+    private var dots: some View {
+        Canvas { ctx, size in
+            let dot = C.ink.resolve(scheme).color.opacity(0.14)
+            var dots = Path()
+            var y: CGFloat = 8
+            while y < size.height {
+                var x: CGFloat = 8
+                while x < size.width {
+                    dots.addEllipse(in: CGRect(x: x - 1, y: y - 1, width: 2, height: 2))
+                    x += 16
+                }
+                y += 16
+            }
+            ctx.fill(dots, with: .color(dot))
+        }
     }
 }
 

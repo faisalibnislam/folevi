@@ -210,8 +210,9 @@ struct ImageChips: View {
             HStack(spacing: 8) {
                 ForEach(model.images) { image in
                     ZStack(alignment: .topTrailing) {
+                        let picture = NSImage(data: image.data)
                         Group {
-                            if let picture = NSImage(data: image.data) {
+                            if let picture {
                                 Image(nsImage: picture).resizable().scaledToFill()
                             } else {
                                 Color.primary.opacity(0.06)
@@ -220,6 +221,9 @@ struct ImageChips: View {
                         .frame(width: 56, height: 42)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(webColor("color-line", scheme, Color.primary.opacity(0.1)), lineWidth: 1))
+                        // Drag it out, click for Quick Look, right-click for more (owner, 2026-11-29).
+                        .overlay(ImageHandoutArea(preview: picture, file: { model.exportFile(image.id) }, open: { model.quickLook(image.id) }, menu: { model.imageMenu(image.id) }))
+                        .foleviTooltip("Drag anywhere, or click to look")
                         Button { model.removeImage(image.id) } label: {
                             QNIcon(.x, size: 10)
                                 .frame(width: 16, height: 16)
@@ -274,7 +278,7 @@ struct FooterRow: View {
     private var tools: some View {
         HStack(spacing: 6) {
             QuietIconButton(icon: .squareCheckBig, help: "Add as a task (⇧⌘Return)", label: "Add as a task", enabled: model.canAddTask) { model.addTask() }
-            QuietIconButton(icon: .camera, help: "Screenshot (⇧⌘5)", label: "Take a screenshot for this note", enabled: !model.busy) { model.capture(.region) }
+            QuietIconButton(icon: .camera, help: "Screenshot (⇧⌘5)", label: "Take a screenshot for this note", enabled: !model.busy) { model.capture() }
             Button {
                 model.save()
             } label: {

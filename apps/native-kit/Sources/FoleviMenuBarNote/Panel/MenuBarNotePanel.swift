@@ -1,4 +1,5 @@
 import AppKit
+import QuickLookUI
 
 /// The popover window: a borderless, non-activating, resizable panel. Non-activating means the
 /// app you were using stays frontmost; typing still reaches Notlet while the panel is key.
@@ -32,6 +33,16 @@ final class MenuBarNotePanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    // Quick Look of the note's screenshots (MenuNoteQuickLook): the panel takes control of the preview panel.
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { MainActor.assumeIsolated { MenuNoteQuickLook.shared.hasItems } }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = MenuNoteQuickLook.shared
+            panel.delegate = MenuNoteQuickLook.shared
+        }
+    }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {}
 
     override func cancelOperation(_ sender: Any?) { onCancel?() }
 

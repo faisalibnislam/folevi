@@ -66,6 +66,10 @@ public struct MenuNoteImage: Sendable, Equatable, Identifiable {
     public var mime: String
     public var name: String
     public var data: Data
+    /// When it was taken: the name it has when dragged out ("Folevi Screenshot 2026-11-29 at 14.03.12.png").
+    public var captured: Date = .now
+    /// The full-size PNG handed out by dragging, Copy, Save to… and Quick Look (ImageExport), once written.
+    public var file: URL?
     public init(mime: String, name: String, data: Data) { self.mime = mime; self.name = name; self.data = data }
 }
 

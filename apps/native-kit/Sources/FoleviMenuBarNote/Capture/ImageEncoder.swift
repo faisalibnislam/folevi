@@ -72,4 +72,10 @@ enum ImageEncoder {
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         return ctx.makeImage()
     }
+
+    /// Any image data as a full-size PNG (a pasted JPEG or HEIC, for handing out).
+    static func normalizePNG(_ data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return self.data(cg, type: .png)
+    }
 }

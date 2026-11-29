@@ -41,16 +41,16 @@ final class ScreenshotService {
               let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
               let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true),
               let display = content.displays.first(where: { $0.displayID == number.uint32Value }) else { return .needsPermission }
-        let me = ProcessInfo.processInfo.processIdentifier
-        let mine = content.applications.filter { $0.processID == me }
-        let filter = SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: [])
+        // Everything on screen, Folevi's own windows too (the menu bar note has stepped away already): what's frozen
+        // is what you see, and a Folevi window on top is the one a click takes (owner, 2026-11-29).
+        let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
         let scale = CGFloat(filter.pointPixelScale)
         config.width = max(1, Int(filter.contentRect.width * scale))
         config.height = max(1, Int(filter.contentRect.height * scale))
         config.showsCursor = false
         guard let frame = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else { return .cancelled }
-        let targets = Self.windowTargets(on: screen, content: content, excluding: me)
+        let targets = Self.windowTargets(on: screen, content: content)
         switch await pick(in: frame, on: screen, windows: targets) {
         case .cancel: return .cancelled
         case .image(let image): return .image(image)
@@ -62,8 +62,8 @@ final class ScreenshotService {
 
     /// App windows on `screen`, front to back, in the overlay's coordinates (the screen's, bottom-left origin).
     /// The window server lists windows front to back; ScreenCaptureKit's list isn't ordered.
-    static func windowTargets(on screen: NSScreen, content: SCShareableContent, excluding pid: pid_t) -> [WindowTarget] {
-        let capturable = Set(content.windows.filter { $0.owningApplication?.processID != pid && $0.windowLayer == 0 }.map(\.windowID))
+    static func windowTargets(on screen: NSScreen, content: SCShareableContent) -> [WindowTarget] {
+        let capturable = Set(content.windows.filter { $0.windowLayer == 0 && $0.isOnScreen }.map(\.windowID))
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
         let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
         var out: [WindowTarget] = []
@@ -201,7 +201,24 @@ final class ScreenshotOverlayView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override var acceptsFirstResponder: Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: hovered != nil && start == nil ? Self.camera : .crosshair) }
+
+    /// The camera pointer over a window, as macOS shows.
+    static let camera: NSCursor = {
+        let config = NSImage.SymbolConfiguration(pointSize: 18, weight: .regular).applying(.init(paletteColors: [.black]))
+        guard let symbol = NSImage(systemSymbolName: "camera.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return .crosshair }
+        let size = NSSize(width: symbol.size.width + 4, height: symbol.size.height + 4)
+        let image = NSImage(size: size, flipped: false) { rect in
+            // A white outline so it reads on any background.
+            if let white = NSImage(systemSymbolName: "camera.fill", accessibilityDescription: nil)?.withSymbolConfiguration(
+                NSImage.SymbolConfiguration(pointSize: 18, weight: .black).applying(.init(paletteColors: [.white]))) {
+                white.draw(in: rect)
+            }
+            symbol.draw(in: rect.insetBy(dx: 2, dy: 2))
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: size.width / 2, y: size.height / 2))
+    }()
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -219,6 +236,8 @@ final class ScreenshotOverlayView: NSView {
         guard next != hovered else { return }
         hovered = next
         needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+        (next != nil ? Self.camera : NSCursor.crosshair).set()
     }
 
     private var isDragging: Bool {
@@ -232,40 +251,31 @@ final class ScreenshotOverlayView: NSView {
                       width: abs(current.x - start.x), height: abs(current.y - start.y)).integral
     }
 
+    /// The corner radius of macOS 26 windows, for the hovered window's tint.
+    static let windowCorner: CGFloat = 16
+
+    /// As macOS's own capture (⇧⌘4, then Space): nothing dimmed; the window under the pointer gets a soft blue tint
+    /// in its own rounded shape; a drag shows a light grey box with its size by the pointer.
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.draw(image, in: bounds)
-        NSColor.black.withAlphaComponent(0.42).setFill()
-        let dim = NSBezierPath(rect: bounds)
-        let lit = selection ?? (start == nil ? hovered?.rect : nil)
-        if let lit, lit.width > 0, lit.height > 0 {
-            dim.append(NSBezierPath(roundedRect: lit, xRadius: 2, yRadius: 2).reversed)
-        }
-        dim.fill()
         if let sel = selection, sel.width > 1 {
-            NSColor.white.withAlphaComponent(0.9).setStroke()
-            let border = NSBezierPath(roundedRect: sel.insetBy(dx: -0.5, dy: -0.5), xRadius: 2, yRadius: 2)
+            NSColor.white.withAlphaComponent(0.18).setFill()
+            NSBezierPath(rect: sel).fill()
+            NSColor.white.withAlphaComponent(0.85).setStroke()
+            let border = NSBezierPath(rect: sel.insetBy(dx: 0.5, dy: 0.5))
             border.lineWidth = 1
             border.stroke()
+            NSColor.black.withAlphaComponent(0.35).setStroke()
+            let outer = NSBezierPath(rect: sel.insetBy(dx: -0.5, dy: -0.5))
+            outer.lineWidth = 1
+            outer.stroke()
             let scale = CGFloat(image.width) / bounds.width
-            drawPill("\(Int(sel.width * scale)) × \(Int(sel.height * scale))", near: sel, font: .monospacedDigitSystemFont(ofSize: 12, weight: .semibold))
-        } else if let window = lit {
-            // The window that a click takes: a light blue wash and border, as macOS's own window capture.
-            NSColor.systemBlue.withAlphaComponent(0.18).setFill()
-            NSBezierPath(rect: window).fill()
-            NSColor.systemBlue.withAlphaComponent(0.9).setStroke()
-            let border = NSBezierPath(rect: window.insetBy(dx: 1, dy: 1))
-            border.lineWidth = 2
-            border.stroke()
-        }
-        if selection == nil {
-            let hint = String(localized: "Click a window · Drag for an area · Return for the whole screen · Esc to cancel") as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white]
-            let size = hint.size(withAttributes: attrs)
-            let pill = NSRect(x: bounds.midX - size.width / 2 - 14, y: bounds.maxY - 90, width: size.width + 28, height: size.height + 14)
-            NSColor.black.withAlphaComponent(0.55).setFill()
-            NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
-            hint.draw(at: NSPoint(x: pill.minX + 14, y: pill.minY + 7), withAttributes: attrs)
+            drawPill("\(Int(sel.width * scale)) × \(Int(sel.height * scale))", near: sel, font: .monospacedDigitSystemFont(ofSize: 11, weight: .medium))
+        } else if start == nil, let window = hovered?.rect {
+            let shape = NSBezierPath(roundedRect: window, xRadius: Self.windowCorner, yRadius: Self.windowCorner)
+            NSColor(srgbRed: 0.35, green: 0.62, blue: 1, alpha: 0.32).setFill()
+            shape.fill()
         }
     }
 

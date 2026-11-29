@@ -136,3 +136,40 @@ struct HandoutAndCaptureTests {
         #expect(whole.width == image.width)
     }
 }
+
+// The overlay drawn as macOS draws its own (owner, 2026-11-29): nothing dimmed, the hovered window tinted blue.
+@MainActor
+@Suite("Screenshot overlay look")
+struct OverlayLookTests {
+    private func grey() -> CGImage {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 300, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                   isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor(deviceWhite: 0.5, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: 400, height: 300).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.cgImage!
+    }
+
+    private func render(_ view: NSView) -> NSBitmapImageRep {
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        view.cacheDisplay(in: view.bounds, to: rep)
+        if let dir = ProcessInfo.processInfo.environment["FOLEVI_OVERLAY_SHOTS"] {
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("overlay-\(UUID().uuidString.prefix(4)).png"))
+        }
+        return rep
+    }
+
+    @Test func hoveredWindowIsTintedAndNothingElseDims() throws {
+        let view = ScreenshotOverlayView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), image: grey(),
+                                         windows: [WindowTarget(id: 1, rect: CGRect(x: 100, y: 80, width: 200, height: 140))])
+        view.hover(at: NSPoint(x: 200, y: 150))
+        let rep = render(view)
+        let scale = CGFloat(rep.pixelsWide) / 400
+        let outside = try #require(rep.colorAt(x: Int(20 * scale), y: Int(20 * scale))?.usingColorSpace(.deviceRGB))
+        let inside = try #require(rep.colorAt(x: Int(200 * scale), y: Int(150 * scale))?.usingColorSpace(.deviceRGB))
+        #expect(abs(outside.redComponent - 0.5) < 0.03 && abs(outside.blueComponent - 0.5) < 0.03, "outside untouched: \(outside)")
+        #expect(inside.blueComponent > inside.redComponent + 0.1, "inside tinted blue: \(inside)")
+    }
+}

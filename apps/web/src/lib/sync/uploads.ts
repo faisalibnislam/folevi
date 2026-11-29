@@ -6,6 +6,7 @@ import { api } from "@/lib/convex/api";
 import { localDb, type PendingUpload } from "./db";
 import type { SyncEngine } from "./engine";
 import { isSealedDocument } from "@/lib/e2ee/router/hooks";
+import { compressForUpload } from "@/lib/images/compress";
 
 /** An attachment of an end-to-end encrypted note: encrypted here, then uploaded (lib/e2ee/files.ts, §6.8). */
 async function uploadSealedFile(u: Pick<PendingUpload, "documentId" | "filename" | "mimeType" | "kind" | "blob">): Promise<{ fileId: string; mimeType: string }> {
@@ -30,6 +31,8 @@ export async function uploadFileNow(
   client: FoleviClient,
   input: { scope?: WireScope; blob: Blob; filename: string; mimeType: string; kind: "image" | "file" | "cover" | "attachment"; documentId?: string; forImport?: boolean },
 ): Promise<string> {
+  // Pictures are made smaller here first (lib/images/compressionPolicy.ts): WebP when that's clearly smaller.
+  if (input.kind !== "file") input = { ...input, ...(await compressForUpload(input)) };
   // Local mode: the bytes go straight into the library (no upload address, no server).
   const local = localApiOf(client);
   if (local) return (await local.putFile(input.blob, { name: input.filename, mimeType: input.mimeType, kind: input.kind, documentId: input.documentId ?? null })).fileId;
@@ -328,6 +331,12 @@ export class Uploader {
           continue;
         }
         try {
+          // A picture is made smaller once, before its first try, and the smaller file is what waits from then on.
+          if (u.kind === "image" && !u.compressed) {
+            const c = await compressForUpload(u);
+            Object.assign(u, { blob: c.blob, filename: c.filename, mimeType: c.mimeType, size: c.blob.size, compressed: true as const });
+            await db.put("uploads", u);
+          }
           const result = local
             ? await local.putFile(u.blob, { name: u.filename, mimeType: u.mimeType, kind: u.kind, documentId: u.documentId })
             : await this.uploadToServer(u);

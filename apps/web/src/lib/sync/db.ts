@@ -68,6 +68,8 @@ export interface PendingUpload {
   nextAttemptAt: number;
   /** For an end-to-end encrypted note: encrypted on this device when sent (the blob kept here is the plaintext). */
   sealed?: true;
+  /** Made smaller (lib/images/compress.ts) already: the blob, name, type and size are the compressed file's. */
+  compressed?: true;
 }
 
 /** v1 stores · v2 uploads · v3 scope-keyed document cache (Personal is not a workspace). */

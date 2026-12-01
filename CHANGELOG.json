@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "1.9.91",
+      "build": 122,
+      "released": "2026-12-01T07:03:37+06:00",
+      "type": "patch",
+      "summary": "Folevi now sends crash and error reports so we can find and fix problems faster. They never include your notes, titles, file names or searches, and you can turn them off.",
+      "added": [
+        "Crash and error reports on the web, Mac, iPhone and iPad. Turn them off on each device with Send crash reports in Settings > About (on the web, Settings > Privacy)."
+      ],
+      "tag": "v1.9.91"
+    },
+    {
       "version": "1.9.90",
       "build": 121,
       "released": "2026-11-29T08:22:10+06:00",

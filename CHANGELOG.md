@@ -4,6 +4,16 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.91: Small update
+
+Released 2026-12-01 07:03:37+06:00 (build 122, tag v1.9.91)
+
+Folevi now sends crash and error reports so we can find and fix problems faster. They never include your notes, titles, file names or searches, and you can turn them off.
+
+### Added
+
+- Crash and error reports on the web, Mac, iPhone and iPad. Turn them off on each device with Send crash reports in Settings > About (on the web, Settings > Privacy).
+
 ## Version 1.9.90: Small update
 
 Released 2026-11-29 08:22:10+06:00 (build 121, tag v1.9.90)

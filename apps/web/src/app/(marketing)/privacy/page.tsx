@@ -30,7 +30,7 @@ export default function PrivacyPage() {
   return (
     <PageFrame>
       <PageHeader eyebrow="Legal" title="Privacy policy" lede="How Folevi handles your information, written to be read.">
-        <DraftNotice updated="November 27, 2026" />
+        <DraftNotice updated="December 1, 2026" />
       </PageHeader>
       <DocShell toc={toc}>
         <p>
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
         <ul>
           <li>We collect what we need to run Folevi for you: your account details and the content you put in it.</li>
           <li>Your content is private by default. We don’t sell it, rent it, or use it for advertising.</li>
-          <li>This website has no third-party trackers or advertising scripts.</li>
+          <li>This website has no third-party trackers or advertising scripts. Crash reports (what broke, never your notes) help us fix bugs, and you can turn them off.</li>
           <li>Foli AI, the AI assistant, is optional. When you use it, your request and the notes it needs are sent to the AI provider that answers that kind of request (Google, OpenAI or Anthropic). Nothing is sent while it’s off.</li>
           <li>You can export everything and delete your account at any time (if you own a workspace other people use, you transfer or delete it first).</li>
         </ul>
@@ -73,6 +73,12 @@ export default function PrivacyPage() {
         <p>
           When you use Folevi, our servers and hosting providers process technical data such as IP addresses, browser or app
           version, and request logs. We use it to keep the service running, secure and fast.
+        </p>
+        <p>
+          When something goes wrong in Folevi, the app sends a crash report to Sentry, our error-reporting provider: what
+          broke and where, the app and system version, and how long things took. It never includes your notes, their
+          titles, file names or what you search for. You can turn this off on each device with Send crash reports in
+          Settings.
         </p>
         <h3>Plan and billing</h3>
         <p>
@@ -144,7 +150,7 @@ export default function PrivacyPage() {
 
         <h2 id="share">Who we share it with</h2>
         <p>
-          We use a small number of service providers to run Folevi. They cover our database and backend, web hosting, email, the AI
+          We use a small number of service providers to run Folevi. They cover our database and backend, web hosting, crash reports (Sentry), email, the AI
           assistant (Google, OpenAI and Anthropic) and payments (Polar). Each processes data only to provide its service to us. They are listed, with what each handles, on the{" "}
           <Link href="/security#subprocessors">Security</Link> page.
         </p>

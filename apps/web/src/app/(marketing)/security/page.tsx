@@ -28,6 +28,11 @@ const subprocessors = [
     data: "Serves folevi.com and the web app. Processes requests to our servers, including IP addresses and standard request logs.",
   },
   {
+    name: "Sentry",
+    role: "Crash and error reports",
+    data: "When something goes wrong in the web app, the Mac app or the iPhone and iPad app: what broke and where (stack traces, the app and system version, how long things took), with no note text, titles, file names or searches. Turn it off with Send crash reports in Settings.",
+  },
+  {
     name: "Resend",
     role: "Email (sending and the support inbox)",
     data: "Your email address and the content of the emails we send you, such as verification, security notices and share invitations, and the emails you send to support@folevi.com. Open and click tracking is turned off.",

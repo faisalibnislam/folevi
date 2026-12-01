@@ -26,6 +26,12 @@ let package = Package(
         .library(name: "FoleviPhone", targets: ["FoleviPhone"]),
         .library(name: "FoleviEngineDemo", targets: ["FoleviEngineDemo"]),
         .library(name: "FoleviMenuBarNote", targets: ["FoleviMenuBarNote"]),
+        .library(name: "FoleviDiagnostics", targets: ["FoleviDiagnostics"]),
+        .library(name: "FoleviCrashReporter", targets: ["FoleviCrashReporter"]),
+    ],
+    // Sentry for crash, error, hang and light performance reports (FoleviCrashReporter only), at an exact version.
+    dependencies: [
+        .package(url: "https://github.com/getsentry/sentry-cocoa", exact: "9.36.0"),
     ],
     targets: [
         .target(
@@ -47,7 +53,7 @@ let package = Package(
         // controllers (FrameViews, SidebarViewController, TabStripView, Menus) stay Mac only.
         .target(
             name: "FoleviMac",
-            dependencies: ["FoleviEngine", "FoleviDesign", "FoleviScreens", "FoleviEngineDemo"],
+            dependencies: ["FoleviEngine", "FoleviDesign", "FoleviScreens", "FoleviEngineDemo", "FoleviDiagnostics"],
             exclude: ["Demo"],
             swiftSettings: strict
         ),
@@ -64,7 +70,7 @@ let package = Package(
         // Used by the iOS app only: its UIKit pieces compile to nothing on macOS (#if os(iOS)).
         .target(
             name: "FoleviPhone",
-            dependencies: ["FoleviEngine", "FoleviDesign", "FoleviScreens"],
+            dependencies: ["FoleviEngine", "FoleviDesign", "FoleviScreens", "FoleviDiagnostics"],
             swiftSettings: strict
         ),
         // The Mac menu bar note (a panel after the owner's app Notlet: glass chrome, pin, window mode, screenshots,
@@ -73,6 +79,25 @@ let package = Package(
         .target(
             name: "FoleviMenuBarNote",
             dependencies: ["FoleviDesign"],
+            swiftSettings: strict
+        ),
+        // Crash reports, the part with no Sentry in it: the per-device switch ("Send crash reports", UserDefaults
+        // `folevi.crashReports`), the scrubber that keeps note text out of every report, and the release and
+        // environment names. Settings (FoleviMac, FoleviPhone) show the switch from here.
+        .target(
+            name: "FoleviDiagnostics",
+            swiftSettings: strict
+        ),
+        // Starts and stops Sentry by the switch, with the scrubber as beforeSend and beforeBreadcrumb. Only the
+        // apps (apps/mac, apps/ios) link it, so the shared screens and their tests never carry Sentry.
+        .target(
+            name: "FoleviCrashReporter",
+            dependencies: ["FoleviDiagnostics", .product(name: "Sentry", package: "sentry-cocoa")],
+            swiftSettings: strict
+        ),
+        .testTarget(
+            name: "FoleviDiagnosticsTests",
+            dependencies: ["FoleviDiagnostics"],
             swiftSettings: strict
         ),
         .testTarget(

@@ -1,10 +1,12 @@
 // Settings > About (the web's AboutSection.tsx): which Folevi this is, its version and never a build number, and the
 // pages people look for about it on the website. The version lives here only; Settings has no version line at its
 // foot any more (the owner, 2026-11-01). Under the links: the company that operates Folevi with its address and the
-// copyright line (FoleviOperator; the owner, 2026-11-27).
+// copyright line (FoleviOperator; the owner, 2026-11-27). Under it, Crash reports: this device's "Send crash reports"
+// switch (CrashReportsSwitch, the owner 2026-12-01), here because About is there with or without an account.
 #if os(macOS) || os(iOS)
 import SwiftUI
 import FoleviDesign
+import FoleviDiagnostics
 
 struct AboutSettingsView: View {
     let model: MacSettingsModel
@@ -21,6 +23,13 @@ struct AboutSettingsView: View {
     ]
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            versionCard
+            CrashReportsCard()
+        }
+    }
+
+    private var versionCard: some View {
         SettingsCard(model.version, anchor: "about") {
             VStack(alignment: .leading, spacing: native ? 8 : 4) {
                 ForEach(Self.links, id: \.path) { link in
@@ -47,6 +56,21 @@ struct AboutSettingsView: View {
                 AboutOperatorView(native: native) { model.frame.host?.frameOpenExternal($0) }
                     .padding(.top, native ? 8 : 6)
             }
+        }
+    }
+}
+
+/// This device's "Send crash reports" switch: on by default, and Sentry follows it at once (FoleviCrashReporter).
+struct CrashReportsCard: View {
+    private let toggle = CrashReportsSwitch.shared
+
+    var body: some View {
+        SettingsCard("Crash reports") {
+            SettingsSwitchRow(label: CrashReportsSwitch.title, hint: CrashReportsSwitch.subtitle, isOn: toggle.isOn) { on in
+                toggle.set(on)
+                return true
+            }
+            .accessibilityIdentifier("settings-crash-reports")
         }
     }
 }

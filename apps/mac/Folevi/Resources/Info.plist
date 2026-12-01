@@ -37,6 +37,8 @@
 	<string>$(FOLEVI_URL_SCHEME)</string>
 	<key>FoleviDevShellDir</key>
 	<string>$(FOLEVI_DEV_SHELL_DIR)</string>
+	<key>FoleviSentryDSN</key>
+	<string>$(FOLEVI_SENTRY_DSN)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>

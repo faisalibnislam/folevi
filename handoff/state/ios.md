@@ -12,6 +12,8 @@ Keep this short and true: rewrite it when things change, and put history in `han
 - Settings > Writing (spell check, prediction, US/UK English, the personal dictionary) is a native iPhone screen (`apps/native-kit/Sources/FoleviPhone/PhoneWritingSettings.swift`), saved through Settings' Convex allowlist; not in a TestFlight build yet.
 - Not checked by any session: real devices, iPad landscape and Split View, QR scanning, signed-in Foli AI and the sync sheet.
 
+- Crash reports (2026-12-01): Sentry `sentry-cocoa` 9.36.0 via native-kit `FoleviCrashReporter` (Sentry-linked, apps only) and `FoleviDiagnostics` (switch, scrubber, release name; no Sentry). Release builds only, DSN from build setting `FOLEVI_SENTRY_DSN` (empty in Debug), project `folevi-ios`. No replay, screenshots or view hierarchy; every event, breadcrumb and span goes through `DiagnosticsScrubber`. "Send crash reports" in Settings > About (switch row on iPhone, card on iPad), UserDefaults `folevi.crashReports`, applies without relaunch. dSYMs upload from the release script via `scripts/sentry-dsyms.mjs` only when `SENTRY_AUTH_TOKEN` is set and `sentry-cli` is installed.
+
 ## Next steps
 
 - The owner tries the native build from TestFlight.

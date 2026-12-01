@@ -9,6 +9,7 @@
 import "./globals.css";
 import { useEffect, useState } from "react";
 import { fontVariables } from "./fonts";
+import { crashReportsAvailable } from "@/lib/diagnostics/consent";
 
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
   // The theme the person chose is kept on the document by a script the root layout runs; that layout is gone
@@ -17,6 +18,8 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   useEffect(() => {
     // For whoever is looking into it (the browser's console, the apps' logs).
     console.error("Folevi couldn't show this page:", error);
+    // And for the crash reports, when this build sends them (lib/diagnostics).
+    if (crashReportsAvailable()) void import("@/lib/diagnostics/client").then((c) => c.captureException(error)).catch(() => {});
   }, [error]);
   return (
     <html lang="en" className={fontVariables} data-theme={theme} suppressHydrationWarning>

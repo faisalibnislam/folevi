@@ -12,6 +12,7 @@
 		F0AB00000000000000000013 /* FoleviScreens in Frameworks */ = {isa = PBXBuildFile; productRef = F0AB00000000000000000004 /* FoleviScreens */; };
 		F0AB00000000000000000014 /* FoleviPhone in Frameworks */ = {isa = PBXBuildFile; productRef = F0AB00000000000000000005 /* FoleviPhone */; };
 		F0AB00000000000000000016 /* FoleviMac in Frameworks */ = {isa = PBXBuildFile; productRef = F0AB00000000000000000015 /* FoleviMac */; };
+		F0AB00000000000000000018 /* FoleviCrashReporter in Frameworks */ = {isa = PBXBuildFile; productRef = F0AB00000000000000000017 /* FoleviCrashReporter */; };
 		50379B232058CBB4000EE86E /* folevi-host.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* folevi-host.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
@@ -142,6 +143,7 @@
 				F0AB00000000000000000013 /* FoleviScreens in Frameworks */,
 				F0AB00000000000000000014 /* FoleviPhone in Frameworks */,
 				F0AB00000000000000000016 /* FoleviMac in Frameworks */,
+				F0AB00000000000000000018 /* FoleviCrashReporter in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -255,6 +257,7 @@
 				F0AB00000000000000000004 /* FoleviScreens */,
 				F0AB00000000000000000005 /* FoleviPhone */,
 				F0AB00000000000000000015 /* FoleviMac */,
+				F0AB00000000000000000017 /* FoleviCrashReporter */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
@@ -714,6 +717,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 121;
 				DEVELOPMENT_TEAM = 7K32QQ2FX8;
+				FOLEVI_SENTRY_DSN = "";
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -738,6 +742,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 121;
 				DEVELOPMENT_TEAM = 7K32QQ2FX8;
+				FOLEVI_SENTRY_DSN = "https://3976d5f18971f0703b660903f8ff64db@o4512269877641216.ingest.us.sentry.io/4512523447369728";
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1022,6 +1027,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F0AB00000000000000000001 /* XCLocalSwiftPackageReference "../../../native-kit" */;
 			productName = FoleviMac;
+		};
+		F0AB00000000000000000017 /* FoleviCrashReporter */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F0AB00000000000000000001 /* XCLocalSwiftPackageReference "../../../native-kit" */;
+			productName = FoleviCrashReporter;
 		};
 /* End XCSwiftPackageProductDependency section */
 

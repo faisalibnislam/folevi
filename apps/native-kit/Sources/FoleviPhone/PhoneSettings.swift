@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 import FoleviDesign
 import FoleviEngine
 import FoleviScreens
+import FoleviDiagnostics
 
 private func C(_ pair: ColorPair, _ scheme: ColorScheme) -> Color { pair.resolve(scheme).color }
 
@@ -62,7 +63,7 @@ public enum PhoneSettingsSection: String, CaseIterable, Sendable {
         case .data, .workspaceData: "import export markdown backup files"
         case .desktop: "mac app"
         case .thisDevice: "face id touch id passcode lock this device privacy"
-        case .about: "version licenses privacy policy terms"
+        case .about: "version licenses privacy policy terms crash reports bug reports diagnostics"
         case .workspace: "name logo workspace"
         case .members: "people invite roles"
         case .workspaceGuests: "guests access"
@@ -1019,6 +1020,7 @@ struct PhoneThisDeviceSettings: View {
 struct PhoneAboutSettings: View {
     let model: PhoneSettingsModel
     let host: PhoneSettingsHost
+    private let crashReports = CrashReportsSwitch.shared
 
     static let links: [(label: String, path: String)] = [
         ("What's new", "/changelog"),
@@ -1043,6 +1045,11 @@ struct PhoneAboutSettings: View {
                     }
                 }
             }
+            // This device's "Send crash reports" (CrashReportsSwitch, the owner 2026-12-01): Sentry follows it at once.
+            PhoneSettingsGroup {
+                PhoneSettingsSwitchRow(CrashReportsSwitch.title, description: CrashReportsSwitch.subtitle, on: crashReports.isOn, change: { crashReports.set($0) }) { EmptyView() }
+            }
+            .accessibilityIdentifier("settings-crash-reports")
             // The company that operates Folevi, its address and the copyright line (the owner, 2026-11-27).
             PhoneSettingsGroup(footer: "\(FoleviOperator.address)\n\(FoleviOperator.copyright)") {
                 PhoneSettingsRow("Operated by", value: FoleviOperator.name, action: { host.openURL(FoleviOperator.website) })

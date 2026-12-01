@@ -15,6 +15,8 @@
 //    "Apple Distribution" certificate in this Mac's keychain).
 // 5. The upload (altool with the same key). Processing at Apple takes a few minutes; the build then shows
 //    in TestFlight for the internal group.
+// 6. After an upload, the archive's dSYMs to Sentry (project folevi-ios, scripts/sentry-dsyms.mjs at the repo root), only when
+//    SENTRY_AUTH_TOKEN is set in the environment; otherwise one line says it was skipped.
 //
 // The key: FOLEVI_ASC_KEY_ID (default HS88CK5RQF), FOLEVI_ASC_ISSUER, and the .p8 in
 // ~/.appstoreconnect/private_keys/AuthKey_<id>.p8 (read here only to sign API requests; never printed).
@@ -25,6 +27,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { outOfSync, readVersion, setBuild } from "../../../scripts/version.mjs";
+import { uploadDsyms } from "../../../scripts/sentry-dsyms.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ios = resolve(here, "..");
@@ -146,4 +149,6 @@ console.log(`  ${join(out, ipa)}`);
 if (!flag("--no-upload")) {
   run("xcrun", ["altool", "--upload-app", "--type", "ios", "--file", join(out, ipa), "--apiKey", KEY_ID, "--apiIssuer", ISSUER]);
   console.log("Uploaded. TestFlight shows the build to the internal group once Apple has processed it.");
+  // The debug symbols to Sentry, so crash reports read as code (skipped without SENTRY_AUTH_TOKEN; never fails).
+  uploadDsyms("folevi-ios", archive);
 }

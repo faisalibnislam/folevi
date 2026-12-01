@@ -35,6 +35,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>FoleviSentryDSN</key>
+	<string>$(FOLEVI_SENTRY_DSN)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

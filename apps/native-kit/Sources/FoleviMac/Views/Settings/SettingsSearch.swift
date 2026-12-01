@@ -122,6 +122,7 @@ public enum SettingsSearch {
         card("data", "Export", ["export", "zip", "download", "backup", "markdown"], anchor: "export"),
         // About
         card("about", "Version", ["version", "what's new", "changelog", "privacy policy", "terms", "status", "security"], anchor: "about"),
+        card("about", "Crash reports", ["crash", "crash reports", "bug reports", "diagnostics", "privacy", "send"]),
         // The workspace's
         card("workspace", "Workspace", ["name", "rename", "workspace"]),
         card("workspace", "Leave workspace", ["leave", "quit"]),

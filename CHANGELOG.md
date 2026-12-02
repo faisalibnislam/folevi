@@ -4,6 +4,22 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.92: Small update
+
+Released 2026-12-03 03:32:15+06:00 (build 123, tag v1.9.92)
+
+Signing in to your own Folevi Server is easier: the apps now list the servers they find on your network. The Mac sidebar scrolls properly over your folders, and the Mac download has a new installer window.
+
+### Added
+
+- On the Your own server sign-in, an On this network list shows the Folevi servers the app finds at home. Pick one to sign in without typing its address. On the Mac, iPhone and iPad.
+- A new installer window for Folevi for Mac, in the same look as folevi.com.
+
+### Fixed
+
+- In the Mac app, the sidebar scrolls when the pointer is over your folders, so the last folders are always in reach.
+- While you drag a subfolder, Move to the top level stays in view at the bottom of the sidebar.
+
 ## Version 1.9.91: Small update
 
 Released 2026-12-01 07:03:37+06:00 (build 122, tag v1.9.91)

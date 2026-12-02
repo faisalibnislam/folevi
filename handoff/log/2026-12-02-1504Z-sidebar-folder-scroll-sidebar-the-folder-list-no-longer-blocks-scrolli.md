@@ -19,3 +19,5 @@ scroll area carries `data-drag-scroll`, so a dragged note or folder still scroll
 Checked: tsc, eslint, all 2548 web unit tests; in WebKit (Playwright) the sidebar scrolls with the wheel over the
 folders. Not run: the folder-drag e2e (needs the local backend); the expanded "+N more" state in the demo library (it
 has too few folders). The Mac app gets it when it next loads the web app (or its next release, if it bundles it).
+
+Follow-up (CI): the folder-drag e2e failed at "Move to the top level". With the folders in the sidebar's own scroll, that drop target (after the list) could sit out of sight while dragging. It is now pinned to the bottom of the sidebar's visible area during a subfolder drag (`sticky bottom-0`, sidebar background). All 3 folder-drag specs pass locally against the CI-style local backend.

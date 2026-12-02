@@ -898,7 +898,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <div aria-label={allFoldersShown ? "All folders" : undefined} role={allFoldersShown ? "group" : undefined} className="space-y-0.5">
             {shownRoots.map((f) => renderFolder(f, 0))}
           </div>
-          {draggedIsNested && canEdit ? <TopLevelDrop /> : null}
+          {/* Pinned to the bottom of the sidebar's visible area while a subfolder is dragged, so it's in reach however
+              long the folder list is (the list scrolls with the sidebar now, so it could sit out of sight). */}
+          {draggedIsNested && canEdit ? (
+            <div className="sticky bottom-0 z-10 bg-sidebar py-1">
+              <TopLevelDrop />
+            </div>
+          ) : null}
           {hiddenFolders > 0 ? (
             <button type="button" data-drop-expand="" onClick={() => setAllFoldersShown(true)} className="flex h-8 w-full items-center rounded-chip px-2.5 pl-8 text-left text-subheadline text-muted transition-colors hover:bg-[var(--glass-hover)] hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:h-11">
               Show more <span className="sr-only">folders</span>

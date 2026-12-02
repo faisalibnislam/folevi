@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Clock, FileKey, KeyRound, LockKeyhole, ShieldCheck, Wifi } from "lucide-react";
+import { ArrowRight, Clock, FileKey, KeyRound, LockKeyhole, Wifi } from "lucide-react";
 import type { ReactNode } from "react";
 import { DnaDemo } from "../demos/DnaDemo";
 import { SectionHeading, box, container, cx } from "../ui";
@@ -67,9 +67,6 @@ function VaultPicture() {
         <div className="flex h-11 items-center gap-2 border-b mk-hair px-4">
           <LockKeyhole size={15} className="text-(--mk-violet-ink)" />
           <span className="mk-ui-13 font-semibold text-(--color-heading)">Vault</span>
-          <span className="ml-auto flex items-center gap-1 rounded-chip bg-(--mk-violet-soft) px-2 py-0.5 mk-ui-11 font-semibold text-(--mk-violet-ink)">
-            <ShieldCheck size={12} /> End-to-end encrypted
-          </span>
         </div>
         <ul className="px-2 py-2">
           {items.map((it, i) => (

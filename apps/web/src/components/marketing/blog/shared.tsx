@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { formatPrice, sizeLabel } from "@/lib/plans";
+import type { BlogThumbnail } from "./pictures";
 
 /*
  * What every blog post module shares: the post type, the byline and the small table the posts use. The posts live
@@ -22,6 +23,8 @@ export type BlogPost = {
   tags: string[];
   /** Slugs of posts to suggest after this one. */
   related: string[];
+  /** A drawn piece of the app the post is about, for its card on the blog index and the top of the post (pictures.tsx). */
+  thumbnail: BlogThumbnail;
   body: () => ReactNode;
 };
 

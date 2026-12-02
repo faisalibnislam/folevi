@@ -68,7 +68,7 @@ export default function MacPage() {
           </Float>
         </HeaderCard>
         <Card as="div" inner="p-4 sm:p-5">
-          <div className="mk-stage p-4 sm:p-8" style={{ ["--stage-art" as string]: artThumb(art) }}>
+          <div className="mk-stage p-4 pb-12 sm:p-8 sm:pb-14" style={{ ["--stage-art" as string]: artThumb(art) }}>
             <MacMenuBar initial="File" />
             <AppWindow
               art={art}

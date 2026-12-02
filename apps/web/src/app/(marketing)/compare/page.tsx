@@ -3,6 +3,7 @@ import { COMPARE_CHECKED, COMPARE_LAST_CHECKED, COMPETITORS, TRIAL_LINE, compare
 import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
 import { Checks } from "@/components/marketing/Checks";
 import { CompareChart } from "@/components/marketing/CompareChart";
+import { CompetitorLogo } from "@/components/marketing/CompetitorLogos";
 import { LinkCard, SignUpPanel } from "@/components/marketing/parts";
 import { JsonLd, pageMetadata } from "@/components/marketing/seo";
 import { absoluteUrl, formatDay } from "@/components/marketing/site";
@@ -62,7 +63,7 @@ export default function CompareIndexPage() {
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {COMPETITORS.map((x) => (
               <li key={x.slug}>
-                <LinkCard href={comparePath(x.slug)} title={x.h1} body={x.summary} headingLevel="h2" />
+                <LinkCard href={comparePath(x.slug)} title={x.h1} body={x.summary} headingLevel="h2" icon={<CompetitorLogo slug={x.slug} height={26} decorative className="h-[26px] align-top" />} />
               </li>
             ))}
           </ul>

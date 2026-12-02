@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { BLOG_AUTHOR, Table, type BlogPost } from "./shared";
+import { ImportPicture, Shot, thumb } from "./pictures";
+import { DatabasePicture, PublishPicture } from "../features/NewPictures";
+import { BoardMock, ShareMock } from "../help/figures";
 
 /*
  * Posts about everyday work in Folevi. Facts: content/features.tsx (databases: property types, views, limits,
@@ -20,6 +23,7 @@ export const WORK_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Import"],
     related: ["moving-your-notes-into-folevi", "free-notes-app-for-mac"],
+    thumbnail: thumb("art-09", 560, () => <ImportPicture />),
     body: () => (
       <>
         <p>
@@ -32,6 +36,9 @@ export const WORK_POSTS: BlogPost[] = [
           <li>In Notion, use Export, choose Markdown & CSV, and download the ZIP.</li>
           <li>In Folevi, import the ZIP as it is.</li>
         </ol>
+        <Shot art="art-09" motion="list" label="Settings, Import and export: Choose files, Import a folder and Import from Apple Notes, with 3 imported pages listed as they arrive.">
+          <ImportPicture />
+        </Shot>
         <p>
           Pages keep their nesting, links between them become Folevi page links, and Notion databases come in as tables. If you rely on a database’s views, rebuild them as a <Link href="/features/databases">Folevi database</Link>. The <Link href="/compare/notion">Folevi and Notion comparison</Link> covers the other differences.
         </p>
@@ -79,6 +86,7 @@ export const WORK_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Sharing"],
     related: ["end-to-end-encrypted-notes", "databases-for-personal-planning"],
+    thumbnail: thumb("art-09", 560, () => <PublishPicture />),
     body: () => (
       <>
         <p>
@@ -98,6 +106,9 @@ export const WORK_POSTS: BlogPost[] = [
             ["Minimal", "Plain paper, with no cover."],
           ]}
         />
+        <Shot art="art-09" motion="rise">
+          <PublishPicture />
+        </Shot>
         <p>You can also show the note’s Foli DNA, a small map of the notes it links to.</p>
 
         <h2 id="control">Who can open it, and for how long</h2>
@@ -106,6 +117,9 @@ export const WORK_POSTS: BlogPost[] = [
           <li><strong>Expires</strong>: a date and time after which the link stops working.</li>
           <li><strong>Revoke</strong>: turns the link off at once.</li>
         </ul>
+        <Shot art="art-09" motion="rise" label="The Share dialog: a public link with an expiry, a password and the Article look.">
+          <ShareMock />
+        </Shot>
 
         <h2 id="search">Letting search engines find it</h2>
         <p>
@@ -138,6 +152,7 @@ export const WORK_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Databases", "Planning"],
     related: ["flashcards-from-your-notes", "split-view-for-notes"],
+    thumbnail: thumb("art-22", 800, () => <DatabasePicture />),
     body: () => (
       <>
         <p>
@@ -149,6 +164,9 @@ export const WORK_POSTS: BlogPost[] = [
         <p>
           Text, number, checkbox, date, select, multi-select, URL, person, relation and formula. A relation links a row to other pages, and a formula works something out from the other properties, such as <code>Price * Qty</code>. A collection holds up to 40 properties and 2,000 rows.
         </p>
+        <Shot art="art-22" motion="rise">
+          <DatabasePicture />
+        </Shot>
 
         <h2 id="reading">A reading list</h2>
         <ul>
@@ -175,6 +193,9 @@ export const WORK_POSTS: BlogPost[] = [
         <p>
           Each view has its own filters, sorting and visible properties, so one database can have a full table for editing and a short board for this week. A collection can have up to 20 views.
         </p>
+        <Shot art="art-22" motion="rise" label="A database shown as a board, with its other views beside it.">
+          <BoardMock />
+        </Shot>
 
         <h2 id="out">Taking the data out</h2>
         <p>

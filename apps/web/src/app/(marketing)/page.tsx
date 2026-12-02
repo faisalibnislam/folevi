@@ -10,7 +10,7 @@ import { Suite } from "@/components/marketing/home/Suite";
 import { FoliDna, VaultSecurity } from "@/components/marketing/home/DnaAndVault";
 import { HomeFaq } from "@/components/marketing/home/HomeFaq";
 import { SlashSection } from "@/components/marketing/home/SlashSection";
-import { WhatsNew } from "@/components/marketing/home/WhatsNew";
+import { Highlights } from "@/components/marketing/home/Highlights";
 import { JsonLd, organizationLd, pageMetadata, softwareLd } from "@/components/marketing/seo";
 
 export const metadata = pageMetadata({
@@ -32,7 +32,7 @@ export default function HomePage() {
         <Hero />
         <div className="mk-stack mk-home-stack">
           <PricingSection />
-          <WhatsNew />
+          <Highlights />
           <Suite />
           <SlashSection />
           <VaultSecurity />

@@ -3,6 +3,9 @@ import { MONTHLY_CREDITS, STORAGE_BYTES, TIER_NAMES } from "@/lib/plans";
 import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT } from "../site";
 import { Kbd } from "../ui";
 import { BLOG_AUTHOR, Table, gb, type BlogPost } from "./shared";
+import { CrashReportsCard, DesktopShortcutCard, ImportPicture, LibraryShot, QuickNotePicture, Shot, WhereNotesLive, thumb } from "./pictures";
+import { PhoneExtrasPicture, SplitPicture, SyncPlacesPicture } from "../features/NewPictures";
+import { PanesMock, PhoneWidgetsMock, TabsMock } from "../help/figures";
 
 /*
  * Posts about the apps themselves. Facts: CHANGELOG.md (1.4.44 native Mac look, 1.2.04 joined notes, 1.9.80 to
@@ -23,6 +26,7 @@ export const APP_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Releases"],
     related: ["menu-bar-quick-note-on-mac", "what-folevi-crash-reports-collect"],
+    thumbnail: thumb("art-41", 560, () => <QuickNotePicture />),
     body: () => (
       <>
         <p>
@@ -51,6 +55,9 @@ export const APP_POSTS: BlogPost[] = [
         <p>
           On the Mac, importing from Apple Notes now brings in every picture and attachment, shows its progress, and skips notes that haven’t changed when you import again. Notes you changed in Apple Notes are updated, and a page you edited in Folevi keeps your text.
         </p>
+        <Shot art="art-30" motion="list" label="Settings, Import and export: an Apple Notes import has brought in 3 pages, listed as they arrive.">
+          <ImportPicture />
+        </Shot>
 
         <h2 id="iphone">iPhone fixes (1.9.84 to 1.9.89)</h2>
         <ul>
@@ -68,6 +75,9 @@ export const APP_POSTS: BlogPost[] = [
         <p>
           The web, Mac, iPhone and iPad apps now send crash and error reports. They never include your notes, titles, file names or searches, and each device has a switch to turn them off. <Link href="/blog/what-folevi-crash-reports-collect">What Folevi’s crash reports collect</Link> lists exactly what goes out.
         </p>
+        <Shot art="art-01" motion="settings" label="Settings, Privacy: the Send crash reports switch, turned on.">
+          <CrashReportsCard on />
+        </Shot>
         <p>
           Every release is on the <Link href="/changelog">changelog</Link>. The apps update themselves; if you don’t have them yet, they’re on the <Link href="/downloads">downloads page</Link>.
         </p>
@@ -85,6 +95,7 @@ export const APP_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Mac", "Apps"],
     related: ["free-notes-app-for-mac", "folevi-1-9-releases"],
+    thumbnail: thumb("art-30", 560, () => <QuickNotePicture />),
     body: () => (
       <>
         <p>
@@ -96,6 +107,9 @@ export const APP_POSTS: BlogPost[] = [
         <p>
           Click the Folevi icon in the menu bar, or press <Kbd>⌥Space</Kbd> wherever you are. The panel drops down from the icon. Its first line becomes the note’s title when you save.
         </p>
+        <Shot art="art-41" motion="settings" label="Settings, Desktop app: the menu bar note opens with Option Space.">
+          <DesktopShortcutCard />
+        </Shot>
 
         <h2 id="save">Saving, and where the note goes</h2>
         <Table
@@ -107,6 +121,9 @@ export const APP_POSTS: BlogPost[] = [
             [<Kbd key="c">⇧⌘5</Kbd>, "Takes a screenshot and keeps it with the note."],
           ]}
         />
+        <Shot art="art-30" motion="type" label="The menu bar note open under its icon, saving to Personal, Drafts, while a line is typed.">
+          <QuickNotePicture />
+        </Shot>
         <p>
           Saves to is a small picker you can search. It shows your spaces as tabs, the places you picked recently, and each space’s Drafts and folders. Type to search folders in every space, use the arrow keys, and press Return. After a save, Open takes you to the note and Undo takes it back.
         </p>
@@ -142,6 +159,7 @@ export const APP_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Mac", "Apps"],
     related: ["menu-bar-quick-note-on-mac", "sync-notes-with-icloud-drive"],
+    thumbnail: thumb("art-13", 560, () => <SyncPlacesPicture />),
     body: () => (
       <>
         <p>
@@ -157,6 +175,9 @@ export const APP_POSTS: BlogPost[] = [
           <li><strong>Any folder</strong> on your Mac, including one another sync app looks after.</li>
           <li><strong>This Mac only</strong>, if you’d rather the notes never left it.</li>
         </ul>
+        <Shot art="art-13" motion="pick" label="Where should your notes live? Keep notes on my devices is chosen, then Sync with iCloud among the five places a library can live.">
+          <WhereNotesLive />
+        </Shot>
         <p>
           Folevi’s servers never see these notes. You can add a passphrase so the synced copy is encrypted, and move the library to another place later from Settings → Library. The Help Center article on <Link href="/help-center/apps-and-local-notes">the apps and notes on your devices</Link> has every option.
         </p>
@@ -204,6 +225,7 @@ export const APP_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["iPhone and iPad", "Apps"],
     related: ["free-notes-app-for-mac", "sync-notes-with-icloud-drive"],
+    thumbnail: thumb("art-13", 800, () => <PhoneExtrasPicture />),
     body: () => (
       <>
         <p>
@@ -217,6 +239,9 @@ export const APP_POSTS: BlogPost[] = [
           <li><strong>Any folder</strong> the Files app offers, such as one in OneDrive.</li>
           <li><strong>This device only</strong>, with sync available later.</li>
         </ul>
+        <Shot art="art-13" motion="pick" label="The library setup with Sync with iCloud chosen.">
+          <LibraryShot place="icloud" />
+        </Shot>
         <p>Folevi’s servers never see these notes. A passphrase can encrypt the synced copy.</p>
 
         <h2 id="widgets">Widgets and shortcuts</h2>
@@ -227,6 +252,9 @@ export const APP_POSTS: BlogPost[] = [
           <li>Siri and Shortcuts, and Spotlight search for your notes.</li>
           <li>Notifications for task reminders, with Done and Snooze.</li>
         </ul>
+        <Shot art="art-41" motion="rise" label="The Today, Quick add and Recent notes widgets.">
+          <PhoneWidgetsMock />
+        </Shot>
 
         <h2 id="write">Writing on a phone</h2>
         <p>
@@ -261,6 +289,7 @@ export const APP_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Writing", "Mac"],
     related: ["free-notes-app-for-mac", "databases-for-personal-planning"],
+    thumbnail: thumb("art-39", 900, () => <SplitPicture />),
     body: () => (
       <>
         <p>
@@ -272,6 +301,9 @@ export const APP_POSTS: BlogPost[] = [
         <p>
           The Join button sits at the right edge of the note. Pick a note and it opens in a new pane beside the last one. Do it again for a third. Each pane is a full note with its own scroll position, and the one you’re typing in owns the page sidebar and the keyboard shortcuts.
         </p>
+        <Shot art="art-39" motion="rise" label="Two joined notes, Trip plan and Packing list, with the plus that joins a third.">
+          <PanesMock titles={["Trip plan", "Packing list"]} />
+        </Shot>
 
         <h2 id="resize">Resizing and rearranging</h2>
         <ul>
@@ -286,6 +318,9 @@ export const APP_POSTS: BlogPost[] = [
         <p>
           Joined notes live in one tab, so the tab strip stays short. Pin a tab to keep it at the start of the strip, rest the pointer on a tab to preview its page, and open Tab Overview with <Kbd>⇧⌘\</Kbd> to see every tab at once.
         </p>
+        <Shot art="art-39" motion="rise" label="The tab strip with Inbox pinned and Trip plan open.">
+          <TabsMock tabs={["Inbox", "Trip plan", "Q1 goals"]} active={1} pinned={0} />
+        </Shot>
 
         <h2 id="float">Floating one note</h2>
         <p>

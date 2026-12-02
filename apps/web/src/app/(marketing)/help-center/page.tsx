@@ -5,6 +5,7 @@ import { HelpSearch, type HelpSearchItem } from "@/components/marketing/help/Hel
 import { HELP_SECTIONS, helpSection, helpSectionAnchor } from "@/components/marketing/help/sections";
 import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
 import { LinkCard, SignUpPanel } from "@/components/marketing/parts";
+import { HelpArticleIcon, HelpSectionIcon } from "@/components/marketing/help/icons";
 import { JsonLd, pageMetadata } from "@/components/marketing/seo";
 import { absoluteUrl } from "@/components/marketing/site";
 import { Float, Mark } from "@/components/marketing/fun";
@@ -73,7 +74,7 @@ export default function HelpCenterPage() {
           <ul className="mt-6 grid gap-4 sm:grid-cols-2">
             {start.map((a) => (
               <li key={a.slug}>
-                <LinkCard href={docPath(a.slug)} title={a.nav} body={a.description} />
+                <LinkCard href={docPath(a.slug)} title={a.nav} body={a.description} icon={<HelpArticleIcon slug={a.slug} size={20} className="mk-tile text-(--color-heading)" />} />
               </li>
             ))}
           </ul>
@@ -86,7 +87,8 @@ export default function HelpCenterPage() {
               const articles = docsInSection(s.id);
               return (
                 <section key={s.id} id={helpSectionAnchor(s.id)} aria-labelledby={`${s.id}-title`} className="mk-card scroll-mt-24 p-5 sm:p-6">
-                  <h3 id={`${s.id}-title`} className="mk-text-h4">
+                  <h3 id={`${s.id}-title`} className="flex items-center gap-3 mk-text-h4">
+                    <HelpSectionIcon id={s.id} />
                     {s.title}
                   </h3>
                   <p className="mt-1 mk-text-small text-muted">{s.blurb}</p>
@@ -97,8 +99,9 @@ export default function HelpCenterPage() {
                         <Link
                           id={a.legacyAnchor}
                           href={docPath(a.slug)}
-                          className="-mx-2 flex min-h-11 items-center rounded-chip px-2 mk-text-small text-(--color-heading) transition-colors duration-150 hover:bg-(--color-surface-sunken)"
+                          className="-mx-2 flex min-h-11 items-center gap-2.5 rounded-chip px-2 mk-text-small text-(--color-heading) transition-colors duration-150 hover:bg-(--color-surface-sunken)"
                         >
+                          <HelpArticleIcon slug={a.slug} className="text-muted" />
                           {a.nav}
                         </Link>
                       </li>

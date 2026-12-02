@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { BLOG_AUTHOR, Table, type BlogPost } from "./shared";
+import { CrashReportsCard, PrivacyLevelsCard, Shot, thumb } from "./pictures";
+import { VaultPicture } from "../features/NewPictures";
+import { HealthMock } from "../help/figures";
 
 /*
  * Privacy posts. Facts: docs/VAULT_PLAN.md and components/vault/* (Health.tsx, ImportExport.tsx, the breach check
@@ -21,6 +24,7 @@ export const PRIVACY_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Privacy", "Releases"],
     related: ["folevi-1-9-releases", "end-to-end-encrypted-notes"],
+    thumbnail: thumb("art-01", 560, () => <CrashReportsCard />),
     body: () => (
       <>
         <p>
@@ -61,6 +65,9 @@ export const PRIVACY_POSTS: BlogPost[] = [
             ["Mac, iPhone and iPad", "Settings → About → Send crash reports"],
           ]}
         />
+        <Shot art="art-01" motion="settings" label="Settings, Privacy: the Send crash reports switch, turned off.">
+          <CrashReportsCard />
+        </Shot>
         <p>
           The switch is per device, and reports are on to start. On the web, turning it off stops reports straight away, with no reload.
         </p>
@@ -83,6 +90,7 @@ export const PRIVACY_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Privacy", "Vault"],
     related: ["end-to-end-encrypted-notes", "what-folevi-crash-reports-collect"],
+    thumbnail: thumb("art-01", 600, () => <VaultPicture />),
     body: () => (
       <>
         <p>
@@ -95,6 +103,9 @@ export const PRIVACY_POSTS: BlogPost[] = [
           <li>API keys, SSH keys, Wi-Fi passwords, software licences, cards, bank details and identities.</li>
           <li>Files and notes, such as a passport scan or a recovery sheet.</li>
         </ul>
+        <Shot art="art-01" motion="list">
+          <VaultPicture />
+        </Shot>
         <p>Your Personal has a Vault, and each workspace has a team Vault.</p>
 
         <h2 id="lock">How it’s locked</h2>
@@ -107,6 +118,9 @@ export const PRIVACY_POSTS: BlogPost[] = [
         <p>
           Health lists passwords that are weak, reused or found in a data breach, and API keys or licences close to their expiry. The breach check uses Have I Been Pwned’s Pwned Passwords: only the first five characters of a hash of the password leave your device, and the match is made locally.
         </p>
+        <Shot art="art-01" motion="rise" label="Vault Health, with a few things to fix.">
+          <HealthMock />
+        </Shot>
 
         <h2 id="import">Importing from another password manager</h2>
         <p>
@@ -139,6 +153,7 @@ export const PRIVACY_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Privacy", "Security"],
     related: ["password-manager-in-your-notes-app", "self-host-notes-on-linux"],
+    thumbnail: thumb("art-01", 560, () => <PrivacyLevelsCard />),
     body: () => (
       <>
         <p>
@@ -149,6 +164,9 @@ export const PRIVACY_POSTS: BlogPost[] = [
         <p>
           Some features need to read a note to work: search across all your notes, Foli AI, email to Folevi, the web clipper. Folevi lets you decide how much of that to keep.
         </p>
+        <Shot art="art-01" motion="settings" label="Settings, Privacy: Standard, Encrypted with the features you pick, and Fully encrypted, which is chosen.">
+          <PrivacyLevelsCard />
+        </Shot>
         <Table
           label="End-to-end encryption levels"
           head={["Level", "What it means"]}

@@ -1,34 +1,9 @@
 import type { ReactNode } from "react";
-import {
-  BarChart3,
-  Bell,
-  CalendarDays,
-  Check,
-  Columns2,
-  Copy,
-  Eye,
-  FileText,
-  Globe,
-  KeyRound,
-  Lock,
-  Mail,
-  Map as MapIcon,
-  Pin,
-  Plug,
-  Plus,
-  Repeat,
-  ScanFace,
-  Scissors,
-  Share,
-  ShieldCheck,
-  StickyNote,
-  Waypoints,
-  Webhook,
-  X,
-} from "lucide-react";
+import { BarChart3, Bell, CalendarDays, Check, Columns2, Copy, Eye, FileText, Globe, KeyRound, Lock, Mail, Map as MapIcon, Pin, Plug, Plus, Repeat, Scissors, Share, StickyNote, Waypoints, Webhook, X } from "lucide-react";
 import { SyncMark } from "../SyncMarks";
 import { Avatar } from "../people";
 import { cx } from "../ui";
+import { AppLockPicture, VaultHealthPicture } from "../security/pictures";
 
 /*
  * Pictures for the feature pages added on 2026-12-02 (Vault, split view, publishing, live collaboration, connected
@@ -75,50 +50,9 @@ function Lines({ widths }: { widths: string[] }) {
 
 /* Vault ----------------------------------------------------------------------------------------------- */
 
+/** The Vault's Health tab, as the app draws it (security/pictures.tsx, checked against components/vault). */
 export function VaultPicture() {
-  const items = [
-    { icon: <KeyRound size={14} />, name: "Bank", detail: "maya@example.com", tag: "Reused", tone: "text-warning" },
-    { icon: <ShieldCheck size={14} />, name: "GitHub", detail: "2FA code 481 093", tag: "18 s", tone: "text-muted" },
-    { icon: <KeyRound size={14} />, name: "Studio Wi-Fi", detail: "Password", tag: "Strong", tone: "text-muted" },
-    { icon: <FileText size={14} />, name: "Passport scan.pdf", detail: "File, 1.2 MB", tag: "", tone: "" },
-    { icon: <StickyNote size={14} />, name: "Recovery codes", detail: "Secure note", tag: "", tone: "" },
-  ];
-  return (
-    <Frame
-      className="max-w-[560px]"
-      label="The Vault, unlocked. Passwords, a live two-factor code, a file and a secure note are listed. Health shows one reused password and nothing found in a data breach. A row offers to import from 1Password, Bitwarden, LastPass, Chrome, Safari or Firefox."
-    >
-      <TitleRow icon={<Lock size={15} />} title="Vault" right={<span className="mk-ui-12 text-muted">End-to-end encrypted</span>} />
-      <div className="grid grid-cols-3 gap-2 border-b border-(--color-line) px-4 py-3 mk-ui-12">
-        {[
-          ["Breached", "0"],
-          ["Reused", "1"],
-          ["Weak", "0"],
-        ].map(([k, n]) => (
-          <span key={k} className="rounded-chip bg-(--color-surface-sunken) px-2.5 py-2">
-            <span className="block text-muted">{k}</span>
-            <span className="block font-semibold text-(--color-heading)">{n}</span>
-          </span>
-        ))}
-      </div>
-      <ul className="divide-y divide-(--mk-hair)">
-        {items.map((item) => (
-          <li key={item.name} className="flex items-center gap-3 px-4 py-2.5">
-            <span className="grid size-7 flex-none place-items-center rounded-chip bg-(--color-surface-sunken) text-muted">{item.icon}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium text-(--color-heading)">{item.name}</span>
-              <span className="block truncate mk-ui-12 text-muted">{item.detail}</span>
-            </span>
-            {item.tag ? <span className={cx("flex-none mk-ui-12", item.tone)}>{item.tag}</span> : null}
-            <Copy size={13} className="flex-none text-faint" />
-          </li>
-        ))}
-      </ul>
-      <div className="flex items-center gap-2 border-t border-(--color-line) bg-(--mk-well) px-4 py-2.5 mk-ui-12 text-muted">
-        <span>Import from 1Password, Bitwarden, LastPass, Chrome, Safari, Firefox</span>
-      </div>
-    </Frame>
-  );
+  return <VaultHealthPicture />;
 }
 
 /* Split view and tabs ------------------------------------------------------------------------------------ */
@@ -596,27 +530,9 @@ export function CapturePicture() {
 
 /* App lock ------------------------------------------------------------------------------------------------- */
 
+/** App lock on the Mac and iPhone, with the apps' own labels (security/pictures.tsx). */
 export function LockPicture() {
-  return (
-    <div
-      role="img"
-      aria-label="Folevi locked on an iPhone: the note list is hidden behind a lock screen that says Folevi is locked, with an Unlock with Face ID button."
-      className="mx-auto w-full max-w-[300px]"
-    >
-      <div aria-hidden="true" className="mk-app-pop rounded-container p-3">
-        <div className="grid aspect-[9/16] place-items-center rounded-container bg-(--color-surface-sunken) p-6 text-center">
-          <div>
-            <span className="mx-auto grid size-14 place-items-center rounded-container bg-(--color-surface) text-(--color-heading) shadow-(--shadow-control)">
-              <ScanFace size={26} strokeWidth={1.25} />
-            </span>
-            <p className="mt-4 mk-ui-13 font-semibold text-(--color-heading)">Folevi is locked</p>
-            <p className="mt-1 mk-ui-12 text-muted">Your notes stay hidden until you unlock.</p>
-            <span className="mk-btn mk-btn-primary mt-5 h-8 px-3 mk-ui-12">Unlock with Face ID</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return <AppLockPicture />;
 }
 
 /* The free apps' sync places --------------------------------------------------------------------------------- */

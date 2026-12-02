@@ -97,7 +97,7 @@ export default function FoliPage() {
               </ButtonLink>
             </div>
           </div>
-          <div className="mk-stage px-3 py-6 sm:px-6 sm:py-8">
+          <div className="mk-stage px-4 py-9 sm:px-6 sm:py-10">
             <AskDemo compact />
           </div>
         </div>
@@ -227,7 +227,7 @@ export default function FoliPage() {
               </Link>
             </p>
           </div>
-          <div className="mk-stage px-3 py-6 sm:px-6 sm:py-8">
+          <div className="mk-stage px-4 py-9 sm:px-6 sm:py-10">
             <ControlPicture />
           </div>
         </div>

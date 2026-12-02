@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import "./help.css";
+import { HelpArticleIcon } from "./icons";
 
 export type HelpSearchItem = { href: string; title: string; description: string; section: string; keywords: string };
 
@@ -57,7 +58,10 @@ export function HelpSearch({ items }: { items: HelpSearchItem[] }) {
                 <li key={r.href}>
                   <Link href={r.href} className="block px-5 py-3.5 transition-colors duration-150 hover:bg-(--color-surface-sunken) focus-visible:bg-(--color-surface-sunken)">
                     <span className="block mk-text-label text-muted">{r.section}</span>
-                    <span className="mt-0.5 block mk-text-h4">{r.title}</span>
+                    <span className="mt-0.5 flex items-center gap-2 mk-text-h4">
+                      <HelpArticleIcon slug={r.href.split("/").pop() ?? ""} size={16} className="text-muted" />
+                      {r.title}
+                    </span>
                     <span className="mt-0.5 block mk-text-small text-muted">{r.description}</span>
                   </Link>
                 </li>

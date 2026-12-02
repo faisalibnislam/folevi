@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FEATURES, featurePath } from "@/components/marketing/content/features";
-import { GALLERY_TEMPLATES } from "@/components/marketing/content/templates";
 import { FeatureCover } from "@/components/marketing/features/FeatureCover";
 import { FeatureIcon } from "@/components/marketing/features/FeatureIcon";
 import { AppWindow, READING_NOTE, artById, artThumb } from "@/components/marketing/product/Replica";
@@ -75,15 +74,20 @@ const GROUPS: Group[] = [
 
 type Entry = { slug: string; href: string; name: string; summary: string };
 
-function GroupCard({ group, entries }: { group: Group; entries: Entry[] }) {
+/** `wide`: the odd card out spans both columns, picture beside its list, so the grid never ends on a gap. */
+function GroupCard({ group, entries, wide = false }: { group: Group; entries: Entry[]; wide?: boolean }) {
   const lead = entries[0];
   const leadFeature = FEATURES.find((f) => f.slug === lead?.slug);
   let cover: ReactNode = null;
   if (lead?.slug === "mac") cover = <FeatureCover picture={{ width: 1000, node: <MacCover /> }} className="aspect-[16/9]" />;
   else if (leadFeature) cover = <FeatureCover feature={leadFeature} className="aspect-[16/9]" />;
   return (
-    <section id={group.id} aria-labelledby={`${group.id}-title`} className="mk-box fi-group flex scroll-mt-8 flex-col overflow-hidden">
-      {cover ? <div className="border-b mk-hair">{cover}</div> : null}
+    <section
+      id={group.id}
+      aria-labelledby={`${group.id}-title`}
+      className={cx("mk-box fi-group flex scroll-mt-8 flex-col overflow-hidden", wide && "md:col-span-2 md:flex-row")}
+    >
+      {cover ? <div className={cx("border-b mk-hair", wide && "md:w-1/2 md:flex-none md:self-center md:border-b-0")}>{cover}</div> : null}
       <div className="flex flex-1 flex-col px-5 pb-4 pt-6 sm:px-7">
         <h2 id={`${group.id}-title`} className="mk-text-h3">
           {group.name}
@@ -143,27 +147,16 @@ export default function FeaturesPage() {
         </HeaderCard>
 
         <div className={cx(container, "grid gap-(--mk-stack-gap) md:grid-cols-2")}>
-          {groups.map((group) => (
-            <GroupCard key={group.id} group={group} entries={group.slugs.map((s) => bySlug.get(s)).filter((e) => e !== undefined)} />
+          {groups.map((group, i) => (
+            <GroupCard
+              key={group.id}
+              group={group}
+              entries={group.slugs.map((s) => bySlug.get(s)).filter((e) => e !== undefined)}
+              wide={groups.length % 2 === 1 && i === groups.length - 1}
+            />
           ))}
         </div>
 
-        <div className={cx(container, "grid gap-(--mk-stack-gap) md:grid-cols-2")}>
-          <div className="mk-box p-6 sm:p-8">
-            <h2 className="mk-text-h4">Template gallery</h2>
-            <p className="mk-text-body mt-2 text-muted">{GALLERY_TEMPLATES.length} free templates, each with a preview.</p>
-            <Link href="/template-gallery" className="mk-link mk-text-small mt-3 inline-flex min-h-11 items-center">
-              Browse the templates
-            </Link>
-          </div>
-          <div className="mk-box p-6 sm:p-8">
-            <h2 className="mk-text-h4">Help Center</h2>
-            <p className="mk-text-body mt-2 text-muted">Step-by-step guides to every part of Folevi.</p>
-            <Link href="/help-center" className="mk-link mk-text-small mt-3 inline-flex min-h-11 items-center">
-              Open the Help Center
-            </Link>
-          </div>
-        </div>
         <SignUpPanel body="Free has no time limit, and the Mac, iPhone and iPad apps are free with no account." secondary={{ label: "See pricing", href: "/pricing" }} />
       </PageFrame>
     </>

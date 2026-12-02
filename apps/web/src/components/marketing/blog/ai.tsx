@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { MONTHLY_CREDITS, TIER_NAMES } from "@/lib/plans";
 import { BLOG_AUTHOR, Table, type BlogPost } from "./shared";
+import { OnDeviceModelCard, OwnKeyCard, Shot, thumb } from "./pictures";
+import { StudyPicture } from "../foli/pictures";
+import { AskDemo } from "../demos/AskDemo";
 
 /*
  * Foli AI posts. Facts: lib/ai/ownKey.ts and ownKeySync.ts (where a key lives, how it's used on Folevi Cloud),
@@ -21,6 +24,7 @@ export const AI_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["AI", "Plans"],
     related: ["on-device-ai-notes", "what-an-ai-credit-is"],
+    thumbnail: thumb("art-49", 560, () => <OwnKeyCard />),
     body: () => (
       <>
         <p>
@@ -62,6 +66,9 @@ export const AI_POSTS: BlogPost[] = [
           <li>In Folevi, open Settings → Foli AI and choose the provider.</li>
           <li>Paste the key, pick a model and save.</li>
         </ol>
+        <Shot art="art-49" motion="settings" label="Settings, Foli AI: Use my own key is on, the provider is Anthropic, with a field for the key, Test key and Save.">
+          <OwnKeyCard />
+        </Shot>
         <p>
           To stop, remove the key, and Foli AI goes back to your plan’s credits. You can also turn Foli AI off entirely, for yourself or, as an owner or admin, for a workspace. <Link href="/blog/what-an-ai-credit-is">What an AI credit is</Link> explains credits, and the <Link href="/help-center/ai-assistant">Foli AI article</Link> in the Help Center lists what it can do.
         </p>
@@ -79,6 +86,7 @@ export const AI_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["AI", "Privacy", "Apps"],
     related: ["bring-your-own-ai-key-to-your-notes", "free-notes-app-for-mac"],
+    thumbnail: thumb("art-49", 520, () => <AskDemo />),
     body: () => (
       <>
         <p>
@@ -91,6 +99,9 @@ export const AI_POSTS: BlogPost[] = [
           <li>macOS 26, or iOS or iPadOS 26, or later.</li>
           <li>The Folevi app with a library kept on your devices (no account needed).</li>
         </ul>
+        <Shot art="art-49" motion="settings" label="Settings, Foli AI: Apple Intelligence is on, and Folevi picks the model.">
+          <OnDeviceModelCard />
+        </Shot>
         <p>Choose Apple’s model in Settings → Foli AI.</p>
 
         <h2 id="can">What it does well</h2>
@@ -102,6 +113,9 @@ export const AI_POSTS: BlogPost[] = [
           <li>Translating, a piece at a time.</li>
           <li>The smaller block tools, such as a mind map from a few lines.</li>
         </ul>
+        <Shot art="art-49" motion="rise">
+          <AskDemo />
+        </Shot>
 
         <h2 id="limits">Where it stops</h2>
         <p>
@@ -132,6 +146,7 @@ export const AI_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Study", "AI"],
     related: ["databases-for-personal-planning", "bring-your-own-ai-key-to-your-notes"],
+    thumbnail: thumb("art-49", 520, () => <StudyPicture />),
     body: () => (
       <>
         <p>
@@ -153,6 +168,9 @@ export const AI_POSTS: BlogPost[] = [
         <p>
           Reviews collects the cards that are due from every note you can open. Press Space to see the answer, then rate how well you knew it.
         </p>
+        <Shot art="art-49" motion="rise">
+          <StudyPicture />
+        </Shot>
         <Table
           label="Review ratings"
           head={["Key", "Rating"]}

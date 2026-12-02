@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { BLOG_AUTHOR, Table, type BlogPost } from "./shared";
+import { InstallTerminal, PackageCenterMenu, Shot, thumb } from "./pictures";
+import { OwnServerPicture } from "../features/WritingPictures";
+import { ConnectAppsMock, ServerSignInMock } from "../help/figures";
 
 /*
  * Folevi Server (Early Beta). Facts: app/(marketing)/server/page.tsx (requirements, Synology steps, the Linux
@@ -28,6 +31,7 @@ export const SERVER_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Self-hosting", "Folevi Server"],
     related: ["self-host-notes-on-linux", "end-to-end-encrypted-notes"],
+    thumbnail: thumb("art-11", 520, () => <OwnServerPicture />),
     body: () => (
       <>
         <p>
@@ -47,6 +51,9 @@ export const SERVER_POSTS: BlogPost[] = [
           <li>Pick the shared folder Folevi should keep its data in.</li>
           <li>Open the admin panel and add the people who should use it.</li>
         </ol>
+        <Shot art="art-11" motion="list" label="Package Center with Manual Install highlighted.">
+          <PackageCenterMenu />
+        </Shot>
         <p>
           If you’d rather not add a source, download the package for your chip from the same page and use Manual Install in Package Center.
         </p>
@@ -66,6 +73,10 @@ export const SERVER_POSTS: BlogPost[] = [
           <li><strong>Scan a QR code</strong> from the admin panel with your phone, or</li>
           <li><strong>On this network</strong>, to pick the server from those Folevi finds at home.</li>
         </ul>
+        <Shot art="art-11" motion="rise" label="The server's Connect your apps panel with a QR code and its address, beside the apps' Your own server sign-in.">
+          <ConnectAppsMock />
+          <ServerSignInMock />
+        </Shot>
         <p>
           Link the server to a Folevi account and it gets its own address through Folevi Connect, so the apps reach it away from home without opening a port on your router. The Help Center article <Link href="/help-center/your-own-server">sign in to your own server</Link> has the details.
         </p>
@@ -88,6 +99,7 @@ export const SERVER_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Self-hosting", "Folevi Server"],
     related: ["self-hosted-notes-app-on-synology-nas", "end-to-end-encrypted-notes"],
+    thumbnail: thumb("art-11", 560, () => <InstallTerminal />),
     body: () => (
       <>
         <p>
@@ -104,6 +116,9 @@ export const SERVER_POSTS: BlogPost[] = [
           <li>Open the setup address it prints to finish setup.</li>
           <li>In the admin panel, add the people who should use it.</li>
         </ol>
+        <Shot art="art-11" motion="lines" label="A terminal installs the Folevi Server package and prints the address to open for setup.">
+          <InstallTerminal />
+        </Shot>
         <p>
           There are .deb and .rpm packages for Intel and AMD (amd64) and ARM64 machines too, if you prefer to install by hand. The packages add the repository, so the server updates with the rest of the system.
         </p>
@@ -120,6 +135,9 @@ export const SERVER_POSTS: BlogPost[] = [
         <p>
           In the web app or the Mac, iPhone or iPad app, choose <strong>Your own server</strong> on the sign-in screen. Enter the address, scan the QR code from the admin panel, or pick the server from <strong>On this network</strong>. The apps then work as they do with Folevi Cloud, offline editing included.
         </p>
+        <Shot art="art-11" motion="rise">
+          <OwnServerPicture />
+        </Shot>
         <p>
           A server linked to a Folevi account gets an address through Folevi Connect, so you can reach it from anywhere without opening a port. Details are in <Link href="/help-center/your-own-server">sign in to your own server</Link>.
         </p>

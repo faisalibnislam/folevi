@@ -9,6 +9,7 @@ import { Eyebrow, container } from "@/components/marketing/ui";
 import { Float, Hand, Mark, Sticker } from "@/components/marketing/fun";
 import { CursorPiece, TaskPiece } from "@/components/marketing/pieces";
 import { TIER_NAMES, TRIAL_DAYS, TRIAL_TIER } from "@/lib/plans";
+import { ThumbCover } from "@/components/marketing/blog/pictures";
 
 const base = pageMetadata({
   title: "Folevi blog: free notes apps, sync and self-hosting",
@@ -65,7 +66,12 @@ export default function BlogIndexPage() {
           <ol className="grid gap-(--mk-stack-gap) lg:grid-cols-2">
             {BLOG_POSTS.map((post, i) => (
               <li key={post.slug} className="relative">
-                <article className="mk-box group relative flex h-full flex-col p-6 hover:shadow-[var(--shadow-edge),var(--shadow-lifted)] sm:p-8">
+                <article className="mk-box group relative flex h-full flex-col overflow-hidden hover:shadow-[var(--shadow-edge),var(--shadow-lifted)]">
+                  {/* A still picture of what the post is about, on a theme's stage. */}
+                  <div className="border-b mk-hair">
+                    <ThumbCover thumbnail={post.thumbnail} />
+                  </div>
+                  <div className="flex flex-1 flex-col p-6 sm:p-8">
                   <p className="mk-text-caption text-muted">
                     <time dateTime={post.published}>{formatDay(post.published)}</time>
                     <span aria-hidden="true"> · </span>
@@ -83,6 +89,7 @@ export default function BlogIndexPage() {
                   <span aria-hidden="true" className="mk-text-small mt-5 inline-flex items-center gap-1.5 font-medium text-(--color-heading)">
                     Read the post <Icon name="arrow-right" size={14} className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none" />
                   </span>
+                  </div>
                 </article>
                 {/* The newest post wears a sticker, placed after the card so the tilting card never covers it. */}
                 {i === 0 ? (

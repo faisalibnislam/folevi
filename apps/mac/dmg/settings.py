@@ -27,4 +27,6 @@ icon_size = 128
 text_size = 13
 label_pos = "bottom"
 icon_locations = {app_name: (180, 196), "Applications": (460, 196)}
-hide_extensions = [app_name]
+# No hide_extensions: dmgbuild hides an extension by writing com.apple.FinderInfo onto the bundle, which breaks
+# the app's signature (codesign --verify --deep --strict: "resource fork, Finder information, or similar detritus
+# not allowed"). Finder hides ".app" by default anyway.

@@ -23,3 +23,5 @@ window with the icons at the layout's positions. `node --check` on publish.mjs.
 
 Not checked: the window as Finder draws it (opening it in Finder would take over the owner's screen), and a full
 `publish.mjs` run (owner only). Check both at the next release: open the DMG and look before uploading.
+
+Fix (PR manager review): `hide_extensions` is gone from settings.py. dmgbuild wrote com.apple.FinderInfo onto the bundle to hide ".app", which failed `codesign --verify --deep --strict` on the app inside the DMG. Rebuilt from a notarized Folevi.app: hdiutil verify passes, the app inside passes the deep strict check and spctl (Notarized Developer ID).

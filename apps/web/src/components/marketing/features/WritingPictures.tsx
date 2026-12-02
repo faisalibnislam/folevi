@@ -1,4 +1,4 @@
-import { ArrowRight, Globe, QrCode, Server } from "lucide-react";
+import { ArrowRight, Globe, QrCode, Server, Wifi } from "lucide-react";
 import { Kbd } from "../ui";
 
 /*
@@ -43,12 +43,15 @@ export function SpellingPicture() {
   );
 }
 
-/** Your own server: the sign-in form as the app draws it (components/server/OwnServerSignIn.tsx). */
+/**
+ * Your own server: the sign-in form as the Mac, iPhone and iPad apps draw it (components/server/OwnServerSignIn.tsx),
+ * with On this network above the address field (the servers the app finds at home; the browser can't look).
+ */
 export function OwnServerPicture() {
   return (
     <div
       role="img"
-      aria-label="The Your own server sign-in: a Server address field with notes.example.com typed in, a Continue button, and Scan QR code, which the iPhone and iPad app offers for the code on the server's Folevi page."
+      aria-label="The Your own server sign-in in the Folevi app. On this network lists Home NAS, found on the home network. Below it, a Server address field with notes.example.com typed in, a Continue button, and Scan QR code, which the iPhone and iPad app offers for the code on the server's Folevi page."
       className="mx-auto max-w-[440px] mk-ui-13"
     >
       <div aria-hidden="true" className="mk-app-pop rounded-panel px-5 pb-5 pt-5">
@@ -56,6 +59,17 @@ export function OwnServerPicture() {
           <Server size={17} />
         </span>
         <p className="mt-3 mk-ui-13 font-semibold text-(--color-heading)">Your own server</p>
+        <p className="mt-4 mk-ui-12 font-semibold text-(--color-heading)">On this network</p>
+        <p className="mt-1.5 flex items-center gap-3 rounded-chip bg-(--color-accent-soft) px-2.5 py-2">
+          <span className="grid size-8 flex-none place-items-center rounded-chip bg-(--color-surface) text-(--color-heading)">
+            <Wifi size={15} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-(--color-heading)">Home NAS</span>
+            <span className="block mk-ui-12 text-muted">home-nas.local:8460</span>
+          </span>
+          <ArrowRight size={15} className="flex-none text-muted" />
+        </p>
         <p className="mt-4 mk-ui-12 font-medium text-(--color-heading)">Server address</p>
         <p className="mt-1.5 flex items-center gap-2 rounded-chip border border-(--color-line) bg-(--color-surface) px-3 py-2.5 text-(--color-heading)">
           <Globe size={15} className="text-muted" />

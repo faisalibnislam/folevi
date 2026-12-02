@@ -68,7 +68,7 @@ export const SERVER_POSTS: BlogPost[] = [
 
         <h2 id="connect">Connecting the apps</h2>
         <p>
-          On the sign-in screen of any Folevi app, choose <strong>Your own server</strong> and type the address the admin panel shows in <strong>Server address</strong>. On iPhone and iPad you can tap <strong>Scan QR code</strong> and point the camera at the code on the admin panel instead.
+          On the sign-in screen of any Folevi app, choose <strong>Your own server</strong> and type the address the admin panel shows in <strong>Server address</strong>. On iPhone and iPad you can tap <strong>Scan QR code</strong> and point the camera at the code on the admin panel instead. At home, the Mac, iPhone and iPad apps list the servers they find under <strong>On this network</strong>, so you can tap yours without typing anything.
         </p>
         <Shot art="art-11" motion="rise" label="The server's Connect your apps panel with a QR code and its address, beside the apps' Your own server sign-in.">
           <ConnectAppsMock />
@@ -130,7 +130,7 @@ export const SERVER_POSTS: BlogPost[] = [
 
         <h2 id="apps">Signing in from the apps</h2>
         <p>
-          In the web app or the Mac, iPhone or iPad app, choose <strong>Your own server</strong> on the sign-in screen. Type the server&rsquo;s address, or on iPhone and iPad scan the QR code from the admin panel. The apps then work as they do with Folevi Cloud, offline editing included.
+          In the web app or the Mac, iPhone or iPad app, choose <strong>Your own server</strong> on the sign-in screen. Type the server&rsquo;s address, or on iPhone and iPad scan the QR code from the admin panel. At home, the Mac, iPhone and iPad apps also list the servers they find under <strong>On this network</strong>. The apps then work as they do with Folevi Cloud, offline editing included.
         </p>
         <Shot art="art-11" motion="rise">
           <OwnServerPicture />

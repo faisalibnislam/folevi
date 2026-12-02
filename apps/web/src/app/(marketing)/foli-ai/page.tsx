@@ -73,7 +73,7 @@ export default function FoliPage() {
               <ButtonLink href={SIGN_UP_URL} icon="arrow-right">
                 Start writing
               </ButtonLink>
-              <ButtonLink href="/docs/ai-assistant" variant="secondary">
+              <ButtonLink href="/help-center/ai-assistant" variant="secondary">
                 Read the Foli AI guide
               </ButtonLink>
             </div>

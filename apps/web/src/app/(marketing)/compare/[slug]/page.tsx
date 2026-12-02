@@ -223,7 +223,7 @@ export default async function ComparePage({ params }: Params) {
               <h2 id="switching">Switching from {competitor.name}</h2>
               {competitor.switching}
               <p>
-                The details are in <Link href="/docs/import-and-export">Import and export</Link>, and <Link href="/blog/moving-your-notes-into-folevi">moving your notes into Folevi</Link> explains what comes across.
+                The details are in <Link href="/help-center/import-and-export">Import and export</Link>, and <Link href="/blog/moving-your-notes-into-folevi">moving your notes into Folevi</Link> explains what comes across.
               </p>
             </section>
 
@@ -232,7 +232,7 @@ export default async function ComparePage({ params }: Params) {
             <section aria-labelledby="sources" className={proseCard}>
               <h2 id="sources">Sources</h2>
               <p>
-                {competitor.name}’s details come from its own website, checked <CheckedDays competitor={competitor} />. Each source below shows the day it was checked. Folevi’s come from our <Link href="/pricing">pricing</Link>, <Link href="/features">features</Link> and <Link href="/docs">docs</Link>.
+                {competitor.name}’s details come from its own website, checked <CheckedDays competitor={competitor} />. Each source below shows the day it was checked. Folevi’s come from our <Link href="/pricing">pricing</Link>, <Link href="/features">features</Link> and <Link href="/help-center">docs</Link>.
               </p>
               <ol className="text-[15px]">
                 {competitor.sources.map((s) => (

@@ -98,7 +98,7 @@ export default function BlogIndexPage() {
         </div>
         <SignUpPanel
           body={`Free has no time limit. Try ${TIER_NAMES[TRIAL_TIER]} free for ${TRIAL_DAYS} days, no card.`}
-          secondary={{ label: "Read the docs", href: "/docs" }}
+          secondary={{ label: "Read the docs", href: "/help-center" }}
         />
       </PageFrame>
     </>

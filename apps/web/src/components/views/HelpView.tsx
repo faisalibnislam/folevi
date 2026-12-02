@@ -62,7 +62,7 @@ export function HelpView() {
           <p className="text-muted">
             The full guide lives at{" "}
             <a className="text-accent underline underline-offset-2" href={`${websiteUrl()}/docs`}>
-              folevi.com/docs
+              folevi.com/help-center
             </a>
             . Questions or problems? Contact support below, or write to support@folevi.com. Security reports: security@folevi.com.
           </p>

@@ -61,7 +61,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-10-01",
     art: "art-49",
     visual: "ai",
-    docs: { label: "Foli AI and credits", href: "/docs/ai-assistant" },
+    docs: { label: "Foli AI and credits", href: "/help-center/ai-assistant" },
     sections: [
       {
         id: "ask",
@@ -206,7 +206,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-28",
     art: "art-13",
     visual: "offline",
-    docs: { label: "Sync and offline", href: "/docs/sync-and-offline" },
+    docs: { label: "Sync and offline", href: "/help-center/sync-and-offline" },
     sections: [
       {
         id: "device-first",
@@ -235,7 +235,7 @@ export const FEATURES: Feature[] = [
               <strong>Saved</strong> appears only after the server has confirmed every change, including the words you’re still typing. In between you’ll see Saving, Offline or Syncing. If something goes wrong, it says Conflict or Error, and opening the status shows the details and a retry button.
             </p>
             <p>
-              The six statuses are listed in <Link href="/docs/sync-and-offline">Sync and offline</Link>.
+              The six statuses are listed in <Link href="/help-center/sync-and-offline">Sync and offline</Link>.
             </p>
           </>
         ),
@@ -288,7 +288,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-28",
     art: "art-13",
     visual: "folders",
-    docs: { label: "The apps and notes on your devices", href: "/docs/apps-and-local-notes" },
+    docs: { label: "The apps and notes on your devices", href: "/help-center/apps-and-local-notes" },
     sections: [
       {
         id: "places",
@@ -360,7 +360,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-09-30",
     art: "art-41",
     visual: "tasks",
-    docs: { label: "Tasks and calendar", href: "/docs/tasks-and-calendar" },
+    docs: { label: "Tasks and calendar", href: "/help-center/tasks-and-calendar" },
     sections: [
       {
         id: "to-dos",
@@ -434,7 +434,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-18",
     art: "art-30",
     visual: "audio",
-    docs: { label: "Blocks and slash commands", href: "/docs/blocks-and-slash-commands" },
+    docs: { label: "Blocks and slash commands", href: "/help-center/blocks-and-slash-commands" },
     sections: [
       {
         id: "record",
@@ -504,7 +504,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-18",
     art: "art-30",
     visual: "slash",
-    docs: { label: "Blocks and slash commands", href: "/docs/blocks-and-slash-commands" },
+    docs: { label: "Blocks and slash commands", href: "/help-center/blocks-and-slash-commands" },
     sections: [
       {
         id: "menu",
@@ -562,7 +562,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-06",
     art: "art-22",
     visual: "slash",
-    docs: { label: "Blocks and slash commands", href: "/docs/blocks-and-slash-commands" },
+    docs: { label: "Blocks and slash commands", href: "/help-center/blocks-and-slash-commands" },
     sections: [
       {
         id: "rows",
@@ -700,7 +700,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-10-01",
     art: "art-09",
     visual: "calendar",
-    docs: { label: "Tasks and calendar", href: "/docs/tasks-and-calendar" },
+    docs: { label: "Tasks and calendar", href: "/help-center/tasks-and-calendar" },
     sections: [
       {
         id: "layouts",
@@ -857,7 +857,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-09-30",
     art: "art-42",
     visual: "linked",
-    docs: { label: "Blocks and slash commands", href: "/docs/blocks-and-slash-commands" },
+    docs: { label: "Blocks and slash commands", href: "/help-center/blocks-and-slash-commands" },
     sections: [
       {
         id: "link",
@@ -975,7 +975,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-18",
     art: "art-30",
     visual: "folders",
-    docs: { label: "Getting started", href: "/docs/getting-started" },
+    docs: { label: "Getting started", href: "/help-center/getting-started" },
     sections: [
       {
         id: "make",
@@ -1083,7 +1083,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-18",
     art: "art-50",
     visual: "flowchart",
-    docs: { label: "Blocks and slash commands", href: "/docs/blocks-and-slash-commands" },
+    docs: { label: "Blocks and slash commands", href: "/help-center/blocks-and-slash-commands" },
     sections: [
       {
         id: "block",
@@ -1147,7 +1147,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-18",
     art: "art-30",
     visual: "whiteboard",
-    docs: { label: "Blocks and slash commands", href: "/docs/blocks-and-slash-commands" },
+    docs: { label: "Blocks and slash commands", href: "/help-center/blocks-and-slash-commands" },
     sections: [
       {
         id: "draw",
@@ -1204,7 +1204,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-18",
     art: "art-03",
     visual: "styles",
-    docs: { label: "Blocks and slash commands", href: "/docs/blocks-and-slash-commands" },
+    docs: { label: "Blocks and slash commands", href: "/help-center/blocks-and-slash-commands" },
     sections: [
       {
         id: "styles",
@@ -1264,7 +1264,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-09-30",
     art: "art-09",
     visual: "sharing",
-    docs: { label: "Sharing and permissions", href: "/docs/sharing-and-permissions" },
+    docs: { label: "Sharing and permissions", href: "/help-center/sharing-and-permissions" },
     sections: [
       {
         id: "private",
@@ -1332,7 +1332,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-18",
     art: "art-39",
     visual: "workspaces",
-    docs: { label: "Workspaces and plans", href: "/docs/workspaces-and-plans" },
+    docs: { label: "Workspaces and plans", href: "/help-center/workspaces-and-plans" },
     sections: [
       {
         id: "personal",
@@ -1464,7 +1464,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-27",
     art: "art-09",
     visual: "export",
-    docs: { label: "Import and export", href: "/docs/import-and-export" },
+    docs: { label: "Import and export", href: "/help-center/import-and-export" },
     sections: [
       {
         id: "page",
@@ -1539,7 +1539,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-28",
     art: "art-04",
     visual: "spelling",
-    docs: { label: "Writing settings", href: "/docs/writing-settings" },
+    docs: { label: "Writing settings", href: "/help-center/writing-settings" },
     sections: [
       {
         id: "spelling",
@@ -1604,7 +1604,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-28",
     art: "art-11",
     visual: "server",
-    docs: { label: "Sign in to your own server", href: "/docs/your-own-server" },
+    docs: { label: "Sign in to your own server", href: "/help-center/your-own-server" },
     sections: [
       {
         id: "apps",
@@ -1654,7 +1654,7 @@ export const FEATURES: Feature[] = [
     updated: "2026-11-18",
     art: "art-01",
     visual: "security",
-    docs: { label: "Account security", href: "/docs/account-security" },
+    docs: { label: "Account security", href: "/help-center/account-security" },
     sections: [
       {
         id: "account",

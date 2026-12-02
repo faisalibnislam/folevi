@@ -59,7 +59,7 @@ export default function StatusPage() {
           </li>
         </ul>
         <p>
-          More detail is in <Link href="/docs/sync-and-offline">Sync and offline</Link>.
+          More detail is in <Link href="/help-center/sync-and-offline">Sync and offline</Link>.
         </p>
 
         <h2 id="report">Reporting a problem</h2>

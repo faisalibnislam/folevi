@@ -14,7 +14,7 @@ export function MarketingNotFound() {
         <p className="mk-lede mt-6 max-w-[54ch]">The link may be old, or the address has a typo. One of these should get you where you were going.</p>
         <nav aria-label="Ways back" className="mt-8 flex flex-wrap gap-2.5">
           <ButtonLink href="/">Home</ButtonLink>
-          <ButtonLink href="/docs" variant="secondary">
+          <ButtonLink href="/help-center" variant="secondary">
             Docs
           </ButtonLink>
           <ButtonLink href={SIGN_IN_URL} variant="secondary">

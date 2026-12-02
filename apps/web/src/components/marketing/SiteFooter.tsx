@@ -34,8 +34,8 @@ const columns: Array<{ title: string; links: Array<{ label: string; href: string
   {
     title: "Help",
     links: [
-      { label: "Documentation", href: "/docs" },
-      { label: "Getting started", href: "/docs/getting-started" },
+      { label: "Documentation", href: "/help-center" },
+      { label: "Getting started", href: "/help-center/getting-started" },
       { label: "Support", href: "/support" },
       { label: "Status", href: "/status" },
       { label: "Security", href: "/security" },

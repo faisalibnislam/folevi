@@ -271,7 +271,7 @@ export default function FeaturesPage() {
           <div className="mk-box p-6 sm:p-8">
             <h2 className="mk-h3 text-[19px]">Documentation</h2>
             <p className="mt-2 text-[15px] leading-relaxed text-muted">Step-by-step guides to every part of Folevi.</p>
-            <Link href="/docs" className="mk-link mt-4 inline-flex min-h-11 items-center text-[15px]">
+            <Link href="/help-center" className="mk-link mt-4 inline-flex min-h-11 items-center text-[15px]">
               Read the docs
             </Link>
           </div>

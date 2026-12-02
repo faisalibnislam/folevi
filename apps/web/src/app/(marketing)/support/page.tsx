@@ -100,7 +100,7 @@ const elsewhere: Array<{ title: string; body: React.ReactNode }> = [
   {
     title: "Documentation",
     body: (
-      <Link className="mk-link" href="/docs">
+      <Link className="mk-link" href="/help-center">
         Read the docs
       </Link>
     ),

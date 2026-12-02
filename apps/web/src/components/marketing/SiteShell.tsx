@@ -62,14 +62,14 @@ const ROWS: Row[] = [
   { label: "Pricing", href: "/pricing", icon: CreditCard },
   { label: "Apps", href: "/apps", icon: Monitor },
   { label: "Downloads", href: "/downloads", icon: Download },
-  { label: "Docs", href: "/docs", icon: BookOpen },
+  { label: "Help Center", href: "/help-center", icon: BookOpen },
   { label: "Blog", href: "/blog", icon: Newspaper },
   { label: "Compare", href: "/compare", icon: Scale },
   { label: "Security", href: "/security", icon: ShieldCheck },
   { label: "Support", href: "/support", icon: LifeBuoy },
 ];
 
-/** The row for the current page: the most specific one whose path contains it (so /docs/x marks Docs and /features/x marks Features). */
+/** The row for the current page: the most specific one whose path contains it (so /help-center/x marks Help Center and /features/x marks Features). */
 function currentHref(pathname: string): string | null {
   const all = ROWS.map((r) => r.href);
   const hits = all.filter((href) =>

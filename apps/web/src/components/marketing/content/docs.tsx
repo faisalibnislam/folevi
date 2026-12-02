@@ -94,7 +94,7 @@ export const DOC_ARTICLES: DocArticle[] = [
     body: () => (
       <>
         <p>
-          Folevi is a workspace for notes, docs and wikis, tasks, a calendar and databases, on your own or with a team. Foli AI helps when you want it. Folevi runs on the web, on the Mac and on iPhone and iPad. In the apps you can skip the account: choose <strong>Keep notes on my devices</strong> and your notes live in a folder you pick. See <Link href="/docs/apps-and-local-notes">The apps and notes on your devices</Link>. For the web app and sharing, start with an account:
+          Folevi is a workspace for notes, docs and wikis, tasks, a calendar and databases, on your own or with a team. Foli AI helps when you want it. Folevi runs on the web, on the Mac and on iPhone and iPad. In the apps you can skip the account: choose <strong>Keep notes on my devices</strong> and your notes live in a folder you pick. See <Link href="/help-center/apps-and-local-notes">The apps and notes on your devices</Link>. For the web app and sharing, start with an account:
         </p>
         <ol>
           <li>
@@ -116,16 +116,16 @@ export const DOC_ARTICLES: DocArticle[] = [
         <h2 id="next">Where to go next</h2>
         <ul>
           <li>
-            <Link href="/docs/blocks-and-slash-commands">Blocks and slash commands</Link> lists every kind of block.
+            <Link href="/help-center/blocks-and-slash-commands">Blocks and slash commands</Link> lists every kind of block.
           </li>
           <li>
-            <Link href="/docs/tasks-and-calendar">Tasks and calendar</Link> explains how to-dos become tasks.
+            <Link href="/help-center/tasks-and-calendar">Tasks and calendar</Link> explains how to-dos become tasks.
           </li>
           <li>
             <Link href="/features/databases">Databases and views</Link> shows how a collection works as a table, board, gallery or calendar.
           </li>
           <li>
-            <Link href="/docs/workspaces-and-plans">Workspaces and plans</Link> covers working with a team.
+            <Link href="/help-center/workspaces-and-plans">Workspaces and plans</Link> covers working with a team.
           </li>
           <li>
             <Link href="/template-gallery">The template gallery</Link> has 26 pages you can start from.
@@ -180,7 +180,7 @@ export const DOC_ARTICLES: DocArticle[] = [
         </p>
         <h2 id="account">What needs an account</h2>
         <p>
-          These need a Folevi account, because they go through our servers: the web app, sharing and public pages, comments with other people, workspaces, email-in, the <Link href="/docs/web-clipper">web clipper</Link>, the <Link href="/docs/connected-apps">MCP server</Link> and <Link href="/docs/rest-api">REST API</Link>, and AI credits. An account works in every app, too. See <Link href="/pricing">Pricing</Link> for the plans.
+          These need a Folevi account, because they go through our servers: the web app, sharing and public pages, comments with other people, workspaces, email-in, the <Link href="/help-center/web-clipper">web clipper</Link>, the <Link href="/help-center/connected-apps">MCP server</Link> and <Link href="/help-center/rest-api">REST API</Link>, and AI credits. An account works in every app, too. See <Link href="/pricing">Pricing</Link> for the plans.
         </p>
         <h2 id="move">Moving between the two</h2>
         <ul>
@@ -373,7 +373,7 @@ export const DOC_ARTICLES: DocArticle[] = [
     body: () => (
       <>
         <p>
-          Folevi saves every change on your device first, then syncs it. On the web, your notes are kept in the browser’s storage; the Mac, iPhone and iPad apps keep them on the device. You can keep writing with no connection at all. (This is how an account syncs. A library kept on your devices with no account syncs through your own cloud instead: see <Link href="/docs/apps-and-local-notes">The apps and notes on your devices</Link>.)
+          Folevi saves every change on your device first, then syncs it. On the web, your notes are kept in the browser’s storage; the Mac, iPhone and iPad apps keep them on the device. You can keep writing with no connection at all. (This is how an account syncs. A library kept on your devices with no account syncs through your own cloud instead: see <Link href="/help-center/apps-and-local-notes">The apps and notes on your devices</Link>.)
         </p>
         <h2 id="offline">What works offline</h2>
         <p>With no connection you can:</p>
@@ -525,7 +525,7 @@ export const DOC_ARTICLES: DocArticle[] = [
         </p>
         <p>Up to 400 pages go in one import, and Folevi lists anything it couldn’t bring across.</p>
         <p>
-          You can also send or forward email to your private Folevi address and each one becomes a note in your Inbox. See <Link href="/docs/email-to-folevi">Email to Folevi</Link>.
+          You can also send or forward email to your private Folevi address and each one becomes a note in your Inbox. See <Link href="/help-center/email-to-folevi">Email to Folevi</Link>.
         </p>
         <h2 id="export">Export</h2>
         <ul>
@@ -550,7 +550,7 @@ export const DOC_ARTICLES: DocArticle[] = [
     body: () => (
       <>
         <p>
-          Foli AI answers questions from the notes you can open, helps you write, and writes a short brief of your week. It runs on AI models from Google, OpenAI and Anthropic; Folevi picks the model for each kind of request. It’s part of every plan except Core. In a library kept on your devices with no account, Foli AI on the Mac runs on Apple Intelligence or on your own OpenAI, Anthropic or Google key instead, and uses no credits (see <Link href="/docs/apps-and-local-notes#ai">the apps</Link>).
+          Foli AI answers questions from the notes you can open, helps you write, and writes a short brief of your week. It runs on AI models from Google, OpenAI and Anthropic; Folevi picks the model for each kind of request. It’s part of every plan except Core. In a library kept on your devices with no account, Foli AI on the Mac runs on Apple Intelligence or on your own OpenAI, Anthropic or Google key instead, and uses no credits (see <Link href="/help-center/apps-and-local-notes#ai">the apps</Link>).
         </p>
         <h2 id="use">Where to find it</h2>
         <ul>
@@ -672,7 +672,7 @@ export const DOC_ARTICLES: DocArticle[] = [
         </p>
         <h2 id="review">Review changes before they happen</h2>
         <p>
-          Turn on <strong>Ask me before changes are made to existing notes</strong> in Settings → Connected apps, and an app that adds to a note you already have doesn’t change it: the addition waits in <Link href="/docs/sharing-and-permissions#changes">Changes</Link> until you accept or reject it, and the app is told it was proposed for review, so it can tell you. It’s off by default and covers every connected app and API token. New notes and tasks are still made at once, and so are checking off a task or changing its date, priority or repeat, since those never touch what you wrote (a version is saved first, and Changes can undo them). Foli AI already asks before it changes anything: its changes wait in the chat until you approve them.
+          Turn on <strong>Ask me before changes are made to existing notes</strong> in Settings → Connected apps, and an app that adds to a note you already have doesn’t change it: the addition waits in <Link href="/help-center/sharing-and-permissions#changes">Changes</Link> until you accept or reject it, and the app is told it was proposed for review, so it can tell you. It’s off by default and covers every connected app and API token. New notes and tasks are still made at once, and so are checking off a task or changing its date, priority or repeat, since those never touch what you wrote (a version is saved first, and Changes can undo them). Foli AI already asks before it changes anything: its changes wait in the chat until you approve them.
         </p>
         <h2 id="manage">See and remove connected apps</h2>
         <p>
@@ -800,7 +800,7 @@ curl -X PATCH https://app.folevi.com/api/v1/tasks/TASK_ID \\
           <li>A new note can hold up to 100,000 characters of Markdown, and an addition up to 20,000.</li>
         </ul>
         <p>
-          Browsers can call the API from any site: it uses only the token, never your Folevi sign-in, so a page can’t use your session. To hear about changes as they happen instead of asking, use <Link href="/docs/webhooks">webhooks</Link>.
+          Browsers can call the API from any site: it uses only the token, never your Folevi sign-in, so a page can’t use your session. To hear about changes as they happen instead of asking, use <Link href="/help-center/webhooks">webhooks</Link>.
         </p>
       </>
     ),
@@ -815,7 +815,7 @@ curl -X PATCH https://app.folevi.com/api/v1/tasks/TASK_ID \\
     body: () => (
       <>
         <p>
-          A webhook is an address on your server that Folevi calls when something happens in your notes: a note is created, changed or moved to Trash, a task is added or completed, a comment is written. It’s how Zapier, n8n, Make and your own code hear about changes without asking over and over. To read or add things, use the <Link href="/docs/rest-api">REST API</Link>.
+          A webhook is an address on your server that Folevi calls when something happens in your notes: a note is created, changed or moved to Trash, a task is added or completed, a comment is written. It’s how Zapier, n8n, Make and your own code hear about changes without asking over and over. To read or add things, use the <Link href="/help-center/rest-api">REST API</Link>.
         </p>
         <h2 id="add">Add a webhook</h2>
         <p>
@@ -924,7 +924,7 @@ app.listen(3000);`}</code>
           Click the Folevi button in the browser’s toolbar and choose <strong>Sign in to Folevi</strong>. Folevi opens in a small window. Sign in if you need to, choose where clips may go (your Personal, and any workspaces you pick), then press Allow.
         </p>
         <p>
-          The clipper only asks to add notes. It can’t read, search or change anything you’ve written, and Folevi records the connection as <strong>Only add new things</strong>. It uses the same connection as other <Link href="/docs/connected-apps">connected apps</Link>.
+          The clipper only asks to add notes. It can’t read, search or change anything you’ve written, and Folevi records the connection as <strong>Only add new things</strong>. It uses the same connection as other <Link href="/help-center/connected-apps">connected apps</Link>.
         </p>
         <h2 id="clip">Clip a page</h2>
         <ul>
@@ -1011,7 +1011,7 @@ app.listen(3000);`}</code>
     body: () => (
       <>
         <ul>
-          <li>Email verification is required before you can use a Folevi account. (Every Folevi app also works with no account; see <Link href="/docs/apps-and-local-notes">The apps and notes on your devices</Link>.)</li>
+          <li>Email verification is required before you can use a Folevi account. (Every Folevi app also works with no account; see <Link href="/help-center/apps-and-local-notes">The apps and notes on your devices</Link>.)</li>
           <li>
             Folevi won’t accept a password that has appeared in a known data breach. It checks with Have I Been Pwned using only the first five characters of a scrambled (hashed) version of the password, so the password itself never leaves Folevi.
           </li>
@@ -1035,7 +1035,7 @@ app.listen(3000);`}</code>
   },
 ];
 
-export const docPath = (slug: string) => `/docs/${slug}`;
+export const docPath = (slug: string) => `/help-center/${slug}`;
 
 export function docBySlug(slug: string): DocArticle | undefined {
   return DOC_ARTICLES.find((a) => a.slug === slug);

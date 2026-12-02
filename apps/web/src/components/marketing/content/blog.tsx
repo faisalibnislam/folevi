@@ -213,7 +213,7 @@ const POSTS: BlogPost[] = [
 
         <h2 id="more">Read more</h2>
         <p>
-          The <Link href="/docs/sync-and-offline">Sync and offline</Link> article in the docs has the short version, and <Link href="/features/offline-notes">offline notes</Link> covers the feature. If you’re moving from another app, <Link href="/blog/moving-your-notes-into-folevi">moving your notes into Folevi</Link> explains the import.
+          The <Link href="/help-center/sync-and-offline">Sync and offline</Link> article in the docs has the short version, and <Link href="/features/offline-notes">offline notes</Link> covers the feature. If you’re moving from another app, <Link href="/blog/moving-your-notes-into-folevi">moving your notes into Folevi</Link> explains the import.
         </p>
       </>
     ),
@@ -376,7 +376,7 @@ const POSTS: BlogPost[] = [
           Counting in real cost means no plan can cost more in AI than it earns, so the prices on the <Link href="/pricing">pricing page</Link> can stay where they are. It also means you can see what you use, in a unit that means something.
         </p>
         <p>
-          Credits are only for Folevi Cloud. In a library on your devices, Foli AI with your own OpenAI, Anthropic or Google key, or with Apple Intelligence on the Mac, uses no credits. If you’d rather not use AI at all, turn Foli AI off in Settings → Foli AI on any plan. For what the AI can do, see <Link href="/features/ai-notes">AI notes</Link> and the <Link href="/docs/ai-assistant">Foli AI docs</Link>.
+          Credits are only for Folevi Cloud. In a library on your devices, Foli AI with your own OpenAI, Anthropic or Google key, or with Apple Intelligence on the Mac, uses no credits. If you’d rather not use AI at all, turn Foli AI off in Settings → Foli AI on any plan. For what the AI can do, see <Link href="/features/ai-notes">AI notes</Link> and the <Link href="/help-center/ai-assistant">Foli AI docs</Link>.
         </p>
       </>
     ),
@@ -475,7 +475,7 @@ const POSTS: BlogPost[] = [
           If your team always adds the same sections, say a Risks heading or a line for the next meeting date, add them to one meeting page and choose Save as template from its ••• menu. It appears under Your templates, and new meetings start from it.
         </p>
         <p>
-          Two other built-in templates follow the same pattern. The <Link href="/template-gallery/one-on-one">1:1 template</Link> has a check-in, both people’s topics, feedback and action items. The <Link href="/template-gallery/standup">Daily Standup template</Link> has yesterday, today as to-dos, and blockers. More on tasks in <Link href="/features/tasks">tasks</Link> and <Link href="/docs/tasks-and-calendar">Tasks and calendar</Link>.
+          Two other built-in templates follow the same pattern. The <Link href="/template-gallery/one-on-one">1:1 template</Link> has a check-in, both people’s topics, feedback and action items. The <Link href="/template-gallery/standup">Daily Standup template</Link> has yesterday, today as to-dos, and blockers. More on tasks in <Link href="/features/tasks">tasks</Link> and <Link href="/help-center/tasks-and-calendar">Tasks and calendar</Link>.
         </p>
       </>
     ),
@@ -568,7 +568,7 @@ const POSTS: BlogPost[] = [
           The export uses the same Markdown the import reads. To-dos keep their due dates, and callouts are written in the <code>&gt; [!NOTE]</code> form, so a page you export from Folevi and import again comes back with its tasks and callouts in place.
         </p>
         <p>
-          If you move to a smaller plan, your notes stay, and you can still export all of them. <Link href="/docs/import-and-export">Import and export</Link> in the docs has the reference, and <Link href="/features/import-and-export">import and export</Link> the overview.
+          If you move to a smaller plan, your notes stay, and you can still export all of them. <Link href="/help-center/import-and-export">Import and export</Link> in the docs has the reference, and <Link href="/features/import-and-export">import and export</Link> the overview.
         </p>
       </>
     ),

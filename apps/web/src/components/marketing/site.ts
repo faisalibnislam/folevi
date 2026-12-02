@@ -62,7 +62,7 @@ export const MARKETING_ROUTES = [
   { path: "/security", priority: 0.8, changeFrequency: "monthly", updated: "2026-11-06" },
   { path: "/pricing", priority: 0.8, changeFrequency: "monthly", updated: "2026-11-19" },
   { path: "/template-gallery", priority: 0.7, changeFrequency: "monthly", updated: "2026-09-30" },
-  { path: "/docs", priority: 0.7, changeFrequency: "weekly", updated: "2026-09-30" },
+  { path: "/help-center", priority: 0.7, changeFrequency: "weekly", updated: "2026-09-30" },
   { path: "/support", priority: 0.6, changeFrequency: "monthly", updated: "2026-11-06" },
   { path: "/changelog", priority: 0.6, changeFrequency: "weekly", updated: "2026-11-19" },
   { path: "/status", priority: 0.3, changeFrequency: "monthly", updated: "2026-09-29" },

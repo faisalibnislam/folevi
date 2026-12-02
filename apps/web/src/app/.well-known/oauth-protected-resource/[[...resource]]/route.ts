@@ -14,7 +14,7 @@ export function GET() {
       scopes_supported: ["notes:read", "notes:write", "tasks:read", "tasks:write"],
       bearer_methods_supported: ["header"],
       resource_name: "Folevi",
-      resource_documentation: "https://folevi.com/docs/connected-apps",
+      resource_documentation: "https://folevi.com/help-center/connected-apps",
     },
     { headers: METADATA_HEADERS },
   );

@@ -24,7 +24,7 @@ const TILES: Tile[] = [
   },
   {
     title: "Real-time sync",
-    href: "/docs/sync-and-offline",
+    href: "/help-center/sync-and-offline",
     label: "The same note open on a laptop and a phone. A line typed on the laptop appears on the phone.",
     picture: <SyncPicture />,
   },

@@ -13,7 +13,7 @@ export const metadata = pageMetadata({
   title: "Folevi docs: how the workspace and the free apps work",
   description:
     "How Folevi works: getting started, blocks and the / menu, tasks, sync and offline, sharing, workspaces, import and export, the Foli AI assistant and security.",
-  path: "/docs",
+  path: "/help-center",
   ogImage: "segment",
 });
 
@@ -22,7 +22,7 @@ function collectionLd(): Record<string, unknown> {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: "Folevi documentation",
-    url: absoluteUrl("/docs"),
+    url: absoluteUrl("/help-center"),
     hasPart: DOC_ARTICLES.map((a) => ({ "@type": "TechArticle", headline: a.title, url: absoluteUrl(docPath(a.slug)) })),
   };
 }
@@ -36,7 +36,7 @@ export default function DocsIndexPage() {
         <HeaderCard
           crumbs={[
             { name: "Home", path: "/" },
-            { name: "Documentation", path: "/docs" },
+            { name: "Documentation", path: "/help-center" },
           ]}
         >
           <Float depth={0.16} className="right-[20%] top-[10%] max-xl:hidden [--tilt:4deg]">

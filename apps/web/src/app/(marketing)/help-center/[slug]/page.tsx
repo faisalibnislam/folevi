@@ -49,7 +49,7 @@ export default async function DocArticlePage({ params }: Params) {
               className="-ml-1.5"
               items={[
                 { name: "Home", path: "/" },
-                { name: "Documentation", path: "/docs" },
+                { name: "Documentation", path: "/help-center" },
                 { name: article.nav, path },
               ]}
             />
@@ -96,7 +96,7 @@ export default async function DocArticlePage({ params }: Params) {
 
           <nav aria-label="Documentation" className="mk-box self-start px-3 py-4 xl:sticky xl:top-8 xl:col-start-1 xl:row-start-1">
             <p className="mk-caps px-2.5 pb-2 xl:pl-3.5">
-              <Link href="/docs" className="hover:text-(--color-heading)">
+              <Link href="/help-center" className="hover:text-(--color-heading)">
                 Documentation
               </Link>
             </p>

@@ -26,7 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         ? latest(route.updated, LATEST_RELEASE_DATE)
         : route.path === "/features"
           ? latest(route.updated, ...FEATURES.map((f) => f.updated))
-          : route.path === "/docs"
+          : route.path === "/help-center"
             ? latest(route.updated, ...DOC_ARTICLES.map((a) => a.updated))
             : route.path === "/template-gallery"
               ? latest(route.updated, TEMPLATE_GALLERY_UPDATED)

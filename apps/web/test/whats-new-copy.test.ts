@@ -32,13 +32,13 @@ describe("the website's copy matches what shipped", () => {
   });
 
   test.each([
-    ["spell-check", "/docs/writing-settings"],
-    ["self-hosting", "/docs/your-own-server"],
+    ["spell-check", "/help-center/writing-settings"],
+    ["self-hosting", "/help-center/your-own-server"],
   ])("the %s feature page exists and its docs article too", (slug, docsHref) => {
     const feature = FEATURES.find((f) => f.slug === slug);
     expect(feature).toBeDefined();
     expect(feature?.docs?.href).toBe(docsHref);
-    expect(DOC_ARTICLES.some((a) => `/docs/${a.slug}` === docsHref)).toBe(true);
+    expect(DOC_ARTICLES.some((a) => `/help-center/${a.slug}` === docsHref)).toBe(true);
     expect(read("app/(marketing)/features/page.tsx")).toContain(`slug: "${slug}"`);
   });
 

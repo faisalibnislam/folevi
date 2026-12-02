@@ -10,7 +10,8 @@
 //      Keychain (account "folevi"), wrangler signed in
 //   2. the universal release build (release.mjs's steps, into apps/mac/release-dist/<version>)
 //   3. notarizes the app (notarytool, the keychain profile folevi-notary) and staples it
-//   4. the ZIP Sparkle installs and the DMG (with an Applications link), the DMG signed, notarized, stapled
+//   4. the ZIP Sparkle installs and the designed DMG (apps/mac/dmg/make-dmg.sh: the app, an Applications link, the
+//      window art), the DMG signed, notarized, stapled
 //   5. the appcast: generate_appcast signs the new ZIP (EdDSA, the Keychain's key) and makes deltas from the
 //      versions kept in apps/mac/release-archive/ (the ZIPs of earlier releases), with the feed from the bucket as
 //      its starting point (read from the bucket's own address, so no cache stands between), and the version's
@@ -22,7 +23,7 @@
 //      set in the environment; otherwise one line says it was skipped
 // --plan prints what it would do and stops.
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MAC } from "./project.mjs";
 import { buildRelease, currentVersion, identity, SPARKLE_ACCOUNT, sparkleBin, unregister, verify } from "./release.mjs";
@@ -101,16 +102,13 @@ if (checked.problems.length) fail(`After notarizing:\n  ${checked.problems.join(
 const updates = join(out, "updates");
 mkdirSync(updates, { recursive: true });
 run("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", app, join(updates, zipName)]);
-const stage = join(out, "dmg");
-mkdirSync(stage, { recursive: true });
-run("ditto", [app, join(stage, "Folevi.app")]);
-symlinkSync("/Applications", join(stage, "Applications"));
+// The designed installer window (apps/mac/dmg: folevi.com's look, made headless with dmgbuild).
 const dmg = join(out, dmgName);
-run("hdiutil", ["create", "-volname", "Folevi", "-srcfolder", stage, "-ov", "-format", "UDZO", dmg]);
+run("bash", [join(MAC, "dmg", "make-dmg.sh"), app, dmg]);
 run("codesign", ["--sign", identity(), "--timestamp", dmg]);
 notarize(dmg);
 run("xcrun", ["stapler", "staple", dmg]);
-unregister(app, join(stage, "Folevi.app"));
+unregister(app);
 
 // 5. The appcast: the bucket's feed as it is (read in step 1), earlier ZIPs for deltas, the new ZIP signed, its
 // release notes from CHANGELOG.json (an HTML fragment generate_appcast embeds as the item's description).

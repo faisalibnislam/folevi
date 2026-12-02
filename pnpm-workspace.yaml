@@ -16,6 +16,8 @@ overrides:
   source-map-js: ">=1.2.2"
   vite: "8.3.5"
   katex: ">=0.18.2"
+  # GHSA-37g9-w4hg-h9qr (high, 2026-12-02): memory exhaustion through automatic pong replies; ws comes in through convex.
+  ws: ">=8.23.0 <9"
 # Advisories reviewed and not reachable in Folevi (2026-10-29). The fixes are in better-auth 1.7.7, which
 # @convex-dev/better-auth (0.12.6, better-auth <1.7.0) doesn't support yet: upgrade both when it does, and drop these.
 auditConfig:

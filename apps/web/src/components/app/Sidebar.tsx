@@ -814,6 +814,9 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <div
+        // The one scroller for the whole list (folders included): a dragged note or folder scrolls it near its
+        // top or bottom edge (FolderDropLayer, data-drag-scroll).
+        data-drag-scroll=""
         className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-4"
         onContextMenu={(e) => {
           // Empty sidebar space (not a row, a button or another menu's host): Customize sidebar.
@@ -888,11 +891,20 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           }
         >
           {roots.length === 0 ? <p className="px-2 py-1 text-footnote text-faint">No folders yet</p> : null}
-          {/* Every folder, once "+N more" is pressed: past half the window's height the list scrolls by itself. */}
-          <div data-drag-scroll="" aria-label={allFoldersShown ? "All folders" : undefined} role={allFoldersShown ? "group" : undefined} className={`space-y-0.5 ${allFoldersShown ? "-mx-1 max-h-[50dvh] overflow-y-auto overscroll-contain px-1 py-0.5" : ""}`}>
+          {/* Every folder, once "+N more" is pressed, in the sidebar's own scroll. (It used to scroll by itself past
+              half the window's height with overscroll-contain; in the Mac app's web view that box never needed to
+              scroll, yet it kept the wheel from reaching the sidebar, so the sidebar couldn't scroll over the
+              folders and the last ones stayed out of reach. The owner, 2026-12-02.) */}
+          <div aria-label={allFoldersShown ? "All folders" : undefined} role={allFoldersShown ? "group" : undefined} className="space-y-0.5">
             {shownRoots.map((f) => renderFolder(f, 0))}
           </div>
-          {draggedIsNested && canEdit ? <TopLevelDrop /> : null}
+          {/* Pinned to the bottom of the sidebar's visible area while a subfolder is dragged, so it's in reach however
+              long the folder list is (the list scrolls with the sidebar now, so it could sit out of sight). */}
+          {draggedIsNested && canEdit ? (
+            <div className="sticky bottom-0 z-10 bg-sidebar py-1">
+              <TopLevelDrop />
+            </div>
+          ) : null}
           {hiddenFolders > 0 ? (
             <button type="button" data-drop-expand="" onClick={() => setAllFoldersShown(true)} className="flex h-8 w-full items-center rounded-chip px-2.5 pl-8 text-left text-subheadline text-muted transition-colors hover:bg-[var(--glass-hover)] hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:h-11">
               Show more <span className="sr-only">folders</span>

@@ -107,8 +107,8 @@ export const serverArticles: DocArticle[] = [
     section: "server",
     title: "Connect the Folevi apps to your own server",
     nav: "Connect the apps",
-    description: "Sign in to your Folevi Server (Early Beta) from the web, Mac, iPhone and iPad apps by address or QR code, at home or away with Folevi Connect.",
-    keywords: ["self-host", "sign in", "qr code", "address", "remote access", "folevi connect", "folevi.app", "server"],
+    description: "Sign in to your Folevi Server (Early Beta) from the web, Mac, iPhone and iPad apps by address, QR code or On this network, at home or away with Folevi Connect.",
+    keywords: ["self-host", "sign in", "qr code", "address", "on this network", "remote access", "folevi connect", "folevi.app", "server"],
     published: "2026-11-27",
     updated: HELP_REWRITE,
     body: () => (
@@ -116,10 +116,10 @@ export const serverArticles: DocArticle[] = [
         <ol>
           <li>On the server’s admin page, choose <strong>Connect your apps</strong>.</li>
           <li>In Folevi on your device, choose <strong>Your own server</strong> on the sign-in screen.</li>
-          <li>Choose <strong>Scan QR code</strong> and scan the code, or type the address into <strong>Server address</strong>.</li>
+          <li>Choose <strong>Scan QR code</strong> and scan the code, or type the address into <strong>Server address</strong>. At home, the Mac, iPhone and iPad apps also list the servers they find under <strong>On this network</strong>: choose yours there instead.</li>
           <li>Sign in with your account on that server.</li>
         </ol>
-        <Fig caption="The server shows a code; the app scans it or takes the address.">
+        <Fig caption="The server shows a code; the app scans it, takes the address, or finds the server on your network.">
           <ConnectAppsMock />
           <ServerSignInMock />
         </Fig>

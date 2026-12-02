@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
+  Wifi,
 } from "lucide-react";
 import { FoleviLogo, FoleviMark } from "@/components/brand/FoleviMark";
 import { Play } from "../Play";
@@ -275,10 +276,16 @@ export function OwnServerFormPicture() {
   return (
     <Panel
       inner="max-w-[400px]"
-      label="Your own server, on Folevi's sign-in screen. The Server address field holds notes.example.com, with a Continue button and Scan QR code below it."
+      label="Your own server, on the Folevi app's sign-in screen. On this network lists Home NAS, found on the home network. The Server address field below holds notes.example.com, with a Continue button and Scan QR code."
     >
       <div className="px-4 pb-4 pt-4">
         <p className="font-semibold text-(--color-heading)">Your own server</p>
+        <p className="mt-3 mk-ui-12 font-semibold text-(--color-heading)">On this network</p>
+        <p className="mt-1.5 flex items-center gap-2.5 rounded-control bg-(--color-accent-soft) px-2.5 py-2">
+          <Wifi size={14} className="flex-none text-(--color-heading)" />
+          <span className="min-w-0 flex-1 font-medium text-(--color-heading)">Home NAS</span>
+          <span className="mk-ui-12 text-muted">home-nas.local</span>
+        </p>
         <p className="mt-3 mk-ui-12 font-medium text-(--color-heading)">Server address</p>
         <p data-step className="mt-1.5 rounded-control border border-(--color-line) bg-(--color-surface) px-3 py-2">
           notes.example.com

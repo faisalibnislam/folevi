@@ -27,6 +27,7 @@ import {
   Trash2,
   X,
   type LucideIcon,
+  Wifi,
 } from "lucide-react";
 import { AiIcon } from "@/components/ai/AiIcon";
 import { SyncMark, type SyncMarkName } from "../SyncMarks";
@@ -515,6 +516,12 @@ export function ServerSignInMock() {
     <div className="help-panel w-[300px] p-4 mk-ui-13">
       <p className="text-center font-semibold text-(--color-heading)">Your own server</p>
       <div className="mt-3 grid gap-2.5">
+        <p className="mk-ui-11 font-semibold text-muted">On this network</p>
+        <div className="-mt-1 flex items-center gap-2 rounded-small help-sunken px-2.5 py-2">
+          <Wifi size={13} className="text-muted" />
+          <span className="flex-1 text-(--color-heading)">Home NAS</span>
+          <span className="mk-ui-11 text-muted">home-nas.local</span>
+        </div>
         <Field label="Server address" placeholder="home.folevi.app" />
         <Btn primary>Continue</Btn>
         <Btn>Scan QR code</Btn>

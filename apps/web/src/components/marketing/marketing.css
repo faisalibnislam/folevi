@@ -1262,11 +1262,16 @@ button.mk-check[data-checked="true"]:hover { filter: brightness(1.1); }
     repeating-linear-gradient(90deg, transparent 0 6px, rgb(255 255 255 / 0.16) 6px 7px),
     color-mix(in oklab, var(--mk-violet) 24%, transparent);
   rotate: -1.6deg;
-  /* Straight top and bottom; both ends torn in the same small zigzag. */
+  /* Both ends torn in the same small zigzag. The long edges wobble by a couple of pixels too: a ruler-straight top
+     on crooked tape read as if the label had been sliced off (owner, 2026-12-02). */
+  --nick: 2px;
   clip-path: polygon(
-    var(--tear) 0, calc(100% - var(--tear)) 0,
+    var(--tear) 0, 11% var(--nick), 19% calc(var(--nick) * 0.3), 30% calc(var(--nick) * 0.9), 42% 0,
+    55% var(--nick), 66% calc(var(--nick) * 0.4), 78% var(--nick), 89% 0, calc(100% - var(--tear)) calc(var(--nick) * 0.6),
     100% 16%, calc(100% - var(--tear)) 33%, 100% 50%, calc(100% - var(--tear)) 67%, 100% 84%,
-    calc(100% - var(--tear)) 100%, var(--tear) 100%,
+    calc(100% - var(--tear)) calc(100% - var(--nick) * 0.5), 90% 100%, 81% calc(100% - var(--nick)),
+    70% calc(100% - var(--nick) * 0.3), 58% calc(100% - var(--nick) * 0.9), 46% 100%, 34% calc(100% - var(--nick)),
+    23% calc(100% - var(--nick) * 0.2), 12% calc(100% - var(--nick) * 0.8), var(--tear) 100%,
     0 84%, var(--tear) 67%, 0 50%, var(--tear) 33%, 0 16%
   );
 }

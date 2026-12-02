@@ -104,8 +104,8 @@ export function EditDemo({ compact = false }: { compact?: boolean } = {}) {
 
   return (
     <div ref={root} onPointerDown={take} onKeyDown={take} role="group" aria-label="A working sample of editing with ⌘J. Select the sentence, then pick an action." className={cx("mx-auto w-full max-w-[480px]", compact ? "h-[420px]" : "h-[600px]")}>
-      <div className="mk-note rounded-panel px-5 pb-6 pt-5 text-[14px] leading-[1.65] shadow-(--glass-edge)" style={{ ...artVars(artById("art-16")), fontFamily: "var(--font-serif)" }}>
-        <p className="mk-note-h text-[19px]">Swap day update</p>
+      <div className="mk-note rounded-panel px-5 pb-6 pt-5 mk-ui-13 leading-[1.65] shadow-(--glass-edge)" style={{ ...artVars(artById("art-16")), fontFamily: "var(--font-serif)" }}>
+        <p className="mk-note-h mk-ui-13">Swap day update</p>
         <p className="mt-2">
           Quick note for the group:{" "}
           <span
@@ -137,15 +137,15 @@ export function EditDemo({ compact = false }: { compact?: boolean } = {}) {
       </div>
 
       {open ? (
-        <div className="mk-app-pop mk-appear relative z-10 -mt-3 ml-4 overflow-hidden rounded-panel text-[14px] sm:ml-10">
+        <div className="mk-app-pop mk-appear relative z-10 -mt-3 ml-4 overflow-hidden rounded-panel mk-ui-13 sm:ml-10">
           {compact ? null : (
-            <p className="truncate border-b border-(--color-line) px-3.5 py-2 text-[12px] text-muted">
+            <p className="truncate border-b border-(--color-line) px-3.5 py-2 mk-ui-12 text-muted">
               <span className="font-semibold">Editing:</span> “{text}”
             </p>
           )}
           {phase.kind === "busy" || phase.kind === "result" ? (
             <div className="border-b border-(--color-line) px-4 pb-2.5 pt-3">
-              <p className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-muted">
+              <p className="mb-1.5 flex items-center gap-1.5 mk-ui-12 font-semibold text-muted">
                 <AiIcon size={12} className={cx("text-[var(--mk-violet)]", phase.kind === "busy" && "animate-pulse")} />
                 {ACTIONS[phase.action]!.label === "Translate to…" ? "Translate to Spanish" : ACTIONS[phase.action]!.label}
                 {phase.kind === "busy" ? "…" : ""}
@@ -163,10 +163,11 @@ export function EditDemo({ compact = false }: { compact?: boolean } = {}) {
           ) : null}
           <div className="flex items-center gap-2 px-3 py-2.5">
             <AiIcon size={16} className="flex-none text-[var(--mk-violet)]" />
-            <span className="min-w-0 flex-1 truncate text-[14px] text-faint">{phase.kind === "result" ? "Tell Foli AI what to change… (⏎ to accept)" : "Ask Foli AI to edit the selected text…"}</span>
+            <span className="min-w-0 flex-1 truncate mk-ui-13 text-faint">{phase.kind === "result" ? "Tell Foli AI what to change… (⏎ to accept)" : "Ask Foli AI to edit the selected text…"}</span>
             <button
               type="button"
               aria-label="Close"
+              title="Close"
               onClick={() => {
                 take();
                 runId.current++;
@@ -178,7 +179,7 @@ export function EditDemo({ compact = false }: { compact?: boolean } = {}) {
             </button>
           </div>
           {phase.kind === "result" ? (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-(--color-line) px-3 py-2.5 text-[13px]">
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-(--color-line) px-3 py-2.5 mk-ui-13">
               <button
                 type="button"
                 onClick={() => {
@@ -205,7 +206,7 @@ export function EditDemo({ compact = false }: { compact?: boolean } = {}) {
             </div>
           ) : phase.kind === "menu" ? (
             <ul className="border-t border-(--color-line) p-1.5" aria-label="Edit or review">
-              <li className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Edit or review</li>
+              <li className="px-2.5 pb-1 pt-1.5 mk-ui-11 font-semibold uppercase tracking-[0.06em] text-faint">Edit or review</li>
               {ACTIONS.map((a, i) => (compact && !COMPACT.includes(i) ? null : (
                 <li key={a.label}>
                   <button
@@ -226,10 +227,10 @@ export function EditDemo({ compact = false }: { compact?: boolean } = {}) {
               )))}
             </ul>
           ) : null}
-          <p className="border-t border-(--color-line) px-3.5 py-1.5 text-[11px] text-faint">Foli AI can make mistakes. Sent to Google.</p>
+          <p className="border-t border-(--color-line) px-3.5 py-1.5 mk-ui-11 text-faint">Foli AI can make mistakes. Sent to Google.</p>
         </div>
       ) : (
-        <p className="mt-4 px-1 text-center text-[13px] text-muted">
+        <p className="mt-4 px-1 text-center mk-ui-13 text-muted">
           {phase.kind === "idle" ? (
             <button
               type="button"

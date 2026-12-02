@@ -3,13 +3,13 @@ import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
 import { DownloadsBar } from "@/components/marketing/DownloadsBar";
 import { PlatformMark, type PlatformMarkName } from "@/components/marketing/PlatformMark";
 import { pageMetadata } from "@/components/marketing/seo";
-import { APP_STORE_URL, COMING_SOON_NOTE, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, WEB_APP_URL } from "@/components/marketing/site";
+import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, WEB_APP_URL } from "@/components/marketing/site";
 import { fetchServerManifest, formatSize, serverFile, SERVER_ARCHES, type ServerArch, type ServerManifest, type ServerPlatform } from "@/components/marketing/server/manifest";
 import { Eyebrow, cx } from "@/components/marketing/ui";
 
 export const metadata = pageMetadata({
-  title: "Download Folevi for Mac, iPhone and iPad",
-  description: `Every Folevi download in one place: Mac, iPhone and iPad, the web app and Folevi Server (Early Beta). ${COMING_SOON_NOTE}`,
+  title: "Download Folevi for Mac, iPhone, iPad and the web",
+  description: "Download the free Folevi apps for Mac, iPhone and iPad, open the web app, or get Folevi Server (Early Beta) for Linux and Synology to host your own notes.",
   path: "/downloads",
 });
 
@@ -41,7 +41,7 @@ function platforms(manifest: ServerManifest | null): Platform[] {
     id: "mac",
     mark: "apple",
     title: "Mac",
-    note: `${MAC_REQUIREMENT}. Signed and notarized by Apple, and it updates itself.`,
+    note: `${MAC_REQUIREMENT}. Notarized by Apple, and it updates itself.`,
     items: [{ name: "Folevi for Mac", detail: "Apple silicon and Intel (.dmg)", href: MAC_DOWNLOAD_URL, action: "Download" }],
   },
   {
@@ -55,7 +55,7 @@ function platforms(manifest: ServerManifest | null): Platform[] {
     id: "web",
     mark: "web",
     title: "Web",
-    note: "Nothing to install: sign in from any browser.",
+    note: "Nothing to install.",
     items: [{ name: "Folevi on the web", detail: "Chrome, Safari, Edge and Firefox", href: WEB_APP_URL, action: "Open" }],
   },
   {
@@ -64,8 +64,8 @@ function platforms(manifest: ServerManifest | null): Platform[] {
     title: "Folevi Server",
     beta: true,
     note: manifest
-      ? `Version ${manifest.version}. Run Folevi on your own NAS or server. Checksums, the one-line install command and the container image are on the Folevi Server page.`
-      : "Run Folevi on your own NAS or server. The Early Beta is almost ready; its packages appear here and on the Folevi Server page as soon as it’s out.",
+      ? `Version ${manifest.version}. Checksums and setup steps are on the Folevi Server page.`
+      : "The Early Beta packages appear here as soon as they’re out.",
     items: serverItems(manifest),
   },
   comingSoon("windows", "windows", "Windows", "Arm, Intel and AMD PCs"),
@@ -99,8 +99,15 @@ function serverItems(manifest: ServerManifest | null): Item[] {
       links: files.map((file) => ({ label: ARCH_LABEL[file.arch], href: file.url, describe: `Folevi Server for ${name}, ${ARCH_LABEL[file.arch]}` })),
     });
   }
-  if (rows.length === 0) return [{ name: "Folevi Server", detail: "NAS packages, .deb and .rpm, a container image", action: "Coming soon" }];
-  rows.push({ name: "Install command and container image", detail: "For Linux servers and Docker", href: "/server#linux", action: "Get it" });
+  if (rows.length === 0) return [{ name: "Folevi Server", detail: "Linux .deb and .rpm, Synology", action: "Coming soon" }];
+  if (manifest?.installScript || manifest?.dockerImage) rows.push({ name: "Install command and container image", detail: "For Linux servers and Docker", href: "/server#linux", action: "Get it" });
+  // What's still on the way: shown as one muted row until the manifest has it.
+  const later = [
+    !serverFile(manifest, "qnap", "x86_64") && !serverFile(manifest, "qnap", "aarch64") && "QNAP",
+    !manifest?.unraidPluginUrl && "Unraid",
+    !manifest?.dockerImage && "Docker",
+  ].filter((name): name is string => Boolean(name));
+  if (later.length) rows.push({ name: later.join(", ").replace(/, ([^,]*)$/, " and $1"), detail: "Folevi Server packages on the way", action: "Coming soon" });
   return rows;
 }
 
@@ -110,13 +117,13 @@ export default async function DownloadsPage() {
     <PageFrame>
       <HeaderCard crumbs={CRUMBS}>
         <Eyebrow>Downloads</Eyebrow>
-        <h1 className="mk-display mt-5 text-[44px] leading-[0.98] sm:text-[64px]">Download Folevi.</h1>
-        <p className="mk-lede mt-6 max-w-[56ch]">Every Folevi app and package in one list. Every app is free with every feature, and you don’t need an account. Folevi Server is free to run yourself. {COMING_SOON_NOTE} Jump to yours from the bar at the bottom.</p>
+        <h1 className="mk-text-h1 mt-5">Download Folevi.</h1>
+        <p className="mk-text-lead mt-5 max-w-[52ch]">The apps are free, with no account. Folevi Server is free to run yourself.</p>
       </HeaderCard>
 
       {PLATFORMS.map((p) => (
         <Card key={p.id} id={p.id} aria-labelledby={`${p.id}-title`} className="scroll-mt-20">
-          <h2 id={`${p.id}-title`} className="flex flex-wrap items-center gap-3 text-[24px] font-semibold text-(--color-heading)">
+          <h2 id={`${p.id}-title`} className="mk-text-h3 flex flex-wrap items-center gap-3">
             <PlatformMark name={p.mark} size={26} className="shrink-0" />
             {p.title}
             {p.beta ? <BetaBadge /> : null}
@@ -125,20 +132,20 @@ export default async function DownloadsPage() {
             {p.items.map((item, i) => (
               <li key={`${item.name}-${item.detail}`} className={cx("flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3", i > 0 && "border-t mk-hair")}>
                 <div className="min-w-0">
-                  <div className="text-[15px] font-medium text-(--color-heading)">{item.name}</div>
-                  <div className="text-[14px] text-muted">{item.detail}</div>
+                  <div className="mk-text-h4">{item.name}</div>
+                  <div className="mk-text-small text-muted">{item.detail}</div>
                 </div>
                 {item.links ? (
                   <div className="flex flex-wrap gap-2">
                     {item.links.map((link) => (
-                      <a key={link.href} href={link.href} className="mk-btn-secondary inline-flex h-9 items-center rounded-control px-4 text-[14px] font-medium">
+                      <a key={link.href} href={link.href} className="mk-btn mk-btn-primary h-9 px-4 mk-text-small">
                         {link.label}
                         <span className="sr-only"> ({link.describe})</span>
                       </a>
                     ))}
                   </div>
                 ) : item.href ? (
-                  <a href={item.href} className="mk-btn-secondary inline-flex h-9 items-center rounded-control px-4 text-[14px] font-medium">
+                  <a href={item.href} className="mk-btn mk-btn-primary h-9 px-4 mk-text-small">
                     {item.action}
                     <span className="sr-only">
                       {" "}
@@ -146,12 +153,12 @@ export default async function DownloadsPage() {
                     </span>
                   </a>
                 ) : (
-                  <span className="inline-flex h-9 items-center rounded-control border mk-hair px-4 text-[14px] font-medium text-muted">{item.action}</span>
+                  <span className="inline-flex h-9 items-center rounded-control border mk-hair px-4 mk-text-small font-medium text-muted">{item.action}</span>
                 )}
               </li>
             ))}
           </ul>
-          {p.note ? <p className="mt-3 text-[13px] text-muted">{p.note}</p> : null}
+          {p.note ? <p className="mt-3 mk-text-caption text-muted">{p.note}</p> : null}
           {p.beta ? <BetaNote className="mt-2" /> : null}
         </Card>
       ))}

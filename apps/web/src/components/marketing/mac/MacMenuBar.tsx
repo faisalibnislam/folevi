@@ -47,7 +47,7 @@ export function MacMenuBar({ initial = "File" }: { initial?: string }) {
 
   return (
     <div ref={root} className="relative z-20">
-      <div className="mk-glass mk-glass-bar flex h-10 items-center gap-0.5 rounded-control px-1.5 text-[13px] sm:px-2">
+      <div className="mk-glass mk-glass-bar flex h-10 items-center gap-0.5 rounded-control px-1.5 mk-ui-13 sm:px-2">
         <span className="flex h-7 shrink-0 items-center px-1.5 text-ink sm:px-2" aria-hidden="true">
           <FoleviMark size={18} />
         </span>
@@ -84,7 +84,7 @@ export function MacMenuBar({ initial = "File" }: { initial?: string }) {
                   hidden={!isOpen}
                   className={cx(!touched && "max-sm:hidden", "mk-glass mk-glass-menu mk-appear absolute inset-x-0 top-[46px] rounded-control p-1.5 sm:left-0 sm:right-auto sm:top-[38px] sm:w-[248px]")}
                 >
-                  <ul className="text-[13px]" aria-label={`${menu.name} menu`}>
+                  <ul className="mk-ui-13" aria-label={`${menu.name} menu`}>
                     {menu.items.map((item, i) =>
                       item === "separator" ? (
                         <li key={`sep-${i}`} aria-hidden="true" className="mx-2 my-1 h-px bg-line" />
@@ -103,7 +103,7 @@ export function MacMenuBar({ initial = "File" }: { initial?: string }) {
         </ul>
         <span className="ml-auto hidden shrink-0 items-center gap-2 pr-1.5 text-muted md:flex" title="Quick Add in the menu bar">
           <FoleviMark size={24} />
-          <span className="text-[12px]">Quick Add</span>
+          <span className="mk-ui-12">Quick Add</span>
         </span>
       </div>
     </div>

@@ -23,13 +23,13 @@ export function DemoCard({
     <div className={cx("mk-card", clip && "overflow-hidden", className)}>
       <div className="flex h-[60px] items-center gap-2 border-b mk-hair px-4 sm:h-12">
         <FileText size={14} aria-hidden="true" className="flex-none text-muted" />
-        <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-(--color-heading)">{title}</p>
+        <p className="min-w-0 flex-1 truncate mk-ui-13 font-semibold text-(--color-heading)">{title}</p>
         {meta}
         {onReset ? (
           <button
             type="button"
             onClick={onReset}
-            className="mk-btn mk-btn-ghost -mr-2 h-11 gap-1.5 px-2.5 text-[13px] sm:h-8"
+            className="mk-btn mk-btn-ghost -mr-2 h-11 gap-1.5 px-2.5 mk-ui-13 sm:h-8"
           >
             <Icon name="reset" size={14} />
             Reset

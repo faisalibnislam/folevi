@@ -18,10 +18,10 @@ export function ComingSoonPlatform({ name, device, extra }: { name: string; devi
           <Eyebrow>Folevi for {name}</Eyebrow>
           <ComingSoonBadge />
         </div>
-        <h1 className="mk-display mt-5 max-w-[16ch] text-[44px] leading-[0.98] sm:text-[64px]">
+        <h1 className="mk-text-h1 mt-5 max-w-[16ch]">
           Folevi for {name} is <Mark>coming soon</Mark>.
         </h1>
-        <p className="mk-lede mt-6 max-w-[54ch]">
+        <p className="mk-text-lead mt-5 max-w-[54ch]">
           There’s no {name} download right now. Until there is, the web app runs in any browser on your {device}, with a
           free Folevi account. The Mac, iPhone and iPad apps are free with every feature and need no account.
         </p>
@@ -36,7 +36,7 @@ export function ComingSoonPlatform({ name, device, extra }: { name: string; devi
             All the apps
           </ButtonLink>
         </div>
-        <p className="mt-5 text-[13px] text-muted">{COMING_SOON_NOTE}</p>
+        <p className="mt-5 mk-text-caption text-muted">{COMING_SOON_NOTE}</p>
       </HeaderCard>
       {extra ? <Card as="div">{extra}</Card> : null}
     </PageFrame>

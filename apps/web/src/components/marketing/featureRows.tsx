@@ -57,8 +57,8 @@ export function Feature({
         </div>
         <div>
           <p className="mk-caps">{eyebrow}</p>
-          <h3 className="mk-display mt-3 text-[26px] leading-[1.1] sm:text-[30px]">{title}</h3>
-          {children ? <p className="mt-3 text-[16px] leading-relaxed text-muted">{children}</p> : null}
+          <h3 className="mk-text-h3 mt-3">{title}</h3>
+          {children ? <p className="mk-text-body mt-3 text-muted">{children}</p> : null}
           <Points points={points} className="mt-5" />
         </div>
       </div>
@@ -70,11 +70,11 @@ export function Feature({
         <div className="grid gap-6 lg:grid-cols-2 lg:gap-14">
           <div>
             <p className="mk-caps">{eyebrow}</p>
-            <h3 className="mk-display mt-3 max-w-[16ch] text-[28px] leading-[1.1] sm:text-[34px]">
+            <h3 className="mk-text-h3 mt-3 max-w-[16ch]">
               {title}
             </h3>
             {children ? (
-              <p className="mt-4 max-w-[460px] text-[16px] leading-relaxed text-muted [&_b]:font-medium [&_b]:text-ink">
+              <p className="mk-text-body mt-4 max-w-[460px] text-muted [&_b]:font-medium [&_b]:text-ink">
                 {children}
               </p>
             ) : null}
@@ -97,9 +97,9 @@ export function Feature({
     >
       <div className={cx("max-w-[460px]", reverse && "lg:order-2")}>
         <p className="mk-caps">{eyebrow}</p>
-        <h3 className="mk-display mt-3 text-[28px] leading-[1.1] sm:text-[34px]">{title}</h3>
+        <h3 className="mk-text-h3 mt-3">{title}</h3>
         {children ? (
-          <p className="mt-4 text-[16px] leading-relaxed text-muted [&_b]:font-medium [&_b]:text-ink">
+          <p className="mk-text-body mt-4 text-muted [&_b]:font-medium [&_b]:text-ink">
             {children}
           </p>
         ) : null}
@@ -134,8 +134,8 @@ export function SmallFeature({
       >
         {picture}
       </div>
-      <h3 className="mk-h3 mt-5 text-[17px]">{title}</h3>
-      <p className="mt-1.5 max-w-[48ch] text-[15px] leading-relaxed text-muted">{body}</p>
+      <h3 className="mk-text-h4 mt-5">{title}</h3>
+      <p className="mk-text-body mt-1.5 max-w-[48ch] text-muted">{body}</p>
     </div>
   );
 }

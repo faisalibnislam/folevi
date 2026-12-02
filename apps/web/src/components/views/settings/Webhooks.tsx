@@ -49,7 +49,7 @@ export function WebhooksCard() {
       <>
         <IosSection header="Webhooks" footer="Folevi tells your server when notes, tasks and comments change, with a signed request to an https address. Events carry a note's title and link, never its content.">
           <IosRow icon={<RowIcon><Webhook /></RowIcon>} label="Webhooks" value={hooks === undefined ? "" : String(hooks.length)} screen="webhooks" />
-          <IosRow label="How webhooks work" chevron onClick={() => window.open("https://folevi.com/docs/webhooks", "_blank", "noopener")} />
+          <IosRow label="How webhooks work" chevron onClick={() => window.open("https://folevi.com/help-center/webhooks", "_blank", "noopener")} />
         </IosSection>
         <Subscreen id="webhooks" title="Webhooks">
           <IosSection label="Your webhooks">
@@ -111,7 +111,7 @@ export function WebhooksCard() {
       description={
         <>
           Folevi tells your server when notes, tasks and comments change, with a signed request to an https address. Events carry a note’s title and link, never its content.{" "}
-          <a className="underline underline-offset-2" href="https://folevi.com/docs/webhooks" target="_blank" rel="noreferrer">
+          <a className="underline underline-offset-2" href="https://folevi.com/help-center/webhooks" target="_blank" rel="noreferrer">
             How webhooks work
           </a>
         </>

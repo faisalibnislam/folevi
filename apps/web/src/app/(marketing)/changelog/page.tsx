@@ -4,8 +4,8 @@ import { PageFrame } from "@/components/marketing/cards";
 import { PageHeader, container, cx } from "@/components/marketing/ui";
 
 export const metadata = pageMetadata({
-  title: "Changelog",
-  description: "What’s new in Folevi, release by release: the Mac app, the four plans (Free, Core, Pro and Pro AI), AI credits and credit packs, and what came before.",
+  title: "Folevi changelog: what’s new in each release",
+  description: "What’s new in Folevi for Mac, iPhone, iPad and the web, release by release: crash reports, the menu bar note, the new Home, Apple Notes import and more.",
   path: "/changelog",
 });
 
@@ -30,15 +30,15 @@ export default function ChangelogPage() {
             <p className="mk-chip">
               Version {release.version}
             </p>
-            <p className="text-[14px] text-muted lg:mt-3 lg:pl-1">
+            <p className="mk-text-caption text-muted lg:mt-3 lg:pl-1">
               <time dateTime={release.date}>{release.label}</time>
             </p>
           </div>
           <div className="mk-box min-w-0 px-5 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12 [&>*]:max-w-[760px]">
-            <h2 id={`v${release.version}`} className="mk-h2 text-[32px] sm:text-[40px]">
+            <h2 id={`v${release.version}`} className="mk-text-h2">
               {release.version} · {release.name}
             </h2>
-            <p className="mk-lede mt-4">{release.intro}</p>
+            <p className="mk-text-lead mt-4">{release.intro}</p>
             <div className="mk-prose mt-8">
               {release.groups.map((group) => (
                 <section key={group.title} aria-label={group.title}>

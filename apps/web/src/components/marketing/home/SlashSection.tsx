@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { artById, artThumb } from "../product/Replica";
 import { SlashDemo } from "./SlashDemo";
-import { Checks } from "../Checks";
 import { Icon } from "../icons";
-import { Kbd, SectionHeading, box, container, cx } from "../ui";
+import { SectionHeading, box, container, cx } from "../ui";
 import { Hand, Mark } from "../fun";
 
 /*
@@ -23,14 +22,10 @@ export function SlashSection() {
                 </>
               }
             />
-            <p className="mk-lede mt-5 max-w-[46ch]">
-              On any line, type <Kbd>/</Kbd> and a few letters to filter.
+            <p className="mk-text-lead mt-5 max-w-[46ch]">
+              A few letters find the block: a table, a to-do list, a flowchart, a whiteboard or an audio recording.
             </p>
-            <Checks
-              className="mt-6"
-              items={[<>Headings, to-dos, tables and kanban</>, <>Flowcharts, whiteboards, audio and images</>, <>Foli AI summaries and action items</>]}
-            />
-            <Link href="/features/blocks" className="mk-link mt-5 inline-flex min-h-11 items-center gap-1.5 text-[15px]">
+            <Link href="/features/blocks" className="mk-link mt-5 mk-text-small inline-flex min-h-11 items-center gap-1.5">
               Blocks and the / menu <Icon name="arrow-right" size={15} />
             </Link>
           </div>

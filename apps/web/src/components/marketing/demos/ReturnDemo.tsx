@@ -166,25 +166,25 @@ export function ReturnDemo() {
             placeholder="Search pages…"
             autoComplete="off"
             spellCheck={false}
-            className="h-12 min-w-0 flex-1 appearance-none bg-transparent text-[15px] text-ink outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
+            className="h-12 min-w-0 flex-1 appearance-none bg-transparent mk-ui-13 text-ink outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
           />
           <kbd className="mk-kbd shrink-0">⌘K</kbd>
         </div>
-        <p className="border-b mk-hair px-4 py-2 text-[12px] text-muted" aria-live="polite">
+        <p className="border-b mk-hair px-4 py-2 mk-ui-12 text-muted" aria-live="polite">
           {summary}
         </p>
         <ul className="min-h-[244px] divide-y divide-line" aria-label="Search results">
           {results.map(({ doc }) => (
             <li key={doc.id} className="mk-appear px-4 py-3">
-              <p className="flex items-center gap-2 text-[14px] font-medium text-ink">
+              <p className="flex items-center gap-2 mk-ui-13 font-medium text-ink">
                 <FileText size={14} aria-hidden="true" className="shrink-0 text-muted" />
                 {highlight(doc.title, terms)}
               </p>
-              <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted">{highlight(snippet(doc.body, terms), terms)}</p>
+              <p className="mt-1 line-clamp-2 mk-ui-13 leading-relaxed text-muted">{highlight(snippet(doc.body, terms), terms)}</p>
             </li>
           ))}
           {terms.length > 0 && results.length === 0 ? (
-            <li className="px-4 py-8 text-center text-[14px] text-muted">No pages match. Try “printer” or “April”.</li>
+            <li className="px-4 py-8 text-center mk-ui-13 text-muted">No pages match. Try “printer” or “April”.</li>
           ) : null}
         </ul>
       </div>
@@ -192,8 +192,8 @@ export function ReturnDemo() {
       <div className="mk-card overflow-hidden">
         <div className="flex h-12 items-center gap-2 border-b mk-hair px-4">
           <Icon name="calendar" size={16} className="text-muted" />
-          <h4 className="text-[14px] font-semibold text-(--color-heading)">Today</h4>
-          <span className="ml-auto text-[12px] text-muted">{left === 0 ? "All done" : `${left} left`}</span>
+          <h4 className="mk-ui-13 font-semibold text-(--color-heading)">Today</h4>
+          <span className="ml-auto mk-ui-12 text-muted">{left === 0 ? "All done" : `${left} left`}</span>
         </div>
         <TaskGroup label="Due today and overdue" tasks={TASKS.filter((t) => t.section === "today")} done={done} onToggle={toggle} />
         <TaskGroup label="Next" tasks={TASKS.filter((t) => t.section === "next")} done={done} onToggle={toggle} muted />
@@ -230,8 +230,8 @@ function TaskGroup({
                   {isDone ? <CheckMark /> : null}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={cx("block text-[14px]", isDone ? "text-faint line-through" : "text-ink")}>{task.text}</span>
-                  <span className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+                  <span className={cx("block mk-ui-13", isDone ? "text-faint line-through" : "text-ink")}>{task.text}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-2 mk-ui-12 text-muted">
                     <DateChip tone={isDone ? "neutral" : task.tone}>{task.when}</DateChip>
                     <span className="truncate">{task.page}</span>
                   </span>

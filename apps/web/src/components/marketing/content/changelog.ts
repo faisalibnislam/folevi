@@ -14,6 +14,185 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.9.91",
+    name: "Crash reports",
+    date: "2026-12-01",
+    label: "December 1, 2026",
+    intro: "Folevi sends crash and error reports so we can fix problems faster. They never include your notes, titles, file names or searches.",
+    groups: [
+      {
+        title: "Web, Mac, iPhone and iPad",
+        items: ["Turn crash reports off on each device with Send crash reports, in Settings > About (on the web, Settings > Privacy)"],
+      },
+    ],
+  },
+  {
+    version: "1.9.90",
+    name: "Sharper menu bar screenshots",
+    date: "2026-11-29",
+    label: "November 29, 2026",
+    intro: "The menu bar note on Mac picks the right window for a screenshot, and the overlay looks like the one in macOS.",
+    groups: [
+      {
+        title: "Mac",
+        items: [
+          "The screenshot overlay no longer dims the screen: the window under the pointer gets a blue highlight",
+          "A window screenshot always takes the window on top",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.9.89",
+    name: "Smaller pictures, a live Foli DNA",
+    date: "2026-11-29",
+    label: "November 29, 2026",
+    intro: "Pictures are compressed on your device before they upload, and Home’s Foli DNA card is a live map of your week.",
+    groups: [
+      {
+        title: "Everywhere",
+        items: [
+          "Foli DNA on Home shows this week’s notes and their links; hover or tap a dot to light its links",
+          "Photos upload as WebP, so notes take less space; PNGs and GIFs keep every pixel",
+        ],
+      },
+      {
+        title: "Mac",
+        items: ["Drag a menu bar screenshot out as a full-size PNG, or click it for Quick Look", "One screenshot mode: click a window, drag an area, or press Return for the whole display"],
+      },
+      {
+        title: "iPhone",
+        items: ["The hide-keyboard button floats above the keyboard", "The tab bar no longer disappears"],
+      },
+    ],
+  },
+  {
+    version: "1.9.88",
+    name: "Lighter on your devices",
+    date: "2026-11-29",
+    label: "November 29, 2026",
+    intro: "Folevi for Mac, iPhone and iPad does less work in the background and keeps less in memory.",
+    groups: [
+      {
+        title: "Mac, iPhone and iPad",
+        items: [
+          "The menu bar note rests when you aren’t using it",
+          "Lists of notes and tasks redo less work when something changes",
+          "Spinners stop when they’re off screen, and fewer pages and pictures stay in memory",
+          "A library kept on the device is watched for changes, so it’s scanned less often",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.9.87",
+    name: "Every Apple Notes attachment",
+    date: "2026-11-28",
+    label: "November 28, 2026",
+    intro: "Importing from Apple Notes on the Mac brings in every picture and attachment, and importing again makes no duplicates.",
+    groups: [
+      {
+        title: "Mac",
+        items: [
+          "Apple Notes import shows how many notes are done and about how long is left",
+          "Importing again skips unchanged notes and updates the ones you changed in Notes",
+          "Large attachments and attachments inside lists, tables and lines of text come in",
+          "Pictures that imported as broken links import as pictures, and importing again repairs them",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.9.86",
+    name: "Templates on iPhone",
+    date: "2026-11-28",
+    label: "November 28, 2026",
+    intro: "On iPhone, Templates shows the built-in templates, the tab bar stays in view, and screen titles match Tasks.",
+    groups: [
+      {
+        title: "iPhone",
+        items: [
+          "Templates lists the built-in templates, and tapping one starts a note in Drafts",
+          "Large titles on the left across Home, Foli DNA and the other screens",
+          "Customize on Home opens from the top bar, and Help and Reviews fit the screen",
+        ],
+      },
+    ],
+  },
+  {
+    version: "1.9.85",
+    name: "Put the keyboard away",
+    date: "2026-11-28",
+    label: "November 28, 2026",
+    intro: "On iPhone and iPad the keyboard can always be hidden.",
+    groups: [
+      {
+        title: "iPhone and iPad",
+        items: ["Done above the keyboard hides it, and so does scrolling or tapping an empty part of Home"],
+      },
+    ],
+  },
+  {
+    version: "1.9.84",
+    name: "A tidier iPhone Home",
+    date: "2026-11-28",
+    label: "November 28, 2026",
+    intro: "Home on iPhone is tidier, and the Foli DNA card stays inside its edges on a phone.",
+    groups: [
+      {
+        title: "iPhone",
+        items: ["Customize is a pencil beside the title, and Save in the quick note is a round arrow", "Foli DNA note names stay inside the card on a phone, on the web too"],
+      },
+    ],
+  },
+  {
+    version: "1.9.83",
+    name: "A faster quick note",
+    date: "2026-11-28",
+    label: "November 28, 2026",
+    intro: "The quick note in the Mac menu bar saves reliably, and choosing where it goes is quicker.",
+    groups: [
+      {
+        title: "Mac",
+        items: ["Saves to is a searchable picker with your spaces, recent places, Drafts and folders", "The quick note saves in a second or two, screenshot included"],
+      },
+    ],
+  },
+  {
+    version: "1.9.82",
+    name: "A new Home and Settings search",
+    date: "2026-11-28",
+    label: "November 28, 2026",
+    intro: "A new Home and a search in Settings on the web, Mac, iPad and iPhone, and a quick note in the Mac menu bar.",
+    groups: [
+      {
+        title: "Everywhere",
+        items: [
+          "Home has At a glance, Today, My tasks, Foli DNA and Catch me up, and Customize arranges them",
+          "Search Settings, or ask Foli AI to find a setting",
+          "Folder cards show the notes inside, and shadows match across every app",
+        ],
+      },
+      {
+        title: "Mac",
+        items: ["Quick note from the menu bar or ⌥Space, from any app: save it as a note or a task, add a screenshot, or pin it on top"],
+      },
+    ],
+  },
+  {
+    version: "1.9.81",
+    name: "Menu bar note",
+    date: "2026-11-28",
+    label: "November 28, 2026",
+    intro: "The Mac app gets a menu bar note: a real Folevi note you open from the menu bar or with ⌥Space.",
+    groups: [
+      {
+        title: "Mac",
+        items: ["New notes go to Drafts or a folder you pick", "Send the note to the main window with ⌘Return, or paste a screenshot with ⇧⌘5"],
+      },
+    ],
+  },
+  {
     version: "1.9.80",
     name: "Free apps and your own AI key",
     date: "2026-11-28",

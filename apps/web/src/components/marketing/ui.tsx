@@ -34,7 +34,7 @@ export function ButtonLink({
   const classes = cx(
     "mk-btn",
     variant === "primary" ? "mk-btn-primary" : variant === "secondary" ? "mk-btn-secondary" : "mk-btn-ghost",
-    size === "sm" ? "h-8 px-3 text-[13px]" : size === "lg" ? "h-11 px-5 text-[15px]" : "h-10 px-4 text-[14px]",
+    size === "sm" ? "h-8 px-3 mk-text-caption" : size === "lg" ? "h-11 px-5 mk-text-body" : "h-10 px-4 mk-text-small",
     className,
   );
   const content = (
@@ -142,7 +142,7 @@ export function PageHeader({
     <header className={container}>
       <div className="mk-box mk-tint px-5 pb-10 pt-8 sm:px-10 sm:pb-14 sm:pt-12 lg:px-14">
         <Eyebrow>{eyebrow}</Eyebrow>
-        <h1 className="mk-display mt-4 max-w-[20ch] text-[40px] sm:text-[56px] lg:text-[64px]">{title}</h1>
+        <h1 className="mk-text-h1 mt-4 max-w-[20ch]">{title}</h1>
         {lede ? <div className="mk-lede mt-5 max-w-[60ch]">{lede}</div> : null}
         {children}
       </div>
@@ -152,7 +152,7 @@ export function PageHeader({
 
 export function DraftNotice({ updated }: { updated: string }) {
   return (
-    <div role="note" className="mt-8 inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-control bg-(--color-surface-sunken) px-4 py-3 text-[14px] text-ink">
+    <div role="note" className="mt-8 inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-control bg-(--color-surface-sunken) px-4 py-3 mk-text-small text-ink">
       <strong className="font-semibold text-(--color-heading)">Draft: pending legal review</strong>
       <span className="text-muted">Last updated {updated}. This plain-language draft is not yet final.</span>
     </div>

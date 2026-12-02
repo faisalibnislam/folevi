@@ -52,7 +52,7 @@ export default async function TemplateGalleryPage() {
           ]}
         >
           <Eyebrow>Template gallery</Eyebrow>
-          <h1 className="mk-display mt-5 max-w-[13ch] text-[44px] leading-[0.98] sm:text-[64px] lg:text-[72px] xl:text-[80px]">
+          <h1 className="mk-text-h1 mt-5 max-w-[13ch]">
             Free note <Mark>templates</Mark> for Folevi.
           </h1>
           <p className="mk-lede mt-5 max-w-[60ch]">{count} templates, free on every plan.</p>
@@ -94,10 +94,10 @@ export default async function TemplateGalleryPage() {
         </HeaderCard>
         {groups.map((group, gi) => (
           <Card tint={gi % 2 === 1} key={group.id} id={group.id} aria-labelledby={`${group.id}-title`} className="relative scroll-mt-8">
-            <h2 id={`${group.id}-title`} className="mk-h2 text-[30px] sm:text-[38px]">
+            <h2 id={`${group.id}-title`} className="mk-text-h3">
               {group.name}
             </h2>
-            <p className="mt-2 text-[16px] text-muted">{group.lede}</p>
+            <p className="mt-2 mk-text-body text-muted">{group.lede}</p>
             <ul className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {group.templates.map((t) => (
                 <li key={t.key}>

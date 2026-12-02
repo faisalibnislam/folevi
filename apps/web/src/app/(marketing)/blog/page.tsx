@@ -11,8 +11,8 @@ import { CursorPiece, TaskPiece } from "@/components/marketing/pieces";
 import { TIER_NAMES, TRIAL_DAYS, TRIAL_TIER } from "@/lib/plans";
 
 const base = pageMetadata({
-  title: "Folevi blog: notes, offline sync and calm tools",
-  description: "The Folevi blog: how offline sync works, why Folevi had a plan with no AI, what an AI credit is, and meeting notes that turn into tasks.",
+  title: "Folevi blog: free notes apps, sync and self-hosting",
+  description: "The Folevi blog: free notes apps for Mac, iPhone and iPad, syncing through iCloud Drive, Dropbox or Google Drive, self-hosting, the Vault, Foli AI and releases.",
   path: "/blog",
   ogImage: "segment",
 });
@@ -51,11 +51,11 @@ export default function BlogIndexPage() {
             <Hand rotate={-5}>grab a tea first</Hand>
           </div>
           <Eyebrow>Blog</Eyebrow>
-          <h1 className="mk-display mt-5 max-w-[14ch] text-[44px] leading-[0.98] sm:text-[64px] lg:text-[72px] xl:text-[80px]">
+          <h1 className="mk-text-h1 mt-5 max-w-[14ch]">
             Notes from the Folevi <Mark>team.</Mark>
           </h1>
-          <p className="mk-lede mt-6 max-w-[60ch]">How Folevi works, and why. Newest first.</p>
-          <p className="mt-5 text-[15px] text-muted">
+          <p className="mk-text-lead mt-6 max-w-[60ch]">How Folevi works, and why. Newest first.</p>
+          <p className="mk-text-small mt-5 text-muted">
             <a href="/blog/rss.xml" className="mk-link inline-flex min-h-11 items-center gap-1.5">
               Follow with RSS <Icon name="arrow-right" size={14} />
             </a>
@@ -66,12 +66,12 @@ export default function BlogIndexPage() {
             {BLOG_POSTS.map((post, i) => (
               <li key={post.slug} className="relative">
                 <article className="mk-box group relative flex h-full flex-col p-6 hover:shadow-[var(--shadow-edge),var(--shadow-lifted)] sm:p-8">
-                  <p className="text-[13px] text-muted">
+                  <p className="mk-text-caption text-muted">
                     <time dateTime={post.published}>{formatDay(post.published)}</time>
                     <span aria-hidden="true"> · </span>
                     {post.tags.join(", ")}
                   </p>
-                  <h2 className="mk-h3 mt-3 text-[21px] leading-snug">
+                  <h2 className="mk-text-h4 mt-3">
                     <Link
                       href={blogPath(post.slug)}
                       className="after:absolute after:inset-0 after:rounded-panel sm:after:rounded-container focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--color-focus)"
@@ -79,8 +79,8 @@ export default function BlogIndexPage() {
                       {post.title}
                     </Link>
                   </h2>
-                  <p className="mt-2 flex-1 text-[15px] leading-relaxed text-muted">{post.description}</p>
-                  <span aria-hidden="true" className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-medium text-(--color-heading)">
+                  <p className="mk-text-body mt-2 flex-1 text-muted">{post.excerpt}</p>
+                  <span aria-hidden="true" className="mk-text-small mt-5 inline-flex items-center gap-1.5 font-medium text-(--color-heading)">
                     Read the post <Icon name="arrow-right" size={14} className="transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none" />
                   </span>
                 </article>
@@ -98,7 +98,7 @@ export default function BlogIndexPage() {
         </div>
         <SignUpPanel
           body={`Free has no time limit. Try ${TIER_NAMES[TRIAL_TIER]} free for ${TRIAL_DAYS} days, no card.`}
-          secondary={{ label: "Read the docs", href: "/docs" }}
+          secondary={{ label: "Visit the Help Center", href: "/help-center" }}
         />
       </PageFrame>
     </>

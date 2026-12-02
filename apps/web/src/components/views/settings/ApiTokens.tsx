@@ -73,7 +73,7 @@ export function ApiTokensCard() {
           footer="For your own scripts and automation tools (Zapier, n8n, Make) through Folevi's REST API at /api/v1. A token works as you, only in the places and for the things you choose. Treat it like a password."
         >
           <IosRow icon={<RowIcon><KeyRound /></RowIcon>} label="Tokens" value={all === undefined ? "" : String(all.length)} screen="tokens" />
-          <IosRow label="How to use the API" chevron onClick={() => window.open("https://folevi.com/docs/rest-api", "_blank", "noopener")} />
+          <IosRow label="How to use the API" chevron onClick={() => window.open("https://folevi.com/help-center/rest-api", "_blank", "noopener")} />
         </IosSection>
         <Subscreen id="tokens" title="Tokens">
           <IosSection label="Your tokens">
@@ -120,7 +120,7 @@ export function ApiTokensCard() {
         <>
           For your own scripts and automation tools (Zapier, n8n, Make) through Folevi’s REST API at <span className="font-mono text-subheadline">/api/v1</span>. A token works as you, only in the places
           and for the things you choose. Treat it like a password.{" "}
-          <a className="underline underline-offset-2" href="https://folevi.com/docs/rest-api" target="_blank" rel="noreferrer">
+          <a className="underline underline-offset-2" href="https://folevi.com/help-center/rest-api" target="_blank" rel="noreferrer">
             How to use the API
           </a>
         </>

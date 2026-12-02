@@ -4,7 +4,7 @@ import { appHost, marketingUrl } from "@/lib/env";
 
 // Product-only paths (kept in step with proxy.ts). Nothing behind sign-in, and no share links, is crawlable.
 // Rules are prefixes: "/templates" is the app's templates view; the public gallery is /template-gallery,
-// which it doesn't match. Marketing pages (/features, /template-gallery, /docs and the rest) are allowed by "/".
+// which it doesn't match. Marketing pages (/features, /template-gallery, /help-center and the rest) are allowed by "/".
 const APP_PATHS = [
   "/api/",
   "/admin",
@@ -29,7 +29,9 @@ const APP_PATHS = [
   "/folders",
   "/tags",
   "/settings",
-  "/help",
+  // Exact: the public Help Center lives at /help-center, which a bare "/help" prefix would also block.
+  "/help$",
+  "/help/",
   "/onboarding",
   "/invite",
   "/signin",

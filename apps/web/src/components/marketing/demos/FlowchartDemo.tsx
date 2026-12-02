@@ -211,7 +211,7 @@ export function FlowchartDemo() {
       className="mx-auto max-w-[760px]"
     >
       <div className="mk-card overflow-hidden">
-        <div className="flex items-center gap-2 border-b mk-hair px-5 py-3 text-[12px] font-medium text-muted">
+        <div className="flex items-center gap-2 border-b mk-hair px-5 py-3 mk-ui-12 font-medium text-muted">
           <span className="rounded-chip bg-(--glass-hover) px-1.5 leading-5 text-ink">Flowchart</span>
           <span className="flex-1" />
           <span>Tidy up</span>
@@ -220,9 +220,9 @@ export function FlowchartDemo() {
           </span>
         </div>
         <div className="grid items-start md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-          <div className="mk-app-pop m-3 overflow-hidden rounded-panel text-[14px] md:m-5">
+          <div className="mk-app-pop m-3 overflow-hidden rounded-panel mk-ui-13 md:m-5">
             {chart ? (
-              <div className="flex gap-1 px-2 pt-2 text-[12px] font-[550]" role="group" aria-label="What the AI should do">
+              <div className="flex gap-1 px-2 pt-2 mk-ui-12 font-[550]" role="group" aria-label="What the AI should do">
                 {(["update", "create"] as const).map((m) => (
                   <button
                     key={m}
@@ -257,23 +257,23 @@ export function FlowchartDemo() {
                   if (ev.key === "Enter" && !ev.shiftKey) submit(ev);
                 }}
                 placeholder={mode === "create" ? "Describe a process, step by step or in a sentence…" : "What should change? e.g. add an approval step after review"}
-                className="min-w-0 flex-1 resize-none bg-transparent text-[14px] leading-[1.45] text-ink outline-none placeholder:text-faint"
+                className="min-w-0 flex-1 resize-none bg-transparent mk-ui-13 leading-[1.45] text-ink outline-none placeholder:text-faint"
               />
-              <button type="submit" aria-label={mode === "create" ? "Create flowchart" : "Update flowchart"} disabled={busy !== null || !text.trim()} className="grid size-7 flex-none place-items-center rounded-chip bg-(--color-heading) text-(--color-canvas) transition-opacity disabled:opacity-30 enabled:hover:bg-[color-mix(in_oklab,var(--color-heading)_85%,var(--color-canvas))]">
+              <button type="submit" aria-label={mode === "create" ? "Create flowchart" : "Update flowchart"} title={mode === "create" ? "Create flowchart" : "Update flowchart"} disabled={busy !== null || !text.trim()} className="grid size-7 flex-none place-items-center rounded-chip bg-(--color-heading) text-(--color-canvas) transition-opacity disabled:opacity-30 enabled:hover:bg-[color-mix(in_oklab,var(--color-heading)_85%,var(--color-canvas))]">
                 <ArrowUp size={15} aria-hidden="true" />
               </button>
             </form>
             {busy ? (
-              <p className="flex items-center gap-2 px-3.5 pb-3 text-[13px] text-muted" role="status">
+              <p className="flex items-center gap-2 px-3.5 pb-3 mk-ui-13 text-muted" role="status">
                 <AiIcon size={12} className="animate-pulse text-[var(--mk-violet)]" />
                 {busy === "drawing" ? "Drawing your flowchart…" : "Updating the flowchart…"}
               </p>
             ) : hint ? (
-              <p className="px-3.5 pb-3 text-[13px] text-muted" role="status">
+              <p className="px-3.5 pb-3 mk-ui-13 text-muted" role="status">
                 {hint}
               </p>
             ) : null}
-            <ul className="border-t border-(--color-line) px-1.5 py-1.5 text-[13px]" aria-label="Ideas">
+            <ul className="border-t border-(--color-line) px-1.5 py-1.5 mk-ui-13" aria-label="Ideas">
               {ideas.map(({ idea }) => (
                 <li key={idea}>
                   <button
@@ -287,13 +287,13 @@ export function FlowchartDemo() {
                 </li>
               ))}
             </ul>
-            <p className="border-t border-(--color-line) px-3.5 py-1.5 text-[11px] text-faint">Foli AI can make mistakes. Sent to Google.{chart ? " Undo with ⌘Z." : ""}</p>
+            <p className="border-t border-(--color-line) px-3.5 py-1.5 mk-ui-11 text-faint">Foli AI can make mistakes. Sent to Google.{chart ? " Undo with ⌘Z." : ""}</p>
           </div>
           <div className="relative min-h-[420px] px-2 pb-5 md:min-h-[560px] md:pt-3">
             {chart ? (
               <DrawnChart key={chart.id} data={data} before={prev} />
             ) : (
-              <div className="grid h-[420px] place-items-center text-center text-[13px] text-muted md:h-[540px]">
+              <div className="grid h-[420px] place-items-center text-center mk-ui-13 text-muted md:h-[540px]">
                 <p className="max-w-[24ch]">{busy ? "" : "Describe a process and Folevi draws it here."}</p>
               </div>
             )}

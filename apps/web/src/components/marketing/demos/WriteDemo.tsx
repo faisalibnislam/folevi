@@ -102,10 +102,10 @@ export function WriteDemo() {
       onKeyDown={take}
       role="group"
       aria-label="A working sample of Find action items. Run it, change the list with the quick changes, then insert it."
-      className="mk-app-pop mx-auto flex h-[470px] max-w-[460px] flex-col overflow-hidden rounded-container text-[14px]"
+      className="mk-app-pop mx-auto flex h-[470px] max-w-[460px] flex-col overflow-hidden rounded-container mk-ui-13"
     >
       <div className="px-5 pt-5">
-        <p className="mk-display text-[21px] text-(--color-heading)">Thursday call</p>
+        <p className="mk-display mk-ui-13 text-(--color-heading)">Thursday call</p>
         <p className="mt-2 leading-relaxed text-ink" style={{ fontFamily: "var(--font-serif)" }}>
           The swap moves to the library hall on the 5th, so someone needs to book it. Labels have to be printed by Friday,
           we’re out of glassine envelopes, and the group chat still has the old time.
@@ -136,7 +136,7 @@ export function WriteDemo() {
                   setTicked(0);
                   void run("Find action items", plain);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-chip bg-(--glass-hover) px-3 py-1 text-[13px] text-ink shadow-[inset_0_0_0_1px_var(--glass-border)] hover:bg-(--glass-active) hover:text-(--color-heading)"
+                className="inline-flex items-center gap-1.5 rounded-chip bg-(--glass-hover) px-3 py-1 mk-ui-13 text-ink shadow-[inset_0_0_0_1px_var(--glass-border)] hover:bg-(--glass-active) hover:text-(--color-heading)"
               >
                 <AiIcon size={13} className={VIOLET} /> {phase.kind === "inserted" ? "Run Find action items again" : "Find action items"}
               </button>
@@ -144,7 +144,7 @@ export function WriteDemo() {
           </div>
         ) : null}
         {phase.kind === "typing" && phase.text === "/act" ? (
-          <p className="mk-app-pop mk-appear mt-1 flex w-fit items-center gap-2 rounded-control px-2.5 py-1.5 text-[13px] text-(--color-heading)">
+          <p className="mk-app-pop mk-appear mt-1 flex w-fit items-center gap-2 rounded-control px-2.5 py-1.5 mk-ui-13 text-(--color-heading)">
             <AiIcon size={14} className={VIOLET} /> AI · Find action items
             <CornerDownLeft size={12} className="text-faint" />
           </p>
@@ -154,7 +154,7 @@ export function WriteDemo() {
       {label ? (
         <div className="mk-app-pop mk-appear mx-3 mb-3 mt-3 overflow-hidden rounded-panel">
           <div className="border-b border-(--color-line) px-4 pb-3 pt-3">
-            <p className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-muted">
+            <p className="mb-2 flex items-center gap-1.5 mk-ui-12 font-semibold text-muted">
               <AiIcon size={12} className={cx(VIOLET, phase.kind === "reading" && "animate-pulse")} />
               {label}
               {phase.kind === "reading" ? "…" : ""}
@@ -166,7 +166,7 @@ export function WriteDemo() {
                 ))}
               </div>
             ) : (
-              <ul className="space-y-1.5 text-[14px] text-ink">
+              <ul className="space-y-1.5 mk-ui-13 text-ink">
                 {LISTS[label].slice(0, phase.kind === "result" ? phase.items : 0).map((item) => (
                   <li key={item} className="mk-appear flex items-center gap-2.5">
                     <span className="mk-check" />
@@ -177,7 +177,7 @@ export function WriteDemo() {
             )}
           </div>
           <div className="space-y-2 px-3 py-2.5">
-            <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+            <div className="flex flex-wrap items-center gap-1.5 mk-ui-13">
               <button
                 type="button"
                 disabled={!done}
@@ -221,7 +221,7 @@ export function WriteDemo() {
                     void run(r, plain);
                   }}
                   className={cx(
-                    "rounded-chip px-2.5 py-1 text-[12px] shadow-[inset_0_0_0_1px_var(--glass-border)] transition-colors hover:bg-(--glass-active) hover:text-(--color-heading)",
+                    "rounded-chip px-2.5 py-1 mk-ui-12 shadow-[inset_0_0_0_1px_var(--glass-border)] transition-colors hover:bg-(--glass-active) hover:text-(--color-heading)",
                     label === r ? "bg-(--glass-active) text-(--color-heading)" : "bg-(--glass-hover) text-ink",
                   )}
                 >
@@ -230,7 +230,7 @@ export function WriteDemo() {
               ))}
             </div>
           </div>
-          <p className="border-t border-(--color-line) px-3.5 py-1.5 text-[11px] text-faint">Foli AI can make mistakes. Sent to Google.</p>
+          <p className="border-t border-(--color-line) px-3.5 py-1.5 mk-ui-11 text-faint">Foli AI can make mistakes. Sent to Google.</p>
         </div>
       ) : null}
     </div>

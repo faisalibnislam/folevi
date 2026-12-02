@@ -16,7 +16,7 @@ export function AiSection() {
   return (
     <section id="ai" aria-labelledby="ai-title" className={cx(container, "scroll-mt-20")}>
       <div className={cx(box, "mk-tint relative")}>
-        <h2 id="ai-title" className="mk-h2">
+        <h2 id="ai-title" className="mk-text-h2">
           <span className="flex items-center gap-3">
             <AiIcon size={52} /> Foli AI
           </span>
@@ -24,7 +24,7 @@ export function AiSection() {
             Ask, write and draw with <Mark>your notes.</Mark>
           </span>
         </h2>
-        <p className="mk-lede mt-4 max-w-[54ch]">It only reads notes you can open, and it asks before it changes anything. In the Mac app it can run on Apple Intelligence or your own key.</p>
+        <p className="mk-text-lead mt-4 max-w-[54ch]">It reads only the notes you can open and asks before it changes anything.</p>
 
         <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-x-10 lg:gap-y-8">
           <Feature
@@ -38,7 +38,6 @@ export function AiSection() {
                 <Kbd>⌘J</Kbd> anywhere
               </>,
               <>Links to the notes it used</>,
-              <>Ask for changes, approve them first</>,
             ]}
           />
           <Feature
@@ -47,11 +46,11 @@ export function AiSection() {
             title="Select text and say what to change."
             art="art-16"
             picture={<EditDemo compact />}
-            points={[<>Rewrite, shorten, fix spelling</>, <>Translate or explain</>, <>See the changes before they replace anything</>]}
+            points={[<>Rewrite, shorten or translate</>, <>See the changes before they apply</>]}
           />
         </div>
 
-        <p className="mt-8 text-[15px]">
+        <p className="mk-text-small mt-8">
           <Link href="/foli-ai" className="mk-link inline-flex min-h-11 items-center gap-1.5">
             Everything Foli AI does <Icon name="arrow-right" size={15} />
           </Link>

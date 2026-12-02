@@ -842,7 +842,7 @@ button.mk-check[data-checked="true"]:hover { filter: brightness(1.1); }
   .mk-home .mk-mini-stage, .mk-home .mk-panel { transition: none; }
 }
 
-/* What every plan includes (home/Included.tsx): small pictures made of the app's pieces. ------------ */
+/* Small pictures (mini.tsx) made of the app's pieces. ------------ */
 .mk-mini-stage {
   position: relative;
   display: grid;
@@ -1552,3 +1552,12 @@ button.mk-check[data-checked="true"]:hover { filter: brightness(1.1); }
 }
 .mk-downloads-bar { scrollbar-width: none; overscroll-behavior-x: contain; }
 .mk-downloads-bar::-webkit-scrollbar { display: none; }
+
+/* iOS zooms the page when a field under 16 px takes focus. The demos draw their fields at the app's 13 px; on touch
+   screens they grow to 16 px so tapping one never zooms the page. */
+@media (pointer: coarse) {
+  .mk-root input:not([type="checkbox"], [type="radio"], [type="range"]),
+  .mk-root textarea,
+  .mk-root select,
+  .mk-root [contenteditable="true"] { font-size: 16px !important; }
+}

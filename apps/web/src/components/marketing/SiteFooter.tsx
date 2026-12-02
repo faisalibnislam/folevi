@@ -4,7 +4,7 @@ import { OPERATOR, SECURITY_EMAIL, SUPPORT_EMAIL } from "./site";
 import { Wordmark, container, cx } from "./ui";
 
 // Feature pages listed in the footer (the full list is on /features).
-const FOOTER_FEATURES = ["ai-notes", "offline-notes", "tasks", "calendar", "search", "blocks", "comments", "version-history", "linked-notes", "flowcharts"];
+const FOOTER_FEATURES = ["notes-on-your-devices", "split-view-and-tabs", "vault", "ai-notes", "databases", "tasks", "calendar", "publish-to-the-web", "live-collaboration", "self-hosting"];
 
 const columns: Array<{ title: string; links: Array<{ label: string; href: string }> }> = [
   {
@@ -34,7 +34,7 @@ const columns: Array<{ title: string; links: Array<{ label: string; href: string
   {
     title: "Help",
     links: [
-      { label: "Documentation", href: "/help-center" },
+      { label: "Help Center", href: "/help-center" },
       { label: "Getting started", href: "/help-center/getting-started" },
       { label: "Support", href: "/support" },
       { label: "Status", href: "/status" },
@@ -58,16 +58,16 @@ export function SiteFooter() {
       <div className={cx(container, "grid gap-10 py-12 sm:py-14 xl:grid-cols-[0.9fr_2.1fr]")}>
         <div>
           <Wordmark markSize={24} />
-          <p className="mt-4 max-w-[34ch] text-[15px] leading-relaxed text-muted">
+          <p className="mt-4 max-w-[34ch] mk-text-small text-muted">
             A digital workspace for notes, docs, tasks and databases, free on the web, Mac, iPhone and iPad.
           </p>
-          <p className="mt-5 text-[14px] text-muted">
+          <p className="mt-5 mk-text-small text-muted">
             Support{" "}
             <a className="mk-link" href={`mailto:${SUPPORT_EMAIL}`}>
               {SUPPORT_EMAIL}
             </a>
           </p>
-          <p className="mt-1 text-[14px] text-muted">
+          <p className="mt-1 mk-text-small text-muted">
             Security contact{" "}
             <a className="mk-link" href={`mailto:${SECURITY_EMAIL}`}>
               {SECURITY_EMAIL}
@@ -85,7 +85,7 @@ export function SiteFooter() {
                     <Link
                       href={link.href}
                       prefetch={false}
-                      className="-ml-2 inline-flex min-h-11 items-center rounded-chip px-2 text-[15px] text-ink transition-colors duration-150 hover:bg-(--color-surface-sunken) hover:text-(--color-heading) sm:min-h-9"
+                      className="-ml-2 inline-flex min-h-11 items-center rounded-chip px-2 mk-text-small text-ink transition-colors duration-150 hover:bg-(--color-surface-sunken) hover:text-(--color-heading) sm:min-h-9"
                     >
                       {link.label}
                     </Link>
@@ -97,7 +97,7 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className={container}>
-        <div className="flex flex-col gap-1 border-t mk-hair py-5 text-[13px] text-muted sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1 border-t mk-hair py-5 mk-text-caption text-muted sm:flex-row sm:items-center sm:justify-between">
           <p>
             © {year} {OPERATOR.name}. Folevi is operated by{" "}
             <a href={OPERATOR.url} className="underline decoration-1 underline-offset-2 hover:text-(--color-heading)">

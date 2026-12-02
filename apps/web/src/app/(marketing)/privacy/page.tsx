@@ -30,7 +30,7 @@ export default function PrivacyPage() {
   return (
     <PageFrame>
       <PageHeader eyebrow="Legal" title="Privacy policy" lede="How Folevi handles your information, written to be read.">
-        <DraftNotice updated="December 1, 2026" />
+        <DraftNotice updated="December 2, 2026" />
       </PageHeader>
       <DocShell toc={toc}>
         <p>
@@ -151,7 +151,7 @@ export default function PrivacyPage() {
         <h2 id="share">Who we share it with</h2>
         <p>
           We use a small number of service providers to run Folevi. They cover our database and backend, web hosting, crash reports (Sentry), email, the AI
-          assistant (Google, OpenAI and Anthropic) and payments (Polar). Each processes data only to provide its service to us. They are listed, with what each handles, on the{" "}
+          assistant (Google, OpenAI and Anthropic), payments (Polar), and the relay and folevi.app addresses that Folevi Server uses (Fly.io and Cloudflare). Each processes data only to provide its service to us. They are listed, with what each handles, on the{" "}
           <Link href="/security#subprocessors">Security</Link> page.
         </p>
         <p>

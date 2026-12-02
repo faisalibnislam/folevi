@@ -80,7 +80,7 @@ function currentHref(pathname: string): string | null {
 
 // The app's sidebar row (components/app/Sidebar.tsx NavItem): the open page comes forward on light glass.
 const ROW =
-  "group flex h-8 items-center gap-2.5 whitespace-nowrap rounded-chip px-2.5 text-[14px] outline-none transition-[background-color,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:h-11";
+  "group flex h-8 items-center gap-2.5 whitespace-nowrap rounded-chip px-2.5 mk-text-small outline-none transition-[background-color,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:h-11";
 const ROW_ON =
   "bg-[var(--glass-active)] font-semibold text-heading shadow-[var(--glass-edge),var(--shadow-raised)]";
 const ROW_OFF = "text-ink/90 hover:bg-[var(--glass-hover)] hover:text-heading";
@@ -178,11 +178,11 @@ function SiteNav({
       {/* On phones the menu is the only place to sign in; on wide screens the tab bar has Sign in and Sign up. */}
       {onClose ? (
         <div className="flex-none space-y-3.5 px-2.5 pb-3 pt-2">
-          <a href={signInUrl} className="mk-btn mk-btn-secondary h-10 w-full text-[14px]">
+          <a href={signInUrl} className="mk-btn mk-btn-secondary h-10 w-full mk-text-small">
             <LogIn size={15} aria-hidden className="flex-none" />
             Sign in
           </a>
-          <a href={signUpUrl} className="mk-btn mk-btn-primary h-10 w-full text-[14px]">
+          <a href={signUpUrl} className="mk-btn mk-btn-primary h-10 w-full mk-text-small">
             Start writing
             <Icon name="arrow-right" size={15} />
           </a>
@@ -301,7 +301,7 @@ function useSiteTabs(pathname: string) {
 
 // The app's tab strip tabs (components/app/TabStrip.tsx): the open one comes forward, the others sit back.
 const TAB =
-  "group relative flex h-9 min-w-0 items-center gap-2 rounded-control px-2.5 text-[13px] outline-none transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-focus";
+  "group relative flex h-9 min-w-0 items-center gap-2 rounded-control px-2.5 mk-text-small outline-none transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-focus";
 const TAB_ON =
   "bg-[var(--color-surface-raised)] font-semibold text-heading shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--color-heading)_16.5%,transparent),var(--shadow-raised)]";
 // Quiet tabs use a slightly stronger text than the app's muted grey: on Home they sit over the note's artwork.
@@ -431,13 +431,13 @@ function TabBar({ signInUrl, signUpUrl }: { signInUrl: string; signUpUrl: string
       <span className="flex-1" />
       <a
         href={signInUrl}
-        className="mk-btn mk-btn-secondary h-9 min-w-[92px] flex-none gap-1.5 rounded-control px-5 text-[13px]"
+        className="mk-btn mk-btn-secondary h-9 min-w-[92px] flex-none gap-1.5 rounded-control px-5 mk-text-small"
       >
         Sign in
       </a>
       <a
         href={signUpUrl}
-        className="mk-btn mk-btn-primary h-9 min-w-[92px] flex-none gap-1.5 rounded-control px-5 text-[13px]"
+        className="mk-btn mk-btn-primary h-9 min-w-[92px] flex-none gap-1.5 rounded-control px-5 mk-text-small"
       >
         Sign up
       </a>
@@ -683,7 +683,7 @@ export function SiteShell({
                     <FoleviLogo height={24} title={null} />
                   </Link>
                   <span className="flex-1" />
-                  <a href={signUpUrl} className="mk-btn mk-btn-primary h-9 px-3.5 text-[14px]">
+                  <a href={signUpUrl} className="mk-btn mk-btn-primary h-9 px-3.5 mk-text-small">
                     Sign up
                   </a>
                   <button

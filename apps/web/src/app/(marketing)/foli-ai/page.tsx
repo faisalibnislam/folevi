@@ -1,424 +1,280 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { Brain, Languages, Lightbulb, Mail, Network, Search } from "lucide-react";
 import { AiIcon } from "@/components/ai/AiIcon";
 import { AI_LANGUAGES } from "@/components/ai/languages";
 import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
+import { Checks } from "@/components/marketing/Checks";
 import { AskDemo } from "@/components/marketing/demos/AskDemo";
 import { CatchUpDemo } from "@/components/marketing/demos/CatchUpDemo";
 import { EditDemo } from "@/components/marketing/demos/EditDemo";
 import { FlowchartDemo } from "@/components/marketing/demos/FlowchartDemo";
 import { TitleDemo } from "@/components/marketing/demos/TitleDemo";
 import { WriteDemo } from "@/components/marketing/demos/WriteDemo";
-import { Checks } from "@/components/marketing/Checks";
-import { Feature, SmallFeature } from "@/components/marketing/featureRows";
-import { ChangesPicture, MeetingPicture, ResearchPicture, StudyPicture, ThinkPicture } from "@/components/marketing/foli/pictures";
-import { SignUpPanel } from "@/components/marketing/parts";
+import { ControlPicture } from "@/components/marketing/foli/ControlPicture";
+import {
+  ChangesPicture,
+  MeetingPicture,
+  MemoryPicture,
+  ResearchPicture,
+  RoutinePicture,
+  StudyPicture,
+  TodosPicture,
+  TranslatePicture,
+} from "@/components/marketing/foli/pictures";
+import { Tile } from "@/components/marketing/foli/Tile";
+import { FaqSection, SignUpPanel } from "@/components/marketing/parts";
 import { Play } from "@/components/marketing/Play";
-import { pageMetadata } from "@/components/marketing/seo";
+import { pageMetadata, type FaqItem } from "@/components/marketing/seo";
 import { SIGN_UP_URL } from "@/components/marketing/site";
-import { ButtonLink, Eyebrow, Kbd, SectionHeading } from "@/components/marketing/ui";
-import { Float, Hand, Mark, Sticker } from "@/components/marketing/fun";
-import { AiPiece, CursorPiece } from "@/components/marketing/pieces";
-import { CREDIT_PACKS, MONTHLY_CREDITS, PACK_VALID_MONTHS, TIER_NAMES, TRIAL_CREDITS, TRIAL_DAYS, formatPrice } from "@/lib/plans";
+import { ButtonLink, Eyebrow, SectionHeading } from "@/components/marketing/ui";
+import {
+  CREDIT_PACKS,
+  MONTHLY_CREDITS,
+  PACK_VALID_MONTHS,
+  PLAN_ORDER,
+  PRICES,
+  TIER_NAMES,
+  TRIAL_CREDITS,
+  TRIAL_DAYS,
+  formatPrice,
+} from "@/lib/plans";
+
+const PATH = "/foli-ai";
+const GUIDE = "/help-center/ai-assistant";
 
 export const metadata = pageMetadata({
-  title: "Foli AI: the AI assistant in your Folevi workspace",
+  title: "Foli AI: an AI notes assistant with sources",
   description:
-    "Foli AI answers from your pages with sources, edits when you approve, writes, translates and draws flowcharts. Use it free with your own AI key on your devices, Apple Intelligence on the Mac, or Folevi Cloud's free credits.",
-  path: "/foli-ai",
+    "Foli AI answers from your notes with sources and edits only what you approve. Research, to-dos, flashcards and more, on your own key or Apple Intelligence.",
+  path: PATH,
 });
 
-/** One more thing Foli AI does, as a small tile with an icon (and the plans it's on, when not every plan). */
-function Extra({ icon, title, plans }: { icon: ReactNode; title: string; plans?: string }) {
-  return (
-    <li className="mk-card flex items-center gap-3.5 p-4">
-      <span aria-hidden="true" className="grid size-9 flex-none place-items-center rounded-control bg-(--glass-hover) text-(--color-heading)">
-        {icon}
-      </span>
-      <div className="min-w-0">
-        <h3 className="mk-h3 text-[16px]">{title}</h3>
-        {plans ? <p className="mt-0.5 text-[13px] text-muted">{plans}</p> : null}
-      </div>
-    </li>
-  );
-}
+const packs = `${CREDIT_PACKS.credits_500.credits.toLocaleString("en-US")} credits for ${formatPrice(CREDIT_PACKS.credits_500.priceCents)}, or ${CREDIT_PACKS.credits_1000.credits.toLocaleString("en-US")} for ${formatPrice(CREDIT_PACKS.credits_1000.priceCents)}`;
 
-const PLACES: ReactNode[] = [
-  <><b>Floating bar</b> in a note</>,
-  <><Kbd>⌘J</Kbd> anywhere else</>,
-  <><Kbd>/</Kbd> on an empty line</>,
-  <><b>Select text</b> to edit it</>,
-  <><b>Foli AI page</b> for every chat</>,
+const FAQS: FaqItem[] = [
+  {
+    q: "Does Foli AI train on my notes?",
+    a: "No. Folevi doesn’t use your notes to train AI models, and Google doesn’t use requests to its paid AI service for training either.",
+  },
+  {
+    q: "Which notes can Foli AI read?",
+    a: "Only notes you can open yourself. Answers list the notes they came from, and changes to a note wait until you approve them.",
+  },
+  {
+    q: "Can I use Foli AI without credits?",
+    a: "Yes. Add your own OpenAI, Anthropic or Google key in Settings, Foli AI, and requests on that key use no credits. Routines, deep research and transcription still use credits. In a library on your Mac, iPhone or iPad, Apple Intelligence can run it on the device.",
+  },
+  {
+    q: "How do I turn Foli AI off?",
+    a: "Turn it off in Settings, Foli AI, and the server refuses every AI request from you. Workspace owners and admins can turn it off for the whole workspace.",
+  },
+  {
+    q: "How many AI credits come with each plan?",
+    a: `${TIER_NAMES.free} has ${MONTHLY_CREDITS.free} a month, ${TIER_NAMES.pro} ${MONTHLY_CREDITS.pro} and ${TIER_NAMES.pro_ai} ${MONTHLY_CREDITS.pro_ai}. ${TIER_NAMES.core} has none, so it uses credit packs or your own key. Packs are ${packs}, valid ${PACK_VALID_MONTHS} months.`,
+  },
 ];
 
 export default function FoliPage() {
   return (
-    <PageFrame art="art-49">
+    <PageFrame>
       <HeaderCard
         crumbs={[
           { name: "Home", path: "/" },
-          { name: "Foli AI", path: "/foli-ai" },
+          { name: "Foli AI", path: PATH },
         ]}
       >
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-end lg:gap-16">
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-14">
           <div>
             <AiIcon size={36} />
             <Eyebrow className="mt-6">Foli AI</Eyebrow>
-            <h1 className="mk-display mt-5 max-w-[14ch] text-[44px] leading-[0.98] sm:text-[60px] lg:text-[54px] xl:text-[66px] 2xl:text-[80px]">
-              The assistant that <Mark kind="squiggle">knows</Mark> your notes.
-            </h1>
-            <p className="mk-lede mt-6 max-w-[52ch]">Answers from your notes, and edits you approve first.</p>
+            <h1 className="mk-text-h1 mt-4 max-w-[14ch]">The AI that knows your notes.</h1>
+            <p className="mk-text-lead mt-5 max-w-[44ch]">Answers come with their sources. Edits wait for your OK.</p>
             <div className="mt-8 flex flex-wrap gap-2.5">
               <ButtonLink href={SIGN_UP_URL} icon="arrow-right">
-                Start writing
+                Try Foli AI
               </ButtonLink>
-              <ButtonLink href="/help-center/ai-assistant" variant="secondary">
-                Read the Foli AI guide
+              <ButtonLink href={GUIDE} variant="secondary">
+                Foli AI guide
               </ButtonLink>
             </div>
           </div>
-          <div className="mk-card relative p-6 sm:p-7">
-            <span aria-hidden="true" className="pointer-events-none absolute -top-4 right-4">
-              <Sticker tone="violet" rotate={7}>
-                Try ⌘J
-              </Sticker>
-            </span>
-            <p className="mk-caps">Where to find it</p>
-            <ul className="mt-3">
-              {PLACES.map((place, i) => (
-                <li key={i} className="border-t py-2.5 text-[15px] text-ink mk-hair first:border-t-0 [&_b]:font-semibold [&_b]:text-(--color-heading)">
-                  {place}
-                </li>
-              ))}
-            </ul>
+          <div className="mk-stage px-3 py-6 sm:px-6 sm:py-8">
+            <AskDemo compact />
           </div>
         </div>
-        <Float depth={0.14} delay={500} className="right-[38%] top-24 hidden xl:block">
-          <CursorPiece name="Foli AI" />
-        </Float>
       </HeaderCard>
 
-      <Card aria-labelledby="ask-title" className="relative">
-        <Float depth={0.12} className="right-[9%] top-20 hidden xl:block [--tilt:3deg]">
-          <AiPiece text="Found it in 3 notes. Want the short version?" />
-        </Float>
-        <SectionHeading
-          id="ask-title"
-          eyebrow="Ask and change"
-          title={
-            <>
-              Ask a question, or ask for a <Mark>change</Mark>.
-            </>
-          }
-          lede="Both happen in the same chat."
-        />
-        <div className="mt-12 space-y-10 sm:space-y-12">
-          <Feature
-            eyebrow="Ask"
-            title="Answers from your notes, with sources."
-            art="art-49"
-            picture={<AskDemo />}
-            points={[
-              <>Click a source to open the note</>,
-              <>Attach PDFs, images and spreadsheets</>,
-              <>Turn on <b>Web</b> for web sources</>,
-            ]}
-          />
-
-          <Feature
-            reverse
-            tint
-            eyebrow="Make changes"
-            title="Ask for a fix, and Foli AI makes it in the note."
+      <Card aria-labelledby="note-title">
+        <SectionHeading id="note-title" eyebrow="In a note" title="Ask for it in the page." lede="Select text, press ⌘J or type / to start." />
+        <ul className="mt-10 grid gap-x-8 gap-y-12 md:grid-cols-2">
+          <Tile art="art-16" title="Edit a selection" line="Rewrite, shorten, fix or change the tone." picture={<EditDemo compact />} />
+          <Tile
             art="art-27"
+            title="Fix a whole note"
+            line="It proposes the changes. You approve them, and one Undo reverses the lot."
             picture={
               <Play>
                 <ChangesPicture />
               </Play>
             }
-            points={[
-              <>Fix, tidy or reorganize a page</>,
-              <>Approve each change first</>,
-              <>One <b>Undo</b> puts it all back</>,
-            ]}
           />
-        </div>
-      </Card>
-
-      <Card tint aria-labelledby="write-title" className="relative">
-        <div aria-hidden="true" className="pointer-events-none absolute right-[12%] top-[176px] hidden xl:block">
-          <Hand rotate={5} arrow="down-left">
-            no copy and paste
-          </Hand>
-        </div>
-        <SectionHeading id="write-title" eyebrow="Write and edit" title="Write with it, right in the page." lede="It uses the note you’re in as context." />
-        <div className="mt-12 space-y-10 sm:space-y-12">
-          <Feature
-            eyebrow="Edit selected text"
-            title="Select text and say what to change."
-            art="art-16"
-            picture={<EditDemo />}
-            points={[
-              <>Rewrite, shorten or change the tone</>,
-              <>Translate into {AI_LANGUAGES.length} languages</>,
-              <>Preview before it replaces anything</>,
-            ]}
-          />
-
-          <Feature
-            reverse
-            tint
-            eyebrow="Write"
-            title="From a blank page to next steps."
-            art="art-03"
-            picture={<WriteDemo />}
-            points={[
-              <><b>Continue</b>, <b>Summarize</b> or <b>Outline</b></>,
-              <><b>Action items</b> become to-dos</>,
-              <>Or describe what you want</>,
-            ]}
-          />
-
-          <Feature
-            stacked
-            eyebrow="Flowcharts"
-            title="Describe a process and get a flowchart."
+          <Tile
+            wide
             art="art-42"
+            title="Draw it from a sentence"
+            line="Flowcharts, mind maps, charts, tables, stickies and wireframes. Every shape stays editable."
             picture={<FlowchartDemo />}
-            points={[
-              <>Write the steps, or one sentence</>,
-              <>Change it in words</>,
-              <>Every shape stays editable</>,
-            ]}
           />
-        </div>
+          <Tile art="art-03" title="Write the next part" line="Continue, summarize, outline, or say what you need." picture={<WriteDemo />} />
+          <Tile
+            art="art-38"
+            title="Find to-dos"
+            line="Action items become to-dos, with the person and the date."
+            picture={
+              <Play>
+                <TodosPicture />
+              </Play>
+            }
+          />
+          <Tile
+            art="art-01"
+            title="Translate"
+            line={`A whole note, or a selection, into ${AI_LANGUAGES.length} languages.`}
+            picture={
+              <Play>
+                <TranslatePicture />
+              </Play>
+            }
+          />
+          <Tile art="art-49" title="Name it" line="A title from what the note says." picture={<TitleDemo />} />
+        </ul>
       </Card>
 
-      <Card aria-labelledby="think-title" className="relative">
-        <SectionHeading
-          id="think-title"
-          eyebrow="Think, study and meet"
-          title={
-            <>
-              Decide, learn and <Mark kind="circle">follow up</Mark>.
-            </>
-          }
-          lede="On the note you’re in, or just a selection."
-        />
-        <div className="mt-12 space-y-10 sm:space-y-12">
-          <Feature
-            eyebrow="Think it through"
-            title="Nine ways to work through a decision."
-            art="art-12"
+      <Card tint aria-labelledby="across-title">
+        <SectionHeading id="across-title" eyebrow="Across your notes" title="Let it do the legwork." />
+        <ul className="mt-10 grid gap-x-8 gap-y-12 md:grid-cols-2">
+          <Tile
+            art="art-30"
+            title="Deep research"
+            line="A report from the web and your notes, with numbered sources."
             picture={
               <Play>
-                <ThinkPicture />
+                <ResearchPicture />
               </Play>
             }
-            points={[
-              <>Pros and cons, SWOT and a decision matrix</>,
-              <>Mind map, SCAMPER and six thinking hats</>,
-              <>Weighted totals worked out exactly</>,
-            ]}
           />
-
-          <Feature
-            reverse
-            tint
-            eyebrow="Study"
-            title="Flashcards and quizzes from any note."
-            art="art-40"
-            picture={
-              <Play>
-                <StudyPicture />
-              </Play>
-            }
-            points={[
-              <>Written into the note as toggles</>,
-              <>Flip cards: <b>Know it</b> or <b>Again</b></>,
-              <>Quizzes with explanations and a score</>,
-            ]}
-          />
-
-          <Feature
-            eyebrow="Meetings and voice notes"
-            title="From a recording to who does what."
+          <Tile art="art-12" title="Catch me up" line="A short brief of your week, on Home." picture={<CatchUpDemo />} />
+          <Tile
             art="art-38"
+            title="Transcribe a meeting"
+            line="From a recording to decisions and who does what."
             picture={
               <Play>
                 <MeetingPicture />
               </Play>
             }
-            points={[
-              <><b>Transcribe</b> recordings when you choose</>,
-              <>Decisions, then to-dos</>,
-              <>Owners and due dates filled in</>,
-            ]}
           />
-        </div>
-      </Card>
-
-      <Card tint aria-labelledby="research-title">
-        <h2 id="research-title" className="sr-only">
-          Research
-        </h2>
-        <Feature
-          reverse
-          eyebrow="Research"
-          title="A report from the web and your notes."
-          art="art-30"
-          picture={
-            <Play>
-              <ResearchPicture />
-            </Play>
-          }
-          points={[
-            <>Numbered sources from both</>,
-            <>Runs in the background while you write</>,
-            <><b>Save as note</b> keeps it</>,
-          ]}
-        />
-      </Card>
-
-      <Card aria-labelledby="more-title">
-        <SectionHeading
-          id="more-title"
-          eyebrow="Around your notes"
-          title={
-            <>
-              And a few <Mark kind="squiggle">smaller</Mark> things.
-            </>
-          }
-        />
-        <div className="mt-10 grid gap-6 lg:grid-cols-2">
-          <SmallFeature art="art-30" picture={<CatchUpDemo />} title="Catch me up" body="A short brief of your week, from Home." />
-          <SmallFeature art="art-01" picture={<TitleDemo />} title="Titles" body="A title from what the note says." />
-        </div>
-        <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Extra icon={<Languages size={17} />} title="Translate a whole note" />
-          <Extra icon={<Lightbulb size={17} />} title="Suggestions under a note" />
-          <Extra icon={<Brain size={17} />} title="Memory you control" />
-          <Extra icon={<Mail size={17} />} title="Daily or weekly digests" />
-          <Extra icon={<Network size={17} />} title="Foli DNA, a map of your notes" plans="Pro, Pro AI and paid teams" />
-          <Extra icon={<Search size={17} />} title="Search by meaning" plans="Pro, Pro AI and paid teams" />
+          <Tile
+            art="art-40"
+            title="Flashcards and quizzes"
+            line="Made from any note, then brought back for review when they’re due."
+            picture={
+              <Play>
+                <StudyPicture />
+              </Play>
+            }
+          />
+          <Tile
+            art="art-03"
+            title="Routines"
+            badge={`${TIER_NAMES.pro} and ${TIER_NAMES.pro_ai}`}
+            line="A Morning brief each day and Open loops each week, written as notes."
+            picture={
+              <Play>
+                <RoutinePicture />
+              </Play>
+            }
+          />
+          <Tile
+            art="art-27"
+            title="Memory"
+            line="How you like it to write. It keeps only what you save."
+            picture={
+              <Play>
+                <MemoryPicture />
+              </Play>
+            }
+          />
         </ul>
       </Card>
 
-      <Card tint aria-labelledby="private-title">
-        <div className="grid gap-8 lg:grid-cols-2 lg:items-center lg:gap-16">
-          <SectionHeading
-            id="private-title"
-            eyebrow="Private and in your control"
-            title={
-              <>
-                Your notes stay <Mark kind="circle">yours</Mark>.
-              </>
-            }
-            lede="Foli AI reads only the notes you can open."
-          />
-          <div className="relative">
-            <div aria-hidden="true" className="pointer-events-none absolute -top-14 right-2 hidden xl:block">
-              <Hand rotate={-5} arrow="down-left">
-                pinky promise
-              </Hand>
-            </div>
-            <Checks
-              className="lg:text-[16px]"
-              items={[
-                <>Not used to train AI models</>,
-                <>Every change needs your approval</>,
-                <>Switch it off in Settings</>,
-              ]}
-            />
-          </div>
-        </div>
-      </Card>
-
-      <Card aria-labelledby="apps-ai-title">
-        <div className="grid gap-8 lg:grid-cols-2 lg:items-center lg:gap-16">
-          <SectionHeading
-            id="apps-ai-title"
-            eyebrow="Free AI in the apps"
-            title={
-              <>
-                Foli AI that never goes <Mark>through us</Mark>.
-              </>
-            }
-            lede="In a library on your devices, Foli AI works with your own OpenAI, Anthropic or Google key, or with Apple Intelligence on your Mac. It costs nothing on our side and needs no account."
-          />
+      <Card aria-labelledby="control-title">
+        <div className="grid gap-10 lg:grid-cols-2 lg:items-center lg:gap-16">
           <div>
+            <SectionHeading id="control-title" eyebrow="Privacy and control" title="You decide what it sees." />
             <Checks
-              className="lg:text-[16px]"
+              className="mt-8"
               items={[
-                <>Your own OpenAI, Anthropic or Google key, called straight from your device</>,
-                <>Or Apple Intelligence, on your Mac</>,
-                <>Your notes go straight from your device to the model, never through Folevi</>,
-                <>No Folevi account or AI credits needed</>,
-                <>On Folevi Cloud, {TIER_NAMES.free} has {MONTHLY_CREDITS.free} AI credits a month</>,
+                <>It reads only notes you can open</>,
+                <>Folevi never trains AI on your notes</>,
+                <>Off for you, or for a whole workspace</>,
+                <>Your own OpenAI, Anthropic or Google key</>,
+                <>Apple Intelligence in the free Mac, iPhone and iPad apps</>,
               ]}
             />
-            <p className="mt-6 flex flex-wrap gap-x-8 gap-y-1 text-[15px]">
-              <Link href="/features/notes-on-your-devices" className="mk-link inline-flex min-h-11 items-center">
-                Notes on your devices
-              </Link>
-              <Link href="/mac" className="mk-link inline-flex min-h-11 items-center">
-                Folevi for Mac
+            <p className="mt-6 mk-text-small">
+              <Link href="/privacy#ai" className="mk-link inline-flex min-h-11 items-center">
+                How Foli AI handles your notes
               </Link>
             </p>
           </div>
+          <div className="mk-stage px-3 py-6 sm:px-6 sm:py-8">
+            <ControlPicture />
+          </div>
         </div>
       </Card>
 
-      <Card aria-labelledby="plans-title">
-        <SectionHeading id="plans-title" eyebrow="Plans and credits" title="On Folevi Cloud, pay for the AI you use." lede="Every plan can use Foli AI. One credit is one cent of what the AI costs." />
-        <dl className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            [TIER_NAMES.free, `${MONTHLY_CREDITS.free} credits a month`],
-            [TIER_NAMES.core, "Credit packs only"],
-            [TIER_NAMES.pro, `${MONTHLY_CREDITS.pro} credits a month`],
-            [TIER_NAMES.pro_ai, `${MONTHLY_CREDITS.pro_ai} credits a month`],
-          ].map(([plan, credits]) => (
-            <div key={plan} className="mk-card relative p-5">
-              <dt className="mk-caps">{plan}</dt>
-              <dd className="mk-h3 mt-2 text-[19px]">{credits}</dd>
-              {plan === TIER_NAMES.pro_ai ? (
-                <span aria-hidden="true" className="pointer-events-none absolute -top-3.5 right-3">
-                  <Sticker tone="ink" rotate={6} className="text-[12px]">
-                    Most credits
-                  </Sticker>
-                </span>
-              ) : null}
+      <Card tint aria-labelledby="plans-title">
+        <SectionHeading id="plans-title" eyebrow="Credits and plans" title="On Folevi Cloud, credits pay for it." lede="Your own key and Apple Intelligence use none." />
+        <dl className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {PLAN_ORDER.map((tier) => (
+            <div key={tier} className="mk-card flex flex-col p-5">
+              <dt className="mk-text-label text-muted">{TIER_NAMES[tier]}</dt>
+              <dd className="mt-3 flex items-baseline gap-1.5">
+                <span className="mk-text-h2 tabular-nums">{MONTHLY_CREDITS[tier]}</span>
+                <span className="mk-text-small text-muted">credits a month</span>
+              </dd>
+              <dd className="mt-auto pt-3 mk-text-caption text-muted">{tier === "free" ? `${formatPrice(0)}, always` : `${formatPrice(PRICES[tier].month)} a month`}</dd>
             </div>
           ))}
         </dl>
         <Checks
+          size="sm"
           className="mt-8"
           items={[
             <>
-              New accounts get a {TRIAL_DAYS}-day Pro AI trial with {TRIAL_CREDITS} credits
+              New accounts: a {TRIAL_DAYS}-day {TIER_NAMES.pro_ai} trial with {TRIAL_CREDITS} credits
             </>,
             <>
-              Packs on every plan: {CREDIT_PACKS.credits_500.credits.toLocaleString("en-US")} credits for {formatPrice(CREDIT_PACKS.credits_500.priceCents)} or {CREDIT_PACKS.credits_1000.credits.toLocaleString("en-US")} for {formatPrice(CREDIT_PACKS.credits_1000.priceCents)}, valid {PACK_VALID_MONTHS} months
+              Packs on any plan: {packs}, valid {PACK_VALID_MONTHS} months
             </>,
-            <>Turn Foli AI off on any plan in Settings → Foli AI, and nothing is sent to an AI model</>,
-            <>Paid team members each get the plan’s credits</>,
           ]}
         />
-        <p className="mt-6 flex flex-wrap gap-x-8 gap-y-1 text-[15px]">
+        <p className="mt-6 flex flex-wrap gap-x-8 gap-y-1 mk-text-small">
           <Link href="/pricing" className="mk-link inline-flex min-h-11 items-center">
             See pricing
           </Link>
           <Link href="/blog/what-an-ai-credit-is" className="mk-link inline-flex min-h-11 items-center">
             What an AI credit is
           </Link>
-          <Link href="/features/ai-notes" className="mk-link inline-flex min-h-11 items-center">
-            Foli AI on the features page
+          <Link href={GUIDE} className="mk-link inline-flex min-h-11 items-center">
+            Foli AI in the Help Center
           </Link>
         </p>
       </Card>
 
-      <SignUpPanel title="Ask your notes something." body={`Every new account gets ${TRIAL_CREDITS} AI credits to try it, free for ${TRIAL_DAYS} days.`} />
+      <FaqSection title="Questions" faqs={FAQS} path={PATH} collapsed />
+
+      <SignUpPanel title="Ask your notes something." body={`New accounts get ${TRIAL_CREDITS} AI credits to try it, free for ${TRIAL_DAYS} days.`} />
     </PageFrame>
   );
 }

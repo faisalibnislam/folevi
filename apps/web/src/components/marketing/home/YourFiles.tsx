@@ -1,4 +1,5 @@
-import { Cloud, FileText, Folder, HardDrive, Server, Sparkles, WifiOff, ArrowLeftRight } from "lucide-react";
+import { FileText, Folder, HardDrive, Server, Sparkles, WifiOff, ArrowLeftRight } from "lucide-react";
+import { SyncMark } from "../SyncMarks";
 import type { ReactNode } from "react";
 import { SectionHeading, box, container, cx } from "../ui";
 import { Mark, Sticker } from "../fun";
@@ -10,17 +11,18 @@ import { Mark, Sticker } from "../fun";
  */
 
 const PLACES: Array<{ icon: ReactNode; title: string; body: string }> = [
-  { icon: <Cloud size={18} />, title: "iCloud Drive", body: "On every iPhone, iPad and Mac signed in to your iCloud account." },
-  { icon: <Folder size={18} />, title: "Dropbox or Google Drive", body: "Folevi only uses its own folder there." },
-  { icon: <Folder size={18} />, title: "Any folder", body: "Such as one in OneDrive, or one the Files app offers." },
-  { icon: <Server size={18} />, title: "Your own Folevi Server", body: "Free to run on your computer, NAS or server. In Early Beta." },
-  { icon: <HardDrive size={18} />, title: "Just this device", body: "Turn on sync later in Settings." },
+  { icon: <SyncMark name="icloud" size={20} />, title: "iCloud Drive", body: "On every Apple device signed in to your iCloud." },
+  { icon: <SyncMark name="dropbox" size={20} />, title: "Dropbox", body: "Folevi uses only its own folder." },
+  { icon: <SyncMark name="gdrive" size={20} />, title: "Google Drive", body: "Folevi sees only the files it makes." },
+  { icon: <Folder size={18} strokeWidth={1.25} />, title: "Any folder", body: "Such as one OneDrive keeps in sync." },
+  { icon: <Server size={18} strokeWidth={1.25} />, title: "Your own Folevi Server", body: "On your NAS or Linux server. Early Beta." },
+  { icon: <HardDrive size={18} strokeWidth={1.25} />, title: "This device only", body: "Turn on sync later in Settings." },
 ];
 
 const POINTS: Array<{ icon: ReactNode; title: string; body: string }> = [
-  { icon: <WifiOff size={17} />, title: "Offline, always", body: "Everything is on your device first. Write on a plane and it syncs when you land." },
-  { icon: <Sparkles size={17} />, title: "Private Foli AI", body: "Foli AI works with your own OpenAI, Anthropic or Google key, called straight from your device, or with Apple Intelligence on your Mac." },
-  { icon: <ArrowLeftRight size={17} />, title: "Never stuck", body: "Sign in later to move your notes to Folevi Cloud, or export them back into a folder." },
+  { icon: <WifiOff size={17} strokeWidth={1.25} />, title: "Offline first", body: "Write anywhere. It syncs when you’re back online." },
+  { icon: <Sparkles size={17} strokeWidth={1.25} />, title: "Private Foli AI", body: "Your own AI key, or Apple’s on-device model." },
+  { icon: <ArrowLeftRight size={17} strokeWidth={1.25} />, title: "Never stuck", body: "Move to Folevi Cloud later, or export back to a folder." },
 ];
 
 const FILES = [
@@ -39,17 +41,17 @@ function FolderPicture() {
           <span className="size-2.5 rounded-chip bg-[#ff5f57]" />
           <span className="size-2.5 rounded-chip bg-[#febc2e]" />
           <span className="size-2.5 rounded-chip bg-[#28c840]" />
-          <span className="ml-3 flex items-center gap-1.5 text-[13px] font-semibold text-(--color-heading)">
-            <Cloud size={14} className="text-muted" /> iCloud Drive <span className="font-normal text-muted">›</span> Folevi
+          <span className="ml-3 flex min-w-0 items-center gap-1.5 mk-ui-13 font-semibold text-(--color-heading)">
+            <SyncMark name="icloud" size={14} /> iCloud Drive <span className="font-normal text-muted">›</span> Folevi
           </span>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 px-4 py-2 text-[12px] text-muted">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 px-4 py-2 mk-ui-12 text-muted">
           <span>Name</span>
           <span>Date modified</span>
         </div>
         <ul className="px-2 pb-3">
           {FILES.map((f, i) => (
-            <li key={f.name} className={cx("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 rounded-control px-2 py-1.5 text-[14px]", i === 0 && "bg-(--mk-violet-soft)")}>
+            <li key={f.name} className={cx("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 rounded-control px-2 py-1.5 mk-ui-13", i === 0 && "bg-(--mk-violet-soft)")}>
               <span className="flex min-w-0 items-center gap-2 text-(--color-heading)">
                 <FileText size={15} className="flex-none text-(--mk-violet-ink)" />
                 <span className="truncate">{f.name}</span>
@@ -77,15 +79,15 @@ export function YourFiles() {
                   Your notes are files, in a folder <Mark>you</Mark> pick.
                 </>
               }
-              lede="Every Folevi app is free, on every platform. Your library is a folder of files in the cloud you already use, or on your own Folevi Server. Each note is its own file, and Folevi’s servers never see them."
+              lede="Each note is its own file, in a drive you already use. Folevi’s servers never see them."
             />
             <ul className="mt-8 grid gap-3 sm:grid-cols-2">
               {PLACES.map((p) => (
                 <li key={p.title} className="mk-card flex gap-3 p-4">
-                  <span className="mk-tile flex-none">{p.icon}</span>
+                  <span className="mk-tile flex-none text-(--color-heading)">{p.icon}</span>
                   <span>
-                    <span className="block text-[15px] font-semibold text-(--color-heading)">{p.title}</span>
-                    <span className="mt-0.5 block text-[14px] leading-snug text-muted">{p.body}</span>
+                    <span className="mk-text-h4 block">{p.title}</span>
+                    <span className="mk-text-small mt-0.5 block text-muted">{p.body}</span>
                   </span>
                 </li>
               ))}
@@ -93,7 +95,7 @@ export function YourFiles() {
           </div>
           <div className="relative">
             <div className="pointer-events-none absolute -top-4 right-4 z-10">
-              <Sticker tone="violet" rotate={-6} className="text-[14px]">
+              <Sticker tone="violet" rotate={-6} className="mk-text-small">
                 Free forever. No account.
               </Sticker>
             </div>
@@ -105,8 +107,8 @@ export function YourFiles() {
             <li key={p.title} className="flex gap-3">
               <span className="mt-0.5 flex-none text-(--mk-violet-ink)">{p.icon}</span>
               <span>
-                <span className="block text-[16px] font-semibold text-(--color-heading)">{p.title}</span>
-                <span className="mt-1 block text-[15px] leading-relaxed text-muted">{p.body}</span>
+                <span className="mk-text-h4 block">{p.title}</span>
+                <span className="mk-text-body mt-1 block text-muted">{p.body}</span>
               </span>
             </li>
           ))}

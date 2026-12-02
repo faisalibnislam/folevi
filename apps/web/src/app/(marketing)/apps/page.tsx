@@ -5,6 +5,7 @@ import { Float, Mark, Sticker } from "@/components/marketing/fun";
 import { MacPicture } from "@/components/marketing/home/GetApps";
 import { TouchDevicesPicture } from "@/components/marketing/product/TouchDevices";
 import { YourFiles } from "@/components/marketing/home/YourFiles";
+import { FreeSyncPlaces } from "@/components/marketing/home/SyncPlaces";
 import { FaqSection } from "@/components/marketing/parts";
 import { SyncPiece } from "@/components/marketing/pieces";
 import { JsonLd, pageMetadata, softwareLd, type FaqItem } from "@/components/marketing/seo";
@@ -14,9 +15,9 @@ import { ButtonLink, Eyebrow, SectionHeading, cx } from "@/components/marketing/
 import { PRICES, formatPrice } from "@/lib/plans";
 
 export const metadata = pageMetadata({
-  title: "Folevi apps: a free notes workspace for Mac, iPhone, iPad",
+  title: "Folevi apps for Mac, iPhone and iPad: free, no account",
   description:
-    "Folevi for Mac, iPhone and iPad: docs, tasks and databases in one workspace. Free forever, no account, works offline. Your pages stay in a folder you pick.",
+    "Get Folevi for Mac, iPhone and iPad, free with every feature and no account. Your notes sync through iCloud Drive, Dropbox or Google Drive and work offline.",
   path: "/apps",
 });
 
@@ -29,32 +30,27 @@ const CRUMBS = [
 const MODES: Array<{ label: string; local: boolean | string; cloud: boolean | string }> = [
   { label: "Price", local: "Free forever", cloud: `Free plan, or from ${formatPrice(PRICES.core.month)} a month` },
   { label: "Account", local: "None", cloud: "A Folevi account" },
-  { label: "Where notes live", local: "Files in a folder you pick", cloud: "Folevi Cloud, synced to every device" },
+  { label: "Where notes live", local: "iCloud Drive, Dropbox, Google Drive, any folder or this device", cloud: "Folevi Cloud, synced to every device" },
   { label: "Mac, iPhone and iPad apps", local: true, cloud: true },
   { label: "Works offline", local: true, cloud: true },
   { label: "Docs, tasks, databases, themes, Foli DNA", local: true, cloud: true },
-  { label: "Foli AI", local: "Your own OpenAI, Anthropic or Google key, or Apple Intelligence on your Mac", cloud: "Foli AI credits on every device" },
+  { label: "Foli AI", local: "Your own AI key, or Apple’s on-device model", cloud: "Foli AI credits on every device" },
   { label: "The web app", local: false, cloud: true },
   { label: "Share, comment and edit together", local: false, cloud: true },
   { label: "Public pages and workspaces", local: false, cloud: true },
 ];
 
 const MAC_POINTS = [
-  "Quick Add from any app, and a menu bar icon",
-  "As many windows and tabs as you like",
-  "Mac notifications and a Dock badge",
-  "Drag files in from Finder",
-  "Keyboard shortcuts for everything",
-  "Updates itself",
-  "Import everything from Apple Notes",
+  "Quick Add from any app (⌥Space)",
+  "Windows, tabs and split view",
+  "Spotlight, Shortcuts and the Share menu",
+  "Import from Apple Notes",
 ];
 const IOS_POINTS = [
-  "Made for iOS 26 on iPhone, with the Mac’s layout on iPad",
-  "Home Screen widgets: Today, Recent notes and Quick add",
-  "Share to Folevi from any app",
-  "Your library in iCloud Drive and the Files app",
-  "Foli DNA, the map of how your notes connect",
-  "Works offline, syncs when you’re back",
+  "Widgets, including the Lock Screen",
+  "Save to Folevi from any app",
+  "Siri, Shortcuts and Spotlight",
+  "A document scanner",
 ];
 /** The paused apps (owner, 2026-11-28), shown as Coming soon with no download. */
 const COMING_SOON: Array<{ name: string; mark: PlatformMarkName }> = [
@@ -74,7 +70,7 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "How do I sync without an account?",
-    a: "Keep your library in iCloud Drive and it appears on every iPhone, iPad and Mac signed in to your iCloud account. Dropbox, Google Drive and other folders work the same way.",
+    a: "Keep your library in iCloud Drive, Dropbox or Google Drive, and it appears on every device signed in to that account. Any other synced folder works too.",
   },
   {
     q: "Can I switch later?",
@@ -117,7 +113,7 @@ function AppCard({ id, eyebrow, title, lede, points, picture, pictureLabel, acti
           <SectionHeading id={`${id}-title`} eyebrow={eyebrow} title={title} lede={lede} />
           <ul className="mt-7 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
             {points.map((p) => (
-              <li key={p} className="flex gap-2.5 text-[15px] leading-snug">
+              <li key={p} className="mk-text-body flex gap-2.5">
                 <Check size={16} aria-hidden="true" className="mt-0.5 flex-none text-(--mk-violet-ink)" />
                 {p}
               </li>
@@ -125,7 +121,7 @@ function AppCard({ id, eyebrow, title, lede, points, picture, pictureLabel, acti
           </ul>
           {beta ? <BetaNote badge className="mt-7" /> : null}
           <div className={cx(beta ? "mt-4" : "mt-8", "flex flex-wrap gap-2.5")}>{actions}</div>
-          <div className="mt-4 text-[13px] text-muted">{requirement}</div>
+          <div className="mk-text-caption mt-4 text-muted">{requirement}</div>
         </div>
         {picture ? (
           <div role="img" aria-label={pictureLabel} className="mk-mini-stage flex items-center justify-center" style={{ height: 300 }}>
@@ -154,13 +150,11 @@ export default function AppsPage() {
             </Sticker>
           </div>
           <Eyebrow>Folevi apps</Eyebrow>
-          <h1 className="mk-display mt-5 max-w-[15ch] text-[44px] leading-[0.98] sm:text-[64px] lg:text-[72px] xl:text-[80px]">
+          <h1 className="mk-text-h1 mt-5 max-w-[15ch]">
             Folevi on your Mac, iPhone and <Mark>iPad.</Mark>
           </h1>
-          <p className="mk-lede mt-6 max-w-[56ch]">
-            The full Folevi workspace in native apps: docs, tasks, databases and themes. It’s free forever and needs no
-            account. Your pages are files in a folder you pick, and they work offline. {COMING_SOON_NOTE}
-          </p>
+          <p className="mk-text-lead mt-6 max-w-[56ch]">Every feature, free, with no account. Your notes sync through a drive you already use.</p>
+          <FreeSyncPlaces className="mt-6" />
           <div className="mt-8 flex flex-wrap gap-2.5">
             <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac" size="lg">
               Download for Mac
@@ -183,17 +177,17 @@ export default function AppsPage() {
                 Keep notes on your devices, or <Mark kind="squiggle">sign in</Mark>.
               </>
             }
-            lede="The apps ask once, when they first open. You can change your mind later."
+            lede="The apps ask once, when they first open. You can switch later."
           />
           <div className="mt-8 overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-left text-[15px]">
+            <table className="mk-text-small w-full min-w-[560px] border-collapse text-left">
               <thead>
                 <tr className="border-b mk-hair">
                   <th scope="col" className="py-3 pr-4 font-medium text-muted">
                     <span className="sr-only">Feature</span>
                   </th>
-                  <th scope="col" className="w-[34%] py-3 pr-4 text-[16px] font-semibold text-(--color-heading)">Keep notes on my devices</th>
-                  <th scope="col" className="w-[34%] py-3 text-[16px] font-semibold text-(--color-heading)">Sign in to Folevi</th>
+                  <th scope="col" className="mk-text-label w-[34%] py-3 pr-4 text-(--color-heading)">Keep notes on my devices</th>
+                  <th scope="col" className="mk-text-label w-[34%] py-3 text-(--color-heading)">Sign in to Folevi</th>
                 </tr>
               </thead>
               <tbody>
@@ -223,7 +217,7 @@ export default function AppsPage() {
               A Mac app that feels <Mark>at home</Mark>.
             </>
           }
-          lede="Docs, tasks and databases in windows of their own, with the keyboard, the menu bar and Finder close at hand."
+          lede="Native windows, the menu bar and the keyboard shortcuts you expect."
           points={MAC_POINTS}
           picture={<MacPicture />}
           pictureLabel="Folevi for Mac with a note open"
@@ -248,7 +242,7 @@ export default function AppsPage() {
               Your workspace, everywhere you <Mark>go.</Mark>
             </>
           }
-          lede="New on the App Store: the same workspace on your iPhone and iPad, with widgets and the Share sheet."
+          lede="The same workspace, with widgets and the Share sheet."
           points={IOS_POINTS}
           picture={<TouchDevicesPicture />}
           pictureLabel="Folevi on an iPad, with the sidebar, tabs along the top and All notes with Filter notes, and on an iPhone, with All notes, Filter notes and the tab bar"
@@ -269,11 +263,11 @@ export default function AppsPage() {
                 Coming <Mark>soon.</Mark>
               </>
             }
-            lede="There’s nothing to download for these yet. Until there is, the web app runs in any browser on them, with a free Folevi account."
+            lede="Until then, the web app runs in any browser."
           />
           <ul className="mt-7 flex flex-wrap gap-3">
             {COMING_SOON.map((p) => (
-              <li key={p.name} className="mk-card flex items-center gap-3 px-4 py-3 text-[15px] font-medium text-(--color-heading)">
+              <li key={p.name} className="mk-card mk-text-small flex items-center gap-3 px-4 py-3 font-medium text-(--color-heading)">
                 <PlatformMark name={p.mark} size={20} className="shrink-0" />
                 {p.name}
                 <ComingSoonBadge />
@@ -297,7 +291,7 @@ export default function AppsPage() {
                     Or run Folevi on your own <Mark>NAS.</Mark>
                   </>
                 }
-                lede="Install Folevi Server on a Synology, QNAP, Unraid or TrueNAS, or on a Linux server. The Mac, iPhone and iPad apps and the web app connect to it with Your own server."
+                lede="Run Folevi Server on a Synology NAS or a Linux server, and sign in to it from every Folevi app."
               />
               <BetaNote badge className="mt-5" />
             </div>

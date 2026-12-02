@@ -62,15 +62,15 @@ export default async function BlogPostPage({ params }: Params) {
             <div className="max-w-[700px]">
             <header className="mt-6 sm:mt-8">
               <Eyebrow>Blog</Eyebrow>
-              <h1 className="mk-display mt-4 text-[36px] sm:text-[48px] lg:text-[52px]"><KeepHyphens text={post.title} /></h1>
-              <p className="mk-lede mt-4">{post.description}</p>
+              <h1 className="mk-text-h1 mt-4"><KeepHyphens text={post.title} /></h1>
+              <p className="mk-text-lead mt-4">{post.excerpt}</p>
             </header>
             <div className="mk-prose mt-10">{post.body()}</div>
             </div>
           </article>
 
           <aside aria-label="About this post" className="mk-box self-start px-5 py-6 sm:px-10 sm:py-8 lg:px-14 xl:sticky xl:p-6 xl:top-8 xl:col-start-1 xl:row-start-1">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 text-[14px] sm:grid-cols-4 xl:grid-cols-1">
+            <dl className="mk-text-small grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 xl:grid-cols-1">
               <div>
                 <dt className="mk-caps">Written by</dt>
                 <dd className="mt-1 text-ink">{post.author}</dd>
@@ -91,14 +91,14 @@ export default async function BlogPostPage({ params }: Params) {
                 <dt className="mk-caps">Topics</dt>
                 <dd className="mt-1 flex flex-wrap gap-1.5">
                   {post.tags.map((tag) => (
-                    <span key={tag} className="inline-flex h-6 items-center rounded-tiny bg-(--color-surface-sunken) px-2 text-[13px] font-medium text-muted">
+                    <span key={tag} className="mk-text-caption inline-flex h-6 items-center rounded-tiny bg-(--color-surface-sunken) px-2 font-medium text-muted">
                       {tag}
                     </span>
                   ))}
                 </dd>
               </div>
             </dl>
-            <Link href="/blog" className="mk-link mt-6 inline-flex min-h-11 items-center gap-1.5 text-[14px] xl:min-h-8">
+            <Link href="/blog" className="mk-link mk-text-small mt-6 inline-flex min-h-11 items-center gap-1.5">
               <Icon name="chevron-left" size={14} /> All posts
             </Link>
           </aside>
@@ -106,13 +106,13 @@ export default async function BlogPostPage({ params }: Params) {
 
         {related.length ? (
           <Card aria-labelledby="related-title">
-            <h2 id="related-title" className="mk-h2">
+            <h2 id="related-title" className="mk-text-h2">
               Keep reading
             </h2>
             <ul className="mt-8 grid gap-4 md:grid-cols-2">
               {related.map((r) => (
                 <li key={r.slug}>
-                  <LinkCard href={blogPath(r.slug)} title={r.title} body={r.description} />
+                  <LinkCard href={blogPath(r.slug)} title={r.title} body={r.excerpt} />
                 </li>
               ))}
             </ul>

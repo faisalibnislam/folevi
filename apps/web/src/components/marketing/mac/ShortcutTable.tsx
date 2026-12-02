@@ -3,8 +3,8 @@ import { cx } from "../ui";
 
 export function ShortcutTable({ caption, className }: { caption: string; className?: string }) {
   return (
-    <table className={cx("mk-table text-[15px]", className)}>
-      <caption className="pb-2 text-left text-[13px] text-muted">{caption}</caption>
+    <table className={cx("mk-table mk-text-small", className)}>
+      <caption className="mk-text-caption pb-2 text-left text-muted">{caption}</caption>
       <thead>
         <tr>
           <th scope="col">Action</th>

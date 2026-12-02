@@ -9,7 +9,7 @@ import { Avatar, PEOPLE, personNamed, type PersonId } from "./people";
  * Decorative: Float hides them from assistive tech.
  */
 
-const pop = "mk-app-pop rounded-panel text-[13px] text-ink";
+const pop = "mk-app-pop rounded-panel mk-ui-13 text-ink";
 
 export function TaskPiece({ text, due, done = false, className }: { text: string; due?: string; done?: boolean; className?: string }) {
   return (
@@ -18,7 +18,7 @@ export function TaskPiece({ text, due, done = false, className }: { text: string
         {done ? <Check size={11} strokeWidth={3} /> : null}
       </span>
       <span className={cx("min-w-0 truncate font-medium text-(--color-heading)", done && "text-muted line-through")}>{text}</span>
-      {due ? <span className="flex-none rounded-chip bg-(--mk-violet-soft) px-1.5 py-0.5 text-[11px] font-semibold text-(--mk-violet-ink)">{due}</span> : null}
+      {due ? <span className="flex-none rounded-chip bg-(--mk-violet-soft) px-1.5 py-0.5 mk-ui-11 font-semibold text-(--mk-violet-ink)">{due}</span> : null}
     </div>
   );
 }
@@ -26,7 +26,7 @@ export function TaskPiece({ text, due, done = false, className }: { text: string
 export function AiPiece({ text, className }: { text: string; className?: string }) {
   return (
     <div className={cx(pop, "w-[240px] p-3", className)}>
-      <p className="flex items-center gap-1.5 text-[12px] font-semibold text-(--color-heading)">
+      <p className="flex items-center gap-1.5 mk-ui-12 font-semibold text-(--color-heading)">
         <AiIcon size={13} /> Foli AI
       </p>
       <p className="mt-1.5 leading-snug">{text}</p>
@@ -43,7 +43,7 @@ export function CursorPiece({ name, tone = "violet", className }: { name: string
       <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true">
         <path d="M2 2l13 7-6 1.6L6.4 17z" fill={color} stroke="white" strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
-      <span className="ml-3 -mt-1 inline-flex items-center gap-1.5 rounded-chip py-0.5 pr-2 text-[12px] font-semibold text-white shadow-(--shadow-control)" style={{ background: color, paddingLeft: who ? 2 : 8 }}>
+      <span className="ml-3 -mt-1 inline-flex items-center gap-1.5 rounded-chip py-0.5 pr-2 mk-ui-12 font-semibold text-white shadow-(--shadow-control)" style={{ background: color, paddingLeft: who ? 2 : 8 }}>
         {who ? <Avatar who={who} size={18} /> : null}
         {name}
       </span>
@@ -64,7 +64,7 @@ export function KeysPiece({ keys, label, className }: { keys: string[]; label?: 
   return (
     <div className={cx(pop, "flex w-max items-center gap-2 px-3 py-2", className)}>
       {keys.map((k) => (
-        <kbd key={k} className="mk-kbd text-[13px]">
+        <kbd key={k} className="mk-kbd mk-ui-13">
           {k === "⌘" ? <Command size={12} aria-hidden /> : k}
         </kbd>
       ))}
@@ -103,7 +103,7 @@ export function SearchPiece({ query, className }: { query: string; className?: s
     <div className={cx(pop, "flex w-[230px] items-center gap-2 px-3 py-2.5", className)}>
       <Search size={14} className="text-muted" aria-hidden />
       <span className="flex-1 text-(--color-heading)">{query}</span>
-      <kbd className="mk-kbd text-[11px]">⌘K</kbd>
+      <kbd className="mk-kbd mk-ui-11">⌘K</kbd>
     </div>
   );
 }

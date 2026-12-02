@@ -3,22 +3,21 @@ import { AiSection } from "@/components/marketing/home/AiSection";
 import { HERO_STYLES } from "@/components/marketing/home/heroStyles";
 import { artVars } from "@/components/marketing/product/Replica";
 import { paletteVars } from "@/lib/cover";
-import { Chapters } from "@/components/marketing/home/Chapters";
 import { FinalCta, PricingSection } from "@/components/marketing/home/Closing";
 import { Hero } from "@/components/marketing/home/Hero";
 import { PageBackdrop } from "@/components/marketing/PageBackdrop";
-import { Included } from "@/components/marketing/home/Included";
 import { Suite } from "@/components/marketing/home/Suite";
 import { FoliDna, VaultSecurity } from "@/components/marketing/home/DnaAndVault";
 import { HomeFaq } from "@/components/marketing/home/HomeFaq";
 import { SlashSection } from "@/components/marketing/home/SlashSection";
+import { WhatsNew } from "@/components/marketing/home/WhatsNew";
 import { JsonLd, organizationLd, pageMetadata, softwareLd } from "@/components/marketing/seo";
 
 export const metadata = pageMetadata({
-  title: "Folevi: a free digital workspace for Mac, iPhone and iPad",
+  title: "Folevi: a free workspace for Mac, iPhone and iPad",
   absoluteTitle: true,
   description:
-    "Folevi is a digital workspace for notes, docs, tasks and databases, with a Vault and Foli DNA. Every app is free with every feature on Mac, iPhone, iPad and the web.",
+    "Folevi is a free digital workspace for notes, docs and tasks on Mac, iPhone and iPad. Sync through iCloud Drive, Dropbox or Google Drive, no account needed.",
   path: "/",
 });
 
@@ -33,13 +32,12 @@ export default function HomePage() {
         <Hero />
         <div className="mk-stack mk-home-stack">
           <PricingSection />
+          <WhatsNew />
           <Suite />
-          <FoliDna />
-          <VaultSecurity />
-          <Included />
-          <AiSection />
           <SlashSection />
-          <Chapters />
+          <VaultSecurity />
+          <AiSection />
+          <FoliDna />
           <HomeFaq />
           <FinalCta />
         </div>

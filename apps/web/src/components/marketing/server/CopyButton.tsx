@@ -21,7 +21,7 @@ export function CopyButton({ text, label, className }: { text: string; label: st
           () => setCopied(false),
         );
       }}
-      className={cx("mk-btn mk-btn-ghost h-8 flex-none gap-1.5 px-2.5 text-[13px]", className)}
+      className={cx("mk-btn mk-btn-ghost h-8 flex-none gap-1.5 px-2.5 mk-text-caption", className)}
     >
       {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
       <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>

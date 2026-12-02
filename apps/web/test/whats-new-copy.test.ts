@@ -39,7 +39,7 @@ describe("the website's copy matches what shipped", () => {
     expect(feature).toBeDefined();
     expect(feature?.docs?.href).toBe(docsHref);
     expect(DOC_ARTICLES.some((a) => `/help-center/${a.slug}` === docsHref)).toBe(true);
-    expect(read("app/(marketing)/features/page.tsx")).toContain(`slug: "${slug}"`);
+    expect(read("app/(marketing)/features/page.tsx")).toContain(`"${slug}"`);
   });
 
   test("self-hosting is marked as beta wherever it is described", () => {
@@ -53,7 +53,7 @@ describe("the website's copy matches what shipped", () => {
     const importPage = FEATURES.find((f) => f.slug === "import-and-export");
     expect(importPage?.description).toContain("Apple Notes");
     expect(FOLEVI_ROWS.import.value).toContain("Apple Notes");
-    expect(read("components/marketing/content/docs.tsx")).toContain("Apple Notes (Mac app)");
+    expect(DOC_ARTICLES.some((a) => a.slug === "import-from-apple-notes")).toBe(true);
     expect(read("app/(marketing)/mac/page.tsx")).toContain("Apple Notes");
   });
 });

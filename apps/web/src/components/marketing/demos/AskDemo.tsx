@@ -128,13 +128,13 @@ export function AskDemo({ compact = false }: { compact?: boolean } = {}) {
     <div
       ref={root}
       onPointerDown={() => setAuto(false)}
-      className={cx("mk-app-pop mx-auto flex max-w-[420px] flex-col overflow-hidden rounded-container text-[14px]", compact ? "h-[400px]" : "h-[470px]")}
+      className={cx("mk-app-pop mx-auto flex max-w-[420px] flex-col overflow-hidden rounded-container mk-ui-13", compact ? "h-[400px]" : "h-[470px]")}
       aria-label="A working sample of Foli AI. Pick a question or type one."
       role="group"
     >
       <div className="flex items-center gap-2.5 border-b border-(--color-line) px-4 py-3">
         <AiIcon size={20} />
-        <p className="flex-1 text-[15px] font-semibold text-(--color-heading)">Foli AI</p>
+        <p className="flex-1 mk-ui-13 font-semibold text-(--color-heading)">Foli AI</p>
         <button
           type="button"
           onClick={() => {
@@ -142,7 +142,7 @@ export function AskDemo({ compact = false }: { compact?: boolean } = {}) {
             runId.current++;
             setTurn(null);
           }}
-          className="rounded-chip px-1.5 py-0.5 text-[12px] text-muted hover:bg-(--glass-hover) hover:text-(--color-heading)"
+          className="rounded-chip px-1.5 py-0.5 mk-ui-12 text-muted hover:bg-(--glass-hover) hover:text-(--color-heading)"
         >
           New chat
         </button>
@@ -152,15 +152,15 @@ export function AskDemo({ compact = false }: { compact?: boolean } = {}) {
       <div className="min-h-0 flex-1 overflow-hidden px-4 py-4" aria-live="polite">
         {!turn ? (
           <div className="mk-appear">
-            <p className="text-[13px] text-muted">Answers come from your notes, with links to the notes used.</p>
-            <p className="mk-caps mt-4 text-[11px]">Try asking</p>
+            <p className="mk-ui-13 text-muted">Answers come from your notes, with links to the notes used.</p>
+            <p className="mk-caps mt-4 mk-ui-11">Try asking</p>
             <div className="mt-2 flex flex-col items-start gap-1.5">
               {QAS.map((qa) => (
                 <button
                   key={qa.q}
                   type="button"
                   onClick={() => pick(qa)}
-                  className="rounded-chip bg-(--glass-hover) px-3 py-1.5 text-left text-[13px] text-ink shadow-[inset_0_0_0_1px_var(--glass-border)] transition-colors hover:bg-(--glass-active) hover:text-(--color-heading)"
+                  className="rounded-chip bg-(--glass-hover) px-3 py-1.5 text-left mk-ui-13 text-ink shadow-[inset_0_0_0_1px_var(--glass-border)] transition-colors hover:bg-(--glass-active) hover:text-(--color-heading)"
                 >
                   {qa.q}
                 </button>
@@ -173,7 +173,7 @@ export function AskDemo({ compact = false }: { compact?: boolean } = {}) {
             <div className="mk-appear rounded-panel rounded-bl-tiny bg-(--glass-active) px-4 py-3 leading-relaxed text-ink shadow-(--glass-edge)">
               {turn.phase === "reading" ? (
                 <div className="space-y-2 py-0.5">
-                  <p className="text-[13px] text-muted">Reading your notes…</p>
+                  <p className="mk-ui-13 text-muted">Reading your notes…</p>
                   {[90, 72, 84].map((w) => (
                     <div key={w} className="h-2.5 animate-pulse rounded-tiny bg-[linear-gradient(90deg,color-mix(in_oklab,#8b7cf6_22%,transparent),color-mix(in_oklab,#f58ab8_18%,transparent))]" style={{ width: `${w}%` }} />
                   ))}
@@ -186,10 +186,10 @@ export function AskDemo({ compact = false }: { compact?: boolean } = {}) {
                   </p>
                   {turn.phase === "done" && turn.qa.sources.length ? (
                     <div className="mk-appear mt-3 border-t border-(--color-line) pt-2.5">
-                      <p className="mk-caps mb-1.5 text-[11px]">Sources</p>
+                      <p className="mk-caps mb-1.5 mk-ui-11">Sources</p>
                       <div className="flex flex-wrap gap-1.5">
                         {turn.qa.sources.map((title, n) => (
-                          <span key={title} className="inline-flex items-center gap-1.5 rounded-chip bg-(--glass-hover) px-2.5 py-1 text-[12px] text-ink">
+                          <span key={title} className="inline-flex items-center gap-1.5 rounded-chip bg-(--glass-hover) px-2.5 py-1 mk-ui-12 text-ink">
                             <span className="font-semibold text-muted">{n + 1}</span>
                             <FileText size={12} aria-hidden="true" className="text-muted" />
                             {title}
@@ -219,17 +219,18 @@ export function AskDemo({ compact = false }: { compact?: boolean } = {}) {
             }}
             placeholder={turn ? "Ask a follow-up…" : "Ask anything, or ask Foli AI to tidy or organize…"}
             autoComplete="off"
-            className="h-[52px] w-full bg-transparent pl-3.5 pr-11 text-[14px] text-ink outline-none placeholder:text-faint"
+            className="h-[52px] w-full bg-transparent pl-3.5 pr-11 mk-ui-13 text-ink outline-none placeholder:text-faint"
           />
           <button
             type="submit"
             aria-label="Send"
+            title="Send"
             className={cx("absolute bottom-3 right-2 grid size-7 place-items-center rounded-chip bg-(--color-heading) text-(--color-canvas) transition-opacity hover:bg-[color-mix(in_oklab,var(--color-heading)_85%,var(--color-canvas))]", draft.trim() ? "opacity-100" : "opacity-30")}
           >
             <ArrowUp size={15} aria-hidden="true" />
           </button>
         </div>
-        <p className="mt-2 px-1 text-[11px] text-faint">Foli AI can make mistakes. Questions and the notes they need go to Google.</p>
+        <p className="mt-2 px-1 mk-ui-11 text-faint">Foli AI can make mistakes. Questions and the notes they need go to Google.</p>
       </form>
     </div>
   );

@@ -43,6 +43,8 @@ export default async function FeaturePage({ params }: Params) {
   if (!feature) notFound();
   const path = featurePath(feature.slug);
   const related = feature.related.map(featureBySlug).filter((f) => f !== undefined);
+  // Pages without their own Help Center article point at the Help Center itself.
+  const docs = feature.docs ?? { label: "Browse the Help Center", href: "/help-center" };
 
   return (
     <>
@@ -59,23 +61,23 @@ export default async function FeaturePage({ params }: Params) {
             <FeatureIcon slug={feature.slug} />
             <Eyebrow>{feature.name}</Eyebrow>
           </div>
-          <h1 className="mk-display mt-5 max-w-[20ch] text-[38px] sm:text-[52px] lg:text-[60px]"><KeepHyphens text={feature.h1} /></h1>
+          <h1 className="mk-text-h1 mt-5 max-w-[20ch]"><KeepHyphens text={feature.h1} /></h1>
           <p className="mk-lede mt-5 max-w-[60ch]">{feature.intro}</p>
           <div className="mt-8 flex flex-wrap items-center gap-2.5">
             <ButtonLink href={SIGN_UP_URL} icon="arrow-right" size="lg">
               Start writing
             </ButtonLink>
-            {feature.docs ? (
-              <ButtonLink href={feature.docs.href} variant="secondary" size="lg">
-                Read the docs
-              </ButtonLink>
-            ) : feature.slug === "templates" ? (
+            {feature.slug === "templates" ? (
               <ButtonLink href="/template-gallery" variant="secondary" size="lg">
                 Browse templates
               </ButtonLink>
-            ) : null}
+            ) : (
+              <ButtonLink href={docs.href} variant="secondary" size="lg">
+                Help Center
+              </ButtonLink>
+            )}
           </div>
-          <p className="mt-4 text-[14px] text-muted">{feature.plans}</p>
+          <p className="mk-text-small mt-4 text-muted">{feature.plans}</p>
         </HeaderCard>
 
         <Card as="div" inner="p-4 sm:p-5">
@@ -101,7 +103,7 @@ export default async function FeaturePage({ params }: Params) {
                   <li key={section.id}>
                     <a
                       href={`#${section.id}`}
-                      className="-ml-px flex min-h-8 items-center border-l border-transparent py-1 pl-3.5 pr-2 text-[14px] leading-snug text-muted transition-colors duration-150 hover:border-(--color-heading) hover:text-(--color-heading)"
+                      className="mk-text-small -ml-px flex min-h-8 items-center border-l border-transparent py-1 pl-3.5 pr-2 text-muted transition-colors duration-150 hover:border-(--color-heading) hover:text-(--color-heading)"
                     >
                       {section.title}
                     </a>
@@ -110,19 +112,15 @@ export default async function FeaturePage({ params }: Params) {
               </ol>
             </nav>
             <div className="mk-box p-5 sm:px-10 sm:py-8 lg:px-14 xl:p-6">
-              <p className="text-[15px] font-semibold text-(--color-heading)">Plans</p>
-              <p className="mt-1 text-[14px] leading-relaxed text-muted">{feature.plans}</p>
-              <Link href="/pricing" className="mk-link mt-3 inline-flex min-h-8 items-center gap-1.5 text-[14px]">
+              <p className="mk-text-h4">Plans</p>
+              <p className="mk-text-small mt-1 text-muted">{feature.plans}</p>
+              <Link href="/pricing" className="mk-link mk-text-small mt-3 inline-flex min-h-11 items-center gap-1.5">
                 Compare plans <Icon name="arrow-right" size={14} />
               </Link>
-              {feature.docs ? (
-                <>
-                  <p className="mt-5 border-t mk-hair pt-4 text-[15px] font-semibold text-(--color-heading)">In the docs</p>
-                  <Link href={feature.docs.href} className="mk-link mt-1 inline-flex min-h-8 items-center gap-1.5 text-[14px]">
-                    {feature.docs.label} <Icon name="arrow-right" size={14} />
-                  </Link>
-                </>
-              ) : null}
+              <p className="mk-text-h4 mt-5 border-t mk-hair pt-4">In the Help Center</p>
+              <Link href={docs.href} className="mk-link mk-text-small mt-1 inline-flex min-h-11 items-center gap-1.5">
+                {docs.label} <Icon name="arrow-right" size={14} />
+              </Link>
             </div>
           </div>
         </div>
@@ -130,7 +128,7 @@ export default async function FeaturePage({ params }: Params) {
         <FaqSection faqs={feature.faq} path={path} />
 
         <Card aria-labelledby="related-title">
-          <h2 id="related-title" className="mk-h2">
+          <h2 id="related-title" className="mk-text-h2">
             Related features
           </h2>
           <ul className="mt-8 grid gap-4 md:grid-cols-3">
@@ -140,8 +138,8 @@ export default async function FeaturePage({ params }: Params) {
               </li>
             ))}
           </ul>
-          <p className="mt-6 text-[15px] text-muted">
-            <Link href="/features" className="mk-link">
+          <p className="mk-text-small mt-6 text-muted">
+            <Link href="/features" className="mk-link inline-flex min-h-11 items-center">
               All features
             </Link>
           </p>

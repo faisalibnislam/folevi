@@ -45,7 +45,7 @@
   flex: none;
   width: 26px;
   height: 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-container);
   background: var(--color-line-strong);
 }
 .help-switch::after {
@@ -55,9 +55,9 @@
   left: 2px;
   width: 12px;
   height: 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-container);
   background: var(--color-surface-raised);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  box-shadow: var(--shadow-control);
 }
 .help-switch[data-on="true"] { background: var(--color-heading); }
 .help-switch[data-on="true"]::after { left: 12px; }
@@ -67,7 +67,7 @@
   align-items: center;
   gap: 4px;
   height: 24px;
-  padding: 0 9px;
+  padding: 0 8px;
   border-radius: var(--radius-small);
   background: var(--color-surface);
   box-shadow: 0 0 0 1px var(--color-line);
@@ -89,8 +89,8 @@
 }
 
 /* Traffic lights on a drawn Mac window. */
-.help-lights { display: flex; gap: 5px; }
-.help-lights > span { width: 8px; height: 8px; border-radius: 999px; background: var(--color-line-strong); }
+.help-lights { display: flex; gap: 4px; }
+.help-lights > span { width: 8px; height: 8px; border-radius: var(--radius-container); background: var(--color-line-strong); }
 
 .help-terminal {
   border-radius: var(--radius-control);
@@ -104,14 +104,14 @@
 
 /* A pretend QR code: a grid of squares, not a real code. */
 .help-qr { display: grid; grid-template-columns: repeat(11, 1fr); gap: 1px; width: 88px; height: 88px; padding: 6px; border-radius: var(--radius-small); background: #fff; }
-.help-qr > span { background: #111; border-radius: 1px; }
+.help-qr > span { background: #111; border-radius: var(--radius-tiny); }
 .help-qr > span[data-off="true"] { background: transparent; }
 
 /* The index search. */
 .help-search-input {
   width: 100%;
   min-height: 52px;
-  padding: 0 16px 0 46px;
+  padding: 0 16px 0 44px;
   border-radius: var(--radius-control);
   background: var(--color-surface);
   box-shadow: var(--shadow-edge), var(--shadow-resting);

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Checks } from "@/components/marketing/Checks";
 import { Icon } from "@/components/marketing/icons";
 import { Play } from "@/components/marketing/Play";
-import { pageMetadata } from "@/components/marketing/seo";
+import { pageMetadata, JsonLd, breadcrumbLd } from "@/components/marketing/seo";
 import { SECURITY_EMAIL } from "@/components/marketing/site";
 import { Eyebrow, KeepHyphens, container, cx } from "@/components/marketing/ui";
 import { SyncPlacesRow } from "@/components/marketing/SyncMarks";
@@ -175,181 +175,184 @@ function TwoStepPiece() {
 
 export default function SecurityPage() {
   return (
-    <PageFrame>
-      <HeaderCard>
-        <Float depth={0.14} className="right-[18%] top-[7%] max-xl:hidden [--tilt:3deg]">
-          <TwoStepPiece />
-        </Float>
-        <Float depth={0.08} delay={800} className="right-[5%] top-[56%] max-xl:hidden [--tilt:-2deg]">
-          <SyncPiece label="Encrypted on the way" />
-        </Float>
-        <div aria-hidden="true" className="pointer-events-none absolute right-10 top-10 z-10 hidden lg:block xl:bottom-8 xl:right-[9%] xl:top-auto">
-          <Sticker tone="ink" rotate={-6}>
-            No trackers here
-          </Sticker>
-        </div>
-        <Eyebrow>Security</Eyebrow>
-        <h1 className="mk-text-h1 mt-5 max-w-[15ch]">
-          <Mark>Private</Mark> by default.
-        </h1>
-        <p className="mk-text-lead mt-5 max-w-[52ch]">What protects your account and notes today.</p>
-      </HeaderCard>
-      <div className={cx(container, "grid grid-cols-1 gap-(--mk-stack-gap) lg:grid-cols-2")}>
-        <Section
-          id="free-apps"
-          title="Free apps, none of our servers"
-          lead="With no account, the Mac, iPhone and iPad apps keep your notes in your own cloud or folder. Folevi never sees them."
-          items={[<>Add a passphrase to encrypt a library on your devices</>]}
-        >
-          <SyncPlacesRow className="mt-6" />
-        </Section>
-        <Section
-          id="account"
-          title={
-            <>
-              Your <Mark>account</Mark>
-            </>
-          }
-          lead="A verified email, passkeys and an optional second step."
-          items={[
-            <>Passwords from known breaches are refused</>,
-            <>Passkeys and authenticator codes (TOTP)</>,
-            <>One-time recovery codes</>,
-          ]}
-        >
-          <CodePicture />
-        </Section>
-
-        <Section
-          id="e2ee"
-          title={<KeepHyphens text="End-to-end encryption" />}
-          lead="Turn it on in Settings → Privacy, on every plan. Your notes are encrypted on your device, so Folevi can’t read them."
-          items={[<>Choose which features may still read your notes, or go fully encrypted</>, <>Mark any folder or note as always fully encrypted</>]}
-        />
-        <Section
-          id="vault"
-          title="Vault"
-          lead="End-to-end encrypted passwords, files and notes."
-          items={[
-            <>Health flags weak, reused and breached passwords</>,
-            <>Import from 1Password, Bitwarden, LastPass, Chrome, Safari or Firefox</>,
-            <>Encrypted backups, an activity log and a team Vault</>,
-          ]}
-        />
-
-        <Section
-          id="sharing"
-          title={
-            <>
-              <Mark kind="squiggle">Sharing</Mark>
-            </>
-          }
-          lead="Nothing is public until you make a link."
-          items={[
-            <>End-to-end encrypted links: the key stays in the link and never reaches us</>,
-            <>Add an expiry date or a password</>,
-            <>Revoke a link and it stops working at once</>,
-          ]}
-          className="grid items-center gap-8 lg:col-span-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
-        >
-          <LinkPicture />
-        </Section>
-
-        <Section
-          id="app-lock"
-          title="App lock"
-          lead="Ask for Face ID or Touch ID before Folevi opens on iPhone, iPad and Mac."
-          items={[<>The lock is kept on the device, never on our servers</>]}
-        />
-        <Section
-          id="crash-reports"
-          title="Crash reports"
-          lead="Sent to Sentry so we can fix what breaks."
-          items={[<>Never note text, titles, file names or searches</>, <>Turn them off with Send crash reports in Settings</>]}
-        />
-
-        <Section
-          id="encryption"
-          title="Encryption in transit and at rest"
-          lead="TLS with HSTS on every connection, and encrypted storage at our hosting providers."
-        />
-        <Section
-          id="self-hosting"
-          title="Host it yourself"
-          lead={
-            <>
-              <Link href="/server" className="mk-link">
-                Folevi Server
-              </Link>{" "}
-              (Early Beta) keeps your notes on a Linux machine or Synology NAS you own.
-            </>
-          }
-        />
-
-        <Section
-          id="access"
-          title={
-            <>
-              Who can see your <Mark>notes</Mark>
-            </>
-          }
-          lead="You, and the people you share with."
-          items={[<>Admin tools have no content viewer</>, <>Sync logs never hold your text, titles or files</>]}
-        />
-        <Section
-          id="export"
-          title="Export and deletion"
-          lead="Your writing is never locked in."
-          items={[<>Any page as Markdown, HTML or PDF, or everything as a ZIP</>, <>Account deletion waits 7 days, then it’s permanent</>]}
-        />
-        <Section
-          id="web"
-          title="This website"
-          lead="No third-party scripts, trackers, ad pixels or remote fonts."
-          items={[<>A strict Content Security Policy</>, <>Pages can’t be embedded in other sites</>]}
-        />
-        <Section
-          id="disclosure"
-          title="Reporting a vulnerability"
-          lead={
-            <>
-              Email{" "}
-              <a href={`mailto:${SECURITY_EMAIL}`} className="mk-link">
-                {SECURITY_EMAIL}
-              </a>{" "}
-              with what you found and how to reproduce it.
-            </>
-          }
-          items={[<>Test only accounts you own</>, <>Don’t touch other people’s data, load-test or spam</>, <>Give us time to fix it before going public</>]}
-        />
-
-        <Section id="subprocessors" title="Subprocessors" lead="Companies that process data for us to run Folevi Cloud." className="lg:col-span-2">
-          <div className="mk-prose mt-6 max-w-none">
-            <div className="mk-table-card overflow-x-auto" role="region" aria-label="Subprocessors table" tabIndex={0}>
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Provider</th>
-                    <th scope="col">Purpose</th>
-                    <th scope="col">What it processes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {subprocessors.map((s) => (
-                    <tr key={s.name}>
-                      <th scope="row" className="whitespace-nowrap font-semibold text-ink">
-                        {s.name}
-                      </th>
-                      <td className="whitespace-nowrap">{s.role}</td>
-                      <td>{s.data}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+    <>
+      <JsonLd data={breadcrumbLd([{ name: "Home", path: "/" }, { name: "Security", path: "/security" }])} />
+      <PageFrame>
+        <HeaderCard>
+          <Float depth={0.14} className="right-[18%] top-[7%] max-xl:hidden [--tilt:3deg]">
+            <TwoStepPiece />
+          </Float>
+          <Float depth={0.08} delay={800} className="right-[5%] top-[56%] max-xl:hidden [--tilt:-2deg]">
+            <SyncPiece label="Encrypted on the way" />
+          </Float>
+          <div aria-hidden="true" className="pointer-events-none absolute right-10 top-10 z-10 hidden lg:block xl:bottom-8 xl:right-[9%] xl:top-auto">
+            <Sticker tone="ink" rotate={-6}>
+              No trackers here
+            </Sticker>
           </div>
-        </Section>
-      </div>
-    </PageFrame>
+          <Eyebrow>Security</Eyebrow>
+          <h1 className="mk-text-h1 mt-5 max-w-[15ch]">
+            <Mark>Private</Mark> by default.
+          </h1>
+          <p className="mk-text-lead mt-5 max-w-[52ch]">What protects your account and notes today.</p>
+        </HeaderCard>
+        <div className={cx(container, "grid grid-cols-1 gap-(--mk-stack-gap) lg:grid-cols-2")}>
+          <Section
+            id="free-apps"
+            title="Free apps, none of our servers"
+            lead="With no account, the Mac, iPhone and iPad apps keep your notes in your own cloud or folder. Folevi never sees them."
+            items={[<>Add a passphrase to encrypt a library on your devices</>]}
+          >
+            <SyncPlacesRow className="mt-6" />
+          </Section>
+          <Section
+            id="account"
+            title={
+              <>
+                Your <Mark>account</Mark>
+              </>
+            }
+            lead="A verified email, passkeys and an optional second step."
+            items={[
+              <>Passwords from known breaches are refused</>,
+              <>Passkeys and authenticator codes (TOTP)</>,
+              <>One-time recovery codes</>,
+            ]}
+          >
+            <CodePicture />
+          </Section>
+
+          <Section
+            id="e2ee"
+            title={<KeepHyphens text="End-to-end encryption" />}
+            lead="Turn it on in Settings → Privacy, on every plan. Your notes are encrypted on your device, so Folevi can’t read them."
+            items={[<>Choose which features may still read your notes, or go fully encrypted</>, <>Mark any folder or note as always fully encrypted</>]}
+          />
+          <Section
+            id="vault"
+            title="Vault"
+            lead="End-to-end encrypted passwords, files and notes."
+            items={[
+              <>Health flags weak, reused and breached passwords</>,
+              <>Import from 1Password, Bitwarden, LastPass, Chrome, Safari or Firefox</>,
+              <>Encrypted backups, an activity log and a team Vault</>,
+            ]}
+          />
+
+          <Section
+            id="sharing"
+            title={
+              <>
+                <Mark kind="squiggle">Sharing</Mark>
+              </>
+            }
+            lead="Nothing is public until you make a link."
+            items={[
+              <>End-to-end encrypted links: the key stays in the link and never reaches us</>,
+              <>Add an expiry date or a password</>,
+              <>Revoke a link and it stops working at once</>,
+            ]}
+            className="grid items-center gap-8 lg:col-span-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
+          >
+            <LinkPicture />
+          </Section>
+
+          <Section
+            id="app-lock"
+            title="App lock"
+            lead="Ask for Face ID or Touch ID before Folevi opens on iPhone, iPad and Mac."
+            items={[<>The lock is kept on the device, never on our servers</>]}
+          />
+          <Section
+            id="crash-reports"
+            title="Crash reports"
+            lead="Sent to Sentry so we can fix what breaks."
+            items={[<>Never note text, titles, file names or searches</>, <>Turn them off with Send crash reports in Settings</>]}
+          />
+
+          <Section
+            id="encryption"
+            title="Encryption in transit and at rest"
+            lead="TLS with HSTS on every connection, and encrypted storage at our hosting providers."
+          />
+          <Section
+            id="self-hosting"
+            title="Host it yourself"
+            lead={
+              <>
+                <Link href="/server" className="mk-link">
+                  Folevi Server
+                </Link>{" "}
+                (Early Beta) keeps your notes on a Linux machine or Synology NAS you own.
+              </>
+            }
+          />
+
+          <Section
+            id="access"
+            title={
+              <>
+                Who can see your <Mark>notes</Mark>
+              </>
+            }
+            lead="You, and the people you share with."
+            items={[<>Admin tools have no content viewer</>, <>Sync logs never hold your text, titles or files</>]}
+          />
+          <Section
+            id="export"
+            title="Export and deletion"
+            lead="Your writing is never locked in."
+            items={[<>Any page as Markdown, HTML or PDF, or everything as a ZIP</>, <>Account deletion waits 7 days, then it’s permanent</>]}
+          />
+          <Section
+            id="web"
+            title="This website"
+            lead="No third-party scripts, trackers, ad pixels or remote fonts."
+            items={[<>A strict Content Security Policy</>, <>Pages can’t be embedded in other sites</>]}
+          />
+          <Section
+            id="disclosure"
+            title="Reporting a vulnerability"
+            lead={
+              <>
+                Email{" "}
+                <a href={`mailto:${SECURITY_EMAIL}`} className="mk-link">
+                  {SECURITY_EMAIL}
+                </a>{" "}
+                with what you found and how to reproduce it.
+              </>
+            }
+            items={[<>Test only accounts you own</>, <>Don’t touch other people’s data, load-test or spam</>, <>Give us time to fix it before going public</>]}
+          />
+
+          <Section id="subprocessors" title="Subprocessors" lead="Companies that process data for us to run Folevi Cloud." className="lg:col-span-2">
+            <div className="mk-prose mt-6 max-w-none">
+              <div className="mk-table-card overflow-x-auto" role="region" aria-label="Subprocessors table" tabIndex={0}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Provider</th>
+                      <th scope="col">Purpose</th>
+                      <th scope="col">What it processes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {subprocessors.map((s) => (
+                      <tr key={s.name}>
+                        <th scope="row" className="whitespace-nowrap font-semibold text-ink">
+                          {s.name}
+                        </th>
+                        <td className="whitespace-nowrap">{s.role}</td>
+                        <td>{s.data}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </Section>
+        </div>
+      </PageFrame>
+    </>
   );
 }

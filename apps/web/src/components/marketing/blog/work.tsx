@@ -12,7 +12,7 @@ export const WORK_POSTS: BlogPost[] = [
   {
     slug: "switch-from-notion-evernote-apple-notes-obsidian",
     keyword: "notion alternative import",
-    title: "Switching from Notion, Evernote, Apple Notes or Obsidian",
+    title: "Switch from Notion, Evernote, Apple Notes or Obsidian",
     description: "How to move your notes into Folevi from Notion, Evernote, Apple Notes or Obsidian: what to export, what comes across, and what to check after the import.",
     excerpt: "Folevi imports a Notion export, Evernote .enex files, an Obsidian vault and, on the Mac, your whole Apple Notes library. Here’s each one, step by step.",
     published: "2026-11-29",
@@ -130,7 +130,7 @@ export const WORK_POSTS: BlogPost[] = [
   {
     slug: "databases-for-personal-planning",
     keyword: "personal planning database",
-    title: "Databases for personal planning: reading lists to trips",
+    title: "Databases for personal planning, from books to trips",
     description: "Use Folevi databases to plan your own life: a reading list, a trip, a budget or a job search, as a table, board, gallery or calendar, with formulas and charts.",
     excerpt: "A Folevi database is a set of pages with properties. Here’s how to use one for a reading list, a trip and a monthly budget.",
     published: "2026-11-14",

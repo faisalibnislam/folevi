@@ -184,7 +184,7 @@ export const basicsArticles: DocArticle[] = [
   {
     slug: "writing-settings",
     section: "writing",
-    title: "Spell check and next-word prediction",
+    title: "Spell check and word prediction settings",
     nav: "Spell check and prediction",
     description: "Folevi checks spelling on your device in English and eight more languages, and suggests the next word, which you take with Tab. Change it in Settings → Writing.",
     keywords: ["spelling", "dictionary", "autocomplete", "predict", "tab", "language", "british"],

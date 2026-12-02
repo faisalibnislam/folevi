@@ -39,7 +39,10 @@ function describe(t: GalleryTemplate): string {
   const sections = templateSections(t);
   const base = `${t.description} A free ${inSentence(t.searchName)} template for Folevi`;
   const full = sections.length ? `${base}, with sections for ${listJoin(sections)}.` : `${base}.`;
-  return full.length <= 160 ? full : `${base}.`;
+  if (full.length <= 160) return full;
+  // Too long with the sections: add the shorter closing line instead, when that still fits.
+  const short = `${base}, free in the Mac, iPhone and iPad apps.`;
+  return short.length <= 160 ? short : `${base}.`;
 }
 
 export async function generateMetadata({ params }: Params) {

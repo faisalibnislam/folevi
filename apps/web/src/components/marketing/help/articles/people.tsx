@@ -163,9 +163,9 @@ export const peopleArticles: DocArticle[] = [
             path="Settings → Privacy"
             title="How private your notes are"
             rows={[
-              { label: "Standard", control: <span className="size-3 rounded-full border border-(--color-line-strong)" /> },
-              { label: "Encrypted, with the features you pick", control: <span className="size-3 rounded-full bg-(--color-heading)" /> },
-              { label: "Fully encrypted", control: <span className="size-3 rounded-full border border-(--color-line-strong)" /> },
+              { label: "Standard", control: <span className="size-3 rounded-container border border-(--color-line-strong)" /> },
+              { label: "Encrypted, with the features you pick", control: <span className="size-3 rounded-container bg-(--color-heading)" /> },
+              { label: "Fully encrypted", control: <span className="size-3 rounded-container border border-(--color-line-strong)" /> },
             ]}
           />
         </Fig>

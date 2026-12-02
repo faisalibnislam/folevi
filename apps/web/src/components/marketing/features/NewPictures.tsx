@@ -57,8 +57,8 @@ function TitleRow({ icon, title, right }: { icon?: ReactNode; title: string; rig
 
 function Toggle({ on }: { on: boolean }) {
   return (
-    <span className={cx("relative inline-block h-[18px] w-8 flex-none rounded-full", on ? "bg-(--color-heading)" : "bg-(--color-line)")}>
-      <span className={cx("absolute top-[2px] size-[14px] rounded-full bg-(--color-surface)", on ? "left-[16px]" : "left-[2px]")} />
+    <span className={cx("relative inline-block h-[18px] w-8 flex-none rounded-container", on ? "bg-(--color-heading)" : "bg-(--color-line)")}>
+      <span className={cx("absolute top-[2px] size-[14px] rounded-container bg-(--color-surface)", on ? "left-[16px]" : "left-[2px]")} />
     </span>
   );
 }
@@ -168,7 +168,7 @@ export function SplitPicture() {
               <Check size={12} /> Book venue
             </li>
             <li className="flex items-center gap-1.5 text-muted">
-              <span className="size-3 rounded-[3px] border border-(--color-line)" /> Send invites
+              <span className="size-3 rounded-tiny border border-(--color-line)" /> Send invites
             </li>
           </ul>
         </div>
@@ -376,7 +376,7 @@ export function RecurringPicture() {
     >
       <div aria-hidden="true" className="mk-app-pop overflow-hidden rounded-panel">
         <div className="flex items-center gap-2.5 border-b border-(--color-line) px-4 py-3">
-          <span className="size-3.5 rounded-[4px] border border-(--color-ink-faint)" />
+          <span className="size-3.5 rounded-tiny border border-(--color-ink-faint)" />
           <p className="flex-1 font-medium text-(--color-heading)">Water the plants</p>
           <span className="inline-flex items-center gap-1 rounded-chip bg-(--mk-violet-soft) px-2 py-0.5 mk-ui-12 text-(--mk-violet-ink)">
             <Repeat size={11} /> Every week
@@ -396,7 +396,7 @@ export function RecurringPicture() {
         <div className="space-y-3 px-4 py-3">
           <p className="mk-ui-12 font-semibold text-(--color-heading)">Subscribed</p>
           <p className="flex items-center gap-2">
-            <span className="size-2.5 rounded-full bg-[#2f9e6e]" />
+            <span className="size-2.5 rounded-container bg-[#2f9e6e]" />
             <span className="flex-1">Team holidays</span>
             <span className="mk-ui-12 text-muted">ICS</span>
           </p>
@@ -423,17 +423,17 @@ export function PhoneExtrasPicture() {
       aria-label="Folevi on iPhone: a Today widget with three tasks, a Recent notes widget, a Quick Add Task button in Control Center, and the share sheet's Save to Folevi."
       className="mx-auto grid w-full max-w-[760px] grid-cols-2 gap-4 mk-ui-12 sm:grid-cols-4"
     >
-      <div aria-hidden="true" className="mk-app-pop col-span-2 rounded-[22px] p-4">
+      <div aria-hidden="true" className="mk-app-pop col-span-2 rounded-container p-4">
         <p className="font-semibold text-(--color-heading)">Today</p>
         <ul className="mt-2 space-y-1.5 text-ink">
           {["Call the plumber", "Pay rent", "Pick up the prints"].map((t) => (
             <li key={t} className="flex items-center gap-2">
-              <span className="size-3 rounded-[3px] border border-(--color-ink-faint)" /> {t}
+              <span className="size-3 rounded-tiny border border-(--color-ink-faint)" /> {t}
             </li>
           ))}
         </ul>
       </div>
-      <div aria-hidden="true" className="mk-app-pop col-span-2 rounded-[22px] p-4">
+      <div aria-hidden="true" className="mk-app-pop col-span-2 rounded-container p-4">
         <p className="font-semibold text-(--color-heading)">Recent notes</p>
         <ul className="mt-2 space-y-1.5 text-ink">
           {["Trip to Lisbon", "Book club", "Garden plan"].map((t) => (
@@ -443,13 +443,13 @@ export function PhoneExtrasPicture() {
           ))}
         </ul>
       </div>
-      <div aria-hidden="true" className="col-span-1 grid place-items-center gap-2 rounded-[22px] bg-[#1c1c20] p-4 text-center text-white/90">
-        <span className="grid size-12 place-items-center rounded-full bg-white/15">
+      <div aria-hidden="true" className="col-span-1 grid place-items-center gap-2 rounded-container bg-[#1c1c20] p-4 text-center text-white/90">
+        <span className="grid size-12 place-items-center rounded-container bg-white/15">
           <Plus size={18} />
         </span>
         <span>Quick Add Task</span>
       </div>
-      <div aria-hidden="true" className="mk-app-pop col-span-1 grid place-items-center gap-2 rounded-[22px] p-4 text-center sm:col-span-3 sm:flex sm:justify-start">
+      <div aria-hidden="true" className="mk-app-pop col-span-1 grid place-items-center gap-2 rounded-container p-4 text-center sm:col-span-3 sm:flex sm:justify-start">
         <Share size={16} className="text-muted" />
         <span className="font-medium text-(--color-heading)">Save to Folevi</span>
         <span className="text-muted max-sm:hidden">from the share sheet in any app</span>
@@ -490,10 +490,10 @@ export function RichBlocksPicture() {
           <StickyNote size={12} /> Stickies
         </p>
         <div className="mt-2 grid grid-cols-2 gap-1.5 text-[#3b3320]">
-          <span className="-rotate-2 rounded-[3px] bg-[#ffe58a] p-1.5">Ideas</span>
-          <span className="rotate-1 rounded-[3px] bg-[#bde6c8] p-1.5">Done</span>
-          <span className="rotate-1 rounded-[3px] bg-[#cfe0ff] p-1.5">Ask Sam</span>
-          <span className="-rotate-1 rounded-[3px] bg-[#ffd1dc] p-1.5">Later</span>
+          <span className="-rotate-2 rounded-tiny bg-[#ffe58a] p-1.5">Ideas</span>
+          <span className="rotate-1 rounded-tiny bg-[#bde6c8] p-1.5">Done</span>
+          <span className="rotate-1 rounded-tiny bg-[#cfe0ff] p-1.5">Ask Sam</span>
+          <span className="-rotate-1 rounded-tiny bg-[#ffd1dc] p-1.5">Later</span>
         </div>
       </div>
       <div aria-hidden="true" className={tile}>
@@ -510,7 +510,7 @@ export function RichBlocksPicture() {
         </p>
         <div className="mt-2 flex h-[52px] items-end gap-1.5">
           {[40, 70, 55, 90, 65].map((h, i) => (
-            <span key={i} className="flex-1 rounded-t-[3px] bg-(--mk-violet-ink) opacity-80" style={{ height: `${h}%` }} />
+            <span key={i} className="flex-1 rounded-t-tiny bg-(--mk-violet-ink) opacity-80" style={{ height: `${h}%` }} />
           ))}
         </div>
       </div>
@@ -541,7 +541,7 @@ export function RichBlocksPicture() {
       <div aria-hidden="true" className={tile}>
         <p className="text-muted">Embed</p>
         <div className="mt-2 grid aspect-[16/9] place-items-center rounded-chip bg-[#16161a]">
-          <span className="grid h-5 w-7 place-items-center rounded-[5px] bg-[#ff0033]">
+          <span className="grid h-5 w-7 place-items-center rounded-tiny bg-[#ff0033]">
             <span className="ml-0.5 size-0 border-y-[4px] border-l-[7px] border-y-transparent border-l-white" />
           </span>
         </div>
@@ -603,10 +603,10 @@ export function LockPicture() {
       aria-label="Folevi locked on an iPhone: the note list is hidden behind a lock screen that says Folevi is locked, with an Unlock with Face ID button."
       className="mx-auto w-full max-w-[300px]"
     >
-      <div aria-hidden="true" className="mk-app-pop rounded-[36px] p-3">
-        <div className="grid aspect-[9/16] place-items-center rounded-[28px] bg-(--color-surface-sunken) p-6 text-center">
+      <div aria-hidden="true" className="mk-app-pop rounded-container p-3">
+        <div className="grid aspect-[9/16] place-items-center rounded-container bg-(--color-surface-sunken) p-6 text-center">
           <div>
-            <span className="mx-auto grid size-14 place-items-center rounded-full bg-(--color-surface) text-(--color-heading) shadow-(--shadow-control)">
+            <span className="mx-auto grid size-14 place-items-center rounded-container bg-(--color-surface) text-(--color-heading) shadow-(--shadow-control)">
               <ScanFace size={26} strokeWidth={1.25} />
             </span>
             <p className="mt-4 mk-ui-13 font-semibold text-(--color-heading)">Folevi is locked</p>

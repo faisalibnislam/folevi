@@ -520,7 +520,7 @@ export function ServerSignInMock() {
         <Btn>Scan QR code</Btn>
         <p className="pt-1 mk-ui-11 font-semibold text-muted">Your servers</p>
         <div className="flex items-center gap-2 rounded-small help-sunken px-2.5 py-2">
-          <span className="size-1.5 rounded-full bg-moss" />
+          <span className="size-1.5 rounded-container bg-moss" />
           <span className="flex-1 text-(--color-heading)">Smith family</span>
           <span className="mk-ui-11 text-muted">Yours · Online</span>
         </div>
@@ -586,7 +586,7 @@ export function MenuBarNoteMock() {
 export function PhoneWidgetsMock() {
   return (
     <div className="flex flex-wrap items-start justify-center gap-3">
-      <div className="help-panel w-[150px] rounded-[22px] p-3 mk-ui-12">
+      <div className="help-panel w-[150px] rounded-container p-3 mk-ui-12">
         <p className="font-semibold text-(--color-heading)">Today</p>
         {["Call the venue", "Send invoice", "Water plants"].map((t) => (
           <p key={t} className="mt-1.5 flex items-center gap-1.5 truncate">
@@ -595,14 +595,14 @@ export function PhoneWidgetsMock() {
           </p>
         ))}
       </div>
-      <div className="help-panel grid w-[150px] place-items-center rounded-[22px] p-3 mk-ui-12">
-        <span className="grid size-9 place-items-center rounded-full bg-(--color-heading) text-(--color-surface)">
+      <div className="help-panel grid w-[150px] place-items-center rounded-container p-3 mk-ui-12">
+        <span className="grid size-9 place-items-center rounded-container bg-(--color-heading) text-(--color-surface)">
           <Ico icon={Plus} size={18} />
         </span>
         <p className="mt-2 font-semibold text-(--color-heading)">Quick add</p>
         <p className="mk-ui-11 text-muted">Save to Inbox</p>
       </div>
-      <div className="help-panel w-[150px] rounded-[22px] p-3 mk-ui-12">
+      <div className="help-panel w-[150px] rounded-container p-3 mk-ui-12">
         <p className="font-semibold text-(--color-heading)">Recent notes</p>
         {["Trip plan", "Book club", "Q1 goals"].map((t) => (
           <p key={t} className="mt-1.5 flex items-center gap-1.5 truncate">
@@ -616,7 +616,7 @@ export function PhoneWidgetsMock() {
 
 export function ShareSheetMock() {
   return (
-    <div className="help-panel w-[300px] rounded-[18px] p-3.5 mk-ui-13">
+    <div className="help-panel w-[300px] rounded-container p-3.5 mk-ui-13">
       <div className="flex items-center justify-between">
         <span className="text-muted">Cancel</span>
         <span className="font-semibold text-(--color-heading)">Save to Folevi</span>

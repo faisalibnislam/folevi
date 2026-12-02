@@ -54,7 +54,7 @@ const BADGES: Partial<Record<(typeof PLAN_ORDER)[number], string>> = {
 export function PricingSection() {
   return (
     <section id="pricing" aria-labelledby="pricing-title" className={cx(container, "scroll-mt-20")}>
-      <div className={cx(box, "mk-dark")}>
+      <div className={cx(box, "mk-tint")}>
         <SectionHeading
           align="center"
           id="pricing-title"

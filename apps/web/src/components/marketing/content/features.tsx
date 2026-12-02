@@ -158,7 +158,7 @@ export const FEATURES: Feature[] = [
     // packages/local-store, components/app/LibrarySetup.tsx (the places), native-kit Foli AI setup.
     slug: "notes-on-your-devices",
     name: "Free apps, your own cloud",
-    summary: "Free on Mac, iPhone and iPad, synced by iCloud, Dropbox or Drive.",
+    summary: "Synced through iCloud, Dropbox or Drive.",
     title: "Free notes app that syncs with iCloud or Dropbox",
     description: "The Folevi apps for Mac, iPhone and iPad are free with no account. Notes sync through your own iCloud Drive, Dropbox or Google Drive, or stay on one device.",
     h1: "Free apps that sync through your own cloud",
@@ -204,7 +204,7 @@ export const FEATURES: Feature[] = [
   {
     slug: "offline-notes",
     name: "Offline and sync",
-    summary: "Saved on your device first, synced when you reconnect.",
+    summary: "Saved on your device, synced later.",
     title: "Offline notes app that syncs when you reconnect",
     description: "Folevi saves every edit on your device first, keeps working with no connection and syncs block by block when you reconnect. Saved means the server has it all.",
     h1: "Offline notes that sync when you’re back online",
@@ -241,7 +241,7 @@ export const FEATURES: Feature[] = [
     // The server edition and every app's Your own server sign-in (docs/SELF_HOSTING_PLAN.md, handoff/state/server.md).
     slug: "self-hosting",
     name: "Folevi Server",
-    summary: "Run Folevi on your own Linux server or Synology NAS. Early Beta.",
+    summary: "Your own Linux or Synology server. Beta.",
     title: "Self-hosted notes with Folevi Server",
     description: "Folevi Server (Early Beta) runs your workspace on your own Linux server or Synology NAS. The apps sign in by address, QR code or on your home network.",
     h1: "Folevi on your own server",
@@ -282,7 +282,7 @@ export const FEATURES: Feature[] = [
     // components/app/NotePanes.tsx, MAX_PANES in lib/app/tabs.tsx, TabStrip.tsx, TabOverview.tsx, FloatNote.tsx.
     slug: "split-view-and-tabs",
     name: "Split view and tabs",
-    summary: "Up to 3 notes side by side, tabs, and a note that floats on top.",
+    summary: "Up to 3 notes side by side, plus tabs.",
     title: "Split view notes: 3 notes side by side, in tabs",
     description: "Open up to three Folevi notes side by side in resizable panes, keep the rest in tabs with a tab overview, and float a note on top of your other windows.",
     h1: "Three notes side by side, and tabs for the rest",
@@ -366,7 +366,7 @@ export const FEATURES: Feature[] = [
     // packages/editor-schema BLOCK_TYPES (mindmap, stickies, wireframe, chart, columns, tabs, synced, embed).
     slug: "rich-blocks",
     name: "Rich blocks",
-    summary: "Mind maps, stickies, wireframes, charts, tabs, columns and embeds.",
+    summary: "Mind maps, charts, tabs, columns and embeds.",
     title: "Mind maps, charts and wireframes in your notes",
     description: "Add a mind map, sticky notes, a wireframe, a chart, tabs, columns, synced blocks or a YouTube, Figma or Loom embed to any Folevi note, from the / menu.",
     h1: "Mind maps, charts and more, inside the note",
@@ -479,7 +479,7 @@ export const FEATURES: Feature[] = [
     // components/editor/RepeatField.tsx, convex/tasks.ts repeatTask, convex/externalCalendars.ts, convex/calendarFeeds.ts.
     slug: "recurring-tasks",
     name: "Repeats and calendar feeds",
-    summary: "Repeating tasks, subscribed calendars and a feed of your tasks.",
+    summary: "Repeats, calendar feeds and subscriptions.",
     title: "Recurring tasks and calendar subscriptions",
     description: "Set a Folevi task to repeat every day, weekday, week or month, show other calendars beside your tasks, and see your tasks in your own calendar app.",
     h1: "Repeating tasks, and your calendars in one place",
@@ -556,7 +556,7 @@ export const FEATURES: Feature[] = [
     // packages/editor-schema (collectionValues.ts, collectionFormulas.ts), components/editor/CollectionEmbed.tsx.
     slug: "databases",
     name: "Databases",
-    summary: "Rows that are pages, as a table, board, gallery or calendar.",
+    summary: "Table, board, gallery or calendar views.",
     title: "Databases with table, board and gallery views",
     description: "A Folevi database is a set of pages with properties. Show it as a table, kanban board, gallery or calendar, add formulas and charts, and export to CSV.",
     h1: "Databases as a table, a board or a gallery",
@@ -630,7 +630,7 @@ export const FEATURES: Feature[] = [
   {
     slug: "folders",
     name: "Folders and Home",
-    summary: "Colored, nested folders, Drafts and a Home you arrange.",
+    summary: "Nested folders, Drafts and your own Home.",
     title: "Organize notes in colored, nested folders",
     description: `Organize Folevi notes in nested folders in ${FOLDER_COLOR_COUNT} colors, with tags, Drafts for unfiled notes, daily notes and a Home dashboard you can arrange yourself.`,
     h1: "Colored folders, and a Home that’s yours",
@@ -960,7 +960,7 @@ export const FEATURES: Feature[] = [
     // components/app/Inspector study tab, convex/study.ts (FSRS, no model calls), convex/aiStudy.ts.
     slug: "study-mode",
     name: "Study mode",
-    summary: "Flashcards and quizzes from your notes, with spaced review.",
+    summary: "Flashcards and quizzes, with spaced review.",
     title: "Flashcards from your notes, with spaced review",
     description: "Foli AI turns a Folevi note into flashcards and quizzes. Rate each card, and spaced review with FSRS brings it back just before you would forget it.",
     h1: "Study your notes with flashcards and quizzes",
@@ -1016,7 +1016,7 @@ export const FEATURES: Feature[] = [
     // convex/presence.ts, components/editor/remoteCarets.ts, convex/changes.ts.
     slug: "live-collaboration",
     name: "Live collaboration",
-    summary: "See who’s here, follow their carets, catch up on Changes.",
+    summary: "See who’s here and follow their edits.",
     title: "Real-time collaboration on shared notes",
     description: "Edit a Folevi note together in real time: see who is in it, follow each person’s caret, and catch up in Changes on what was edited while you were away.",
     h1: "Write together, and catch up on what changed",
@@ -1095,7 +1095,7 @@ export const FEATURES: Feature[] = [
     // or e2ee), vPublishTheme in convex/lib/validators.ts, convex/e2ee/links.ts.
     slug: "publish-to-the-web",
     name: "Publish to the web",
-    summary: "A public page with a theme, password, expiry and view count.",
+    summary: "A public page with a theme and password.",
     title: "Publish notes to the web as a public page",
     description: "Publish a Folevi note as a web page in one of 4 themes, with a password, an expiry date, a view count and opt-in search indexing, or encrypt the link.",
     h1: "Publish a note as a web page",
@@ -1181,7 +1181,7 @@ export const FEATURES: Feature[] = [
     // components/vault/* (Passwords, Health, ImportExport, ShareDialog), convex/vault*.ts.
     slug: "vault",
     name: "Vault",
-    summary: "Passwords, 2FA codes, files and notes, always end-to-end encrypted.",
+    summary: "Passwords, 2FA codes and files, encrypted.",
     title: "Vault: an encrypted password manager in Folevi",
     description: "Folevi Vault keeps passwords, 2FA codes, files and notes end-to-end encrypted. Import from 1Password or Bitwarden, check Health, share a team Vault.",
     h1: "A Vault for passwords, files and private notes",
@@ -1221,7 +1221,7 @@ export const FEATURES: Feature[] = [
   {
     slug: "security-and-privacy",
     name: "Security and privacy",
-    summary: "Passkeys, two-step sign-in, optional end-to-end encryption, no trackers.",
+    summary: "Passkeys, 2FA and optional encryption.",
     title: "Security and privacy for your notes",
     description: "Folevi offers passkeys, two-step sign-in and optional end-to-end encryption. It loads no trackers, and crash reports never include what you wrote.",
     h1: "How Folevi protects your notes",
@@ -1290,7 +1290,7 @@ export const FEATURES: Feature[] = [
   {
     slug: "import-and-export",
     name: "Import and export",
-    summary: "Bring notes from Notion, Evernote, Obsidian and Apple Notes.",
+    summary: "From Notion, Evernote, Obsidian and more.",
     title: "Import from Notion, Evernote and Apple Notes",
     description: "Import into Folevi from Notion, Evernote, Obsidian, Apple Notes, Word, HTML and Markdown. Export a page as Markdown, HTML or PDF, or all as a ZIP.",
     h1: "Bring your notes in, take them anywhere",
@@ -1322,7 +1322,7 @@ export const FEATURES: Feature[] = [
     // convex/emailNotes.ts (n-<token>@folevi.com, up to 5 more senders, DMARC), apps/clipper.
     slug: "email-and-web-clipper",
     name: "Email in and web clipper",
-    summary: "Email notes to Folevi, and clip web pages to your Inbox.",
+    summary: "Email notes in, or clip web pages.",
     title: "Email to Folevi and the web clipper",
     description: "Forward an email to your private Folevi address and it becomes a note. Clip an article or a selection from Chrome or Edge straight to your Inbox.",
     h1: "Send email and web pages to Folevi",
@@ -1355,7 +1355,7 @@ export const FEATURES: Feature[] = [
     // convex/mcpServer.ts, convex/restApiServer.ts, convex/webhooks.ts, profiles.reviewAppEdits (convex/mcp.ts).
     slug: "connected-apps",
     name: "Connected apps",
-    summary: "MCP server, REST API and webhooks, with edits you can review.",
+    summary: "MCP server, REST API and webhooks.",
     title: "Folevi MCP server, REST API and webhooks",
     description: "Connect AI apps to Folevi through its MCP server, build on the REST API and get signed webhooks. Edits from apps can wait for your review first.",
     h1: "Connect Folevi to your other apps",
@@ -1393,7 +1393,7 @@ export const FEATURES: Feature[] = [
     // apps/ios/ios/App (Widgets, ShareExtension, AppAndWidgets/Intents.swift, Native/FoleviShortcuts.swift).
     slug: "iphone-and-ipad",
     name: "iPhone and iPad",
-    summary: "Widgets, Control Center, Save to Folevi, Siri and Shortcuts.",
+    summary: "Widgets, Siri, Shortcuts and Save to Folevi.",
     title: "Folevi for iPhone and iPad: widgets and Siri",
     description: "Folevi for iPhone and iPad is free, with Today and Lock Screen widgets, a Control Center button, Save to Folevi, Siri and Shortcuts, and a scanner.",
     h1: "Folevi on iPhone and iPad",

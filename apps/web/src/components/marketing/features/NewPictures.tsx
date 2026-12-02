@@ -71,14 +71,14 @@ export function SplitPicture() {
     >
       <div aria-hidden="true">
         <div className="mk-app-pop overflow-hidden rounded-panel">
-          <div className="flex items-center gap-1 border-b border-(--color-line) px-3 py-2">
+          <div className="flex items-center gap-1 border-b border-(--color-line) px-2 py-2 sm:px-3">
             {["Launch plan", "Research notes", "Copy draft", "Inbox"].map((t, i) => (
-              <span key={t} className={cx("truncate rounded-chip px-2.5 py-1", i < 3 ? "mk-app-row-on text-(--color-heading)" : "text-muted")}>
+              <span key={t} className={cx("flex-none whitespace-nowrap rounded-chip px-1.5 py-1 sm:px-2.5", i < 3 ? "mk-app-row-on text-(--color-heading)" : "hidden text-muted sm:inline")}>
                 {t}
               </span>
             ))}
-            <Plus size={13} className="ml-1 text-faint" />
-            <span className="ml-auto flex items-center gap-1 text-muted">
+            <Plus size={13} className="ml-1 hidden flex-none text-faint sm:block" />
+            <span className="ml-auto hidden items-center gap-1 text-muted sm:flex">
               <Columns2 size={13} /> 3 panes
             </span>
           </div>
@@ -588,7 +588,7 @@ export function DatabasePicture() {
             {v}
           </span>
         ))}
-        <span className="ml-auto text-muted">5 rows</span>
+        <span className="ml-auto hidden text-muted sm:inline">5 rows</span>
       </div>
       <div className="grid grid-cols-3 gap-3 p-3">
         {cols.map((c) => (

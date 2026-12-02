@@ -59,13 +59,21 @@ export function TemplateSheet({ blocks, topHeading = 3, title, className, compac
   const levels = collectLevels(blocks);
   const top = levels.length ? Math.min(...levels) : 2;
   return (
-    <article className={cx("mk-note overflow-hidden", className)} style={{ fontFamily: "var(--font-sans)" } as CSSProperties}>
+    <article className={cx("mk-note overflow-hidden", compact && "flex flex-col", className)} style={{ fontFamily: "var(--font-sans)" } as CSSProperties}>
       {title ? (
-        <div className={cx(compact ? "px-5 pb-1 pt-5" : "px-5 pb-2 pt-7 sm:px-12 sm:pt-10")}>
+        <div className={cx(compact ? "flex-none px-5 pb-1 pt-5" : "px-5 pb-2 pt-7 sm:px-12 sm:pt-10")}>
           <p className={cx("mk-note-title text-(--n-heading)", compact ? "text-[22px]" : "text-[30px] sm:text-[38px]")}>{title}</p>
         </div>
       ) : null}
-      <div className={cx("space-y-2", compact ? "px-5 pb-6 pt-2 text-[13px] leading-[1.55]" : "px-5 pb-10 pt-3 text-[15px] leading-[1.65] sm:px-12 sm:pb-14 sm:text-[16px]")}>
+      {/* Compact (a sheet drawn in a fixed-height card): the blocks are a wrapping column, so a block that would be
+          cut by the card's bottom moves to a second column out of sight and the sheet ends on a whole block. */}
+      <div
+        className={cx(
+          compact
+            ? "flex min-h-0 flex-1 flex-col flex-wrap content-start gap-x-12 gap-y-2 overflow-hidden px-5 pb-6 pt-2 text-[13px] leading-[1.55] [&>*]:w-full [&>*]:flex-none"
+            : "space-y-2 px-5 pb-10 pt-3 text-[15px] leading-[1.65] sm:px-12 sm:pb-14 sm:text-[16px]",
+        )}
+      >
         <Blocks blocks={blocks} depth={0} top={top} topHeading={topHeading} compact={compact} />
       </div>
     </article>

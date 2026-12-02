@@ -13,13 +13,14 @@ export function FeatureCover({
   feature,
   picture,
   className = "aspect-[16/10]",
-  contain = false,
+  contain = true,
 }: {
   feature?: Pick<Feature, "visual" | "art">;
   picture?: { width: number; node: ReactNode };
   /** The frame's size; 16:10 unless the card sets its own (the features index lets covers grow). */
   className?: string;
-  /** Fit the whole picture in the frame instead of cropping its bottom (ScaledPreview `contain`). */
+  /** Fit the whole picture in the frame instead of cropping it (ScaledPreview `contain`); on by default, since a
+   * cropped picture cuts text off (owner, 2026-12-02). */
   contain?: boolean;
 }) {
   const cover = picture ?? (feature ? coverPicture(feature.visual, feature.art) : null);

@@ -57,9 +57,9 @@ export function DownloadRow({ manifest, platform, arch, product, kind }: { manif
         )}
       </div>
       {file ? (
-        <div className="mt-3 flex items-center gap-2 border-t mk-hair pt-2.5">
+        <div className="mt-3 flex items-start gap-2 border-t mk-hair pt-2.5">
           <span className="flex-none mk-text-label text-muted">SHA-256</span>
-          <code title={file.sha256} className="min-w-0 flex-1 truncate font-mono mk-text-caption text-ink">
+          <code title={file.sha256} className="min-w-0 flex-1 break-all font-mono mk-text-caption text-ink">
             {file.sha256}
           </code>
           <CopyButton text={file.sha256} label={`SHA-256 of ${file.name}`} />

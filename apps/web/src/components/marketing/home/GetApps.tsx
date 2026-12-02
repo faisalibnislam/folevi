@@ -48,7 +48,7 @@ function Note({ note }: { note: MiniNote }) {
 /** A Mac window: traffic lights over a note. */
 export function MacPicture() {
   return (
-    <div className="mk-card mx-auto flex h-[196px] w-full max-w-[300px] flex-col overflow-hidden">
+    <div className="mk-card mx-auto flex h-[228px] w-full max-w-[300px] flex-col overflow-hidden">
       <div className="flex h-7 flex-none items-center gap-1.5 px-3">
         <span className="size-2.5 rounded-chip bg-[#ff5f57]" />
         <span className="size-2.5 rounded-chip bg-[#febc2e]" />
@@ -65,7 +65,9 @@ export function MacPicture() {
 export function HeroApps() {
   return (
     <section id="apps" aria-labelledby="apps-title" className="mk-hero-apps scroll-mt-20">
-      <DeviceShowcase />
+      <div className="mk-hero-overlap">
+        <DeviceShowcase />
+      </div>
       <div className="mt-12">
         <h2 id="apps-title" className="mk-text-h2">
           Free on Mac, iPhone and iPad.

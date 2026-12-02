@@ -144,7 +144,7 @@ export function AudioDemo() {
             {playing ? <Pause size={15} className="fill-current" /> : <Play size={15} className="ml-0.5 fill-current" />}
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate mk-ui-13 font-medium">{NAME}</p>
+            <p className="break-words mk-ui-13 font-medium">{NAME}</p>
             <div className="mt-1.5 flex items-center gap-2.5">
               <div
                 role="slider"

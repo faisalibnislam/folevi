@@ -262,7 +262,7 @@ export function TodosPicture() {
               <span className="grid size-[15px] flex-none place-items-center rounded-tiny bg-(--color-heading) text-(--color-canvas)">
                 <Check size={11} strokeWidth={2.5} />
               </span>
-              <span className="min-w-0 flex-1 truncate mk-ui-13 text-ink">{what}</span>
+              <span className="min-w-0 flex-1 mk-ui-13 text-ink">{what}</span>
               <span className="flex-none rounded-tiny bg-(--color-accent-soft) px-1 mk-ui-12 font-medium text-(--color-heading)">@{who}</span>
               <span className="flex w-14 flex-none items-center justify-end gap-1 mk-ui-11 text-muted">
                 <CalendarDays size={11} /> {when}

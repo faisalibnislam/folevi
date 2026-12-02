@@ -46,7 +46,7 @@ export function PalettePicture() {
               <FileText size={16} className="mt-0.5 flex-none text-muted" />
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-(--color-heading)">{row.title}</p>
-                <p className="mt-0.5 line-clamp-2 mk-ui-12 leading-snug text-muted">{row.snippet}</p>
+                <p className="mt-0.5 mk-ui-12 leading-snug text-muted">{row.snippet}</p>
               </div>
               {row.on ? <ArrowRight size={14} className="mt-1 text-muted" /> : null}
             </div>
@@ -135,9 +135,12 @@ export function CalendarPicture() {
                   </span>
                   <div className="mt-1 space-y-0.5">
                     {(d.pills ?? []).slice(0, 3).map((p) => (
-                      <p key={p.text} className={cx("truncate rounded-tiny bg-(--glass-hover) px-1 py-px mk-ui-11", p.done ? "text-faint line-through" : "text-ink")}>
-                        {p.time ? <span className="tabular-nums text-muted">{p.time} </span> : null}
-                        {p.text}
+                      // On a phone the days are too narrow for words: each task is a short bar, as a phone's month view draws it.
+                      <p key={p.text} className={cx("h-1.5 rounded-tiny bg-(--color-line-strong) sm:h-auto sm:bg-(--glass-hover) sm:px-1 sm:py-px mk-ui-11", p.done ? "text-faint line-through" : "text-ink")}>
+                        <span className="hidden sm:inline">
+                          {p.time ? <span className="tabular-nums text-muted">{p.time} </span> : null}
+                          {p.text}
+                        </span>
                       </p>
                     ))}
                   </div>

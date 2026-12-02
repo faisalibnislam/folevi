@@ -40,24 +40,13 @@ const PHONE_W = 402;
 const PHONE_H = 874;
 const IOS_FONT = "-apple-system, 'SF Pro Text', system-ui, sans-serif";
 
-/** The iPhone's status bar (the app leaves its 62 points free): the time, the Dynamic Island, signal, Wi-Fi, battery. */
+/** The iPhone's status bar, kept simple (owner, 2026-12-02: no Dynamic Island): just the time. */
 function StatusBar() {
   return (
     <div className="absolute inset-x-0 top-0 h-[62px] text-black">
       <span className="absolute text-[17px] font-semibold tracking-[-0.01em]" style={{ left: 50, top: 21, fontFamily: IOS_FONT }}>
         9:41
       </span>
-      <span className="absolute h-[37px] w-[126px] rounded-chip bg-black" style={{ left: 138, top: 11 }} />
-      <svg className="absolute" style={{ right: 26, top: 26 }} width="78" height="13" viewBox="0 0 78 13" aria-hidden="true">
-        <rect x="0" y="9" width="3" height="4" rx="1" fill="currentColor" />
-        <rect x="4.5" y="6.5" width="3" height="6.5" rx="1" fill="currentColor" />
-        <rect x="9" y="4" width="3" height="9" rx="1" fill="currentColor" />
-        <rect x="13.5" y="1" width="3" height="12" rx="1" fill="currentColor" />
-        <path d="M30.5 3.2a9.6 9.6 0 0 1 12.9 0l1.2-1.2a11.3 11.3 0 0 0-15.3 0Zm2.4 2.4a6.2 6.2 0 0 1 8.1 0l1.2-1.2a7.9 7.9 0 0 0-10.5 0Zm2.4 2.4a2.8 2.8 0 0 1 3.3 0L37 10.4Z" fill="currentColor" />
-        <rect x="50.5" y="0.5" width="24" height="12" rx="3.8" fill="none" stroke="currentColor" strokeOpacity=".4" />
-        <rect x="52.5" y="2.5" width="20" height="8" rx="2.2" fill="currentColor" />
-        <path d="M76 4.5v4a2.2 2.2 0 0 0 0-4Z" fill="currentColor" fillOpacity=".45" />
-      </svg>
     </div>
   );
 }
@@ -293,7 +282,7 @@ export function DeviceShowcase() {
           </div>
         </div>
       </div>
-      <div role="tablist" aria-label="What the apps can do" className="mx-auto mt-6 flex max-w-full flex-wrap justify-center gap-1.5">
+      <div role="tablist" aria-label="What the apps can do" className="mx-auto mt-6 flex w-full max-w-[1060px] flex-wrap gap-1.5">
         {CHAPTERS.map((ch, i) => (
           <button
             key={ch.id}
@@ -302,7 +291,7 @@ export function DeviceShowcase() {
             aria-selected={i === chapter}
             onClick={() => go(i)}
             className={cx(
-              "relative flex items-center gap-1.5 overflow-hidden rounded-chip px-3.5 py-2 text-[13px] font-medium transition-colors",
+              "relative flex min-h-11 flex-auto items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-chip px-3.5 py-2 mk-text-small font-medium transition-colors",
               i === chapter ? "bg-(--color-heading) text-(--color-canvas)" : "bg-(--color-surface-sunken) text-muted hover:bg-(--glass-hover) hover:text-(--color-heading)",
             )}
           >

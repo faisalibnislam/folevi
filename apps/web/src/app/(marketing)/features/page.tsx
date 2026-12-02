@@ -41,7 +41,7 @@ function MacCover() {
 }
 
 /** The Mac app isn't a feature page; it has its own page at /mac. */
-const MAC = { slug: "mac", href: "/mac", name: "Mac app", summary: "Free, with a menu bar quick note, Spotlight and Shortcuts." };
+const MAC = { slug: "mac", href: "/mac", name: "Mac app", summary: "Free, with a menu bar note and Shortcuts." };
 
 /**
  * The index's groups, in the order a visitor scans them. Each group shows a picture from its first page (or the
@@ -53,9 +53,9 @@ const GROUPS: Group[] = [
     id: "writing",
     name: "Writing",
     lede: "Every line is a block, from to-dos to charts.",
-    slugs: ["blocks", "rich-blocks", "flowcharts", "whiteboard", "audio-recordings", "spell-check", "note-themes", "templates", "version-history"],
+    slugs: ["blocks", "rich-blocks", "flowcharts", "whiteboard", "audio-recordings", "spell-check", "note-themes"],
   },
-  { id: "organizing", name: "Organizing", lede: "Folders, links and a map of how notes connect.", slugs: ["folders", "search", "linked-notes", "foli-dna"] },
+  { id: "organizing", name: "Organizing", lede: "Folders, links, templates and every saved version.", slugs: ["folders", "search", "linked-notes", "foli-dna", "templates", "version-history"] },
   { id: "split-view", name: "Split view and tabs", lede: "Several notes at once, or one note as slides.", slugs: ["split-view-and-tabs", "presentations"] },
   { id: "databases", name: "Databases", lede: "Rows that are pages, shown four ways.", slugs: ["databases"] },
   { id: "tasks", name: "Tasks and calendar", lede: "To-dos from any note, on one list and one calendar.", slugs: ["tasks", "recurring-tasks", "calendar"] },
@@ -79,21 +79,24 @@ function GroupCard({ group, entries, wide = false }: { group: Group; entries: En
   const lead = entries[0];
   const leadFeature = FEATURES.find((f) => f.slug === lead?.slug);
   let cover: ReactNode = null;
-  if (lead?.slug === "mac") cover = <FeatureCover picture={{ width: 1000, node: <MacCover /> }} className="aspect-[16/9]" />;
-  else if (leadFeature) cover = <FeatureCover feature={leadFeature} className="aspect-[16/9]" />;
+  // In a row of two, the card with the shorter list lets its cover grow, so both cards end level with no blank
+  // space under the list (owner, 2026-12-02). The cover is at least 16:9 and takes whatever height is left.
+  const coverClass = wide ? "aspect-[16/9]" : "aspect-[16/9] flex-1";
+  if (lead?.slug === "mac") cover = <FeatureCover picture={{ width: 1000, node: <MacCover /> }} className={coverClass} />;
+  else if (leadFeature) cover = <FeatureCover feature={leadFeature} className={coverClass} />;
   return (
     <section
       id={group.id}
       aria-labelledby={`${group.id}-title`}
       className={cx("mk-box fi-group flex scroll-mt-8 flex-col overflow-hidden", wide && "md:col-span-2 md:flex-row")}
     >
-      {cover ? <div className={cx("border-b mk-hair", wide && "md:w-1/2 md:flex-none md:self-center md:border-b-0")}>{cover}</div> : null}
-      <div className="flex flex-1 flex-col px-5 pb-4 pt-6 sm:px-7">
+      {cover ? <div className={cx("border-b mk-hair", wide ? "md:w-1/2 md:flex-none md:self-center md:border-b-0" : "flex flex-1 flex-col")}>{cover}</div> : null}
+      <div className={cx("flex flex-col px-5 pb-4 pt-6 sm:px-7", wide && "flex-1")}>
         <h2 id={`${group.id}-title`} className="mk-text-h3">
           {group.name}
         </h2>
         <p className="mk-text-body mt-1.5 text-muted">{group.lede}</p>
-        <ul className="mt-4 -mx-2 flex-1">
+        <ul className="mt-4 -mx-2">
           {entries.map((entry) => (
             <li key={entry.slug}>
               <Link href={entry.href} className="fi-row group flex min-h-11 items-start gap-3.5 rounded-control px-2 py-2.5">

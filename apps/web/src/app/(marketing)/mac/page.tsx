@@ -77,7 +77,7 @@ export default function MacPage() {
               chrome="mac"
               active={null}
               label="Folevi for Mac: the sidebar with Home, Drafts, Tasks and folders, and a note called Reading list open in a tab."
-              className="mt-4 h-[420px] sm:mt-6 sm:h-[560px]"
+              className="mt-4 h-[420px] sm:mt-6 sm:h-[580px]"
             />
           </div>
         </Card>

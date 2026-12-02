@@ -93,7 +93,7 @@ export function EncryptionPicture() {
                 {l.current ? <span className="size-1.5 rounded-tiny bg-(--color-surface)" /> : null}
               </span>
               <span className="flex-none text-muted">{l.icon}</span>
-              <span className="min-w-0 flex-1 truncate font-medium text-(--color-heading)">{l.title}</span>
+              <span className="min-w-0 flex-1 font-medium text-(--color-heading)">{l.title}</span>
               {l.current ? <span className="flex-none rounded-chip bg-(--color-surface-sunken) px-1.5 py-0.5 mk-ui-11 font-medium">Current</span> : null}
             </li>
           ))}
@@ -134,15 +134,15 @@ export function VaultHealthPicture() {
         <ShieldCheck size={15} className="flex-none text-(--color-heading)" />
         <span className="min-w-0 flex-1">
           <span className="block font-semibold text-(--color-heading)">Vault</span>
-          <span className="block truncate mk-ui-11 text-muted">Open on this device · locks after 5 idle minutes</span>
+          <span className="block mk-ui-11 text-muted">Open on this device · locks after 5 idle minutes</span>
         </span>
         <span className="mk-btn mk-btn-primary h-7 flex-none gap-1 px-2.5 mk-ui-12">
           <Lock size={12} /> Lock
         </span>
       </div>
-      <div className="flex gap-1 overflow-hidden border-b border-(--color-line) px-3 py-2 mk-ui-12">
-        <span className="truncate rounded-chip px-2 py-1 text-muted">Files &amp; Notes</span>
-        <span className="truncate rounded-chip px-2 py-1 text-muted">Passwords &amp; Credentials</span>
+      <div className="flex flex-wrap gap-1 border-b border-(--color-line) px-3 py-2 mk-ui-12">
+        <span className="whitespace-nowrap rounded-chip px-2 py-1 text-muted">Files &amp; Notes</span>
+        <span className="whitespace-nowrap rounded-chip px-2 py-1 text-muted">Passwords &amp; Credentials</span>
         <span className="flex flex-none items-center gap-1 rounded-chip bg-(--color-surface-sunken) px-2 py-1 font-medium text-(--color-heading)">
           <HeartPulse size={12} /> Health
         </span>
@@ -309,8 +309,8 @@ export function PeoplePicture() {
     >
       <DialogHead title="Share “Trip plan”" />
       <div className="px-4 pb-4 pt-3">
-        <div className="flex gap-1.5">
-          <span className="min-w-0 flex-1 truncate rounded-control border border-(--color-line) px-2.5 py-1.5 text-faint">name@example.com</span>
+        <div className="flex flex-wrap gap-1.5">
+          <span className="min-w-0 flex-1 basis-full rounded-control border border-(--color-line) px-2.5 py-1.5 text-faint sm:basis-0">name@example.com</span>
           <span className="flex-none rounded-control border border-(--color-line) px-2.5 py-1.5">Can view</span>
           <span className="mk-btn mk-btn-primary h-auto flex-none px-3 py-1.5 mk-ui-13">Share</span>
         </div>

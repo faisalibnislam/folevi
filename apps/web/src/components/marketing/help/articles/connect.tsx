@@ -146,12 +146,13 @@ export const connectArticles: DocArticle[] = [
         </ol>
         <p>Scopes: <code>notes:read</code>, <code>notes:write</code>, <code>tasks:read</code>, <code>tasks:write</code>. You can have up to 20 tokens. Revoke one and it stops at once.</p>
         <h2 id="requests">Send requests</h2>
+        <p>Put your token in a <code>FOLEVI_TOKEN</code> environment variable, then send requests with it:</p>
         <pre>
           <code>{`curl "https://app.folevi.com/api/v1/notes?q=roadmap&limit=5" \\
-  -H "Authorization: Bearer YOUR_TOKEN"
+  -H "Authorization: Bearer $FOLEVI_TOKEN"
 
 curl https://app.folevi.com/api/v1/tasks \\
-  -H "Authorization: Bearer YOUR_TOKEN" \\
+  -H "Authorization: Bearer $FOLEVI_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"text": "Call the venue", "dueDate": "2026-12-20", "priority": "high"}'`}</code>
         </pre>

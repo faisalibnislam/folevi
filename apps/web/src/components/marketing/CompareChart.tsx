@@ -3,6 +3,8 @@ import { Check, Minus, X } from "lucide-react";
 import { PRICES, formatPrice } from "@/lib/plans";
 import { COMPARE_CHECKED, COMPARE_LAST_CHECKED, COMPETITORS, comparePath } from "./content/compare";
 import { SYNC_PLACES, SyncMark } from "./SyncMarks";
+import { CompetitorLogo } from "./CompetitorLogos";
+import { FoleviLogo } from "@/components/brand/FoleviMark";
 import { formatDay } from "./site";
 import { cx } from "./ui";
 import { Sticker } from "./fun";
@@ -202,7 +204,7 @@ export function CompareChart() {
             </th>
             <th scope="col" className={cx("w-[200px] px-4 pb-3.5 pt-5 mk-text-label text-(--color-heading)", us)}>
               <span className="flex items-center gap-2.5">
-                Folevi
+                <FoleviLogo height={24} className="flex-none text-(--color-heading)" />
                 <span aria-hidden="true">
                   <Sticker tone="violet" rotate={-6} className="px-2.5 py-1 mk-text-label">
                     That’s us
@@ -211,9 +213,9 @@ export function CompareChart() {
               </span>
             </th>
             {COMPETITORS.map((x) => (
-              <th key={x.slug} scope="col" className="min-w-[150px] px-4 py-3.5 mk-text-label text-(--color-heading)">
-                <Link href={comparePath(x.slug)} className="mk-link">
-                  {x.name}
+              <th key={x.slug} scope="col" className="min-w-[150px] px-4 pb-3.5 pt-5 align-middle">
+                <Link href={comparePath(x.slug)} className="inline-flex rounded-chip hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--color-focus)">
+                  <CompetitorLogo slug={x.slug} height={22} textClassName="mk-text-small" />
                 </Link>
               </th>
             ))}

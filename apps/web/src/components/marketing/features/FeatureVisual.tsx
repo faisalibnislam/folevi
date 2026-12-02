@@ -457,7 +457,7 @@ function SharePanel() {
           <div className="mt-3 flex items-center gap-3 rounded-chip border border-(--color-line) px-3 py-2">
             <span className="min-w-0 flex-1">
               <span className="block truncate font-mono mk-ui-12 text-ink">…/s/k3Jd••••••••</span>
-              <span className="block truncate mk-ui-12 text-muted">Expires 12 Oct · Password protected · 4 views</span>
+              <span className="block mk-ui-12 text-muted">Expires 12 Oct · Password protected · 4 views</span>
             </span>
             <span className="flex-none mk-ui-12 font-medium text-coral-ink">Revoke</span>
           </div>
@@ -541,7 +541,7 @@ function TemplateTrio() {
   return (
     <div role="img" aria-label="Three built-in templates as new pages: Meeting Notes, Weekly Reset and Travel Plan." className="grid gap-4 md:grid-cols-3">
       {picks.map((t, i) => (
-        <div key={t.key} aria-hidden="true" className={cx("h-[340px] overflow-hidden rounded-control [mask-image:linear-gradient(black_80%,transparent)]", i === 2 && "hidden md:block")}>
+        <div key={t.key} aria-hidden="true" className={cx("h-[340px] overflow-hidden rounded-control", i === 2 && "hidden md:block")}>
           <TemplateSheet blocks={t.blocks} title={t.name} compact topHeading={3} className="h-full" />
         </div>
       ))}

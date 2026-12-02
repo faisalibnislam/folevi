@@ -139,7 +139,7 @@ export function EditDemo({ compact = false }: { compact?: boolean } = {}) {
       {open ? (
         <div className="mk-app-pop mk-appear relative z-10 -mt-3 ml-4 overflow-hidden rounded-panel mk-ui-13 sm:ml-10">
           {compact ? null : (
-            <p className="truncate border-b border-(--color-line) px-3.5 py-2 mk-ui-12 text-muted">
+            <p className="border-b border-(--color-line) px-3.5 py-2 mk-ui-12 text-muted">
               <span className="font-semibold">Editing:</span> “{text}”
             </p>
           )}
@@ -163,7 +163,7 @@ export function EditDemo({ compact = false }: { compact?: boolean } = {}) {
           ) : null}
           <div className="flex items-center gap-2 px-3 py-2.5">
             <AiIcon size={16} className="flex-none text-[var(--mk-violet)]" />
-            <span className="min-w-0 flex-1 truncate mk-ui-13 text-faint">{phase.kind === "result" ? "Tell Foli AI what to change… (⏎ to accept)" : "Ask Foli AI to edit the selected text…"}</span>
+            <span className="min-w-0 flex-1 mk-ui-13 text-faint">{phase.kind === "result" ? "Tell Foli AI what to change… (⏎ to accept)" : "Ask Foli AI to edit the selected text…"}</span>
             <button
               type="button"
               aria-label="Close"

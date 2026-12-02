@@ -966,8 +966,10 @@ button.mk-check[data-checked="true"]:hover { filter: brightness(1.1); }
   position: relative;
   isolation: isolate;
   display: flex;
-  align-items: flex-end;
-  min-height: 248px;
+  /* The title sits at the top; the cover runs on below it so the showcase can overlap its lower part
+     (owner, 2026-12-02: title at the top, the screenshot over the bottom of the hero image). */
+  align-items: flex-start;
+  min-height: 330px;
   padding: 72px 20px 24px;
   overflow: hidden;
   border-radius: inherit;
@@ -1121,7 +1123,7 @@ button.mk-check[data-checked="true"]:hover { filter: brightness(1.1); }
 .mk-hero-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--color-surface-raised), 0 0 0 4px var(--color-heading); }
 
 @media (min-width: 640px) {
-  .mk-hero-cover { min-height: 300px; padding: 96px 40px 30px; }
+  .mk-hero-cover { min-height: 440px; padding: 88px 40px 30px; }
   .mk-hero-title { max-width: 24ch; font-size: clamp(44px, 6.4vw, 64px); }
   .mk-hero-body { padding: 26px 40px 8px; }
   .mk-hero-actions { padding-inline: 40px; border-radius: var(--radius-panel); }
@@ -1129,7 +1131,7 @@ button.mk-check[data-checked="true"]:hover { filter: brightness(1.1); }
   .mk-hero-swatch { width: 36px; height: 36px; }
 }
 @media (min-width: 1024px) {
-  .mk-hero-cover { min-height: 380px; padding-inline: 56px; }
+  .mk-hero-cover { min-height: 560px; padding-inline: 56px; }
   .mk-hero-title { font-size: clamp(56px, 5.4vw, 72px); }
   .mk-hero-body { padding-inline: 56px; }
   .mk-hero-actions { padding-inline: 56px; }
@@ -1200,6 +1202,8 @@ button.mk-check[data-checked="true"]:hover { filter: brightness(1.1); }
   color: var(--color-code-ink);
   border-radius: var(--radius-tiny);
   padding: 0.12em 0.4em;
+  /* A long address or path wraps on a phone instead of running past the column. */
+  overflow-wrap: anywhere;
 }
 /* Code blocks: one well (the inline code's colours), scrolling sideways instead of running past the card. */
 .mk-prose pre {
@@ -1502,9 +1506,13 @@ button.mk-check[data-checked="true"]:hover { filter: brightness(1.1); }
 }
 
 /* The apps inside the hero note (home/GetApps.tsx HeroApps): the body's insets, on the note's paper. */
-.mk-hero-apps { padding: 28px 20px 32px; }
-@media (min-width: 640px) { .mk-hero-apps { padding: 36px 40px 44px; } }
-@media (min-width: 1024px) { .mk-hero-apps { padding: 40px 56px 56px; } }
+.mk-hero-apps { padding: 0 20px 32px; }
+@media (min-width: 640px) { .mk-hero-apps { padding: 0 40px 44px; } }
+@media (min-width: 1024px) { .mk-hero-apps { padding: 0 56px 56px; } }
+/* The showcase rides up over the cover's lower part, in front of the art. */
+.mk-hero-overlap { position: relative; z-index: 1; margin-top: -110px; }
+@media (min-width: 640px) { .mk-hero-overlap { margin-top: -190px; } }
+@media (min-width: 1024px) { .mk-hero-overlap { margin-top: -260px; } }
 
 /* The home page's showcase (home/DeviceShowcase.tsx): a Mac window and an iPhone around captured frames, with
    the devices' own corners (an iPhone's are about 14% of its width). */

@@ -9,6 +9,11 @@ import { PRIVACY_POSTS } from "../blog/privacy";
 import { SERVER_POSTS } from "../blog/server";
 import { SYNC_POSTS } from "../blog/sync";
 import { WORK_POSTS } from "../blog/work";
+import { AiCreditsPicture, FeaturePiece, FoliAiCard, ImportPicture, Shot, WhereNotesLive, thumb } from "../blog/pictures";
+import { LockPicture } from "../features/NewPictures";
+import { MeetingPicture, TodosPicture } from "../foli/pictures";
+import { TitleDemo } from "../demos/TitleDemo";
+import { PhoneWidgetsMock, TaskList } from "../help/figures";
 
 export { BLOG_AUTHOR, type BlogPost } from "../blog/shared";
 
@@ -33,6 +38,7 @@ const FIRST_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Apps", "Privacy"],
     related: ["how-offline-first-notes-work", "moving-your-notes-into-folevi"],
+    thumbnail: thumb("art-13", 560, () => <PhoneWidgetsMock />),
     // The apps' "Keep notes on my devices" mode: packages/local-store, components/app/LibrarySetup.tsx,
     // native-kit WebGates.swift (the places) and the Foli AI setup screens. Requirements: site.ts.
     body: () => (
@@ -48,6 +54,9 @@ const FIRST_POSTS: BlogPost[] = [
         <p>
           The iPhone and iPad app is a native app, built for each screen. On the iPad, Foli DNA, the map of your linked notes, is drawn right on the screen, and the iPhone has its own view of it. Both have the Folevi basics: checklists with due dates, note themes, links between notes and search.
         </p>
+        <Shot art="art-01" motion="rise">
+          <LockPicture />
+        </Shot>
         <p>
           You can lock the app with Face ID or Touch ID, so the notes stay private even when someone borrows your phone.
         </p>
@@ -60,6 +69,9 @@ const FIRST_POSTS: BlogPost[] = [
           <li><strong>Any folder</strong> the Files app offers, such as one in OneDrive.</li>
           <li><strong>This device only</strong>, if you’d rather nothing left it. You can turn on sync later.</li>
         </ul>
+        <Shot art="art-13" motion="pick" label="Where should your notes live? Keep notes on my devices is chosen, then Sync with iCloud among the five places a library can live.">
+          <WhereNotesLive />
+        </Shot>
         <p>
           A library is a folder of files: one file for each note, and a small index beside them. Your own cloud keeps the copies in step, and Folevi merges changes from two devices. Folevi’s servers never see these notes. If you stop using Folevi one day, the folder is still there.
         </p>
@@ -106,6 +118,7 @@ const FIRST_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Sync", "Offline"],
     related: ["moving-your-notes-into-folevi", "meeting-notes-that-turn-into-tasks"],
+    thumbnail: thumb("art-13", 640, () => <FeaturePiece visual="offline" art="art-13" />),
     // docs/SYNC_PROTOCOL.md, apps/web/src/components/app/SyncStatus.tsx, components/doc/DocumentView.tsx (conflicts).
     body: () => (
       <>
@@ -138,6 +151,9 @@ const FIRST_POSTS: BlogPost[] = [
             ["Not saved", "The server turned a change down, or you need to sign in again. Open the status for the details and a retry button."],
           ]}
         />
+        <Shot art="art-13" motion="list">
+          <FeaturePiece visual="offline" art="art-13" />
+        </Shot>
         <p>
           The rule we care most about is the first one: Folevi shows Saved only after the server has confirmed every change on the page, including the sentence you are still typing. Any other status means some of your work is only on this device for now, and the status tells you why. Open it to see which pages still have changes waiting.
         </p>
@@ -195,6 +211,7 @@ const FIRST_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Plans", "AI", "Privacy"],
     related: ["what-an-ai-credit-is", "how-offline-first-notes-work"],
+    thumbnail: thumb("art-49", 560, () => <FoliAiCard />),
     // A post about Core before the 2026-11-27 prices (docs/PRICING_PLAN.md). Its numbers are the old ones on
     // purpose, written out instead of read from the plan catalog, which now holds the new prices. The note at the
     // top says what changed (convex/lib/credits.ts aiBlockedIn, profiles.aiEnabled, workspaces.aiDisabled).
@@ -216,6 +233,9 @@ const FIRST_POSTS: BlogPost[] = [
         <p>
           On Core, the server refuses every AI request from a Core Personal or a Core workspace, whoever sends it: the owner, a member or a guest. The app also hides every AI entry point there, so you won’t see Ask Foli AI, the <Kbd>⌘J</Kbd> writing menu or Catch me up. The server check is the one that counts, because it holds even if an older copy of the app, or a script, tried to call the AI.
         </p>
+        <Shot art="art-49" motion="settings" label="The Foli AI card in Settings, with its switch turned off.">
+          <FoliAiCard />
+        </Shot>
         <p>Core also covers the edges:</p>
         <ul>
           <li>Pages in a Core space are never sent to AI from anywhere else, so someone on another plan who can open them still can’t have the AI read them.</li>
@@ -270,6 +290,7 @@ const FIRST_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["AI", "Plans"],
     related: ["why-folevi-has-a-plan-with-no-ai", "meeting-notes-that-turn-into-tasks"],
+    thumbnail: thumb("art-49", 560, () => <AiCreditsPicture />),
     // docs/BILLING.md (AI credits), convex/lib/credits.ts, convex/lib/plans.ts.
     body: () => (
       <>
@@ -281,6 +302,9 @@ const FIRST_POSTS: BlogPost[] = [
         <p>
           Foli AI runs on AI models from Google, OpenAI and Anthropic, and each provider charges by the token. A token is a short piece of a word, and the provider charges for the tokens sent to the model and the tokens it writes back. After each request, Folevi reads the token counts the provider reports, prices them at that provider’s rates and rounds up to whole cents. A request that costs a third of a cent uses 1 credit. One that costs 2.1 cents uses 3.
         </p>
+        <Shot art="art-49" motion="rise">
+          <TitleDemo />
+        </Shot>
         <p>
           Every request uses at least 1 credit. Short jobs, such as suggesting a title, fixing spelling or rewriting up to about 1,500 characters, go to a smaller, cheaper model, so they usually cost 1.
         </p>
@@ -315,6 +339,9 @@ const FIRST_POSTS: BlogPost[] = [
             The {TRIAL_DAYS}-day trial for new accounts: {TRIAL_CREDITS} credits for the whole trial.
           </li>
         </ul>
+        <Shot art="art-49" motion="rise" label="Settings, Plan and billing: the AI credits tile with the credits left this month and when they reset.">
+          <AiCreditsPicture />
+        </Shot>
         <p>
           Paid plans reset each month of the billing period, including yearly plans, and Free resets on the first of each calendar month (UTC). Monthly credits don’t carry over. In terms of work, {MONTHLY_CREDITS.pro} credits is about {MONTHLY_CREDITS.pro} paragraph rewrites, or about {Math.round(MONTHLY_CREDITS.pro / 3)} questions to Foli AI at 3 credits each. Settings → Plan & billing shows how many credits you have left and the day they reset.
         </p>
@@ -360,6 +387,7 @@ const FIRST_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Tasks", "Templates"],
     related: ["what-an-ai-credit-is", "how-offline-first-notes-work"],
+    thumbnail: thumb("art-30", 520, () => <MeetingPicture />),
     // convex/lib/templates.ts (meeting-notes), components/editor/EditorMenus.tsx (TaskDetails, ⌘⇧D),
     // components/views/HelpView.tsx (shortcuts), content/docs.tsx (task views).
     body: () => (
@@ -421,6 +449,9 @@ const FIRST_POSTS: BlogPost[] = [
           </li>
           <li>The calendar shows dated tasks by day.</li>
         </ul>
+        <Shot art="art-41" motion="rise" label="Today, with a task due today, one overdue and one done.">
+          <TaskList tasks={[{ text: "Send the venue shortlist", due: "Today" }, { text: "Book the photographer", due: "Yesterday" }, { text: "Draft the invite list", done: true }]} />
+        </Shot>
         <p>
           A task in Today and the to-do in the meeting notes are the same thing, so ticking it off in one place ticks it off in the other. When you open last week’s notes, you can see which follow-ups got done.
         </p>
@@ -439,6 +470,9 @@ const FIRST_POSTS: BlogPost[] = [
         <p>
           If you took notes as paragraphs, Foli AI can pull out the follow-ups. Open the AI on the note and choose <strong>Find action items</strong>. It lists the follow-ups and decisions it finds as to-dos, which you can date like any other. This uses AI credits, or your own AI key. <Link href="/blog/what-an-ai-credit-is">What an AI credit is</Link> explains the cost.
         </p>
+        <Shot art="art-30" motion="rise">
+          <TodosPicture />
+        </Shot>
 
         <h2 id="own">Make it your own</h2>
         <p>
@@ -460,6 +494,7 @@ const FIRST_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Import", "Export"],
     related: ["switch-from-notion-evernote-apple-notes-obsidian", "how-offline-first-notes-work"],
+    thumbnail: thumb("art-09", 780, () => <FeaturePiece visual="export" art="art-09" />),
     // packages/editor-schema/src/markdown.ts (markdownToBlocks), components/doc/importBundle.ts,
     // components/views/settings/DataSection.tsx (the formats and Apple Notes), convex/imports.ts.
     body: () => (
@@ -477,6 +512,9 @@ const FIRST_POSTS: BlogPost[] = [
           <li>Word documents (.docx), web pages (.html) and spreadsheets (.csv, as tables).</li>
           <li>Apple Notes, in the Mac app: choose Import from Apple Notes.</li>
         </ul>
+        <Shot art="art-09" motion="list" label="Settings, Import and export: Choose files, Import a folder and Import from Apple Notes, with 3 imported pages listed as they arrive.">
+          <ImportPicture />
+        </Shot>
         <p>
           Each file becomes a page in the space you’re in: your Personal or a workspace. If a Markdown file starts with front matter that has a title, Folevi uses it; otherwise the page takes the file name. A folder or ZIP keeps its subfolders. <Link href="/blog/switch-from-notion-evernote-apple-notes-obsidian">Switching from Notion, Evernote, Apple Notes or Obsidian</Link> has the steps for each app.
         </p>

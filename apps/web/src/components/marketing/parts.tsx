@@ -25,7 +25,7 @@ export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: 
             return (
               <li key={item.path} className="flex min-w-0 items-center gap-0.5">
                 {last ? (
-                  <span aria-current="page" className="truncate px-1.5 text-ink">
+                  <span aria-current="page" className="px-1.5 text-ink">
                     {item.name}
                   </span>
                 ) : (

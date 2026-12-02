@@ -24,7 +24,7 @@ export function Tile({
 }) {
   return (
     <li className={cx("flex min-w-0 flex-col", wide && "md:col-span-2")}>
-      <div className="mk-stage flex flex-1 items-center px-3 py-6 sm:px-6 sm:py-8" style={{ ["--stage-art" as string]: artThumb(artById(art)) }}>
+      <div className="mk-stage flex flex-1 items-center px-4 py-9 sm:px-6 sm:py-10" style={{ ["--stage-art" as string]: artThumb(artById(art)) }}>
         <div className="w-full">{picture}</div>
       </div>
       <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">

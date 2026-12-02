@@ -1,6 +1,11 @@
 // Shared (server + client): which stationery look a note's card takes (DocumentCard.tsx, the native
 // WebNoteCard, and shared links' preview image).
 
+/** Aspect ratio of a note card (a portrait notebook). Kept here, outside the client-only DocumentCard.tsx, so a
+ * server component (the site's Folders replica, through FolderCardArt) gets the class string and not a client
+ * reference. */
+export const NOTE_CARD_ASPECT = "aspect-[25/27]";
+
 /**
  * How a note's card looks, chosen from what the note is (the first that fits): bookmarked, a ribbon; pages
  * inside, sheets fanned behind; tabs, a tab divider; mostly attachments, a pocket; mostly a canvas, graph paper;

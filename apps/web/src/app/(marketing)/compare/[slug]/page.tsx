@@ -8,6 +8,8 @@ import { FaqSection, LinkCard, SignUpPanel } from "@/components/marketing/parts"
 import { JsonLd, pageMetadata } from "@/components/marketing/seo";
 import { SIGN_UP_URL, absoluteUrl, formatDay } from "@/components/marketing/site";
 import { SyncPlacesRow } from "@/components/marketing/SyncMarks";
+import { CompetitorLogo } from "@/components/marketing/CompetitorLogos";
+import { FoleviLogo } from "@/components/brand/FoleviMark";
 import { ButtonLink, Eyebrow, container, cx } from "@/components/marketing/ui";
 
 export const dynamicParams = false;
@@ -180,6 +182,12 @@ export default async function ComparePage({ params }: Params) {
           ]}
         >
           <Eyebrow>Compare</Eyebrow>
+          {/* The two logos side by side; the h1 below names both, so they are hidden from screen readers. */}
+          <div aria-hidden="true" className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <FoleviLogo height={30} title={null} className="flex-none text-(--color-heading)" />
+            <span className="mk-text-small text-muted">vs</span>
+            <CompetitorLogo slug={competitor.slug} height={28} decorative />
+          </div>
           <h1 className="mk-text-h1 mt-4 max-w-[20ch]">{competitor.h1}</h1>
           <p className="mk-text-lead mt-5 max-w-[62ch]">{competitor.intro}</p>
           <div className="mt-8 flex flex-wrap items-center gap-2.5">

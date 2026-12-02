@@ -287,9 +287,9 @@ export function TabsMock({ tabs, active = 0, pinned }: { tabs: string[]; active?
   return (
     <div className="help-panel flex w-[480px] items-center gap-1 p-1.5 mk-ui-12">
       {tabs.map((t, i) => (
-        <span key={t} className={cx("flex min-w-0 items-center gap-1.5 rounded-small px-2.5 py-1.5", i === active ? "help-row-on" : "text-muted")}>
+        <span key={t} className={cx("flex flex-none items-center gap-1.5 whitespace-nowrap rounded-small px-2.5 py-1.5", i === active ? "help-row-on" : "text-muted")}>
           {i === pinned ? <Ico icon={Pin} size={11} /> : <Ico icon={FileText} size={12} />}
-          <span className="truncate">{t}</span>
+          <span>{t}</span>
         </span>
       ))}
       <span className="ml-auto grid size-6 flex-none place-items-center rounded-small text-muted" title="Show all tabs">
@@ -407,7 +407,7 @@ export function VaultMock() {
         <span className="flex-1 font-semibold text-(--color-heading)">Vault</span>
         <Btn>Lock now</Btn>
       </div>
-      <div className="flex gap-1 overflow-hidden px-2.5 pt-2 mk-ui-11">
+      <div className="flex flex-wrap gap-1 px-2.5 pt-2 mk-ui-11">
         {tabs.map((t, i) => (
           <span key={t} className={cx("whitespace-nowrap rounded-small px-2 py-1", i === 1 ? "help-row-on" : "text-muted")}>
             {t}
@@ -498,7 +498,7 @@ export function ConnectAppsMock({ address = "https://home.folevi.app" }: { addre
           <p>1. Open Folevi on the device.</p>
           <p>2. On the sign-in screen, choose Your own server.</p>
           <p>3. Scan this code, or type the address below.</p>
-          <span className="help-field mt-1 truncate">{address}</span>
+          <span className="help-field mt-1 break-all">{address}</span>
           <span>
             <Btn>
               <Ico icon={Copy} size={12} /> Copy address

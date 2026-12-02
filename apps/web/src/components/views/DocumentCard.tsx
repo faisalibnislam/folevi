@@ -91,10 +91,10 @@ export const NOTE_CARD_LINK =
   "note-card-r block aspect-[25/27] rounded-l-tiny rounded-r-small shadow-[var(--shadow-resting)] outline-none transition-[transform,box-shadow] duration-200 ease-[var(--ease-folio)] hover:-translate-y-0.5 hover:shadow-[var(--shadow-lifted)] group-hover:-translate-y-0.5 group-hover:shadow-[var(--shadow-lifted)] focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
 
 export { noteLook, type CardLook } from "@/lib/cardLook";
-import { noteLook } from "@/lib/cardLook";
+import { NOTE_CARD_ASPECT, noteLook } from "@/lib/cardLook";
 
 /** Aspect ratio of a note card (a portrait notebook), for placeholders that stand in for one. */
-export const NOTE_CARD_ASPECT = "aspect-[25/27]";
+export { NOTE_CARD_ASPECT };
 
 /**
  * A note in the grid, drawn as a binder page: a strip down the left carries the note's artwork (cover,

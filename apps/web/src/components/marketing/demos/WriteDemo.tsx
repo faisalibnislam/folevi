@@ -102,7 +102,7 @@ export function WriteDemo() {
       onKeyDown={take}
       role="group"
       aria-label="A working sample of Find action items. Run it, change the list with the quick changes, then insert it."
-      className="mk-app-pop mx-auto flex h-[470px] max-w-[460px] flex-col overflow-hidden rounded-container mk-ui-13"
+      className="mk-app-pop mx-auto flex h-[560px] max-w-[460px] flex-col overflow-hidden rounded-container mk-ui-13 sm:h-[470px]"
     >
       <div className="px-5 pt-5">
         <p className="mk-display mk-ui-13 text-(--color-heading)">Thursday call</p>

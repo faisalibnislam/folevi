@@ -7,7 +7,8 @@ import {
 import { MoreHorizontal } from "lucide-react";
 import { folderHex } from "@/lib/folderColors";
 import { editedText } from "@/lib/format";
-import { NOTE_CARD_ASPECT, NoteCardFace, type PreviewLine } from "./DocumentCard";
+import { NOTE_CARD_ASPECT } from "@/lib/cardLook";
+import { NoteCardFace, type PreviewLine } from "./DocumentCard";
 
 /*
  * How a folder card looks, shared by the app's FolderCard (the Folders page, Home's Recent folders and a folder

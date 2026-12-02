@@ -8,6 +8,7 @@ import { Breadcrumbs } from "@/components/marketing/parts";
 import { JsonLd, articleLd, faqLd, pageMetadata } from "@/components/marketing/seo";
 import { SUPPORT_EMAIL, formatDay } from "@/components/marketing/site";
 import { Eyebrow, KeepHyphens, container, cx } from "@/components/marketing/ui";
+import { HelpArticleIcon, HelpSectionIcon } from "@/components/marketing/help/icons";
 
 export const dynamicParams = false;
 
@@ -89,7 +90,7 @@ export default async function HelpArticlePage({ params }: Params) {
                     <span className="flex items-center gap-1.5 mk-text-caption text-muted">
                       <Icon name="chevron-left" size={13} /> Previous
                     </span>
-                    <span className="mk-text-small font-semibold text-(--color-heading)">{prev.nav}</span>
+                    <span className="flex items-center gap-2 mk-text-small font-semibold text-(--color-heading)"><HelpArticleIcon slug={prev.slug} size={15} />{prev.nav}</span>
                   </Link>
                 ) : (
                   <span className="hidden sm:block" />
@@ -99,7 +100,7 @@ export default async function HelpArticlePage({ params }: Params) {
                     <span className="flex items-center gap-1.5 mk-text-caption text-muted">
                       Next <Icon name="chevron-right" size={13} />
                     </span>
-                    <span className="mk-text-small font-semibold text-(--color-heading)">{next.nav}</span>
+                    <span className="flex items-center gap-2 mk-text-small font-semibold text-(--color-heading)"><HelpArticleIcon slug={next.slug} size={15} />{next.nav}</span>
                   </Link>
                 ) : null}
               </nav>
@@ -130,7 +131,10 @@ export default async function HelpArticlePage({ params }: Params) {
                   <li key={s.id}>
                     <details open={open} className="group">
                       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-chip px-2.5 mk-text-small font-semibold text-(--color-heading) hover:bg-(--color-surface-sunken) xl:min-h-9 xl:pl-3.5 [&::-webkit-details-marker]:hidden">
-                        {s.title}
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <HelpSectionIcon id={s.id} size={16} tile={false} />
+                          {s.title}
+                        </span>
                         <Icon name="chevron-right" size={13} className="flex-none text-muted transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none" />
                       </summary>
                       <ol className="mb-2 mt-0.5 space-y-0.5 border-l mk-hair xl:ml-3.5">
@@ -142,10 +146,11 @@ export default async function HelpArticlePage({ params }: Params) {
                                 href={docPath(a.slug)}
                                 aria-current={current ? "page" : undefined}
                                 className={cx(
-                                  "-ml-px flex min-h-11 items-center border-l px-3 py-1 mk-text-small leading-snug transition-colors duration-150 hover:text-(--color-heading) xl:min-h-8",
+                                  "-ml-px flex min-h-11 items-center gap-2 border-l px-3 py-1 mk-text-small leading-snug transition-colors duration-150 hover:text-(--color-heading) xl:min-h-8",
                                   current ? "border-(--color-heading) font-semibold text-(--color-heading)" : "border-transparent text-muted hover:border-(--color-heading)",
                                 )}
                               >
+                                <HelpArticleIcon slug={a.slug} size={14} />
                                 {a.nav}
                               </Link>
                             </li>

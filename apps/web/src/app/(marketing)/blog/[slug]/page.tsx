@@ -8,6 +8,7 @@ import { formatDay } from "@/components/marketing/site";
 import { Eyebrow, KeepHyphens, container, cx } from "@/components/marketing/ui";
 import { TIER_NAMES, TRIAL_DAYS, TRIAL_TIER } from "@/lib/plans";
 import { Card, PageFrame } from "@/components/marketing/cards";
+import { ThumbCover } from "@/components/marketing/blog/pictures";
 
 export const dynamicParams = false;
 
@@ -64,6 +65,9 @@ export default async function BlogPostPage({ params }: Params) {
               <Eyebrow>Blog</Eyebrow>
               <h1 className="mk-text-h1 mt-4"><KeepHyphens text={post.title} /></h1>
               <p className="mk-text-lead mt-4">{post.excerpt}</p>
+              <div className="mt-8 overflow-hidden rounded-panel">
+                <ThumbCover thumbnail={post.thumbnail} className="aspect-[2/1]" />
+              </div>
             </header>
             <div className="mk-prose mt-10">{post.body()}</div>
             </div>

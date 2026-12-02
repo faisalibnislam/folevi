@@ -217,7 +217,7 @@ export function ConnectDemo() {
                       <span className="flex items-center gap-1.5 font-medium text-(--color-heading)">
                         <Icon name="link" size={12} /> {SOURCE}
                       </span>
-                      <span className="line-clamp-1 text-muted">{snippetFor(id)}</span>
+                      <span className="block text-muted">{snippetFor(id)}</span>
                     </li>
                   ) : null}
                   {page.staticBacklinks.map((source) => (

@@ -17,10 +17,16 @@ export function ScaledPreview({
   width = 1000,
   children,
   className,
+  contain = false,
 }: {
   width?: number;
   children: ReactNode;
   className?: string;
+  /**
+   * Never crop: a picture taller than the box is scaled down until it fits, and drawn wider so its stage still
+   * fills the box (the blog's thumbnails; owner 2026-12-02, "make sure nothing is cutting off").
+   */
+  contain?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
@@ -45,15 +51,25 @@ export function ScaledPreview({
       // Drawn at a width that suits the box (its layout reflows to it), so a small card isn't a tiny copy
       // of a wide screen: about 1.6× the box, at least 520 px, at most the picture's own width.
       const drawn = Math.round(Math.min(width, Math.max(520, outer.clientWidth * 1.6)));
-      const scale = outer.clientWidth / drawn;
-      // At least the box's height, in the picture's own (unscaled) pixels.
-      setFit({ scale, minHeight: outer.clientHeight / scale, width: drawn });
+      let scale = outer.clientWidth / drawn;
+      if (contain) {
+        // The stage's picture and its padding, unscaled: shrink until that fits the box's height.
+        const stage = content.firstElementChild as HTMLElement | null;
+        const picture = stage?.firstElementChild as HTMLElement | null;
+        if (stage && picture) {
+          const cs = getComputedStyle(stage);
+          const natural = picture.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+          if (natural > 0) scale = Math.min(scale, outer.clientHeight / natural);
+        }
+      }
+      // At least the box's height and width, in the picture's own (unscaled) pixels.
+      setFit({ scale, minHeight: outer.clientHeight / scale, width: Math.max(drawn, Math.round(outer.clientWidth / scale)) });
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(outer);
     return () => ro.disconnect();
-  }, [width, near]);
+  }, [width, near, contain]);
 
   return (
     <div ref={box} aria-hidden="true" className={cx("relative overflow-hidden", className)}>

@@ -10,6 +10,18 @@ import Link from "next/link";
 import { HeaderCard, PageFrame } from "@/components/marketing/cards";
 import { Float, Mark, Sticker } from "@/components/marketing/fun";
 import { SyncPiece } from "@/components/marketing/pieces";
+import {
+  AppLockPicture,
+  CrashReportsPicture,
+  EncryptionPicture,
+  ExportPicture,
+  OwnServerFormPicture,
+  PeoplePicture,
+  ReportPicture,
+  SiteHeadersPicture,
+  TransitPicture,
+  VaultHealthPicture,
+} from "@/components/marketing/security/pictures";
 
 export const metadata = pageMetadata({
   title: "Folevi security: encryption, Vault and privacy",
@@ -227,7 +239,9 @@ export default function SecurityPage() {
             title={<KeepHyphens text="End-to-end encryption" />}
             lead="Turn it on in Settings → Privacy, on every plan. Your notes are encrypted on your device, so Folevi can’t read them."
             items={[<>Choose which features may still read your notes, or go fully encrypted</>, <>Mark any folder or note as always fully encrypted</>]}
-          />
+          >
+            <EncryptionPicture />
+          </Section>
           <Section
             id="vault"
             title="Vault"
@@ -237,7 +251,9 @@ export default function SecurityPage() {
               <>Import from 1Password, Bitwarden, LastPass, Chrome, Safari or Firefox</>,
               <>Encrypted backups, an activity log and a team Vault</>,
             ]}
-          />
+          >
+            <VaultHealthPicture />
+          </Section>
 
           <Section
             id="sharing"
@@ -262,19 +278,25 @@ export default function SecurityPage() {
             title="App lock"
             lead="Ask for Face ID or Touch ID before Folevi opens on iPhone, iPad and Mac."
             items={[<>The lock is kept on the device, never on our servers</>]}
-          />
+          >
+            <AppLockPicture />
+          </Section>
           <Section
             id="crash-reports"
             title="Crash reports"
             lead="Sent to Sentry so we can fix what breaks."
             items={[<>Never note text, titles, file names or searches</>, <>Turn them off with Send crash reports in Settings</>]}
-          />
+          >
+            <CrashReportsPicture />
+          </Section>
 
           <Section
             id="encryption"
             title="Encryption in transit and at rest"
             lead="TLS with HSTS on every connection, and encrypted storage at our hosting providers."
-          />
+          >
+            <TransitPicture />
+          </Section>
           <Section
             id="self-hosting"
             title="Host it yourself"
@@ -286,7 +308,9 @@ export default function SecurityPage() {
                 (Early Beta) keeps your notes on a Linux machine or Synology NAS you own.
               </>
             }
-          />
+          >
+            <OwnServerFormPicture />
+          </Section>
 
           <Section
             id="access"
@@ -297,19 +321,25 @@ export default function SecurityPage() {
             }
             lead="You, and the people you share with."
             items={[<>Admin tools have no content viewer</>, <>Sync logs never hold your text, titles or files</>]}
-          />
+          >
+            <PeoplePicture />
+          </Section>
           <Section
             id="export"
             title="Export and deletion"
             lead="Your writing is never locked in."
             items={[<>Any page as Markdown, HTML or PDF, or everything as a ZIP</>, <>Account deletion waits 7 days, then it’s permanent</>]}
-          />
+          >
+            <ExportPicture />
+          </Section>
           <Section
             id="web"
             title="This website"
             lead="No third-party scripts, trackers, ad pixels or remote fonts."
             items={[<>A strict Content Security Policy</>, <>Pages can’t be embedded in other sites</>]}
-          />
+          >
+            <SiteHeadersPicture />
+          </Section>
           <Section
             id="disclosure"
             title="Reporting a vulnerability"
@@ -323,7 +353,9 @@ export default function SecurityPage() {
               </>
             }
             items={[<>Test only accounts you own</>, <>Don’t touch other people’s data, load-test or spam</>, <>Give us time to fix it before going public</>]}
-          />
+          >
+            <ReportPicture />
+          </Section>
 
           <Section id="subprocessors" title="Subprocessors" lead="Companies that process data for us to run Folevi Cloud." className="lg:col-span-2">
             <div className="mk-prose mt-6 max-w-none">

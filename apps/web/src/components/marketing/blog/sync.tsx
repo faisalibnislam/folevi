@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { APP_STORE_URL, MAC_DOWNLOAD_URL } from "../site";
 import { BLOG_AUTHOR, type BlogPost } from "./shared";
+import { FeaturePiece, LibraryShot, PassphraseCard, Shot, StatusTrio, thumb } from "./pictures";
+import { LibraryCard } from "../help/figures";
 
 /*
  * Posts about where notes live and how they sync. Facts: content/docs.tsx (apps-and-local-notes, the places and
@@ -30,6 +32,7 @@ export const SYNC_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Sync", "Apps"],
     related: ["sync-notes-with-dropbox", "sync-notes-with-google-drive"],
+    thumbnail: thumb("art-13", 560, () => <LibraryShot place="icloud" />),
     body: () => (
       <>
         <p>
@@ -42,6 +45,9 @@ export const SYNC_POSTS: BlogPost[] = [
           <li>Choose Sync with iCloud. Folevi makes a Folevi folder in iCloud Drive.</li>
           <li>On your other devices, open Folevi, choose Keep notes on my devices and pick iCloud again. They open the same library.</li>
         </ol>
+        <Shot art="art-13" motion="pick" label="The library setup with Sync with iCloud chosen.">
+          <LibraryShot place="icloud" />
+        </Shot>
         <p>Every device must be signed in to the same iCloud account.</p>
 
         <h2 id="files">What’s in the folder</h2>
@@ -62,6 +68,9 @@ export const SYNC_POSTS: BlogPost[] = [
           <li><strong>Library health</strong> lists files that couldn’t be read or that iCloud hasn’t downloaded yet.</li>
           <li><strong>Move library</strong> copies every file to a new place, such as Dropbox, checks each one arrived, then switches. Move your other devices too.</li>
         </ul>
+        <Shot art="art-13" motion="settings" label="Settings, Library: the library syncs with iCloud Drive, synced just now, with Sync now and Move library.">
+          <LibraryCard place="icloud" value="iCloud Drive" />
+        </Shot>
 
         <h2 id="web">What about the web?</h2>
         <p>
@@ -82,6 +91,7 @@ export const SYNC_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Sync", "Apps"],
     related: ["sync-notes-with-icloud-drive", "sync-notes-with-google-drive"],
+    thumbnail: thumb("art-13", 560, () => <LibraryShot place="dropbox" />),
     body: () => (
       <>
         <p>
@@ -92,6 +102,9 @@ export const SYNC_POSTS: BlogPost[] = [
         <p>
           Folevi asks Dropbox for access to one app folder, Apps › Folevi, and nothing else. It can’t see or change your other Dropbox files. Inside the folder is your library: one file for each note and a small index.
         </p>
+        <Shot art="art-13" motion="pick" label="The library setup with Sync with Dropbox chosen.">
+          <LibraryShot place="dropbox" />
+        </Shot>
         <p>Folevi talks to Dropbox directly from your device. Your notes don’t go through Folevi’s servers on the way.</p>
 
         <h2 id="devices">On more than one device</h2>
@@ -108,6 +121,9 @@ export const SYNC_POSTS: BlogPost[] = [
         <p>
           Move library, in the same settings, copies everything to another place, such as iCloud Drive or a folder on your Mac, and checks every file before it switches over. You can also sign in to a Folevi account later and upload the library to Folevi Cloud.
         </p>
+        <Shot art="art-13" motion="settings" label="Settings, Library: the library syncs with Dropbox, with Sync now and Move library.">
+          <LibraryCard place="dropbox" value="Dropbox" />
+        </Shot>
 
         <h2 id="web">The web app</h2>
         <p>
@@ -128,6 +144,7 @@ export const SYNC_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Sync", "Apps"],
     related: ["sync-notes-with-dropbox", "end-to-end-encrypted-notes"],
+    thumbnail: thumb("art-13", 560, () => <LibraryCard place="gdrive" value="Google Drive" />),
     body: () => (
       <>
         <p>
@@ -138,6 +155,9 @@ export const SYNC_POSTS: BlogPost[] = [
         <p>
           Folevi asks Google only for the files it makes itself. Your documents, photos and other Drive files stay out of its reach. The library it creates holds one file for each note and a small index.
         </p>
+        <Shot art="art-13" motion="pick" label="The library setup with Sync with Google Drive chosen.">
+          <LibraryShot place="gdrive" />
+        </Shot>
         <p>The app talks to Google Drive from your device, so the notes never pass through Folevi’s servers.</p>
 
         <h2 id="setup">Adding another device</h2>
@@ -152,6 +172,9 @@ export const SYNC_POSTS: BlogPost[] = [
         <p>
           Add a passphrase and Folevi encrypts every note, attachment and file name before it uploads. Google then stores only encrypted files. The passphrase needs at least eight characters, and Folevi can’t recover it for you.
         </p>
+        <Shot art="art-13" motion="settings" label="Encrypt with a passphrase: the passphrase typed twice, and the switch to confirm Folevi can't recover a lost one.">
+          <PassphraseCard />
+        </Shot>
 
         <h2 id="limits">Things to know</h2>
         <ul>
@@ -174,6 +197,7 @@ export const SYNC_POSTS: BlogPost[] = [
     author: BLOG_AUTHOR,
     tags: ["Offline", "Sync"],
     related: ["how-offline-first-notes-work", "sync-notes-with-icloud-drive"],
+    thumbnail: thumb("art-13", 520, () => <StatusTrio />),
     body: () => (
       <>
         <p>
@@ -193,6 +217,9 @@ export const SYNC_POSTS: BlogPost[] = [
         <p>
           With a Folevi account, each page shows a sync status. Saved means the server has confirmed every change, including the sentence you’re typing. Offline means the edits are on this device, with a count of how many are waiting. They stay there through a reload or a restart.
         </p>
+        <Shot art="art-13" motion="list">
+          <FeaturePiece visual="offline" art="art-13" />
+        </Shot>
 
         <h2 id="two-ways">Two ways to keep notes</h2>
         <p>

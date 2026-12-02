@@ -60,12 +60,9 @@ export const SERVER_POSTS: BlogPost[] = [
         </p>
 
         <h2 id="connect">Connecting the apps</h2>
-        <p>On the sign-in screen of any Folevi app, choose <strong>Your own server</strong>, then:</p>
-        <ul>
-          <li><strong>Enter an address</strong>, as the admin panel shows it,</li>
-          <li><strong>Scan a QR code</strong> from the admin panel with your phone, or</li>
-          <li><strong>On this network</strong>, to pick the server from those Folevi finds at home.</li>
-        </ul>
+        <p>
+          On the sign-in screen of any Folevi app, choose <strong>Your own server</strong> and type the address the admin panel shows in <strong>Server address</strong>. On iPhone and iPad you can tap <strong>Scan QR code</strong> and point the camera at the code on the admin panel instead.
+        </p>
         <p>
           Link the server to a Folevi account and it gets its own address through Folevi Connect, so the apps reach it away from home without opening a port on your router. The Help Center article <Link href="/help-center/your-own-server">sign in to your own server</Link> has the details.
         </p>
@@ -118,7 +115,7 @@ export const SERVER_POSTS: BlogPost[] = [
 
         <h2 id="apps">Signing in from the apps</h2>
         <p>
-          In the web app or the Mac, iPhone or iPad app, choose <strong>Your own server</strong> on the sign-in screen. Enter the address, scan the QR code from the admin panel, or pick the server from <strong>On this network</strong>. The apps then work as they do with Folevi Cloud, offline editing included.
+          In the web app or the Mac, iPhone or iPad app, choose <strong>Your own server</strong> on the sign-in screen. Type the server&rsquo;s address, or on iPhone and iPad scan the QR code from the admin panel. The apps then work as they do with Folevi Cloud, offline editing included.
         </p>
         <p>
           A server linked to a Folevi account gets an address through Folevi Connect, so you can reach it from anywhere without opening a port. Details are in <Link href="/help-center/your-own-server">sign in to your own server</Link>.

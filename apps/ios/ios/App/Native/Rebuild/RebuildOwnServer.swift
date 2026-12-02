@@ -2,8 +2,9 @@
 // (apps/web components/app/ShellSignIn.tsx state "server" and components/server/OwnServerSignIn.tsx): the
 // server's address, typed or read from its QR code, checked here (ShellServer.lookUp: https, or http only on the
 // home network, its /.well-known/folevi.json, the versions), the server it names, then "Sign in to <name>", which
-// opens that server's sign-in screen as a new place (the same as the page's places.addServerPlace). An iOS sheet
-// with Close in the header; the wording is today's app's.
+// opens that server's sign-in screen as a new place (the same as the page's places.addServerPlace). Above the
+// address, the Folevi servers found on this network (LocalServers, Bonjour), each picked like a typed address.
+// An iOS sheet with Close in the header; the wording is today's app's.
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -17,7 +18,16 @@ struct RebuildOwnServerSheet: View {
     @State private var busy = false
     @State private var found: ShellServer?
     @State private var opening = false
+    @State private var nearby: [NearbyServer] = []
     @FocusState private var focused: Bool
+
+    /// A Folevi server found on this network (LocalServers.list's { name, origin }).
+    struct NearbyServer: Identifiable, Equatable {
+        let name: String
+        let origin: String
+        var id: String { origin }
+        var host: String { origin.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -30,6 +40,7 @@ struct RebuildOwnServerSheet: View {
                     if let found {
                         foundCard(found)
                     } else {
+                        if !nearby.isEmpty { nearbyList }
                         form
                     }
                 }
@@ -38,6 +49,7 @@ struct RebuildOwnServerSheet: View {
                 .padding(.bottom, 24)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .task { await watchNearby() }
             .navigationTitle("Your own server")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -48,6 +60,65 @@ struct RebuildOwnServerSheet: View {
             }
         }
         .accessibilityIdentifier("own-server-sheet")
+    }
+
+    // MARK: On this network
+
+    private var nearbyList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("On this network")
+                .webText(.role(.subheadline, weight: FoleviTokens.FontWeight.semibold))
+                .foregroundStyle(DS.color.heading)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(nearby) { server in
+                Button {
+                    address = server.host
+                    go(server.origin)
+                } label: {
+                    HStack(spacing: 12) {
+                        WebIconView(.wifi, size: 18, strokeWidth: 1.9)
+                            .foregroundStyle(DS.color.heading)
+                            .frame(width: 40, height: 40)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.color.canvas))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(server.name)
+                                .webText(.role(.body, weight: FoleviTokens.FontWeight.semibold))
+                                .foregroundStyle(DS.color.heading)
+                                .lineLimit(1)
+                            Text(server.host)
+                                .webText(.role(.footnote))
+                                .foregroundStyle(DS.color.inkMuted)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer(minLength: 0)
+                        WebIconView(.chevronRight, size: 16, strokeWidth: 2)
+                            .foregroundStyle(DS.color.inkMuted)
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DS.color.ink.opacity(0.06)))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Checks this server, then offers to sign in")
+                .accessibilityIdentifier("own-server-nearby")
+            }
+        }
+    }
+
+    /// Asks LocalServers every few seconds while the sheet is open, so a server that starts later still shows up.
+    /// The task ends with the sheet.
+    private func watchNearby() async {
+        while !Task.isCancelled {
+            let found = await LocalServers.shared.list().compactMap { entry -> NearbyServer? in
+                guard let origin = entry["origin"] as? String else { return nil }
+                return NearbyServer(name: (entry["name"] as? String) ?? origin, origin: origin)
+            }
+            if found != nearby { withAnimation(.snappy(duration: 0.25)) { nearby = found } }
+            try? await Task.sleep(for: .seconds(4))
+        }
     }
 
     // MARK: The address

@@ -47,8 +47,8 @@ function AppNotFound() {
             <a href="/documents" className="ui-btn ui-btn-primary h-control px-4 text-callout">
               Open Folevi
             </a>
-            <a href={`${marketingUrl()}/docs`} className="ui-btn ui-btn-secondary h-control px-4 text-callout">
-              Docs
+            <a href={`${marketingUrl()}/help-center`} className="ui-btn ui-btn-secondary h-control px-4 text-callout">
+              Help Center
             </a>
             <a href={marketingUrl()} className="ui-btn ui-btn-ghost h-control px-4 text-callout">
               Home

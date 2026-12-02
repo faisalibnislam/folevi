@@ -15,7 +15,7 @@ export function MarketingNotFound() {
         <nav aria-label="Ways back" className="mt-8 flex flex-wrap gap-2.5">
           <ButtonLink href="/">Home</ButtonLink>
           <ButtonLink href="/help-center" variant="secondary">
-            Docs
+            Help Center
           </ButtonLink>
           <ButtonLink href={SIGN_IN_URL} variant="secondary">
             Sign in

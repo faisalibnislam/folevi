@@ -12,28 +12,28 @@ test("pages opened from the sidebar get tabs that last for the session", async (
   const sidebar = page.getByRole("navigation", { name: "Primary" });
   const tabs = page.getByRole("navigation", { name: "Open pages" });
 
-  await sidebar.getByRole("link", { name: "Docs", exact: true }).click();
-  await expect(page).toHaveURL(/\/docs$/);
+  await sidebar.getByRole("link", { name: "Help Center", exact: true }).click();
+  await expect(page).toHaveURL(/\/help-center$/);
   await sidebar.getByRole("link", { name: "Pricing", exact: true }).click();
   await expect(page).toHaveURL(/\/pricing$/);
-  await expect(tabs.getByRole("link")).toHaveText(["Home", "Docs", "Pricing"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Home", "Help Center", "Pricing"]);
   await expect(tabs.getByRole("link", { name: "Pricing" })).toHaveAttribute("aria-current", "page");
 
-  await tabs.getByRole("link", { name: "Docs" }).click();
-  await expect(page).toHaveURL(/\/docs$/);
-  await expect(tabs.getByRole("link", { name: "Docs" })).toHaveAttribute("aria-current", "page");
-  await expect(tabs.getByRole("link")).toHaveText(["Home", "Docs", "Pricing"]);
+  await tabs.getByRole("link", { name: "Help Center" }).click();
+  await expect(page).toHaveURL(/\/help-center$/);
+  await expect(tabs.getByRole("link", { name: "Help Center" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link")).toHaveText(["Home", "Help Center", "Pricing"]);
 
   // Closing a tab that isn't open doesn't navigate.
   await tabs.getByRole("button", { name: "Close Pricing" }).click();
-  await expect(tabs.getByRole("link")).toHaveText(["Home", "Docs"]);
-  await expect(page).toHaveURL(/\/docs$/);
+  await expect(tabs.getByRole("link")).toHaveText(["Home", "Help Center"]);
+  await expect(page).toHaveURL(/\/help-center$/);
 
   await page.reload();
-  await expect(tabs.getByRole("link")).toHaveText(["Home", "Docs"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Home", "Help Center"]);
 
   // Closing the open tab goes to the tab on its left.
-  await tabs.getByRole("button", { name: "Close Docs" }).click();
+  await tabs.getByRole("button", { name: "Close Help Center" }).click();
   await expect(page).toHaveURL(new RegExp(`${SITE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/?$`));
   await expect(tabs.getByRole("link")).toHaveText(["Home"]);
 });

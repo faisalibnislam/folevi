@@ -87,21 +87,21 @@ test("robots.txt keeps /templates disallowed and leaves the new pages open", asy
 
 test("old /docs anchors forward to their articles", async ({ page }) => {
   await page.goto(`${SITE}/docs#sync`);
-  await expect(page).toHaveURL(/\/docs\/sync-and-offline$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Sync and offline" })).toBeVisible();
+  await expect(page).toHaveURL(/\/help-center\/sync-and-offline$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Folevi Cloud: sync, offline and conflicts" })).toBeVisible();
 });
 
 const PAGES = [
   { path: "/features/offline-notes", h1: "Offline notes that sync when you’re back online" },
-  { path: "/features/flowcharts", h1: "Flowcharts and diagrams inside your notes" },
+  { path: "/features/flowcharts", h1: "Flowcharts inside your notes" },
   { path: "/template-gallery/meeting-notes", h1: "Meeting notes template" },
-  { path: "/help-center/sync-and-offline", h1: "Sync and offline" },
-  { path: "/features", h1: "One workspace for your docs, tasks and team." },
+  { path: "/help-center/sync-and-offline", h1: "Folevi Cloud: sync, offline and conflicts" },
+  { path: "/features", h1: "Everything Folevi does, on one page." },
   { path: "/template-gallery", h1: "Free note templates for Folevi." },
-  { path: "/help-center", h1: "How Folevi works." },
+  { path: "/help-center", h1: "How can we help?" },
   // Pages that gained links to the new ones.
   { path: "/", h1: "Folevi is a digital workspace for notes, docs, projects and team wikis." },
-  { path: "/pricing", h1: "Folevi is free." },
+  { path: "/pricing", h1: "The apps are free." },
   { path: "/apps", h1: "Folevi on your Mac, iPhone and iPad." },
   // Comparison pages and the blog.
   { path: "/compare", h1: "How Folevi compares." },
@@ -212,7 +212,7 @@ test("the blog lists posts newest first, each post is a BlogPosting, and the RSS
   }, xml);
   expect(feed).not.toBeNull();
   expect(feed!.version).toBe("2.0");
-  expect(feed!.items).toHaveLength(6);
+  expect(feed!.items.length).toBeGreaterThanOrEqual(26);
   for (const item of feed!.items) {
     expect(item.link).toMatch(/^https?:\/\/[^/]+\/blog\/[a-z0-9-]+$/);
     expect(item.guid).toBe(item.link);

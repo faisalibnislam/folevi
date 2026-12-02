@@ -207,7 +207,7 @@ export const FEATURES: Feature[] = [
     summary: "Saved on your device first, synced when you reconnect.",
     title: "Offline notes app that syncs when you reconnect",
     description: "Folevi saves every edit on your device first, keeps working with no connection and syncs block by block when you reconnect. Saved means the server has it all.",
-    h1: "Offline notes that sync when you’re back",
+    h1: "Offline notes that sync when you’re back online",
     intro: "Every change is written to your device before it goes anywhere. With no connection you keep writing, and the page shows how many edits are waiting.",
     plans: EVERY_PLAN,
     updated: TODAY,

@@ -3,7 +3,7 @@
 #   build.sh --bundle <dir> --version <ver> --arch <x86_64|aarch64> --out <dir> [--no-private-glibc] [--no-qdk]
 # 1. Stages the bundle and, unless --no-private-glibc, fills runtime/lib from Ubuntu 22.04
 #    (populate-runtime-lib.sh) and patches node and convex-backend to use it (patch-private-glibc.sh, needs
-#    patchelf). QTS 5 has glibc 2.21; Convex needs 2.35 and Node 2.28 (docs/self-hosting/PHASE0.md section 6).
+#    patchelf 0.19.3 or newer). QTS 5 has glibc 2.21; Convex needs 2.35 and Node 2.28 (docs/self-hosting/PHASE0.md section 6).
 # 2. With QNAP's QDK installed (qbuild in PATH, or QDK_QBUILD=<path>), builds with qbuild: the release path,
 #    which adds QNAP's checksum and, with QNAP's code-signing setup, the signature.
 #    Without QDK (or with --no-qdk) it assembles the same file layout itself (README.md, "Package format"). That

@@ -15,7 +15,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 ## Next steps
 
 - Wrangler uploads stop at 300 MiB per file; the 1.9.83 .spk files are 233 and 236 MiB.
-- Fix the QNAP old-glibc test segfault (exit 139, both chips, Server packages workflow).
+- QNAP old-glibc test: the exit 139 was apt's patchelf 0.18.0 breaking node (fixed 2026-12-03: patchelf 0.19.3 pinned, patched files checked at build time; passes in an Ubuntu 16.04 chroot with the real x86_64 binaries). Re-run the Server packages workflow (owner's OK) to confirm aarch64 and centos:7, then test on a real QNAP.
 - Each further upload and each Fly.io deploy needs the owner's OK.
 - Check that https://folevi.app and https://www.folevi.app answer 301 to folevi.com once the owner has changed Cloudflare.
 - Install 1.6.78 on the DS223 when the owner says so, then check sign-in there (no "Finish setting up").

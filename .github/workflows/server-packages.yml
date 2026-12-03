@@ -245,7 +245,14 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq patchelf jq xz-utils dpkg-dev
+          sudo apt-get install -y -qq jq xz-utils dpkg-dev
+          # Not apt's patchelf (0.18.0 on Ubuntu 24.04): it breaks Node.js 24 (packaging/qnap/patch-private-glibc.sh).
+          python3 -m venv "$RUNNER_TEMP/patchelf"
+          "$RUNNER_TEMP/patchelf/bin/pip" install -q --only-binary=:all: --require-hashes \
+            -r packaging/qnap/patchelf-requirements.txt
+          mkdir -p "$RUNNER_TEMP/tools" && ln -s "$RUNNER_TEMP/patchelf/bin/patchelf" "$RUNNER_TEMP/tools/patchelf"
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/tools/patchelf" --version
       - name: QNAP QDK (optional; falls back to the scripted .qpkg)
         continue-on-error: true
         run: |

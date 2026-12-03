@@ -6,8 +6,13 @@
 # Checks, in each image:
 #   1. the plain binaries FAIL there (proves the image really is too old; informative)
 #   2. "ld.so --library-path runtime/lib <program>" works: node --version, convex-backend --help
-#   3. the QNAP way works (and so does folevid's own "ld.so --library-path" wrapping of the patched files): binaries patched by packaging/qnap/patch-private-glibc.sh, loader linked at
-#      /usr/local/lib/folevi-rt/ld.so, run directly; for a real node also a child process via process.execPath
+#   3. the QNAP way works (and so does folevid's own "ld.so --library-path" wrapping of the patched files):
+#      binaries patched by packaging/qnap/patch-private-glibc.sh, loader linked at /usr/local/lib/folevi-rt/ld.so,
+#      run directly: node --version, convex-backend --version and --help, and a node script that starts child
+#      node processes both through process.execPath and by name through PATH (as folevid runs the backend, whose
+#      own node children are found on PATH)
+# The patched form also runs on this machine first (the CI failure, exit 139, was patchelf 0.18.0 breaking node
+# here, before any old image: see packaging/qnap/check-elf-layout.py). Needs patchelf 0.19.3 or newer.
 # A real bundle gets runtime/lib from Ubuntu 22.04 (packaging/qnap/populate-runtime-lib.sh). A fake bundle made
 # with "make-fake-bundle.sh ... --native" was compiled on this machine, so its runtime/lib comes from "/" here.
 # Docker is needed for steps 1 to 3; without it only host checks run (CI runs the full test: see
@@ -29,6 +34,12 @@ QNAP="$PACKAGING_DIR/qnap"
 case "$arch" in x86_64) loader=ld-linux-x86-64.so.2 ;; aarch64) loader=ld-linux-aarch64.so.1 ;; esac
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 fake=0; grep -q '"fake":true' "$bundle/manifest.json" 2>/dev/null && fake=1
+# A node script that starts node again: through process.execPath, and by name through PATH and /bin/sh.
+NODE_CHILDREN='const c = require("child_process");
+const a = c.execFileSync(process.execPath, ["-e", "console.log(process.version)"]).toString().trim();
+const b = c.execSync("node --version").toString().trim();
+if (a !== process.version || b !== process.version) throw new Error("child node: " + a + " " + b);
+console.log("ok: node " + process.version + " started child node via execPath and PATH (" + process.execPath + ")");'
 
 stage="$work/plain"
 copy_bundle "$bundle" "$stage"
@@ -46,20 +57,22 @@ head -c 4 "$stage/bin/convex-backend" | grep -q ELF || die "bin/convex-backend i
 if command -v patchelf >/dev/null; then
   hp="$work/hostpatched"; copy_bundle "$stage" "$hp"
   mkdir -p "$work/rt"; ln -s "$hp/runtime/lib/$loader" "$work/rt/ld.so"
-  FOLEVI_RT_INTERP="$work/rt/ld.so" "$QNAP/patch-private-glibc.sh" --bundle "$hp" >/dev/null 2>&1
+  FOLEVI_RT_INTERP="$work/rt/ld.so" "$QNAP/patch-private-glibc.sh" --bundle "$hp" >/dev/null
   "$hp/runtime/node/bin/node" --version
   "$hp/bin/convex-backend" --help | head -n 1
+  [ "$fake" = 1 ] || PATH="$hp/runtime/node/bin:$PATH" "$hp/runtime/node/bin/node" -e "$NODE_CHILDREN"
   log "host checks passed (loader and patched forms)"
 else
-  log "patchelf missing: skipped the patched form (apt install patchelf, or pip install patchelf)"
+  log "patchelf missing: skipped the patched form (pip install patchelf==0.19.3.0)"
 fi
 
-command -v patchelf >/dev/null || die "patchelf is needed for the old-glibc checks (apt install patchelf)"
+command -v patchelf >/dev/null || die "patchelf is needed for the old-glibc checks (pip install patchelf==0.19.3.0)"
 patched="$work/patched"; copy_bundle "$stage" "$patched"
 "$QNAP/patch-private-glibc.sh" --bundle "$patched"
 chmod -R a+rX "$work"
 node_child=""
-[ "$fake" = 0 ] && node_child="/p/runtime/node/bin/node -e \"console.log('child', require('child_process').execFileSync(process.execPath, ['--version']).toString().trim())\""
+[ "$fake" = 0 ] && node_child="PATH=/p/runtime/node/bin:\$PATH /p/runtime/node/bin/node -e '$NODE_CHILDREN'
+    /p/bin/convex-backend --version"
 checks() { # $1: label. Runs inside the old system, with the plain bundle at /b and the patched one at /p.
   cat <<SCRIPT
     echo "system glibc: \$(ldd --version 2>&1 | head -n 1)"

@@ -517,6 +517,25 @@ func TestPatchedRunsDirectly(t *testing.T) {
 	if p, _ := b.Wrap(prog); p != prog {
 		t.Fatalf("patched program wrapped: %s", p)
 	}
+	// The QNAP way: the interpreter is a link outside the bundle (/usr/local/lib/folevi-rt/ld.so) that points
+	// at the bundle's loader. Not wrapped while the link resolves into the bundle; wrapped when it is missing.
+	rt := filepath.Join(t.TempDir(), "folevi-rt")
+	if err := os.MkdirAll(rt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(rt, "ld.so")
+	if out, err := exec.Command(patchelf, "--set-interpreter", link, prog).CombinedOutput(); err != nil {
+		t.Fatalf("patchelf: %v %s", err, out)
+	}
+	if p, _ := b.Wrap(prog); p != loader {
+		t.Fatalf("program with a missing interpreter link not wrapped: %s", p)
+	}
+	if err := os.Symlink(loader, link); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := b.Wrap(prog); p != prog {
+		t.Fatalf("program with the interpreter link into the bundle wrapped: %s", p)
+	}
 }
 
 func mustIdent(t *testing.T, key string) *age.X25519Identity {

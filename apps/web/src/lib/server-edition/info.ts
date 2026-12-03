@@ -18,6 +18,10 @@ export interface ServerFeatures {
   email: boolean;
   push: boolean;
   publicLinks: boolean;
+  /** Email to note: the server reads its owner's mailbox. Missing from older servers (then off). */
+  emailIn?: boolean;
+  /** Unsplash cover photos (the owner's key or Folevi's). Missing from older servers (then off). */
+  covers?: boolean;
 }
 
 /** `server:info` (CONTRACT §7): the well-known document without `urls`. */
@@ -84,7 +88,14 @@ export function parseServerInfo(value: unknown): ServerInfo | null {
       apple: signIn.apple === true,
       signUp: signIn.signUp === "open" || signIn.signUp === "domains" ? signIn.signUp : "invite",
     },
-    features: { ai: features.ai === true, email: features.email === true, push: features.push === true, publicLinks: features.publicLinks !== false },
+    features: {
+      ai: features.ai === true,
+      email: features.email === true,
+      push: features.push === true,
+      publicLinks: features.publicLinks !== false,
+      emailIn: features.emailIn === true,
+      covers: features.covers === true,
+    },
     connect: {
       serverId: typeof v.connect?.serverId === "string" ? v.connect.serverId : null,
       hostnames: Array.isArray(v.connect?.hostnames) ? v.connect.hostnames.filter((h): h is string => typeof h === "string") : [],

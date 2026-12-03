@@ -398,3 +398,28 @@ export const testEmail = action({
     }
   },
 });
+
+// ---------------------------------------------------------------- email in (email to note)
+
+/** The server's email-in mode, for the test below (no secrets). */
+export const emailInMode = internalQuery({
+  args: {},
+  handler: async (ctx) => (await readServerSettings(ctx)).emailIn.mode,
+});
+
+/**
+ * "Test connection" for email to note: signs in to the owner's IMAP mailbox and opens its folder, reading
+ * nothing. `{ok, error?, unread?}` with `error` in words for the admin. Folevi's own inbound mail ("folevi")
+ * isn't available yet.
+ */
+export const testEmailIn = action({
+  args: {},
+  handler: async (ctx): Promise<{ ok: boolean; error?: string; unread?: number }> => {
+    await requireIdentity(ctx);
+    await ctx.runQuery(internal.serverAdmin.adminCheck, {});
+    const mode = await ctx.runQuery(internal.serverAdmin.emailInMode, {});
+    if (mode === "folevi") return { ok: false, error: "Receiving email through Folevi isn't available yet. Use your own mailbox (IMAP) for now." };
+    if (mode !== "imap") return { ok: false, error: "Email to note is off on this server." };
+    return await ctx.runAction(internal.emailInPoll.test, {});
+  },
+});

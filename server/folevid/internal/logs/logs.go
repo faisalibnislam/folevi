@@ -26,10 +26,18 @@ type Redactor struct {
 }
 
 var patterns = []*regexp.Regexp{
+	// Token-bearing URL query parameters: /setup?token=, /reset-password?token=, verify-email?token=,
+	// /convex-site/files/...?sig=, OAuth ?code=, and *_token, *_key, *secret names. Also when the URL is itself
+	// percent-encoded inside another parameter (callbackURL=%2Freset%3Ftoken%3D...).
+	regexp.MustCompile(`(?i)([?&;](?:sig|signature|code|[\w.-]*token|[\w.-]*secret|[\w.-]*key)=)[^&;#\s"'<>]+`),
+	regexp.MustCompile(`(?i)((?:%3F|%26)(?:sig|signature|code|[\w.-]*token|[\w.-]*secret|[\w.-]*key)%3D)(?:[^%&;#\s"'<>]|%[013-9A-F][0-9A-F]|%2[0-57-9A-F])+`),
+	// Tokens in paths: invite links /join/<token>, shared pages /s/<token>, calendar feeds
+	// /api/calendar/<token>, Better Auth's /api/auth/reset-password/<token>.
+	regexp.MustCompile(`(/(?:join|s|api/calendar|api/auth/reset-password)/)[^/?#\s"'<>]+`),
 	regexp.MustCompile(`(?i)(authorization:\s*(?:bearer|convex|basic)\s+)\S+`),
 	regexp.MustCompile(`(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}`),
 	regexp.MustCompile(`(?i)(--instance-secret[= ])\S+`),
-	regexp.MustCompile(`(?i)((?:secret|token|password|api[_-]?key|admin[_-]?key|private[_-]?key)"?\s*[:=]\s*"?)[^\s",}]{6,}`),
+	regexp.MustCompile(`(?i)((?:secret|token|password|api[_-]?key|admin[_-]?key|private[_-]?key)"?\s*[:=]\s*"?)(?:\[redacted\]|[^\s",}]{6,})`),
 	// Convex admin keys look like "<instance-name>|<hex>".
 	regexp.MustCompile(`([a-z0-9-]+\|)[0-9a-f]{40,}`),
 	regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`),
@@ -66,7 +74,8 @@ func (r *Redactor) Add(values ...string) {
 	r.Set(all)
 }
 
-// Redact returns s with secrets replaced.
+// Redact returns s with secrets replaced: known secret values, then secret-looking patterns (bearer tokens,
+// key=value pairs, admin keys, private keys, and tokens in URLs such as /join/<token> or ?token=).
 func (r *Redactor) Redact(s string) string {
 	if r == nil {
 		return s

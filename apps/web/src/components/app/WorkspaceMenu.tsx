@@ -93,7 +93,8 @@ export type HerePlace =
       workspaces: { id: string; name: string; logoUrl: string | null; plan: string; open: boolean }[];
       pickPersonal: () => void;
       pickWorkspace: (id: string) => void;
-      newWorkspace: () => void;
+      /** Null when the account can't make workspaces (a Folevi Server guest). */
+      newWorkspace: (() => void) | null;
     }
   | { kind: "library"; syncs: string };
 
@@ -125,7 +126,7 @@ export function placeEntries(places: Place[], here: HerePlace, open: (place: Pla
       for (const w of here.workspaces) {
         out.push({ label: w.name, detail: w.plan, row: "sub", icon: <WorkspaceLogo workspace={w} size={20} />, checked: w.open, onSelect: () => here.pickWorkspace(w.id) });
       }
-      out.push({ label: "New workspace…", row: "sub", icon: <SubIcon><Plus size={14} /></SubIcon>, onSelect: here.newWorkspace });
+      if (here.newWorkspace) out.push({ label: "New workspace…", row: "sub", icon: <SubIcon><Plus size={14} /></SubIcon>, onSelect: here.newWorkspace });
       continue;
     }
     if (!p) continue;
@@ -279,7 +280,8 @@ function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
     workspaces: workspaces.map((w) => ({ id: w.id, name: w.name, logoUrl: w.logoUrl ?? null, plan: w.plan.shortName, open: context.kind === "workspace" && context.workspaceId === w.id })),
     pickPersonal: () => switchTo({ kind: "personal" }),
     pickWorkspace: (id) => switchTo({ kind: "workspace", workspaceId: id }),
-    newWorkspace: () => setCreating(true),
+    // A Folevi Server guest joins workspaces they're invited to; they don't make their own.
+    newWorkspace: profile.serverGuest === true ? null : () => setCreating(true),
   };
   const others = several && places.some((p) => p.id !== current);
   const items: MenuEntry[] = [

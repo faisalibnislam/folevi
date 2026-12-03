@@ -10,6 +10,7 @@ import { ArrowDownUp, Archive, CalendarDays, SquareCheckBig, ChevronDown, Chevro
 import { Bookmark } from "lucide-react";
 import { api } from "@/lib/convex/api";
 import { useAppState } from "@/lib/app/state";
+import { useGuestReadOnly } from "@/lib/app/guest";
 import { AppLink, useAppRouter, type Route } from "@/lib/app/router";
 import { Button, IconButton, Kbd } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -480,6 +481,7 @@ export function SidebarSearch() {
   // In the columns layout there's no tab bar: New note sits beside the search box (docs/NOTE_COLUMNS.md).
   const columnsOn = useNoteColumnsActive();
   const createDocument = useCreateDocument();
+  const guest = useGuestReadOnly();
   const keys = useKeyLabels();
   const search = (
     <button
@@ -492,7 +494,8 @@ export function SidebarSearch() {
       <Kbd>{modKey()}K</Kbd>
     </button>
   );
-  if (!columnsOn) return search;
+  // A Folevi Server guest makes no notes of their own in their Personal.
+  if (!columnsOn || guest) return search;
   return (
     <div className="flex items-center gap-1.5">
       <div className="min-w-0 flex-1">{search}</div>

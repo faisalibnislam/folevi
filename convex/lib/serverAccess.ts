@@ -96,8 +96,8 @@ export function roleAfterInvite(current: ServerRole, invited: ServerRole): Serve
 
 /**
  * Folevi Server: when a new account was created with an invitation (Better Auth's user hook spent it for this
- * address), the account gets the invite's role as its profile is made (users.bootstrap). The newest such invite
- * counts; nothing happens without one.
+ * address), the account gets the invite's role as its profile is made (users.bootstrap), guest included. The
+ * newest such invite counts; nothing happens without one.
  */
 export async function acceptSpentInvite(ctx: MutationCtx, profileId: Doc<"profiles">["_id"], email: string): Promise<void> {
   const addr = email.trim().toLowerCase();
@@ -106,7 +106,10 @@ export async function acceptSpentInvite(ctx: MutationCtx, profileId: Doc<"profil
   if (!invite) return;
   const profile = await ctx.db.get(profileId);
   if (!profile) return;
-  const role = roleAfterInvite(serverRoleOf(profile), invite.role);
+  // A brand-new account has no role of its own yet ("member" is only the default), so a guest invitation
+  // makes it a guest; an existing account is never lowered by an invite (serverInvites.accept).
+  const current = serverRoleOf(profile);
+  const role = current === "member" ? invite.role : roleAfterInvite(current, invite.role);
   await ctx.db.patch(profileId, roleFields(role));
   await ctx.db.patch(invite._id, { acceptedBy: profileId, acceptedAt: Date.now() });
 }

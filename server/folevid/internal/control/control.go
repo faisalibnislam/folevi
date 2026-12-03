@@ -120,14 +120,18 @@ type Remote struct {
 		Connected bool `json:"connected"`
 	} `json:"relay"`
 	CustomDomain string `json:"customDomain,omitempty"`
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed (IPs, CIDR ranges or
+	// "loopback"); always present, [] when none. FOLEVI_TRUSTED_PROXIES, when set, wins over the saved list.
+	TrustedProxies []string `json:"trustedProxies"`
 }
 
 // RemoteUpdate is PUT /v1/remote.
 type RemoteUpdate struct {
-	ConnectEnabled *bool   `json:"connectEnabled,omitempty"`
-	RelayEnabled   *bool   `json:"relayEnabled,omitempty"`
-	UPnPEnabled    *bool   `json:"upnpEnabled,omitempty"`
-	CustomDomain   *string `json:"customDomain,omitempty"`
+	ConnectEnabled *bool     `json:"connectEnabled,omitempty"`
+	RelayEnabled   *bool     `json:"relayEnabled,omitempty"`
+	UPnPEnabled    *bool     `json:"upnpEnabled,omitempty"`
+	CustomDomain   *string   `json:"customDomain,omitempty"`
+	TrustedProxies *[]string `json:"trustedProxies,omitempty"` // [] clears the list
 }
 
 // Link is POST /v1/connect/link.

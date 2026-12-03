@@ -5,6 +5,7 @@ import { CalendarDays, FilePlus2, FolderPlus, House, LayoutTemplate, ListPlus, P
 import { useAppRouter } from "@/lib/app/router";
 import { useShell } from "@/components/app/Shell";
 import { useCreateDocument } from "@/components/app/useCreateDocument";
+import { useGuestReadOnly } from "@/lib/app/guest";
 import { AiIcon } from "@/components/ai/AiIcon";
 import { useAiEnabled } from "@/components/ai/useAi";
 import { MenuButton } from "@/components/ui/Menu";
@@ -102,6 +103,8 @@ export function TabBar({ onNewFolder }: { onNewFolder: () => void }) {
   const aiOn = useAiEnabled();
   const { keyboard, tabBarHidden } = useIphoneChrome();
   const createDocument = useCreateDocument();
+  // A Folevi Server guest makes nothing of their own in their Personal: no + button.
+  const guest = useGuestReadOnly();
   const current = useCurrentTab();
   const hidden = keyboard || tabBarHidden || route.name === "doc" || route.name === "ai";
   const lens = TABS.findIndex((t) => t.id === current);
@@ -176,7 +179,7 @@ export function TabBar({ onNewFolder }: { onNewFolder: () => void }) {
             <AiIcon size={26} />
           </button>
         ) : null}
-        {current === "tasks" ? (
+        {guest ? null : current === "tasks" ? (
           <button type="button" aria-label="Quick task" onClick={() => openQuickAdd()} className="ui-glass-press grid h-14 w-14 place-items-center rounded-capsule outline-none focus-visible:ring-2 focus-visible:ring-focus">
             <span className={plus}>
               <Plus size={22} strokeWidth={2.6} aria-hidden />

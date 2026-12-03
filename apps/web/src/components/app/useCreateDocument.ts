@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { ulid, DEFAULT_DOCUMENT_STYLE, DEFAULT_COVER } from "@folevi/editor-schema";
 import { useAppState } from "@/lib/app/state";
+import { useGuestReadOnly } from "@/lib/app/guest";
 import { useAppRouter } from "@/lib/app/router";
 import { openNextFresh, openNextInNewTab } from "@/lib/app/tabs";
 import { loadDocumentView } from "@/lib/app/noteView";
@@ -19,6 +20,9 @@ import { columnsHref } from "@/lib/app/noteColumns";
  */
 export function useCreateDocument() {
   const { engine: current } = useAppState();
+  // A Folevi Server guest makes no notes of their own (sub-pages of a page shared with them are fine); their
+  // New note buttons are hidden, and a shortcut does nothing.
+  const guest = useGuestReadOnly();
   // A New note pressed while the sync engine is still starting (just after the page loads, or after switching
   // account) waits for it instead of doing nothing.
   const engineRef = useRef(current);
@@ -32,6 +36,7 @@ export function useCreateDocument() {
   const currentFolder = columns ? (columns.route.name === "folder" ? columns.route.id : null) : route.name === "folder" ? route.id : null;
   return useCallback(
     async (opts: { title?: string; parentDocumentId?: string | null; folderId?: string | null; templateId?: string | null; kind?: "document" | "template"; navigateTo?: boolean }) => {
+      if (guest && !opts.parentDocumentId) return null;
       let engine = engineRef.current;
       for (let waited = 0; !engine && waited < 10_000; waited += 50) {
         await new Promise((r) => setTimeout(r, 50));
@@ -75,6 +80,6 @@ export function useCreateDocument() {
       }
       return id;
     },
-    [navigate, currentFolder, columns, columnsOn],
+    [navigate, currentFolder, columns, columnsOn, guest],
   );
 }

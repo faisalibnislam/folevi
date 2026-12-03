@@ -13,6 +13,7 @@ const APPROVE_ERRORS: Record<string, string> = {
   invalid_code: "That code doesn't match a server waiting to be linked. Check it, or start again on your server.",
   expired: "That code has expired. Start again from your server's Remote access page.",
   not_available: "Linking servers isn't available right now. Try again later.",
+  too_many_servers: "This account already has the most servers it can link (10). Unlink one in its admin panel first.",
   failed: "The server couldn't be linked. Try again.",
 };
 

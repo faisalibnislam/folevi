@@ -20,7 +20,9 @@ export type ErrorCode =
   | "unsupported_file"
   | "limit_exceeded"
   | "device_limit"
-  | "out_of_credits";
+  | "out_of_credits"
+  /** Folevi Server: a guest tried to make something of their own (lib/serverGuest.ts). */
+  | "guest_read_only";
 
 export function fail(code: ErrorCode, message?: string, extra?: Record<string, string | number | boolean>): never {
   throw new ConvexError({ code, message: message ?? code, ...extra });

@@ -23,6 +23,7 @@ import { fail } from "./lib/errors";
 import { startTrial } from "./lib/billing";
 import { isServerEdition } from "./lib/edition";
 import { acceptSpentInvite } from "./lib/serverAccess";
+import { isServerGuest } from "./lib/serverGuest";
 import { personalEntitlements } from "./lib/entitlements";
 import { consume } from "./lib/rateLimit";
 import { bump } from "./lib/metrics";
@@ -77,6 +78,9 @@ export function publicProfile(p: Doc<"profiles">) {
     notificationPrefs: p.notificationPrefs,
     deletionScheduledFor: p.deletionScheduledFor ?? null,
     createdAt: p.createdAt,
+    // Folevi Server: a guest uses only what's shared with them, so the apps hide making notes, folders,
+    // tasks and workspaces of their own (lib/serverGuest.ts). Never set on Folevi Cloud.
+    ...(isServerGuest(p) ? { serverGuest: true as const } : {}),
   };
 }
 
@@ -168,12 +172,13 @@ export const bootstrap = mutation({
       createdAt: now,
       lastActiveAt: now,
     });
+    // Folevi Server: an invitation the sign-up used gives its role now (lib/serverAccess.ts), before the
+    // example notes, which a guest doesn't get (a guest has no library of their own, lib/serverGuest.ts).
+    if (isServerEdition()) await acceptSpentInvite(ctx, profileId, email);
     const profile = (await ctx.db.get(profileId))!;
-    await seedPersonal(ctx, profile, localDate(now, timeZone));
+    if (!isServerGuest(profile)) await seedPersonal(ctx, profile, localDate(now, timeZone));
     // Every new account starts with a Pro AI trial (Folevi Server has no plans, so no trial there).
     if (!isServerEdition()) await startTrial(ctx, profileId);
-    // Folevi Server: an invitation the sign-up used gives its role now (lib/serverAccess.ts).
-    else await acceptSpentInvite(ctx, profileId, email);
     await bump(ctx, "users_total");
     await bump(ctx, "signups");
     if (claims.emailVerified) await bump(ctx, "users_verified");
@@ -273,7 +278,8 @@ export const completeOnboardingStep = mutation({
       const applied = profile.onboardingUseCases ?? [];
       const fresh = [...new Set(ids)].filter((id) => !applied.includes(id));
       if (fresh.length) {
-        if (!sealedPersonal) await addStarterPages(ctx, profile, applied, fresh);
+        // A guest on Folevi Server gets no starter pages: they have no library of their own.
+        if (!sealedPersonal && !isServerGuest(profile)) await addStarterPages(ctx, profile, applied, fresh);
         patch.onboardingUseCases = [...applied, ...fresh];
       }
     }

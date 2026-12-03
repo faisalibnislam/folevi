@@ -106,7 +106,7 @@ export interface AppState {
   workspace: Workspace | null;
   /** Your role in the current context: "owner" in your Personal (you manage all of it), else your workspace role (owner, admin or member). */
   role: WorkspaceRole;
-  /** Whether you can add and change pages, folders and tags here (always in Personal; members who can only comment or view can't). The server checks again. */
+  /** Whether you can add and change pages, folders and tags here (always in Personal, except for a Folevi Server guest; members who can only comment or view can't). The server checks again. */
   canEdit: boolean;
   /** Owner or admin of the current workspace (settings, members, guests, export). False in Personal. */
   canManage: boolean;
@@ -384,7 +384,8 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
       scopeKey: scopeIdKey(scope),
       workspace: context.kind === "workspace" ? context.workspace : null,
       role: context.kind === "workspace" ? context.role : "owner",
-      canEdit: context.kind === "workspace" ? context.workspace.canEdit !== false : true,
+      // A Folevi Server guest's Personal is read-only (they use only what's shared with them).
+      canEdit: context.kind === "workspace" ? context.workspace.canEdit !== false : profile.serverGuest !== true,
       canManage: context.kind === "workspace" ? context.workspace.canManage === true : false,
       setContext: (next: WireScope) => {
         writeStoredContext(profile.id, next);

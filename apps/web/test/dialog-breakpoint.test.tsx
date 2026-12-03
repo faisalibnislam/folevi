@@ -42,7 +42,7 @@ vi.mock("@/components/iphone/Sheet", () => ({
     open ? (
       <div data-testid="sheet">
         {title}
-        <button type="button" onClick={onClose}>
+        <button type="button" className="ui-btn ui-btn-secondary" onClick={onClose}>
           Close sheet
         </button>
       </div>
@@ -55,7 +55,7 @@ function Harness() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" data-testid="opener" onClick={() => setOpen(true)}>
+      <button type="button" className="ui-btn ui-btn-secondary" data-testid="opener" onClick={() => setOpen(true)}>
         Connect your apps
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Connect your apps">

@@ -1,3 +1,4 @@
+"use node";
 // A small IMAP4rev1 client over TLS (RFC 3501), just enough for Folevi Server's email to note
 // (convex/emailIn.ts): LOGIN, SELECT, UID SEARCH UNSEEN, UID FETCH (RFC822.SIZE and BODY.PEEK[]),
 // UID STORE +FLAGS (\Seen) and LOGOUT. Literals ({n} followed by n bytes) are read wherever the server sends

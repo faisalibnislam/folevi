@@ -47,6 +47,7 @@ struct IPadNoteInspector: View {
     @State private var gallery = false
     @State private var askingLink = false
     @State private var linkText = ""
+    @Environment(\.colorScheme) private var inspectorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,6 +69,9 @@ struct IPadNoteInspector: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .phoneNativeChrome()
+        // The sidebar's colour, so the note sits between two matching sides (the system's grey read as another app's
+        // panel; the owner, 2026-12-03).
+        .background((WebStyles.vars["color-sidebar"]?.resolve(inspectorScheme).color ?? Color(uiColor: .secondarySystemBackground)).ignoresSafeArea())
         .onChange(of: model.route.noteId, initial: true) { _, id in watchStyle(id) }
         .sheet(isPresented: $gallery) {
             NavigationStack {

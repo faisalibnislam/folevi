@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "1.9.93",
+      "build": 124,
+      "released": "2026-12-03T12:25:44+06:00",
+      "type": "patch",
+      "summary": "The iPad app is tidier: page titles, tabs, list rows, Foli AI, search and the note tools all fit the screen, with or without the on-screen keyboard.",
+      "fixed": [
+        "On the iPad, the tabs, Foli AI and New note no longer hide in the \"…\" menu after launch.",
+        "On the iPad, a folder, All notes, Folders and Tags show their title row the same way as on the web, with every control in one style.",
+        "On the iPad, the open tab keeps its whole title and the other tabs get narrower first.",
+        "In note lists, the folder badge no longer shows a tick, and it lines up after the tags. On the Mac, iPhone and iPad.",
+        "On the iPad, Foli AI and the sidebar no longer squeeze when the on-screen keyboard is up, and search fits above the keyboard.",
+        "On the iPad, the note tools show the text styles in a grid, and a note's last lines scroll clear of the floating tools."
+      ],
+      "tag": "v1.9.93"
+    },
+    {
       "version": "1.9.92",
       "build": 123,
       "released": "2026-12-03T03:32:15+06:00",

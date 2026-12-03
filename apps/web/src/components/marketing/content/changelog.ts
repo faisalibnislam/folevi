@@ -14,6 +14,53 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.9.93",
+    name: "A tidier iPad",
+    date: "2026-12-03",
+    label: "December 3, 2026",
+    intro: "Folevi on iPad lines up with the web app: clear page headers, tabs that keep their names, and panels that fit above the keyboard.",
+    groups: [
+      {
+        title: "iPad",
+        items: [
+          "The top bar always shows your tabs, Foli AI and New note when Folevi opens",
+          "Folder and list pages show their name, with Filter, Sort and the view switch in one style",
+          "The tab you’re on keeps its whole name; the other tabs make room for it",
+          "Foli AI and Search fit above the on-screen keyboard",
+          "Format shows every text style at once, and a note’s last lines scroll clear of its toolbar",
+        ],
+      },
+      {
+        title: "Mac and iPad",
+        items: ["In List view, note titles stand out from their first lines and folder names line up"],
+      },
+    ],
+  },
+  {
+    version: "1.9.92",
+    name: "Find your server at home",
+    date: "2026-12-02",
+    label: "December 2, 2026",
+    intro: "The Mac, iPhone and iPad apps find Folevi servers on your network, and the sidebar scrolls over your folders again.",
+    groups: [
+      {
+        title: "Mac, iPhone and iPad",
+        items: ["Signing in to your own server lists the servers on your network under On this network: pick yours instead of typing its address"],
+      },
+      {
+        title: "Web and Mac",
+        items: [
+          "The sidebar scrolls with the pointer over your folders, so the last ones stay in reach",
+          "While you drag a subfolder, Move to the top level stays in view at the bottom of the sidebar",
+        ],
+      },
+      {
+        title: "Mac",
+        items: ["The download opens in a new Folevi installer window: drag Folevi to Applications"],
+      },
+    ],
+  },
+  {
     version: "1.9.91",
     name: "Crash reports",
     date: "2026-12-01",

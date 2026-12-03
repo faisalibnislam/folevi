@@ -1177,8 +1177,8 @@ account button should move past iPadOS's window buttons).
     `Swatinem/rust-cache`, `docker/setup-qemu-action`, `docker/setup-buildx-action`. QDK is cloned at HEAD (now in
     a job with no secret). `npx --yes wrangler` is unpinned in three release scripts. Images use `:latest`.
   - Folevi Server: cloud images (Hetzner, DigitalOcean) do first setup over plain http; the Unraid plugin runs as
-    `nobody`; folevid's `trustedProxies` (2026-12-03) fixes the shared rate-limit bucket behind a reverse proxy
-    once set; the Convex instance secret is on the backend's command line (the backend takes it no other way);
+    `nobody`; folevid has no trusted-proxy setting, so behind a reverse proxy everyone shares one rate-limit
+    bucket; the Convex instance secret is on the backend's command line (the backend takes it no other way);
     with email off, addresses are unverified (use invite-only sign-up).
   - Apps: session and Keychain slots are still keyed by user id without the server (cross-server sign-ins are
     refused instead); `folevi://…?place=` still switches place without asking (iOS can't tell widget links from
@@ -1186,7 +1186,7 @@ account button should move past iPadOS's window buttons).
   - Smaller: an account registered by someone else and then confirmed by its owner keeps their password until
     reset; Foli AI shared chats gate only on cited notes (needs `readNoteIds` on `aiMessages` and `aiRuns`); the
     30-day Trash purge still removes restricted sub-pages trashed before this fix; the approve page has no
-    message for Connect's `too_many_servers` (done 2026-12-03); the lower-encryption dialog should say a fresh sign-in is needed
+    message for Connect's `too_many_servers`; the lower-encryption dialog should say a fresh sign-in is needed
     before asking for the recovery method.
 - Spell check and prediction (`docs/SPELLING_PLAN.md`): merge PR 143 when CI is green; then a native Settings row
   for Writing on the Mac and iPhone/iPad, and a check in each app's build (Mac, iOS, Android, Windows, Linux).
@@ -1500,12 +1500,6 @@ account button should move past iPadOS's window buttons).
   `DATABASE_UDF_USER_TIMEOUT_SECONDS=4` for that backend. Bursts show in `convex.log` as "took a long time".
 
 ## 12. Change log
-- 2026-12-03: Folevi Server leftovers (branch `claude/sleepy-goodall-3cg4e7`): guests limited to what's shared with
-  them (`guest_read_only`; a guest invite now makes a guest), the owner's Google keys used for Google sign-in, cover
-  photos by the owner's Unsplash key or through Connect (off by default), email-to-note from an IMAP mailbox the owner
-  sets up (implicit TLS only; needs DMARC results from the mail server), a message for Connect's `too_many_servers`,
-  folevid `trustedProxies` for NAS reverse proxies and tokens hidden in every log, dialogs that survive a
-  phone/desktop layout switch, and dark-mode switches that read off as off.
 - 2026-11-26: **Security audit and fixes** (branch `claude/security-audit-2026-11-26`, not pushed). Six audits,
   about 90 findings, fixed with regression tests across `convex/`, `apps/web`, `packages/editor-schema`, the Swift,
   Tauri and Android shells, `server/folevid`, `services/connect`, `packaging/` and the workflows. What changed and

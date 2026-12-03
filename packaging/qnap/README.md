@@ -3,7 +3,9 @@
 **Unverified on real QTS.** The owner has no QNAP: see "Testing without a QNAP".
 
 Build: `./build.sh --bundle <dir> --version 1.5.73 --arch x86_64|aarch64 --out out/`
-(`--no-private-glibc` skips the glibc step, `--no-qdk` forces the scripted format). Needs `patchelf`.
+(`--no-private-glibc` skips the glibc step, `--no-qdk` forces the scripted format). Needs `patchelf` 0.19.3 or
+newer (`pip install patchelf==0.19.3.0`; CI pins it by hash in `patchelf-requirements.txt`), not Ubuntu 24.04's
+apt package (0.18.0): see "Why patchelf 0.19.3".
 Output: `folevi-server-<version>-qts5-<x86_64|arm_64>.qpkg`.
 
 ## Files
@@ -14,7 +16,9 @@ Output: `folevi-server-<version>-qts5-<x86_64|arm_64>.qpkg`.
 | `package_routines` | QDK hooks: requirement check (64-bit, memory), pre-install backup on upgrade, removal hooks that never touch data |
 | `shared/folevi.sh` | Service script (start, stop, restart, status, backup, setup-url). Runs folevid as a `folevi` user it creates (BusyBox `adduser`, unverified) and refuses to start, with a line in the package log, when it cannot: Folevi Server never runs as root (admin). Links the private loader, picks the data folder |
 | `populate-runtime-lib.sh` | Fills `bundle/runtime/lib` from Ubuntu 22.04 |
-| `patch-private-glibc.sh` | Points `node` and `convex-backend` at it |
+| `patch-private-glibc.sh` | Points `node` and `convex-backend` at it, then checks each patched file |
+| `check-elf-layout.py` | Fails on a patched ELF whose `PT_LOAD` segments overlap (what broke node) |
+| `patchelf-requirements.txt` | The patchelf CI installs (PyPI 0.19.3.0, x86_64 and aarch64 wheel hashes) |
 | `qinstall-minimal.sh` | Installer used only by the scripted format |
 | Icons | `folevi.gif` 64, `folevi_80.gif`, `folevi_gray.gif` (placeholders) |
 
@@ -34,7 +38,9 @@ needs 2.28 (`docs/self-hosting/PHASE0.md` section 6). Nothing on the NAS is chan
    `bundle/LICENSES/runtime-lib/`. `--from-rootfs <dir>` takes them from an unpacked system instead.
 2. **Patch** (`patch-private-glibc.sh`, at build time, QNAP copy only): sets the ELF interpreter of `node` and
    `convex-backend` to `/usr/local/lib/folevi-rt/ld.so` and their `DT_RPATH` to `$ORIGIN/../../lib` and
-   `$ORIGIN/../runtime/lib`. The loader path must be absolute, and QTS install paths vary by volume, so:
+   `$ORIGIN/../runtime/lib`, then checks each file's layout (`check-elf-layout.py`) and, on a machine with the
+   same CPU, runs it through the private loader (`node --version`, `convex-backend --help`); the build stops if
+   either fails. The loader path must be absolute, and QTS install paths vary by volume, so:
 3. **Link** (`folevi.sh start`, as root, every start because QTS rebuilds `/` at boot):
    `/usr/local/lib/folevi-rt/ld.so -> <install>/bundle/runtime/lib/ld-linux-*.so.*`.
 
@@ -42,14 +48,27 @@ Why patch rather than only run `ld.so --library-path runtime/lib node` (what fol
 the explicit loader, Node's `process.execPath` is the loader, so Node cannot start itself again, and programs the
 backend starts by name through `PATH` would use the NAS's old glibc. Patched binaries work in both cases, and
 programs they start through `/bin/sh` keep using the NAS's own libraries (no `LD_LIBRARY_PATH` anywhere).
-`$ORIGIN` is resolved through `/proc/self/exe`, which QTS has.
+`$ORIGIN` is resolved through `/proc/self/exe`, which QTS has. folevid follows the `/usr/local/lib/folevi-rt/ld.so`
+link to see that a binary is patched and runs it directly (before 2026-12-03 it compared the raw path, so it
+still wrapped node in the loader).
 
-**Proof without a QNAP:** `../test/test-private-glibc.sh --bundle <dir> --arch <arch>` runs `node --version` and
-`convex-backend --help` through the private glibc in `ubuntu:16.04` (glibc 2.23) and `centos:7` (2.17) with
-Docker, both ways (loader and patched), and checks a Node child started through `process.execPath`. Without
-Docker, as root, it uses Ubuntu's official 16.04 base filesystem in a chroot. Here it passed in the chroot with
-the fake bundle (C and C++ programs linked against a newer glibc, which fail there without it). CI runs it on the
-real bundle for both chips (`server-packages.yml`, step "Old-glibc test").
+### Why patchelf 0.19.3
+
+Node.js 24's Linux binary is a non-PIE executable whose first segment holds the ELF header. patchelf 0.17.2,
+0.18.0 (Ubuntu 24.04's apt package), 0.19.1 and 0.19.2 make room for the longer interpreter and the RPATH by
+adding a first `PT_LOAD` that overlaps the next one (for example `0x3fe000-0x733538` over `0x400334`), so the
+loader maps old bytes over the moved `.dynamic` and node dies with SIGSEGV before `main`, on any glibc. That was
+the Server packages workflow's exit 139 on both chips (2026-11-28): the patched node crashed in the test's first
+host check, before any old image ran. `convex-backend` (PIE) was fine with every version. 0.19.3 lays node out
+correctly; tested 2026-12-03 with Node 24.22.3 and Convex `precompiled-2026-11-24-f1ff8e5` (x86_64).
+
+**Proof without a QNAP:** `../test/test-private-glibc.sh --bundle <dir> --arch <arch>` runs `node --version`,
+`convex-backend --help` and `--version` through the private glibc on the build machine and in `ubuntu:16.04`
+(glibc 2.23) and `centos:7` (2.17) with Docker, both ways (loader and patched), and runs a Node script that starts
+child node processes through `process.execPath` and by name through `PATH` (as the backend finds node). Without
+Docker, as root, it uses Ubuntu's official 16.04 base filesystem in a chroot. On 2026-12-03 it passed in that
+chroot with the real x86_64 binaries (Node 24.22.3, Convex `precompiled-2026-11-24-f1ff8e5`) and with the fake
+bundle. CI runs it on the real bundle for both chips (`server-packages.yml`, step "Old-glibc test").
 
 ## Package format
 

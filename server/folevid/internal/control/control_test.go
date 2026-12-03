@@ -148,6 +148,10 @@ func TestHandlerRoutes(t *testing.T) {
 	if code, _ := do(t, h, "PUT", "/v1/remote", auth, `{"upnpEnabled":true}`); code != 200 || f.remote.UPnPEnabled == nil || !*f.remote.UPnPEnabled {
 		t.Fatalf("remote: %d", code)
 	}
+	if code, _ := do(t, h, "PUT", "/v1/remote", auth, `{"trustedProxies":["loopback"]}`); code != 200 || f.remote.TrustedProxies == nil ||
+		len(*f.remote.TrustedProxies) != 1 || f.remote.UPnPEnabled != nil {
+		t.Fatalf("remote trustedProxies: %d %+v", code, f.remote)
+	}
 	if code, out := do(t, h, "POST", "/v1/connect/link", auth, ""); code != 200 || out["code"] != "ABC" {
 		t.Fatalf("link: %d", code)
 	}

@@ -82,6 +82,7 @@ type App struct {
 	deployMu sync.Mutex
 
 	cert     atomic.Pointer[tls.Certificate]
+	trusted  atomic.Pointer[proxy.TrustedProxies] // reverse proxies allowed to name the visitor (refreshTrusted)
 	httpsMu  sync.Mutex
 	httpsSrv *http.Server
 	relayLn  *connect.ChanListener
@@ -153,6 +154,7 @@ func New(opts Options) (*App, error) {
 	if err := c.Validate(); err != nil {
 		return nil, &ConfigError{err}
 	}
+	a.refreshTrusted()
 	return a, nil
 }
 
@@ -523,7 +525,23 @@ func (a *App) proxyHandler(scheme string) http.Handler {
 		Scheme:   scheme,
 		Logger:   a.log,
 		Starting: func() bool { return a.starting.Load() },
+		Trusted: func() proxy.TrustedProxies {
+			if p := a.trusted.Load(); p != nil {
+				return *p
+			}
+			return nil
+		},
 	})
+}
+
+// refreshTrusted parses the trusted-proxy list (config.json or FOLEVI_TRUSTED_PROXIES) for the proxy.
+// Validate already checked it; an unreadable list trusts nobody.
+func (a *App) refreshTrusted() {
+	tp, err := proxy.ParseTrustedProxies(a.cfg.Get().TrustedProxies)
+	if err != nil {
+		tp = nil
+	}
+	a.trusted.Store(&tp)
 }
 
 // startHTTPS starts the :8443 listener (once a certificate exists). The certificate is read per handshake,

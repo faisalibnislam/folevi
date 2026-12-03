@@ -19,6 +19,7 @@ import (
 	"github.com/faisalibnislam/folevi/server/folevid/internal/connect"
 	"github.com/faisalibnislam/folevi/server/folevid/internal/control"
 	"github.com/faisalibnislam/folevi/server/folevid/internal/netx"
+	"github.com/faisalibnislam/folevi/server/folevid/internal/proxy"
 	"github.com/faisalibnislam/folevi/server/folevid/internal/secrets"
 	"github.com/faisalibnislam/folevi/server/folevid/internal/sysinfo"
 )
@@ -312,6 +313,7 @@ func (a *App) Remote() control.Remote {
 	var r control.Remote
 	r.PublicURL = a.Origin()
 	r.CustomDomain = c.Remote.CustomDomain
+	r.TrustedProxies = append([]string{}, c.TrustedProxies...)
 	tok, _ := a.sec.Get(secrets.ConnectToken)
 	switch {
 	case !c.Remote.ConnectEnabled || tok == "":
@@ -353,6 +355,13 @@ func (a *App) SetRemote(u control.RemoteUpdate) error {
 		}
 		u.CustomDomain = &d
 	}
+	if u.TrustedProxies != nil {
+		list, err := proxy.NormalizeTrustedProxies(*u.TrustedProxies)
+		if err != nil {
+			return control.BadRequest(err.Error())
+		}
+		u.TrustedProxies = &list
+	}
 	err := a.cfg.Update(func(c *config.Config) error {
 		if u.ConnectEnabled != nil {
 			c.Remote.ConnectEnabled = *u.ConnectEnabled
@@ -366,11 +375,15 @@ func (a *App) SetRemote(u control.RemoteUpdate) error {
 		if u.CustomDomain != nil {
 			c.Remote.CustomDomain = *u.CustomDomain
 		}
+		if u.TrustedProxies != nil {
+			c.TrustedProxies = *u.TrustedProxies
+		}
 		return nil
 	})
 	if err != nil {
 		return control.BadRequest(err.Error())
 	}
+	a.refreshTrusted()
 	a.remote.poke()
 	return nil
 }

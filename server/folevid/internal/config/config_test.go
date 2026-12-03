@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,6 +52,25 @@ func TestEnvOverrides(t *testing.T) {
 	}
 }
 
+func TestTrustedProxiesEnv(t *testing.T) {
+	dir := t.TempDir()
+	f, _ := Load(dir, nil)
+	if err := f.Update(func(c *Config) error { c.TrustedProxies = []string{"192.168.1.2"}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Get().TrustedProxies; len(got) != 1 || got[0] != "192.168.1.2" {
+		t.Fatalf("saved: %q", got)
+	}
+	g, _ := Load(dir, env(map[string]string{"FOLEVI_TRUSTED_PROXIES": " loopback, 10.0.0.0/8 ,,fd00::/8"}))
+	if got := strings.Join(g.Get().TrustedProxies, ","); got != "loopback,10.0.0.0/8,fd00::/8" {
+		t.Fatalf("env: %q", got)
+	}
+	c := Default()
+	if err := c.ApplyEnv(env(map[string]string{"FOLEVI_TRUSTED_PROXIES": "10.0.0.1,::/0"})); err == nil {
+		t.Fatal("bad FOLEVI_TRUSTED_PROXIES accepted")
+	}
+}
+
 func TestValidate(t *testing.T) {
 	bad := []func(c *Config){
 		func(c *Config) { c.ControlPort = c.Port },
@@ -60,6 +80,8 @@ func TestValidate(t *testing.T) {
 		func(c *Config) { c.Backup.Target = BackupTarget{Kind: "s3"} },
 		func(c *Config) { c.Backup.Hour = 24 },
 		func(c *Config) { c.MemoryProfile = "huge" },
+		func(c *Config) { c.TrustedProxies = []string{"0.0.0.0/0"} },
+		func(c *Config) { c.TrustedProxies = []string{"nas.local"} },
 	}
 	for i, fn := range bad {
 		c := Default()

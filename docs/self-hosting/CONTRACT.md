@@ -365,6 +365,12 @@ Server version numbers follow the app's unified version (`docs/claude-context/me
 - Additions: `/v1/status` has `memory.profile` (`tiny` up to 2.5 GB of RAM, `low` up to 8 GB, `high` above) and
   `memory.low`; `POST /v1/backups?wait=1` waits for the backup to finish.
 - Extra settings: `FOLEVI_TMPDIR`, `FOLEVI_BIND`, `FOLEVI_RELAY_URL`, `FOLEVI_MANAGED_BY`, `FOLEVI_PUBLIC_URL`.
+- Trusted proxies (added 2026-12-03): `trustedProxies` in config.json, `FOLEVI_TRUSTED_PROXIES` (comma separated,
+  wins), and in `GET /v1/remote` (always present, `[]` when none) and `PUT /v1/remote` (`[]` clears): IPs, CIDR
+  ranges or `loopback`. Only when the direct peer is listed, the visitor is the rightmost untrusted
+  `X-Forwarded-For` entry (else `X-Real-IP`), sent upstream as `X-Real-IP` and the first `X-Forwarded-For` entry;
+  otherwise the direct peer, as before. Log lines, `GET /v1/logs` and diagnostics also redact URL tokens
+  (`?token=`, `sig`, `code`, `*key`, `*secret`, `/join/<t>`, `/s/<t>`, `/api/calendar/<t>`).
 - Relayed streams are handed to the HTTPS server in-process (not dialed to :8443), so the client address survives.
 - `server/bundle/build-bundle.sh --version V --arch A --out DIR` also needs `CONVEX_BACKEND`, `NODE_DIST`,
   `WEB_STANDALONE` and `FUNCTIONS_DIR` (paths, or https URLs it downloads), and `functions/` needs the target

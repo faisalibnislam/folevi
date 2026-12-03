@@ -25,6 +25,9 @@ type Targets struct {
 	// Starting reports whether services are still coming up; upstream connection errors then get a
 	// friendly "starting" page instead of a bare 502.
 	Starting func() bool
+	// Trusted returns the reverse proxies allowed to name the visitor's address (nil: none, the default).
+	// Read per request, so a change through the control API applies at once.
+	Trusted func() TrustedProxies
 }
 
 // Route picks the upstream for a request path and returns the path to send. Exported for tests.
@@ -87,16 +90,26 @@ func New(t *Targets) http.Handler {
 			pr.Out.URL.RawPath = rawPath
 			pr.Out.URL.RawQuery = pr.In.URL.RawQuery
 			pr.Out.Host = pr.In.Host // keep the public Host, as the Phase 0 proxy did
+			// The web server keys sign-in rate limits on X-Real-IP (then the first X-Forwarded-For entry), and
+			// ReverseProxy only removes the X-Forwarded-* headers a visitor sent. Drop every other
+			// client-address header and say who the visitor is: the direct peer, or, when the peer is a
+			// trusted reverse proxy, the address it forwarded (ClientAddress). A visitor cannot pick a new
+			// address for each attempt.
+			var trusted TrustedProxies
+			if t.Trusted != nil {
+				trusted = t.Trusted()
+			}
+			client, chain := ClientAddress(pr.In, trusted)
+			if len(chain) > 0 {
+				pr.Out.Header.Set("X-Forwarded-For", strings.Join(chain, ", "))
+			}
 			pr.SetXForwarded()
 			pr.Out.Header.Set("X-Forwarded-Proto", t.Scheme)
-			// The web server keys sign-in rate limits on X-Real-IP, and ReverseProxy only removes the
-			// X-Forwarded-* headers a visitor sent. Drop every other client-address header and say who
-			// connected to us, so a visitor cannot pick a new address for each attempt.
 			for _, h := range clientAddressHeaders {
 				pr.Out.Header.Del(h)
 			}
-			if ip := remoteIP(pr.In.RemoteAddr); ip != "" {
-				pr.Out.Header.Set("X-Real-Ip", ip)
+			if client != "" {
+				pr.Out.Header.Set("X-Real-Ip", client)
 			}
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {

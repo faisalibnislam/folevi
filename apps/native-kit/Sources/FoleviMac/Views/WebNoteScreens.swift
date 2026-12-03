@@ -1845,7 +1845,8 @@ struct WebNoteListRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 // The note's title is the note's own: Folevi's font under the native look too.
                 Text(row.title.isEmpty ? "Untitled" : row.title)
-                    .webText(WebTextStyle(family: .display, size: 15, leading: 20, weight: 600))
+                    // (The iPad's scale sets the first words and the time larger: its title a step above them.)
+                    .webText(WebTextStyle(family: .display, size: WebStyles.isPad ? 18 : 15, leading: WebStyles.isPad ? 24 : 20, weight: 600))
                     .lineLimit(1)
                     .foregroundStyle(title.color.color)
                     .noteContent()
@@ -1865,11 +1866,12 @@ struct WebNoteListRow: View {
             }
             VStack(alignment: .trailing, spacing: 2) {
                 Text(CardMapping.timeText(row, inTrash: model.isTrash)).webText(.role(.footnote)).lineLimit(1).foregroundStyle(time.color.color)
+                // The tags, then the folder at the row's edge: every row's folder lines up under the time, tags or not.
                 HStack(spacing: 6) {
-                    if row.kind != "template" { WebFolderBadge(name: row.folder?.name, colorId: row.folder?.color) }
                     if !row.tags.isEmpty {
                         Text(row.tags.map { "#\($0.name)" }.joined(separator: " ")).webText(tags.text).lineLimit(1).foregroundStyle(tags.color.color)
                     }
+                    if row.kind != "template" { WebFolderBadge(name: row.folder?.name, colorId: row.folder?.color) }
                 }
             }
             .fixedSize()
@@ -2421,6 +2423,12 @@ struct WebListPageHeader<Controls: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
 
+    /// The Mac's native look, where the toolbar carries the page's title. Not on the iPad: its bar holds the tabs, not
+    /// a title, so its pages keep the web's row (the name, the count, and the controls in one style, as the iPad's
+    /// snapshot tests picture it). In the native look a folder's page showed only "3 notes", its filter a grey field,
+    /// Sort an outlined menu, the view switch a capsule and "…" bare (the owner, 2026-12-03).
+    private var native: Bool { chrome != nil && !WebStyles.isPad }
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 16) {
@@ -2443,13 +2451,14 @@ struct WebListPageHeader<Controls: View>: View {
         .padding(.top, 20)
         .padding(.bottom, 24)
         .accessibilityElement(children: .contain)
+        .environment(\.nativeChrome, native ? chrome : nil)
     }
 
     /// The glyph, the way up, the name and the count.
     private var name: some View {
         HStack(alignment: .center, spacing: 10) {
-            if let mark, chrome == nil { FolderGlyph(colorId: mark, size: 22) }
-            if chrome != nil {
+            if let mark, !native { FolderGlyph(colorId: mark, size: 22) }
+            if native {
                 // The Mac's native look: the page's title is the toolbar's (HIG toolbars); the count stays here.
                 if !count.isEmpty {
                     Text(count).font(NativeLook.body).monospacedDigit().lineLimit(1).fixedSize()
@@ -2470,9 +2479,16 @@ struct WebListPageHeader<Controls: View>: View {
         .frame(height: max(WebListPageHeaderMetrics.controlHeight, 30))
     }
 
-    private var controlRow: some View {
-        HStack(spacing: 8) { controls() }
-            .fixedSize()
+    @ViewBuilder private var controlRow: some View {
+        if WebStyles.isPad && !native {
+            // (The iPad: the row's own width, the filter field giving way first, so nothing runs past the edge. Each
+            // control but the field keeps its own width.)
+            HStack(spacing: 8) { controls() }
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            HStack(spacing: 8) { controls() }
+                .fixedSize()
+        }
     }
 }
 

@@ -284,6 +284,9 @@ struct AiAskPanelView: View {
             .padding(.bottom, 1)
             .overlay(alignment: .bottom) { Rectangle().fill(look.line70).frame(height: 1) }
             AiThreadView(model: model, variant: .floating, host: host)
+                // (The chat already sits above the on-screen keyboard: its thread making room for the keys as well
+                // squeezed it, and its foot, "AI policy", went under the panel's edge; the owner, 2026-12-03.)
+                .ignoresSafeArea(.keyboard)
         }
         .frame(width: p.width, height: height)
         .modifier(AiAskSurface(radius: p.radius))

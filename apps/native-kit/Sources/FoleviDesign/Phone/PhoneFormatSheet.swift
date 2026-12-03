@@ -188,7 +188,35 @@ public struct PhoneFormatSheetContent: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 4)
-        return Group {
+        // The iPad's inspector: the six in a grid of three, all in view. Scrolling sideways past its edge read as
+        // "Strong" cut off in a column too narrow to show the row (the owner, 2026-12-03).
+        if WebStyles.isPad {
+            return AnyView(
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(tiles, id: \.1) { label, id, style, opacity in
+                        let on = s == id
+                        Button { run(.textStyle(id)) } label: {
+                            Text(label)
+                                .webText(style)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .opacity(opacity)
+                                .foregroundStyle((on ? FoleviTokens.Chrome.canvas : FoleviTokens.Chrome.heading).resolve(scheme).color)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(on ? FoleviTokens.Chrome.heading.resolve(scheme).color : wash, in: RoundedRectangle(cornerRadius: FoleviTokens.Radius.panel, style: .circular))
+                        }
+                        .buttonStyle(StylePressStyle())
+                        .disabled(off || inCode)
+                        .opacity(off || inCode ? 0.35 : 1)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.bottom, 4)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Text style")
+            )
+        }
+        return AnyView(Group {
             // (A picture for the diffs can't draw a scroll view: the tiles are clipped at the sheet's edge.)
             if snapshot {
                 Color.clear.frame(height: 60).overlay(alignment: .topLeading) { row.fixedSize() }.clipped()
@@ -197,7 +225,7 @@ public struct PhoneFormatSheetContent: View {
             }
         }
         .padding(.horizontal, -16)
-        .accessibilityLabel("Text style")
+        .accessibilityLabel("Text style"))
     }
 
     /// `.iphone-fmt-group`: a capsule of buttons 2 pt apart, 2 pt in, on the wash.

@@ -149,16 +149,21 @@ public struct IPadFrameView<Page: View>: View {
             models.prepare(model.route)
             model.sidebarOverlayShown = false
         }
-        // Nothing floats over a note, so its page keeps only a small gap at its top (MacLook.notePageTop), as the
-        // Mac's does. (Again once the note has drawn: at launch the page may not be listening yet.)
+        // Nothing floats over a note's top, so its page keeps only a small gap there (MacLook.notePageTop), as the
+        // Mac's does; its foot keeps the floating tools' room. (Again once the note has drawn: at launch the page may
+        // not be listening yet.)
         .onChange(of: model.route.noteId, initial: true) { _, id in
-            if id != nil { model.editor(.insets(top: Double(MacLook.notePageTop), bottom: 0)) }
+            if id != nil { model.editor(.insets(top: Double(MacLook.notePageTop), bottom: Double(Self.dockRoom))) }
         }
         .onChange(of: model.drawnNote) { _, id in
             noteDrawnAt = Date()
-            if id != nil { model.editor(.insets(top: Double(MacLook.notePageTop), bottom: 0)) }
+            if id != nil { model.editor(.insets(top: Double(MacLook.notePageTop), bottom: Double(Self.dockRoom))) }
         }
     }
+
+    /// The room the page's floating tools (Foli AI, Insert, Format, Style, Share) take at its foot: the note's last lines
+    /// scroll clear of them instead of staying under them (the owner, 2026-12-03).
+    static var dockRoom: CGFloat { 88 }
 
     /// The bar's room at the page's top in the web-matched layout (the web's main padding).
     static var barRoom: CGFloat { WebStyles.named("frame.main").light.padding.top }
@@ -176,6 +181,9 @@ public struct IPadFrameView<Page: View>: View {
         WebSidebar(model: model, tasks: tasks, actions: sidebarActions)
             .defaultAppStorage(WebSidebarController.defaults)
             .environment(\.macNativeLook, false)
+            // (Nothing in it takes the keyboard's words: it stays whole while the keyboard is up, rather than squeeze
+            // its places and slide the account over the folders.)
+            .ignoresSafeArea(.keyboard)
             .background((WebStyles.vars["color-sidebar"]?.resolve(scheme).color ?? Color(uiColor: .secondarySystemBackground)).ignoresSafeArea())
     }
 
@@ -250,7 +258,8 @@ public struct IPadFrameView<Page: View>: View {
                 .environment(\.colorScheme, chrome)
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { h in
-            let max = h - AiAskOverlay.panelLift
+            // (Never under 220 pt, its field and a line: the detail gives up the on-screen keyboard's height.)
+            let max = Swift.max(220, h - AiAskOverlay.panelLift)
             if abs(askAi.maxHeight - max) > 0.5 { askAi.maxHeight = max }
         }
         // A panel the page asks for (its bar's Style, Format, Insert, Foli AI) opens here, natively; the page's own

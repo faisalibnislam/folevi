@@ -20,6 +20,9 @@ public enum TabStripMath {
     public static let minTab: CGFloat = 128
     #endif
     public static let maxTab: CGFloat = 284
+    /// The iPad: the least a tab other than the open one shrinks to (its icon and the start of its title), so the open
+    /// tab can keep its whole title.
+    public static let minOtherTab: CGFloat = 96
 
     public struct Sizes: Equatable {
         /// Each tab's width, in order.
@@ -239,7 +242,19 @@ struct TabRow: Layout {
         let items: [TabStripMath.Item] = subviews.map { s in
             switch s[TabRoleKey.self] {
             case .own: return .fixed(s.sizeThatFits(.unspecified).width)
-            case .other: return .flex(flex(joined: false, s))
+            case .other:
+                #if os(iOS)
+                // The iPad: the open tab keeps room for its whole title (up to a tab's widest) and the others give way
+                // first, down to an icon and the start of their title. With every tab at the same least width the
+                // open one read "clim…" with room to spare (the owner, 2026-12-03).
+                if s[TabActiveKey.self] {
+                    let whole = min(TabStripMath.maxTab, s.sizeThatFits(.unspecified).width.rounded(.up))
+                    return .flex(TabStripMath.Flex(basis: TabStripMath.maxTab, min: max(TabStripMath.minTab, whole)))
+                }
+                return .flex(TabStripMath.Flex(basis: TabStripMath.maxTab, min: TabStripMath.minOtherTab))
+                #else
+                return .flex(flex(joined: false, s))
+                #endif
             case .joined: return .flex(flex(joined: true, s))
             }
         }

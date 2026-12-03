@@ -4,6 +4,21 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.93: Small update
+
+Released 2026-12-03 12:25:44+06:00 (build 124, tag v1.9.93)
+
+The iPad app is tidier: page titles, tabs, list rows, Foli AI, search and the note tools all fit the screen, with or without the on-screen keyboard.
+
+### Fixed
+
+- On the iPad, the tabs, Foli AI and New note no longer hide in the "…" menu after launch.
+- On the iPad, a folder, All notes, Folders and Tags show their title row the same way as on the web, with every control in one style.
+- On the iPad, the open tab keeps its whole title and the other tabs get narrower first.
+- In note lists, the folder badge no longer shows a tick, and it lines up after the tags. On the Mac, iPhone and iPad.
+- On the iPad, Foli AI and the sidebar no longer squeeze when the on-screen keyboard is up, and search fits above the keyboard.
+- On the iPad, the note tools show the text styles in a grid, and a note's last lines scroll clear of the floating tools.
+
 ## Version 1.9.92: Small update
 
 Released 2026-12-03 03:32:15+06:00 (build 123, tag v1.9.92)

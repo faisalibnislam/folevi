@@ -5,6 +5,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { fail } from "./errors";
 import { isServerEdition } from "./edition";
+import { assertNotGuest, isServerGuest } from "./serverGuest";
 import { CLAIM_EMAIL_VERIFIED, CLAIM_MFA } from "./claims";
 import { findActiveSession } from "./authStore";
 import { deviceStatus } from "./devices";
@@ -291,7 +292,11 @@ export interface ScopeAccess {
  * client), where they are the owner; a workspace needs membership of at least `minLevel`.
  */
 export async function resolveScope(ctx: Ctx, profile: Doc<"profiles">, arg: ScopeArg, minLevel: WorkspaceLevel = "view"): Promise<ScopeAccess> {
-  if (arg.kind === "personal") return { scope: personalScope(profile._id), workspace: null, member: null, role: "owner", level: "owner" };
+  if (arg.kind === "personal") {
+    // Folevi Server: a guest's Personal is read-only (they have no library of their own).
+    if (minLevel !== "view") assertNotGuest(profile);
+    return { scope: personalScope(profile._id), workspace: null, member: null, role: "owner", level: "owner" };
+  }
   const { workspace, member } = await requireWorkspace(ctx, profile, arg.workspaceId, minLevel);
   return { scope: workspaceScope(workspace._id), workspace, member, role: normalizeMembership(member).role, level: memberLevel(member) };
 }
@@ -305,6 +310,7 @@ export async function requireRowScope(ctx: Ctx, profile: Doc<"profiles">, row: S
   const scope = scopeOfRow(row);
   if (scope.kind === "personal") {
     if (scope.profileId !== profile._id) fail("not_found", notFound);
+    if (minLevel !== "view") assertNotGuest(profile);
     return { scope, workspace: null, member: null, role: "owner", level: "owner" };
   }
   const workspace = await ctx.db.get(scope.workspaceId);
@@ -546,7 +552,8 @@ async function directAccessInfo(ctx: Ctx, profile: Doc<"profiles">, doc: Doc<"do
   if (!hasValidScope(doc)) return noAccess();
   const scope = scopeOfRow(doc);
   if (scope.kind === "personal") {
-    if (scope.profileId === profile._id) return { access: "manage", inScope: true, member: null, restricted: false };
+    // Folevi Server: notes a guest kept from before they were made one stay readable, not changeable.
+    if (scope.profileId === profile._id) return { access: isServerGuest(profile) ? "read" : "manage", inScope: true, member: null, restricted: false };
     const owner = await ctx.db.get(scope.profileId);
     if (!owner || owner.status === "deleted") return noAccess();
     const { grant, homeFolderId } = await inheritedGrant(ctx, profile, doc);

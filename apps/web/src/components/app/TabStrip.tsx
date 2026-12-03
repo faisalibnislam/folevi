@@ -18,6 +18,7 @@ import { useShell } from "./Shell";
 import { SidebarMenu } from "./SidebarMenu";
 import { SyncStatus } from "./SyncStatus";
 import { useCreateDocument } from "./useCreateDocument";
+import { useGuestReadOnly } from "@/lib/app/state";
 import { BackForward } from "./BackForward";
 import { useIpadLayout } from "@/lib/iphone";
 import { PillButton } from "@/components/iphone/Glass";
@@ -149,6 +150,8 @@ export function TabStrip() {
   // The tab menu (right-click): close this tab, those to its right or left, or all of them.
   const [tabMenu, setTabMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
   const createDocument = useCreateDocument();
+  // A Folevi Server guest makes nothing of their own in their Personal.
+  const guest = useGuestReadOnly();
   const docId = route.name === "doc" ? route.id : null;
   // The first tab is always Home (the dashboard); every other view (Foli AI, Graph, Drafts, a folder…) gets a tab
   // of its own that stays until it's closed, like a note's.
@@ -602,16 +605,20 @@ export function TabStrip() {
             </PillButton>
           ) : null}
           {folderParent !== undefined ? <NewFolderButton key={folderParent ?? "top"} parentId={folderParent} pill /> : null}
-          <PillButton label={inFolder ? "New note in this folder" : "New note"} onClick={() => void createDocument({})}>
-            <Plus size={22} strokeWidth={2.2} aria-hidden />
-          </PillButton>
+          {guest ? null : (
+            <PillButton label={inFolder ? "New note in this folder" : "New note"} onClick={() => void createDocument({})}>
+              <Plus size={22} strokeWidth={2.2} aria-hidden />
+            </PillButton>
+          )}
         </>
       ) : (
       <>
       {folderParent !== undefined ? <NewFolderButton key={folderParent ?? "top"} parentId={folderParent} /> : null}
-      <Button variant="primary" title={keys(inFolder ? "New note in this folder (⌘⌥N)" : "New note (⌘⌥N)")} onClick={() => void createDocument({})} className="h-control flex-none !pl-3">
-        <Plus size={14} aria-hidden /> New note
-      </Button>
+      {guest ? null : (
+        <Button variant="primary" title={keys(inFolder ? "New note in this folder (⌘⌥N)" : "New note (⌘⌥N)")} onClick={() => void createDocument({})} className="h-control flex-none !pl-3">
+          <Plus size={14} aria-hidden /> New note
+        </Button>
+      )}
       </>
       )}
     </div>

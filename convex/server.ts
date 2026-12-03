@@ -12,7 +12,7 @@ import { editionKind, isServerEdition, MIN_APP_VERSION, SERVER_API_VERSION, serv
 import { fail } from "./lib/errors";
 import { consume } from "./lib/rateLimit";
 import { findInvite, inviteState, requireServerEdition, serverOwner } from "./lib/serverAccess";
-import { aiConfigured, domainAllowed, emailConfigured, pushRelayOn, readServerSettings, roleFields, serverAiSettingsOf, writeServerSettings } from "./lib/serverSettings";
+import { aiConfigured, domainAllowed, emailConfigured, pushRelayOn, readServerSettings, roleFields, serverAiSettingsOf, serverGoogleKeys, writeServerSettings } from "./lib/serverSettings";
 
 const googleKeys = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
@@ -62,8 +62,9 @@ export const info = query({
         password: s.signIn.password,
         passkey: s.signIn.passkey,
         folevi: s.signIn.folevi,
-        // Google and Apple need their keys too (set by the server's environment for now).
-        google: s.signIn.google && googleKeys(),
+        // Google needs keys too: the owner's (settings.google), else the environment's. Apple's come from the
+        // environment.
+        google: serverGoogleKeys(s) !== null,
         apple: s.signIn.apple && appleSignInConfig() !== null,
         signUp: s.signUp,
       },
@@ -189,6 +190,19 @@ export const aiSettings = internalQuery({
   handler: async (ctx) => {
     if (!isServerEdition()) return null;
     return serverAiSettingsOf(await readServerSettings(ctx));
+  },
+});
+
+/**
+ * The Google keys Better Auth's Google provider uses on this server (convex/auth.ts), or null when Google
+ * sign-in is off or has no keys (then /api/auth/sign-in/social with provider google answers "provider not
+ * found"). Internal only: includes the client secret.
+ */
+export const googleSignInKeys = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    if (!isServerEdition()) return null;
+    return serverGoogleKeys(await readServerSettings(ctx));
   },
 });
 

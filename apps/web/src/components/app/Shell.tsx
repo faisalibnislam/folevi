@@ -10,7 +10,7 @@ import { usePane } from "@/lib/app/panes";
 import { useFloating } from "@/lib/app/floatContext";
 import { api } from "@/lib/convex/api";
 import { useAppRouter } from "@/lib/app/router";
-import { useAppState } from "@/lib/app/state";
+import { useAppState, useGuestReadOnly } from "@/lib/app/state";
 import { NativeTabsProvider, TabsProvider, openNextInNewTab, useViewTab, useWarmTabs } from "@/lib/app/tabs";
 import { setFloatOpenMain } from "@/lib/app/float";
 import { NotePanes } from "./NotePanes";
@@ -818,6 +818,8 @@ function WebShell() {
 export function ViewChrome({ title, subtitle, leading, actions, children, tabTitle, overlay, tint, invert, iphone }: { /** The view in the other theme (dark in light mode, light in dark mode), the rest of the app unchanged: the Vault. */ invert?: boolean; title: ReactNode; /** A short fact next to the title (e.g. "48 notes"), announced politely when it changes. */ subtitle?: ReactNode; leading?: ReactNode; actions?: ReactNode; children: ReactNode; tabTitle?: string; /** Floats over the view without scrolling with it (e.g. the bar for selected notes). */ overlay?: ReactNode; /** A colour the view's background takes a faint wash of (a folder's colour). */ tint?: string; /** How the view looks as a screen of the iPhone app (large title, bar actions); only read there. */ iphone?: IphoneScreenOptions }) {
   const { sidebarOpen, toggleSidebar, drawerMode } = useShell();
   const createDocument = useCreateDocument();
+  // A Folevi Server guest makes no notes of their own in their Personal.
+  const guest = useGuestReadOnly();
   const { route } = useAppRouter();
   useDocumentTitle(tabTitle ?? (typeof title === "string" ? title : undefined));
   useViewTab(tabTitle ?? (typeof title === "string" ? title : undefined));
@@ -886,7 +888,7 @@ export function ViewChrome({ title, subtitle, leading, actions, children, tabTit
   const sync = drawerMode ? <SyncStatus documentId={route.name === "doc" ? route.id : undefined} /> : null;
   // On phones (no tab strip) the bar also names the view and has New note, which the strip has elsewhere.
   const newNote =
-    drawerMode && route.name !== "doc" ? (
+    drawerMode && route.name !== "doc" && !guest ? (
       <IconButton label="New note" shortcut="⌘⌥N" onClick={() => void createDocument({})}>
         <Plus size={16} aria-hidden />
       </IconButton>

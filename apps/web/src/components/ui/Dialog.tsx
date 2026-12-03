@@ -95,8 +95,30 @@ export function Dialog({
   // Closing fades out over 150 ms (a 4 px rise on the web; only the fade on the Mac and with Reduce Motion), then the
   // dialog closes and its content goes (2026-11-25 polish review: it used to vanish at once after its animated entry).
   const closing = useRef<Closing | null>(null);
+  // In the iPhone app a dialog is a sheet from the bottom (a short one, a glass card in the middle). Width decides
+  // (lib/platform.ts), so a window resized across the phone breakpoint swaps the <dialog> below for a Sheet and back
+  // while the dialog is open.
+  const iphone = useIphoneApp();
+  // What had the focus when the dialog opened: closed after a breakpoint swap, the <dialog> (or Sheet) showing it
+  // was opened with the focus already gone to the page, so the browser has nothing to give it back to.
+  const opener = useRef<HTMLElement | null>(null);
+  // (`iphone` is a dependency: the swap mounts a new <dialog> while `open` stays true, and without it the new one was
+  // never shown. The dialog vanished, `open` stayed true, and its button did nothing until a reload; 2026-12-03.)
   useLayoutEffect(() => {
     const el = ref.current;
+    if (open && !opener.current) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body && !active.closest("dialog")) opener.current = active;
+    }
+    if (!open && opener.current) {
+      const back = opener.current;
+      opener.current = null;
+      // (After the browser's own restoring: only when that left the focus nowhere.)
+      requestAnimationFrame(() => {
+        const now = document.activeElement;
+        if (back.isConnected && (!now || now === document.body)) back.focus({ preventScroll: true });
+      });
+    }
     if (!el) return;
     if (open) {
       closing.current?.cancel();
@@ -119,7 +141,7 @@ export function Dialog({
       setShown(false);
     });
     closing.current = fade;
-  }, [open]);
+  }, [open, iphone]);
   // A confirmation in the apps: the system's alert, asked once each time the dialog opens.
   const [native] = useState(() => Boolean(confirm) && hasNative("alert"));
   const asking = useRef(false);
@@ -135,8 +157,6 @@ export function Dialog({
       latest.current.onClose();
     });
   }, [native, open]);
-  // In the iPhone app a dialog is a sheet from the bottom (a short one, a glass card in the middle).
-  const iphone = useIphoneApp();
   if (native) return null;
   if (iphone) {
     return (

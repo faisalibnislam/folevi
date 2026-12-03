@@ -8,6 +8,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { connectToken, connectUrl } from "./edition";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -155,6 +156,32 @@ export function serverAiSettingsOf(s: ServerSettings) {
 /** Whether notifications to phones go through Folevi's push relay (it needs the Connect token). */
 export function pushRelayOn(s: ServerSettings): boolean {
   return s.push.relay && hasConnectToken();
+}
+
+/**
+ * The Google keys sign-in uses on this server, or null when Google sign-in is off or has no keys: the owner's
+ * (`google` in the settings) when both are saved, else the backend's environment (GOOGLE_CLIENT_ID and
+ * GOOGLE_CLIENT_SECRET). Secret: backend only (Better Auth's provider, convex/auth.ts), never returned to a client.
+ */
+export function serverGoogleKeys(s: ServerSettings): { clientId: string; clientSecret: string } | null {
+  if (!s.signIn.google) return null;
+  if (s.google?.clientId && s.google.clientSecret) return { clientId: s.google.clientId, clientSecret: s.google.clientSecret };
+  const clientId = (process.env.GOOGLE_CLIENT_ID ?? "").trim();
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET ?? "").trim();
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+/**
+ * Where cover photo searches go on this server (`covers`, CONTRACT §8), or null when covers are off or not set
+ * up: Unsplash itself with the owner's key, or Folevi Connect's Unsplash proxy (`/v1/unsplash/*`) with the
+ * server's Connect token. `proxied` says it is Connect, which only passes on search/photos, photos/random,
+ * photos/{id} and photos/{id}/download. Secret: backend only (convex/unsplash.ts).
+ */
+export function serverCoverSource(s: ServerSettings): { base: string; authorization: string; proxied: boolean } | null {
+  if (s.covers.mode === "unsplash" && s.covers.unsplashKey) return { base: "https://api.unsplash.com", authorization: `Client-ID ${s.covers.unsplashKey}`, proxied: false };
+  const token = connectToken();
+  if (s.covers.mode === "folevi" && token) return { base: `${connectUrl()}/v1/unsplash`, authorization: `Bearer ${token}`, proxied: true };
+  return null;
 }
 
 function hasConnectToken(): boolean {

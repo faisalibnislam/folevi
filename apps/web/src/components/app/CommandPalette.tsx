@@ -12,7 +12,7 @@ import { useCanCall } from "@/lib/mode";
 import { useFolderTree } from "@/lib/app/folders";
 import { startPointerDrag } from "@/lib/app/dragSession";
 import { openNextInNewTab } from "@/lib/app/tabs";
-import { useAppState } from "@/lib/app/state";
+import { useAppState, useGuestReadOnly } from "@/lib/app/state";
 import { useAppRouter } from "@/lib/app/router";
 import { Kbd } from "@/components/ui/Button";
 import { useCreateDocument } from "./useCreateDocument";
@@ -53,6 +53,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const { scope, workspace, appearance, setAppearance } = useAppState();
   const { navigate } = useAppRouter();
   const createDocument = useCreateDocument();
+  // A Folevi Server guest makes no notes of their own in their Personal.
+  const guest = useGuestReadOnly();
   const [query, setQuery] = useState("");
   const debounced = useDebounced(query.trim(), 120);
   const [active, setActive] = useState(0);
@@ -152,7 +154,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const graph = useCanCall(api.aiGraph.graph);
   const actions: Item[] = useMemo(
     () => [
-      { kind: "action", id: "new", label: "New note", hint: "⌘⌥N", icon: <Plus size={16} />, run: () => void createDocument({}) },
+      ...(guest ? [] : [{ kind: "action" as const, id: "new", label: "New note", hint: "⌘⌥N", icon: <Plus size={16} />, run: () => void createDocument({}) }]),
       { kind: "action", id: "tasks", label: "Go to Tasks · Today", icon: <SquareCheckBig size={16} />, run: () => navigate("/tasks/today") },
       { kind: "action", id: "calendar", label: "Go to Calendar", icon: <CalendarDays size={16} />, run: () => navigate("/calendar") },
       { kind: "action", id: "review", label: "Go to Reviews", icon: <Layers size={16} />, run: () => navigate("/review") },
@@ -169,7 +171,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         run: () => setAppearance(appearance === "dark" ? "light" : "dark"),
       },
     ],
-    [createDocument, navigate, appearance, setAppearance, graph],
+    [createDocument, navigate, appearance, setAppearance, graph, guest],
   );
 
   const q = query.trim().toLowerCase();

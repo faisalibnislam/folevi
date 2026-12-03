@@ -144,15 +144,6 @@ export function useAppState(): AppState {
   return ctx;
 }
 
-/**
- * Folevi Server: a guest in their own Personal, where they can't make notes, folders or tasks (the server
- * refuses with `guest_read_only`, convex/lib/serverGuest.ts). Never true on Folevi Cloud.
- */
-export function useGuestReadOnly(): boolean {
-  const ctx = useContext(AppStateContext);
-  return ctx?.profile.serverGuest === true && ctx.context.kind === "personal";
-}
-
 export function applyAppearance(appearance: "system" | "light" | "dark") {
   try {
     localStorage.setItem("folevi:appearance", appearance);

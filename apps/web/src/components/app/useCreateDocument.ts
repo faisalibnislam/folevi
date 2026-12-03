@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { ulid, DEFAULT_DOCUMENT_STYLE, DEFAULT_COVER } from "@folevi/editor-schema";
-import { useAppState, useGuestReadOnly } from "@/lib/app/state";
+import { useAppState } from "@/lib/app/state";
+import { useGuestReadOnly } from "@/lib/app/guest";
 import { useAppRouter } from "@/lib/app/router";
 import { openNextFresh, openNextInNewTab } from "@/lib/app/tabs";
 import { loadDocumentView } from "@/lib/app/noteView";

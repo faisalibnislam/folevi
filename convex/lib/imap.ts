@@ -70,7 +70,7 @@ export function encodeMailboxName(name: string): string {
 
 /** Reads IMAP responses from a byte stream: lines, and the literals inside them. */
 export class ImapReader {
-  private buffer = Buffer.alloc(0);
+  private buffer: Buffer = Buffer.alloc(0);
   private current: ImapResponse | null = null;
   /** Bytes still owed to the literal being read. */
   private literalLeft = 0;

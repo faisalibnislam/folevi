@@ -140,6 +140,11 @@ export function emailConfigured(s: ServerSettings): boolean {
   return false;
 }
 
+/** Whether email to note works: the server reads its owner's mailbox (mode "imap" with a password saved). */
+export function emailInConfigured(s: ServerSettings): boolean {
+  return s.emailIn.mode === "imap" && Boolean(s.emailIn.imap?.host && s.emailIn.imap.password);
+}
+
 /** Whether Foli AI can answer: a mode other than "off" with what that mode needs. */
 export function aiConfigured(s: ServerSettings): boolean {
   if (s.ai.mode === "gemini") return Boolean(s.ai.gemini?.apiKey);

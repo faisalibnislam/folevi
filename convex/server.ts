@@ -12,7 +12,7 @@ import { editionKind, isServerEdition, MIN_APP_VERSION, SERVER_API_VERSION, serv
 import { fail } from "./lib/errors";
 import { consume } from "./lib/rateLimit";
 import { findInvite, inviteState, requireServerEdition, serverOwner } from "./lib/serverAccess";
-import { aiConfigured, domainAllowed, emailConfigured, pushRelayOn, readServerSettings, roleFields, serverAiSettingsOf, serverGoogleKeys, writeServerSettings } from "./lib/serverSettings";
+import { aiConfigured, domainAllowed, emailConfigured, emailInConfigured, pushRelayOn, readServerSettings, roleFields, serverAiSettingsOf, serverCoverSource, serverGoogleKeys, writeServerSettings } from "./lib/serverSettings";
 
 const googleKeys = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
@@ -39,7 +39,8 @@ function cloudInfo() {
 /**
  * What this server is and offers: /.well-known/folevi.json without `urls` (the web server adds those). Also the
  * "configured" flags the apps use to hide what isn't set up: `features.ai` is false with no AI provider (Foli AI
- * is hidden everywhere then), `features.email` false with no email (sign-up needs no verification then).
+ * is hidden everywhere then), `features.email` false with no email (sign-up needs no verification then),
+ * `features.emailIn` false while email to note is off, `features.covers` false while cover photos are off.
  */
 export const info = query({
   args: {},
@@ -68,7 +69,9 @@ export const info = query({
         apple: s.signIn.apple && appleSignInConfig() !== null,
         signUp: s.signUp,
       },
-      features: { ai: aiConfigured(s), email: emailConfigured(s), push: pushRelayOn(s), publicLinks: s.publicLinks },
+      // emailIn: email to note (the server reads its owner's mailbox); covers: Unsplash cover photos. The apps
+      // hide each when false.
+      features: { ai: aiConfigured(s), email: emailConfigured(s), push: pushRelayOn(s), publicLinks: s.publicLinks, emailIn: emailInConfigured(s), covers: serverCoverSource(s) !== null },
       connect: { serverId, hostnames },
       needsSetup: owner === null,
     };

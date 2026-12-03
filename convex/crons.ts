@@ -9,6 +9,8 @@ crons.daily("vault log anchors", { hourUTC: 2, minuteUTC: 10 }, internal.vaultLo
 crons.daily("vault log expiry", { hourUTC: 2, minuteUTC: 40 }, internal.vaultLog.expire, {});
 crons.daily("vault trash", { hourUTC: 3, minuteUTC: 10 }, internal.vaultFiles.purgeOldTrash, {});
 crons.interval("task reminders", { minutes: 1 }, internal.tasks.processReminders, {});
+// Folevi Server reading its owner's mailbox for email to note (convex/emailIn.ts); does nothing on Folevi Cloud.
+crons.interval("server email in", { minutes: 2 }, internal.emailIn.tick, {});
 crons.interval("presence cleanup", { minutes: 10 }, internal.presence.cleanup, {});
 crons.interval("ai stream cleanup", { minutes: 60 }, internal.ai.sweepStreams, {});
 crons.interval("ai chat cleanup", { minutes: 60 }, internal.aiChat.sweep, {});

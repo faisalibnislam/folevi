@@ -18,7 +18,7 @@ import { useShell } from "./Shell";
 import { SidebarMenu } from "./SidebarMenu";
 import { SyncStatus } from "./SyncStatus";
 import { useCreateDocument } from "./useCreateDocument";
-import { useGuestReadOnly } from "@/lib/app/state";
+import { useGuestReadOnly } from "@/lib/app/guest";
 import { BackForward } from "./BackForward";
 import { useIpadLayout } from "@/lib/iphone";
 import { PillButton } from "@/components/iphone/Glass";

@@ -5,7 +5,7 @@ import { CalendarDays, FilePlus2, FolderPlus, House, LayoutTemplate, ListPlus, P
 import { useAppRouter } from "@/lib/app/router";
 import { useShell } from "@/components/app/Shell";
 import { useCreateDocument } from "@/components/app/useCreateDocument";
-import { useGuestReadOnly } from "@/lib/app/state";
+import { useGuestReadOnly } from "@/lib/app/guest";
 import { AiIcon } from "@/components/ai/AiIcon";
 import { useAiEnabled } from "@/components/ai/useAi";
 import { MenuButton } from "@/components/ui/Menu";

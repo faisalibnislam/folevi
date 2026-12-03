@@ -101,12 +101,8 @@ export function headerParams(value: string | undefined): { value: string; params
     const joined = pieces.join("");
     const m = /^([^']*)'[^']*'(.*)$/.exec(joined);
     if (m) {
-      try {
-        params[key] = decodeCharset(bytesOf(decodeURIComponent(m[2]!).split("").map((c) => c).join("")), m[1]);
-        params[key] = decodeURIComponent(m[2]!);
-      } catch {
-        params[key] = m[2]!;
-      }
+      const bin = m[2]!.replace(/%([0-9A-Fa-f]{2})/g, (_x, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+      params[key] = decodeCharset(bytesOf(bin), m[1] || "utf-8");
     } else params[key] ??= joined;
   }
   return { value: parts[0]!.trim().toLowerCase(), params };
@@ -137,8 +133,13 @@ function walk(binary: string, out: Collected, depth: number, defaultType = "text
     const boundary = type.params.boundary;
     if (!boundary) return;
     const childDefault = type.value === "multipart/digest" ? "message/rfc822" : "text/plain";
-    const pieces = body.split(new RegExp(`(?:^|\\r?\\n)--${boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:--)?[ \\t]*(?:\\r?\\n|$)`));
-    for (const piece of pieces.slice(1, -1).length ? pieces.slice(1, -1) : pieces.slice(1)) walk(piece, out, depth + 1, childDefault);
+    const quoted = boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    // What comes after the closing boundary (--boundary--) is an epilogue; a message cut short has none.
+    const close = new RegExp(`(?:^|\\r?\\n)--${quoted}--`).exec(body);
+    const inner = close ? body.slice(0, close.index) : body;
+    // The first piece is the preamble, before the first boundary.
+    const pieces = inner.split(new RegExp(`(?:^|\\r?\\n)--${quoted}[ \\t]*(?:\\r?\\n|$)`)).slice(1);
+    for (const piece of pieces) walk(piece, out, depth + 1, childDefault);
     return;
   }
   const isAttachment = disposition.value === "attachment" || (filename !== "" && !type.value.startsWith("text/"));

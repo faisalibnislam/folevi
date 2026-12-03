@@ -109,7 +109,7 @@ Only the web server calls it, after checking that the signed-in person is the ow
   "minAppVersion": "1.6.0",
   "urls": { "app": "https://x", "convex": "https://x/convex", "convexSite": "https://x/convex-site" },
   "signIn": { "password": true, "passkey": true, "folevi": false, "google": false, "apple": false, "signUp": "invite" },
-  "features": { "ai": false, "email": false, "push": false, "publicLinks": true },
+  "features": { "ai": false, "email": false, "push": false, "publicLinks": true, "emailIn": false, "covers": false },
   "connect": { "serverId": null, "hostnames": [] },
   "needsSetup": false
 }
@@ -180,6 +180,7 @@ Owner and Admin only (every other caller gets `not_found`, as `convex/admin.ts` 
 | `serverAdmin:suspend` / `serverAdmin:unsuspend` / `serverAdmin:removePerson` / `serverAdmin:endSessions` / `serverAdmin:resetPassword` | `{userId}` (reset returns a one-time link when email is off) |
 | `serverAdmin:setQuota` mutation | `{userId, quotaBytes \| null}` |
 | `serverAdmin:testEmail` action | `{to}` to `{ok, error?}` |
+| `serverAdmin:testEmailIn` action | `{}` to `{ok, error?, unread?}`: signs in to the IMAP mailbox and opens its folder (reads nothing); `error` in words. Added 2026-12-03 |
 | `serverAdmin:overview` query | `{people, storageBytes, notes, lastSignIns}` (counts only, never content) |
 
 Roles: `owner` = `profiles.platformRole: "super_admin"`, `admin` = `"ops_admin"`, `member` = no platform role,
@@ -240,7 +241,8 @@ Built in `convex/server.ts`, `convex/serverAdmin.ts`, `convex/serverInvites.ts`,
     when their keys are in the backend's environment (`GOOGLE_CLIENT_ID`/`_SECRET`, `APPLE_SIGNIN_*`).
 11. **`connect:myServers`** returns `[]` when Connect isn't available (a server, or no `CONNECT_SERVICE_KEY`) or
     can't be reached. **`connect:approveLink`** returns `{ok: true}` or `{ok: false, error: "not_available" |
-    "invalid_code" | "expired" | "failed"}`. Both need a signed-in person.
+    "invalid_code" | "expired" | "too_many_servers" | "failed"}` (`too_many_servers`, added 2026-12-03, is
+    Connect's 409 when the account already links its limit of servers). Both need a signed-in person.
 12. **`FOLEVI_JWKS`** (§4) accepts either the public set `{"keys":[...]}` from `/api/auth/convex/jwks` (tokens keep
     being signed with the key in the database) or the key rows Better Auth's `getLatestJwks` returns. It is read
     only in the server edition. Changing it needs a redeploy, since `auth.config.ts` is read at deploy time.
@@ -252,9 +254,43 @@ Built in `convex/server.ts`, `convex/serverAdmin.ts`, `convex/serverInvites.ts`,
     `ai.monthlyLimitPerPerson` is in AI credits (100 credits = US$1 of model usage at Gemini Flash prices).
 15. **Push relay:** a 410 drops the device token; a 503 is tried once more after 1.5 s. The `data` sent is
     `{kind, path, taskId?, label?, place?}`.
-16. **Not built yet:** inbound email (`emailIn`), Google sign-in from `settings.google` (Google keys come from the
-    environment for now), covers through Folevi or the server's Unsplash key, and limits for guests (a guest is
-    stored as `profiles.serverGuest` but can still make notes of their own).
+16. **Built since (2026-12-03):** guests, Google keys from the settings, cover photos and inbound email (§7.2).
+
+### 7.2 Guests, Google keys, cover photos and email in (2026-12-03)
+
+Tests: `tests/convex/server-edition-extras.test.ts`, `tests/convex/server-imap.test.ts`.
+
+1. **Guests** (`profiles.serverGuest`, `convex/lib/serverGuest.ts`) use only what's shared with them. They have
+   no library of their own: nothing new in their Personal (notes through `documents:create`, `sync:push`,
+   imports, Foli AI or mail; folders, tags, tasks, collections, study cards), no workspaces of their own, no
+   email-to-note address. Notes kept from before they became a guest are read-only. Refusals are
+   `guest_read_only` ("Guests can only use what's shared with them."); a refused `sync:push` op comes back
+   `rejected` with that code. A page shared with them, and a workspace they were invited into, work by the
+   access given there (open, comment, edit when granted, add pages in a workspace where they can edit).
+   `users:me` has `profile.serverGuest: true` for a guest (absent otherwise, and always on Folevi Cloud); the
+   web app hides New note, New folder and New workspace in their Personal. An invitation with role `guest` now
+   makes a new account a guest (before, a new account stayed a member), and a guest gets no starter notes.
+2. **Google sign-in** uses `settings.google` when both keys are saved, else `GOOGLE_CLIENT_ID`/`_SECRET` from the
+   environment, and only while `signIn.google` is on. Better Auth's Google provider is built per request from the
+   settings (`convex/auth.ts`); with sign-in off or no keys, `POST /api/auth/sign-in/social` with provider
+   `google` answers 404 (unknown provider). `server:info` `signIn.google` and `signInOptions:options` follow the
+   same rule.
+3. **Cover photos** (`covers`): `unsplash` calls `https://api.unsplash.com` with the owner's key; `folevi` calls
+   `${FOLEVI_CONNECT_URL}/v1/unsplash/*` with the Connect token (Connect passes on `search/photos`,
+   `photos/random`, `photos/{id}`, `photos/{id}/download`, so an empty search asks for `photos/random?count=24`);
+   `off` (the default) makes `unsplash:available` false and `unsplash:search` `{configured: false}`.
+   `server:info` `features.covers` says whether photo search works.
+4. **Email in** (`emailIn`): with `imap`, a cron every 2 minutes (`emailIn:tick`, a lease so runs never overlap)
+   starts a Node action that signs in over TLS (implicit TLS only, usually port 993), reads unread messages
+   (`UID SEARCH UNSEEN`, at most 20 per run, none over 10 MB) above the last UID it looked at, and hands each raw
+   message to the email-to-note pipeline Folevi Cloud's Resend webhook uses (`emailNotes:receive`): the same
+   sender check, DMARC check, daily limit and Inbox note. DMARC is read from the top `Authentication-Results`
+   header the mailbox's own mail server added; mail without a pass is not saved. A person's address is the
+   mailbox's with `+n-<token>` added (`notes+n-abc...@example.com`; `emailNotes:status` shows it); mail without
+   a token goes to the account whose own address sent it, if it has email to note. Delivered messages are marked
+   read; mail for nobody is left unread. `folevi` is not available yet (Connect has no inbound mail):
+   `serverAdmin:testEmailIn` says so and nothing is polled. With `off` (or `folevi`), `emailNotes:create` is
+   refused and `server:info` `features.emailIn` is false, which the web app uses to hide Email to note.
 
 ## 8. Server settings (singleton table `serverSettings`)
 

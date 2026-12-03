@@ -29,7 +29,10 @@ import { fail } from "./lib/errors";
 import { consume } from "./lib/rateLimit";
 import { vScopeArg } from "./lib/scope";
 import { isEmail, normalizeEmail } from "./lib/support";
-import { EMAIL_NOTE_LIMITS, emailNoteBlocks, freshNoteToken, fromIsVerified, noteAddress } from "./lib/emailNotes";
+import { EMAIL_NOTE_LIMITS, emailNoteBlocks, freshNoteToken, fromIsVerified, noteAddress, plusNoteAddress } from "./lib/emailNotes";
+import { isServerEdition } from "./lib/edition";
+import { assertNotGuest } from "./lib/serverGuest";
+import { readServerSettings } from "./lib/serverSettings";
 import { placeOf, saveToInbox } from "./aiDigest";
 import { ulid } from "@folevi/editor-schema";
 import { spaceE2ee, switchesOf } from "./lib/e2ee/state";
@@ -44,6 +47,23 @@ const addressOf = (ctx: Ctx, profileId: Id<"profiles">) =>
     .first();
 
 const freshToken = freshNoteToken;
+
+/**
+ * The address to show for a token: n-<token>@folevi.com on Folevi Cloud. On Folevi Server, which reads its
+ * owner's mailbox (emailIn.mode "imap", convex/emailIn.ts), the mailbox's address with "+n-<token>" added.
+ */
+async function addressFor(ctx: Ctx, token: string): Promise<string> {
+  if (!isServerEdition()) return noteAddress(token);
+  const s = await readServerSettings(ctx);
+  return (s.emailIn.mode === "imap" && s.emailIn.imap ? plusNoteAddress(token, s.emailIn.imap.username) : null) ?? noteAddress(token);
+}
+
+/** Folevi Server: email to note works only while the server reads a mailbox (emailIn.mode "imap"). */
+async function assertServerTakesMail(ctx: Ctx): Promise<void> {
+  if (!isServerEdition()) return;
+  const s = await readServerSettings(ctx);
+  if (s.emailIn.mode !== "imap") fail("forbidden", "Email to note is off on this server.");
+}
 
 // ---------------------------------------------------------------------------------------------------
 // Settings > Import & export
@@ -62,7 +82,7 @@ export const status = query({
       place = { kind: "workspace", workspaceId: ws.publicId, name: ws.name };
     }
     return {
-      address: noteAddress(row.token),
+      address: await addressFor(ctx, row.token),
       place,
       ownAddress: normalizeEmail(profile.email),
       extraSenders: row.extraSenders,
@@ -81,8 +101,11 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const profile = await requireProfile(ctx);
     await assertWritable(ctx, profile);
+    // Folevi Server: a guest has no Inbox of their own to send notes to (lib/serverGuest.ts).
+    assertNotGuest(profile);
+    await assertServerTakesMail(ctx);
     const existing = await addressOf(ctx, profile._id);
-    if (existing) return { address: noteAddress(existing.token) };
+    if (existing) return { address: await addressFor(ctx, existing.token) };
     let workspaceId: Id<"workspaces"> | undefined;
     if (args.scope) {
       const { scope } = await resolveScope(ctx, profile, args.scope, "edit");
@@ -90,7 +113,7 @@ export const create = mutation({
     }
     const token = await freshToken(ctx);
     await ctx.db.insert("emailNoteAddresses", { profileId: profile._id, token, ...(workspaceId ? { workspaceId } : {}), extraSenders: [], createdAt: Date.now(), count: 0, rejectedCount: 0 });
-    return { address: noteAddress(token) };
+    return { address: await addressFor(ctx, token) };
   },
 });
 
@@ -104,7 +127,7 @@ export const rotate = mutation({
     if (!row) fail("not_found", "You don't have an address yet.");
     const token = await freshToken(ctx);
     await ctx.db.patch(row._id, { token, rotatedAt: Date.now() });
-    return { address: noteAddress(token) };
+    return { address: await addressFor(ctx, token) };
   },
 });
 
@@ -321,8 +344,14 @@ export const receive = internalMutation({
  * is fetched once from Resend's Received emails API and filed for each address. "retry" asks Resend to
  * deliver the event again (no API key, or Resend's API unreachable).
  */
-export async function receiveNoteMail(ctx: ActionCtx, emailId: string, tokens: string[], fetchMessage: () => ReturnType<typeof fetchReceivedEmail>): Promise<"done" | "retry"> {
-  const log = (outcome: string) => console.log(JSON.stringify({ event: "email_note.inbound", provider: "resend", outcome }));
+export async function receiveNoteMail(
+  ctx: ActionCtx,
+  emailId: string,
+  tokens: string[],
+  fetchMessage: () => ReturnType<typeof fetchReceivedEmail>,
+  provider: "resend" | "imap" = "resend",
+): Promise<"done" | "retry"> {
+  const log = (outcome: string) => console.log(JSON.stringify({ event: "email_note.inbound", provider, outcome }));
   const live = await ctx.runQuery(internal.emailNotes.pending, { tokens, emailId });
   if (live.length === 0) {
     log("unknown_or_duplicate");

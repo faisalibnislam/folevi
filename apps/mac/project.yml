@@ -18,8 +18,8 @@ packages:
     path: ../native-kit
 settings:
   base:
-    MARKETING_VERSION: "1.9.93"
-    CURRENT_PROJECT_VERSION: 124
+    MARKETING_VERSION: "1.10.93"
+    CURRENT_PROJECT_VERSION: 125
     MACOSX_DEPLOYMENT_TARGET: "26.0"
     DEVELOPMENT_TEAM: 7K32QQ2FX8
     # The shared iOS Swift is written for the Swift 5 language mode (as the iOS project builds it).

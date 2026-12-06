@@ -134,8 +134,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
         }
         add(menu, "Open Folevi") { WindowManager.shared.showMain() }
         add(menu, "Settings…", key: forPanel ? "" : ",") {
-            WindowManager.shared.showMain(path: "/settings")
-            NSApp.activate()
+            SettingsWindow.shared.show()
         }
         menu.addItem(.separator())
         add(menu, "Quit Folevi", key: forPanel ? "" : "q") { NSApp.terminate(nil) }

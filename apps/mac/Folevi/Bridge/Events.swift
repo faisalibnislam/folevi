@@ -31,8 +31,10 @@ enum Events {
     }
 
     /// A command for the page (foleviDesktop.onCommand): { type: "navigate", path }, { type: "new-note" }, ...
+    /// In native-frame mode the native frame handles window/menu/navigation commands first.
     @MainActor
     static func command(_ command: [String: Any], to view: FoleviWebView) {
+        if NativeFrame.handle(command, to: view) { return }
         view.events.emit("FoleviDesktop", "command", command)
     }
 }

@@ -164,8 +164,11 @@ final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
             return
         }
         if let view = Chrome.keyMainView {
-            // Find in a page that has no find bar of its own: the system's (WKWebView is a text finder client).
-            if let action = Self.finderActions[id], Chrome.states[ObjectIdentifier(view)]?.find != true {
+            // In native-frame mode, route Find commands directly to FrameCommands (which opens EonCommandPalette
+            // off-note, focuses Find in Note Tools on-note, and steps sidebar find matches on ⌘G / ⇧⌘G).
+            if NativeFrame.controller(for: view) == nil,
+               let action = Self.finderActions[id],
+               Chrome.states[ObjectIdentifier(view)]?.find != true {
                 let tagged = NSMenuItem()
                 tagged.tag = action.rawValue
                 view.performTextFinderAction(tagged)
@@ -199,12 +202,13 @@ final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         for id in pendingForLoad.removeValue(forKey: ObjectIdentifier(view)) ?? [] { Events.command(["type": "menu", "id": id], to: view) }
     }
 
+    func forget(_ view: FoleviWebView) {
+        pendingForLoad.removeValue(forKey: ObjectIdentifier(view))
+    }
+
     private func runApp(_ id: String) {
         switch id {
-        // The web's own Settings, in the main window (as on Windows and Linux).
-        case "app.settings":
-            WindowManager.shared.showMain(path: "/settings")
-            NSApp.activate()
+        case "app.settings": SettingsWindow.shared.show()
         case "app.check-for-updates": Chrome.checkForUpdates?()
         case "file.quick-add-anywhere": QuickAddPanel.shared.show()
         case "file.menu-bar-note": MacMenuBarNote.shared.show()
@@ -244,29 +248,49 @@ final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
         guard let id = item.representedObject as? String else { return true }
         let base = id.hasSuffix(".alt") ? String(id.dropLast(4)) : id
         let view = Chrome.keyMainView
+        let frame = NativeFrame.controller(for: view)
         let state = view.flatMap { Chrome.states[ObjectIdentifier($0)] } ?? PageState()
-        item.state = state.checked.contains(base) ? .on : .off
-        switch base {
-        case "view.sidebar": item.title = state.sidebar == false ? "Show Sidebar" : "Hide Sidebar"
-        case "view.inspector": item.title = state.inspector == true ? "Hide Inspector" : "Show Inspector"
-        case "view.focus": item.state = state.focus == true ? .on : .off
-        case "note.lock": item.title = state.locked == true ? "Unlock" : "Lock"
-        default: break
+        if let frame {
+            let m = frame.model
+            item.state = .off
+            switch base {
+            case "view.sidebar": item.title = frame.root.split.isSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar"
+            case "view.inspector": item.title = frame.container.isInspectorShown ? "Hide Inspector" : "Show Inspector"
+            case "view.focus": item.state = m.focusMode ? .on : .off
+            case "view.cards": item.state = frame.root.split.content.listShowsCards == true ? .on : .off
+            case "view.list": item.state = frame.root.split.content.listShowsCards == false ? .on : .off
+            case "view.appearance-light": item.state = m.session.value?.appearance == .light ? .on : .off
+            case "view.appearance-dark": item.state = m.session.value?.appearance == .dark ? .on : .off
+            case "view.appearance-system": item.state = (m.session.value?.appearance ?? .system) == .system ? .on : .off
+            case "note.star": if let nid = m.route.noteId, m.noteMeta[nid]?.starred == true { item.state = .on }
+            case "note.lock": item.title = m.editorState?.locked == true ? "Unlock" : "Lock"
+            default: break
+            }
+        } else {
+            item.state = state.checked.contains(base) ? .on : .off
+            switch base {
+            case "view.sidebar": item.title = state.sidebar == false ? "Show Sidebar" : "Hide Sidebar"
+            case "view.inspector": item.title = state.inspector == true ? "Hide Inspector" : "Show Inspector"
+            case "view.focus": item.state = state.focus == true ? .on : .off
+            case "note.lock": item.title = state.locked == true ? "Unlock" : "Lock"
+            default: break
+            }
         }
-        // Foli AI's items are hidden while AI is off (Go's menuNeedsUpdate hides it; its ⌘J does nothing).
-        if base == "go.ask-ai", state.ai == false { return false }
+        // Foli AI's items are hidden while AI is off.
+        if base == "go.ask-ai", frame?.model.session.value?.capabilities.ai == false || (frame == nil && state.ai == false) { return false }
         guard let spec = Self.specs[base] else { return true }
         switch spec.action {
         case .page(let command):
             if command == "file.close-tab" { return NSApp.keyWindow != nil || view != nil }
             if spec.needsWindow && view == nil { return false }
+            if let frame, let allowed = FrameCommands.isEnabled(command, frame: frame) { return allowed }
             return !state.disabled.contains(command)
         case .app(let command):
             switch command {
             case "app.check-for-updates":
                 if let t = Chrome.updateTitle?() { item.title = t }
                 return Chrome.checkForUpdates != nil
-            case "file.print": return Chrome.keyMainView != nil
+            case "file.print": return Chrome.keyMainView.map(NativeFrame.showsNote) ?? false
             case "view.actual-size": return Zoom.level != 1
             case "view.zoom-in": return Zoom.level < Zoom.levels.last!
             case "view.zoom-out": return Zoom.level > Zoom.levels.first!
@@ -282,8 +306,10 @@ final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === menusById["go"] {
-            let state = Chrome.keyMainView.flatMap { Chrome.states[ObjectIdentifier($0)] }
-            itemsById["go.ask-ai"]?.isHidden = state?.ai == false
+            let view = Chrome.keyMainView
+            let frame = NativeFrame.controller(for: view)
+            let aiOff = frame != nil ? (frame?.model.session.value?.capabilities.ai == false) : (view.flatMap { Chrome.states[ObjectIdentifier($0)] }?.ai == false)
+            itemsById["go.ask-ai"]?.isHidden = aiOff
             return
         }
         guard menu === shareMenu else { return }

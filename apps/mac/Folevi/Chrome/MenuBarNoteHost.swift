@@ -130,6 +130,7 @@ final class MacMenuBarNote: MenuBarNoteHost {
         readyWaiters = [:]
         guard let old = view else { return }
         view = nil
+        Chrome.forget(old)
         old.configuration.userContentController.removeScriptMessageHandler(forName: Self.readyMessage, contentWorld: .page)
         old.load(URLRequest(url: URL(string: "about:blank")!))
     }

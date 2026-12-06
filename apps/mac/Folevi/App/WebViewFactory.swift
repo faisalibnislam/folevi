@@ -22,12 +22,15 @@ final class FoleviWebView: WKWebView {
     let events = ViewEvents()
     /// Set once the first page finished loading (links and commands wait for it).
     var loaded = false
+    /// The window's Page View inside Folevi's native frame: the page runs in native chrome mode (engine + editor canvas only).
+    let nativeFrame: Bool
     /// WM2 (TitleBar.swift): a mouse down the window takes (a drag area of the page's top bar). True when taken.
     var mouseDownHook: ((FoleviWebView, NSEvent) -> Bool)?
 
-    init(frame: NSRect, configuration: WKWebViewConfiguration, place: String?, role: ViewRole) {
+    init(frame: NSRect, configuration: WKWebViewConfiguration, place: String?, role: ViewRole, nativeFrame: Bool = false) {
         self.place = place
         self.role = role
+        self.nativeFrame = nativeFrame
         super.init(frame: frame, configuration: configuration)
         events.view = self
     }
@@ -49,24 +52,40 @@ final class FoleviWebView: WKWebView {
 
     // MARK: Edit > Undo and Redo
 
-    /// Edit > Undo and Redo with the page as the window's first responder: WebKit's undo stack, which the page's
-    /// editor answers through its `beforeinput` history events. (⌘Z typed in a note never gets here: the page
-    /// takes the key first.)
+    /// The frame model of the note this view shows: a main window's Page View with a note on screen, or a floating note.
+    private var noteModel: FrameModel? {
+        let model = NativeFrame.controller(for: self)?.model ?? FloatingNotes.open.first { $0.view === self }?.model
+        return model?.route.isNote == true ? model : nil
+    }
+
     @objc func undo(_ sender: Any?) { history(undo: true) }
 
     @objc func redo(_ sender: Any?) { history(undo: false) }
 
     private func history(undo: Bool) {
-        guard let manager = undoManager else { return }
-        if undo { if manager.canUndo { manager.undo() } } else if manager.canRedo { manager.redo() }
+        let system = { [weak self] in
+            guard let manager = self?.undoManager else { return }
+            if undo { if manager.canUndo { manager.undo() } } else if manager.canRedo { manager.redo() }
+        }
+        guard let model = noteModel else { return system() }
+        FrameCommands.pageKeyboard(self) { place in
+            if place == .field { return system() }
+            if undo { model.editor(.undo) } else { model.editor(.redo) }
+        }
     }
 
-    /// Undo and Redo as the window words and answers them for a view of its own ("Undo Typing").
+    /// Undo and Redo show on while the editor has a step to undo or redo (`editor.state`), on a note.
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         let undo = item.action == #selector(undo(_:))
         guard undo || item.action == #selector(redo(_:)) else { return super.validateUserInterfaceItem(item) }
-        (item as? NSMenuItem)?.title = (undo ? undoManager?.undoMenuItemTitle : undoManager?.redoMenuItemTitle) ?? (undo ? "Undo" : "Redo")
-        return (undo ? undoManager?.canUndo : undoManager?.canRedo) ?? false
+        let menuItem = item as? NSMenuItem
+        guard let model = noteModel else {
+            menuItem?.title = (undo ? undoManager?.undoMenuItemTitle : undoManager?.redoMenuItemTitle) ?? (undo ? "Undo" : "Redo")
+            return (undo ? undoManager?.canUndo : undoManager?.canRedo) ?? false
+        }
+        menuItem?.title = undo ? "Undo" : "Redo"
+        let s = model.editorState
+        return undo ? (s?.undo ?? false) : (s?.redo ?? false)
     }
 
     // MARK: WebKit's own menu
@@ -182,7 +201,7 @@ enum WebViewFactory {
         return "\(scheme)://\(host)\(url.port.map { ":\($0)" } ?? "")"
     }
 
-    static func make(place: String?, role: ViewRole, bootstrap: Bootstrap, frame: NSRect = .zero, window: @escaping () -> NSWindow?) -> FoleviWebView {
+    static func make(place: String?, role: ViewRole, bootstrap: Bootstrap, frame: NSRect = .zero, nativeFrame: Bool = false, window: @escaping () -> NSWindow?) -> FoleviWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = Paths.dataStore
         config.setURLSchemeHandler(scheme, forURLScheme: AppScheme.scheme)
@@ -198,10 +217,11 @@ enum WebViewFactory {
         if let source = bridgeScript(bootstrap) {
             ucc.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        ucc.addUserScript(EonFonts.webFontRestoreScript())
         for list in rules + (rulesFor?(place, role) ?? []) { ucc.add(list) }
         config.userContentController = ucc
 
-        let view = FoleviWebView(frame: frame, configuration: config, place: place, role: role)
+        let view = FoleviWebView(frame: frame, configuration: config, place: place, role: role, nativeFrame: nativeFrame)
         let router = MessageRouter(context: BridgeContext(
             place: { [weak view] in view?.place },
             window: { [weak view] in view?.window ?? window() },
@@ -254,6 +274,10 @@ enum WebViewFactory {
     /// The bridge script with the shared files in it, read from the bundle once (they never change while the app
     /// runs), for the extra scripts it was put together with.
     private static var assembled: (extras: [String], text: String)?
+
+    static func relieveTemplate() {
+        assembled = nil
+    }
 
     /// mac-bridge.js with the bootstrap and the shared files inside its function.
     static func bridgeScript(_ bootstrap: Bootstrap) -> String? {

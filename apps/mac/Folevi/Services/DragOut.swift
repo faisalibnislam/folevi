@@ -132,10 +132,22 @@ final class DragOut: NSObject, NSFilePromiseProviderDelegate {
     func install() {
         guard monitor == nil else { return }
         Self.installDragImage()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged]) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
             MainActor.assumeIsolated {
                 DragOut.shared.lastMouse = event
-                if event.type == .leftMouseDown { DragOut.shared.watchNative() }
+                switch event.type {
+                case .leftMouseDown:
+                    DragOut.shared.note("watch-arm")
+                case .leftMouseDragged:
+                    if DragOut.shared.nativeTimer == nil {
+                        DragOut.shared.watchNative(resetCount: false)
+                    }
+                case .leftMouseUp:
+                    DragOut.shared.nativeTimer?.invalidate()
+                    DragOut.shared.nativeTimer = nil
+                default:
+                    break
+                }
             }
             return event
         }
@@ -154,10 +166,12 @@ final class DragOut: NSObject, NSFilePromiseProviderDelegate {
     var nativeIgnoresButton = false
     #endif
 
-    func watchNative() {
+    func watchNative(resetCount: Bool = true) {
         nativeTimer?.invalidate()
         nativeDrag = false
-        nativeCount = NSPasteboard(name: .drag).changeCount
+        if resetCount {
+            nativeCount = NSPasteboard(name: .drag).changeCount
+        }
         note("watch")
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { _ in
             MainActor.assumeIsolated { DragOut.shared.nativeTick() }

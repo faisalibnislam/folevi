@@ -99,7 +99,11 @@ final class FloatWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         // What was typed a moment ago is saved before the page goes (as a main window's is).
-        PageClosing.flush(view)
+        let closingView = view
+        Chrome.forget(closingView)
+        PageClosing.flush(closingView) {
+            closingView.load(URLRequest(url: URL(string: "about:blank")!))
+        }
         titleObservation = nil
         FloatWindows.shared.closed(self)
     }
@@ -169,11 +173,19 @@ final class FloatWindows {
         DesktopRouter.features.formUnion(["floatNote", "floatOnTop"])
         DesktopRouter.extraHandlers["floatNote"] = { router, options in
             let id = DesktopRouter.text(options["id"], 64)
-            FloatWindows.shared.float(noteId: id, title: DesktopRouter.text(options["title"], 200), place: router.context.place())
+            if NativeFrame.enabled, Self.isNoteId(id) {
+                FloatingNotes.float(id, place: router.context.place())
+            } else {
+                FloatWindows.shared.float(noteId: id, title: DesktopRouter.text(options["title"], 200), place: router.context.place())
+            }
             return [:]
         }
         DesktopRouter.extraHandlers["floatOnTop"] = { router, options in
             let on = options["on"] as? Bool
+            if let view = router.view, let native = FloatingNotes.open.first(where: { $0.view === view }) {
+                if let on { native.setOnTop(on) }
+                return ["value": native.state.onTop]
+            }
             return ["value": FloatWindows.shared.onTop(of: router.view, set: on).map { $0 as Any } ?? NSNull()]
         }
     }

@@ -11,6 +11,7 @@
 //   sidebar clear under <html data-vibrancy="sidebar"> (the page's CSS, WM4).
 import AppKit
 import FoleviDesign
+import FoleviMac
 import WebKit
 
 /// Where the page wants the window buttons (CSS px from the window's top left).
@@ -26,6 +27,9 @@ enum TitleBar {
     static var regions: [ObjectIdentifier: (drag: [CGRect], noDrag: [CGRect])] = [:]
     /// The page's spot for the window buttons, per window.
     static var spots: [ObjectIdentifier: ButtonSpot] = [:]
+    /// Windows running Folevi's native frame: their traffic lights sit centred on MacLook.titleBarHeight.
+    static var nativeWindows = Set<ObjectIdentifier>()
+    static var nativeSpot: ButtonSpot { ButtonSpot(x: Double(MacLook.trafficLightsX - 2), y: 0, height: Double(MacLook.titleBarHeight)) }
     private static var observations: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
     private static var installed = false
 
@@ -34,7 +38,7 @@ enum TitleBar {
     /// A view was made (WindowManager.viewMade): drag areas, the title, zoom, a clear background where the window
     /// draws a material behind the page.
     static func adopt(_ view: FoleviWebView) {
-        guard view.role != .runner else { return }
+        guard view.role != .runner && view.role != .menuNote else { return }
         view.mouseDownHook = { view, event in TitleBar.mouseDown(view, event) }
         if view.role == .main || view.role == .quickAdd { view.setValue(false, forKey: "drawsBackground") }
         Zoom.apply(to: view)
@@ -57,9 +61,18 @@ enum TitleBar {
         // Installed in its window right after it's made (WindowManager.openMain, MainWindowController.rebuild).
         DispatchQueue.main.async { [weak view] in
             guard let view, let window = view.window else { return }
-            if view.role == .main, WindowManager.shared.mains.contains(where: { $0.window === window }) { attachMaterial(window) }
+            if !view.nativeFrame, view.role == .main, WindowManager.shared.mains.contains(where: { $0.window === window }) { attachMaterial(window) }
             relayout(window)
         }
+    }
+
+    /// Adopts a native-framed main window: centres its traffic lights on MacLook.titleBarHeight (52 pt).
+    static func adoptNative(_ window: NSWindow) {
+        let id = ObjectIdentifier(window)
+        nativeWindows.insert(id)
+        spots[id] = nativeSpot
+        window.contentView?.subviews.filter { $0 is SidebarMaterial }.forEach { $0.removeFromSuperview() }
+        DispatchQueue.main.async { [weak window] in if let window { relayout(window) } }
     }
 
     /// The page's title as the window's ("Meeting notes · Folevi" → "Meeting notes"; the start page is "Folevi").
@@ -73,6 +86,8 @@ enum TitleBar {
     }
 
     private static func titleChanged(_ view: FoleviWebView) {
+        // The native frame names its window from the active tab.
+        guard !view.nativeFrame else { return WindowRestore.changed() }
         guard view.role == .main, let window = view.window, WindowManager.shared.mains.contains(where: { $0.window === window }) else { return }
         var title = cleanTitle(view.title)
         // With several places, the Window menu says which place each window shows (polish §3.16).
@@ -173,8 +188,9 @@ enum TitleBar {
 
     // MARK: the window buttons
 
-    /// The page reported its spot for the buttons in `window`.
+    /// The page reported its spot for the buttons in `window` (ignored for native-framed windows).
     static func place(_ spot: ButtonSpot, in window: NSWindow) {
+        guard !nativeWindows.contains(ObjectIdentifier(window)) else { return }
         spots[ObjectIdentifier(window)] = spot
         relayout(window)
     }
@@ -183,14 +199,13 @@ enum TitleBar {
         for main in WindowManager.shared.mains { if let w = main.window { relayout(w) } }
     }
 
-    /// Puts the three buttons on the page's spot (Electron's WindowButtonsProxy: the title bar's container grows to
-    /// hold them, centred on the page's top bar). In full screen the system shows them on its own bar.
+    /// Puts the three buttons on the spot (centred on MacLook.titleBarHeight in native windows).
     static func relayout(_ window: NSWindow) {
         guard WindowManager.shared.mains.contains(where: { $0.window === window }), !window.styleMask.contains(.fullScreen) else { return }
         guard let spot = spots[ObjectIdentifier(window)], let close = window.standardWindowButton(.closeButton),
               let mini = window.standardWindowButton(.miniaturizeButton), let zoomButton = window.standardWindowButton(.zoomButton),
               let titlebar = close.superview, let container = titlebar.superview else { return }
-        let zoom = WindowManager.shared.mains.first { $0.window === window }?.view.pageZoom ?? 1
+        let zoom = nativeWindows.contains(ObjectIdentifier(window)) ? 1 : (WindowManager.shared.mains.first { $0.window === window }?.view.pageZoom ?? 1)
         let frames = layout(spot: spot, zoom: zoom, buttonSize: close.frame.size, spacing: mini.frame.minX - close.frame.minX, windowHeight: window.frame.height)
         guard !laying else { return }
         laying = true
@@ -207,18 +222,54 @@ enum TitleBar {
 
     private static var laying = false
     private static var watched = Set<ObjectIdentifier>()
+    private static var windowWatches: [ObjectIdentifier: (views: [ObjectIdentifier], tokens: [NSObjectProtocol])] = [:]
+    private static var pendingRelayout = Set<ObjectIdentifier>()
+
+    private static func scheduleRelayout(_ window: NSWindow) {
+        let wid = ObjectIdentifier(window)
+        guard pendingRelayout.insert(wid).inserted else { return }
+        DispatchQueue.main.async { [weak window] in
+            MainActor.assumeIsolated {
+                TitleBar.pendingRelayout.remove(wid)
+                guard let window else { return }
+                TitleBar.relayout(window)
+            }
+        }
+    }
 
     /// AppKit lays the title bar out again on its own (showing the window, becoming key, its toolbar): when the
     /// container or a button moves, they go back on the page's spot.
     private static func watch(_ window: NSWindow, views: [NSView]) {
+        let wid = ObjectIdentifier(window)
+        var entry = windowWatches[wid] ?? ([], [])
         for v in views where !watched.contains(ObjectIdentifier(v)) {
-            watched.insert(ObjectIdentifier(v))
+            let vid = ObjectIdentifier(v)
+            watched.insert(vid)
             v.postsFrameChangedNotifications = true
-            NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: v, queue: .main) { [weak window] _ in
+            let token = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: v, queue: nil) { [weak window] _ in
                 MainActor.assumeIsolated {
-                    guard let window else { return }
-                    DispatchQueue.main.async { TitleBar.relayout(window) }
+                    guard !TitleBar.laying, let window else { return }
+                    TitleBar.scheduleRelayout(window)
                 }
+            }
+            entry.views.append(vid)
+            entry.tokens.append(token)
+        }
+        windowWatches[wid] = entry
+    }
+
+    static func forgetWindow(_ window: NSWindow) {
+        let wid = ObjectIdentifier(window)
+        spots.removeValue(forKey: wid)
+        nativeWindows.remove(wid)
+        pendingRelayout.remove(wid)
+        if let entry = windowWatches.removeValue(forKey: wid) {
+            for vid in entry.views {
+                watched.remove(vid)
+            }
+            let nc = NotificationCenter.default
+            for token in entry.tokens {
+                nc.removeObserver(token)
             }
         }
     }

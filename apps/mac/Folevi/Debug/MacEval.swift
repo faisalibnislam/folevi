@@ -73,7 +73,11 @@ enum MacEval {
     static func windowShot(content: NSView, page: FoleviWebView, path: String, done: @escaping ([String: Any]) -> Void) {
         // The Tab Overview covers the page: the shot leaves the page out under it (caching the views can't draw the
         // overview over the page's snapshot), then draws the tabs' pictures (web views of their own) where they show.
-        let overview = Self.descendants(content).first { String(describing: type(of: $0)).contains("TabOverviewHost") && !$0.isHidden && $0.window != nil && $0.subviews.count + 1 > 0 && $0.fittingSize.height > 1 }
+        let overview = Self.descendants(content).first {
+            let typeName = String(describing: type(of: $0))
+            return (typeName.contains("TabOverviewHost") || typeName.contains("EonTabOverview") || ($0.subviews.contains { String(describing: type(of: $0)).contains("EonTabOverview") }))
+                && !$0.isHidden && $0.window != nil && $0.fittingSize.height > 1
+        }
         if overview != nil { page.isHidden = true }
         let pictures = Self.descendants(content).compactMap { $0 as? WKWebView }.filter { $0 !== page && $0.window != nil && !$0.bounds.isEmpty && Self.showing($0, in: content) }
         compose(content: content, page: page) { rep in

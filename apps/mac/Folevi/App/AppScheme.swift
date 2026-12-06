@@ -63,44 +63,123 @@ struct AppResponse {
 }
 
 /// Bodies of bridge calls too big for a message, and answers too big for a reply: each is taken once.
+/// Held under a total byte budget (96 MB, room for one body of the largest size plus others) and a 60-second
+/// TTL, so abandoned payloads never keep memory for long.
 final class BridgeBodies {
     static let shared = BridgeBodies()
+    private struct Entry {
+        let data: Data
+        let createdAt: TimeInterval
+    }
     private let lock = NSLock()
-    private var calls: [String: Data] = [:]
-    private var replies: [String: Data] = [:]
+    private var calls: [String: Entry] = [:]
+    private var replies: [String: Entry] = [:]
+    private var totalBytes = 0
     /// Above this, a call's options or an answer go through app://folevi/_bridge/<id> (mac-bridge.js has the same).
     static let limit = 256 * 1024
-    private static let maxBody = 64 * 1024 * 1024
+    static let maxBody = 64 * 1024 * 1024
+    /// Above `maxBody`, so one large call never pushes out every other waiting body.
+    static let maxTotalBytes = 96 * 1024 * 1024
+    static let ttl: TimeInterval = 60
     private static let idPattern = #"^[A-Za-z0-9_-]{8,64}$"#
 
     static func validId(_ id: String) -> Bool { id.range(of: idPattern, options: .regularExpression) != nil }
 
+    private func pruneLocked(now: TimeInterval) {
+        for (k, v) in calls where now - v.createdAt > Self.ttl {
+            calls.removeValue(forKey: k)
+            totalBytes -= v.data.count
+        }
+        for (k, v) in replies where now - v.createdAt > Self.ttl {
+            replies.removeValue(forKey: k)
+            totalBytes -= v.data.count
+        }
+        if totalBytes < 0 { totalBytes = 0 }
+    }
+
+    private func ensureBudgetLocked(for incoming: Int) {
+        guard totalBytes + incoming > Self.maxTotalBytes else { return }
+        // Evict oldest entries across calls and replies until within budget.
+        var ordered: [(isCall: Bool, key: String, createdAt: TimeInterval, size: Int)] = []
+        ordered.reserveCapacity(calls.count + replies.count)
+        for (k, v) in calls { ordered.append((true, k, v.createdAt, v.data.count)) }
+        for (k, v) in replies { ordered.append((false, k, v.createdAt, v.data.count)) }
+        ordered.sort { $0.createdAt < $1.createdAt }
+        for item in ordered where totalBytes + incoming > Self.maxTotalBytes {
+            if item.isCall {
+                if let removed = calls.removeValue(forKey: item.key) { totalBytes -= removed.data.count }
+            } else {
+                if let removed = replies.removeValue(forKey: item.key) { totalBytes -= removed.data.count }
+            }
+        }
+        if totalBytes < 0 { totalBytes = 0 }
+    }
+
     func putCall(_ id: String, _ body: Data) -> Bool {
         guard Self.validId(id), body.count <= Self.maxBody else { return false }
+        let now = Date().timeIntervalSinceReferenceDate
         lock.lock(); defer { lock.unlock() }
-        // At most a few waiting at once: a page that never names its body doesn't keep memory for ever.
-        if calls.count > 32 { calls.removeAll() }
-        calls[id] = body
+        pruneLocked(now: now)
+        if let prev = calls.removeValue(forKey: id) { totalBytes -= prev.data.count }
+        if calls.count >= 32 {
+            if let oldest = calls.min(by: { $0.value.createdAt < $1.value.createdAt }) {
+                calls.removeValue(forKey: oldest.key)
+                totalBytes -= oldest.value.data.count
+            }
+        }
+        ensureBudgetLocked(for: body.count)
+        calls[id] = Entry(data: body, createdAt: now)
+        totalBytes += body.count
         return true
     }
 
     func takeCall(_ id: String) -> Data? {
         lock.lock(); defer { lock.unlock() }
-        return calls.removeValue(forKey: id)
+        guard let removed = calls.removeValue(forKey: id) else { return nil }
+        totalBytes = max(0, totalBytes - removed.data.count)
+        return removed.data
     }
 
     /// Keeps an answer for one GET; returns its id.
     func putReply(_ body: Data) -> String {
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let now = Date().timeIntervalSinceReferenceDate
         lock.lock(); defer { lock.unlock() }
-        if replies.count > 32 { replies.removeAll() }
-        replies[id] = body
+        pruneLocked(now: now)
+        if replies.count >= 32 {
+            if let oldest = replies.min(by: { $0.value.createdAt < $1.value.createdAt }) {
+                replies.removeValue(forKey: oldest.key)
+                totalBytes -= oldest.value.data.count
+            }
+        }
+        ensureBudgetLocked(for: body.count)
+        replies[id] = Entry(data: body, createdAt: now)
+        totalBytes += body.count
         return id
     }
 
     func takeReply(_ id: String) -> Data? {
         lock.lock(); defer { lock.unlock() }
-        return replies.removeValue(forKey: id)
+        guard let removed = replies.removeValue(forKey: id) else { return nil }
+        totalBytes = max(0, totalBytes - removed.data.count)
+        return removed.data
+    }
+
+    /// Purges expired entries (or all entries under critical memory pressure).
+    func relieve(all: Bool = false) {
+        lock.lock(); defer { lock.unlock() }
+        if all {
+            calls.removeAll()
+            replies.removeAll()
+            totalBytes = 0
+        } else {
+            pruneLocked(now: Date().timeIntervalSinceReferenceDate)
+        }
+    }
+
+    var currentBytes: Int {
+        lock.lock(); defer { lock.unlock() }
+        return totalBytes
     }
 }
 
@@ -138,13 +217,16 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return task.didFailWithError(URLError(.badURL)) }
-        var request = AppRequest(url: url, method: task.request.httpMethod ?? "GET", headers: task.request.allHTTPHeaderFields ?? [:], body: task.request.httpBody, mode: modeOf(webView), server: serverOf(webView), signIn: signInOf(webView))
-        if request.body == nil, let stream = task.request.httpBodyStream { request.body = Self.drain(stream) }
+        let bodyStream = task.request.httpBody == nil ? task.request.httpBodyStream : nil
+        let initialRequest = AppRequest(url: url, method: task.request.httpMethod ?? "GET", headers: task.request.allHTTPHeaderFields ?? [:], body: task.request.httpBody, mode: modeOf(webView), server: serverOf(webView), signIn: signInOf(webView))
         let id = ObjectIdentifier(task)
-        if url.scheme == Self.scheme, url.host == Self.host, request.method == "GET", let file = AppleNotesStaging.shared.file(forPath: url.path(percentEncoded: true)) {
+        if url.scheme == Self.scheme, url.host == Self.host, initialRequest.method == "GET", let file = AppleNotesStaging.shared.file(forPath: url.path(percentEncoded: true)) {
             return stream(file, url: url, task: task, id: id)
         }
         work.async {
+            // Drain request body stream off the main thread so large bridge payloads never stall the UI.
+            var request = initialRequest
+            if request.body == nil, let bodyStream { request.body = Self.drain(bodyStream) }
             let response = self.respond(request)
             DispatchQueue.main.async {
                 guard !self.take(id) else { return }
@@ -253,6 +335,9 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
     }
 
     private func serveStatic(_ segments: [String], _ r: AppRequest) -> AppResponse? {
+        let isImmutable = segments.count > 1 && segments[0] == "_next" && segments[1] == "static"
+        let isBundledAsset = segments.count > 1 && (segments[0] == "covers" || segments[0] == "fonts")
+
         var file = root
         for s in segments { file.appendPathComponent(s) }
         // The segments can't climb out, but a symlink inside the export could: checked for real.
@@ -260,13 +345,14 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         guard real.path == root.path || real.path.hasPrefix(root.path + "/") else { return nil }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: real.path, isDirectory: &isDir), !isDir.boolValue, let data = try? Data(contentsOf: real, options: .mappedIfSafe) else { return nil }
-        let type = Self.types[real.pathExtension.lowercased()] ?? "application/octet-stream"
+        let ext = real.pathExtension.lowercased()
+        let type = Self.types[ext] ?? "application/octet-stream"
         var headers = ["Content-Type": type]
         if type.hasPrefix("text/html") {
             headers["Content-Security-Policy"] = Self.csp(mode: r.mode, serviceOrigin: serviceOrigin, extraConnect: extraConnect, server: r.server, signIn: r.signIn)
             headers["Cache-Control"] = "no-cache"
-        } else if segments.count > 1, segments[0] == "_next", segments[1] == "static" {
-            // Next's hashed assets never change under the same name.
+        } else if isImmutable || isBundledAsset {
+            // Next's hashed assets and bundled covers/fonts never change under the same path.
             headers["Cache-Control"] = "public, max-age=31536000, immutable"
         } else {
             headers["Cache-Control"] = "no-cache"
@@ -275,7 +361,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
     }
 
     private func libraryFile(_ sha: String, _ r: AppRequest) -> AppResponse {
-        guard sha.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else { return Self.text(400, "Bad file name") }
+        guard sha.utf8.count == 64 && sha.utf8.allSatisfy({ ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }) else { return Self.text(400, "Bad file name") }
         guard let info = files.stat(sha) else { return Self.text(404, "Not found") }
         let asked = URLComponents(url: r.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "type" }?.value
         var headers = [

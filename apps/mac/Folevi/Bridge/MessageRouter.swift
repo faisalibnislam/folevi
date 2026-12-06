@@ -73,11 +73,21 @@ final class MessageRouter: NSObject, WKScriptMessageHandlerWithReply {
 
     enum Refusal: Error, Equatable { case notAllowed, malformed, missingBody }
 
+    private static func isValidMethodName(_ method: String) -> Bool {
+        let utf8 = method.utf8
+        guard let first = utf8.first, utf8.count <= 80,
+              (first >= 65 && first <= 90) || (first >= 97 && first <= 122) else { return false }
+        for b in utf8.dropFirst() {
+            if !((b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57)) { return false }
+        }
+        return true
+    }
+
     /// Checks who asks and what (a pure function, RouterTests).
     static func accept(isMainFrame: Bool, scheme: String, host: String, port: Int, body: Any, bodies: BridgeBodies) -> Result<Call, Refusal> {
         guard isMainFrame, scheme == AppScheme.scheme, host == AppScheme.host, port == 0 else { return .failure(.notAllowed) }
         guard let dict = body as? [String: Any], let plugin = dict["plugin"] as? String, let method = dict["method"] as? String,
-              plugin.count <= 40, method.count <= 80, method.range(of: "^[A-Za-z][A-Za-z0-9]*$", options: .regularExpression) != nil else { return .failure(.malformed) }
+              plugin.count <= 40, Self.isValidMethodName(method) else { return .failure(.malformed) }
         if let id = dict["bodyId"] as? String {
             guard let data = bodies.takeCall(id), let options = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return .failure(.missingBody) }
             return .success(Call(plugin: plugin, method: method, options: options))

@@ -278,6 +278,8 @@ enum MenuModel {
                 sys("window.minimize", "Minimize", "performMiniaturize:", k("m")),
                 sys("window.zoom", "Zoom", "performZoom:"),
                 .separator,
+                page("window.float-note", "Float Note", k("f", [.cmd, .opt, .shift]), window: true),
+                .separator,
                 sys("window.front", "Bring All to Front", "arrangeInFront:"),
             ]),
             MenuSpec(id: "help", title: "Help", nodes: [

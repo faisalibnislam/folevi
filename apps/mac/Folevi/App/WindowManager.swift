@@ -52,10 +52,10 @@ final class WindowManager {
         mains.first { $0.window?.isKeyWindow == true } ?? mains.first { $0.window?.isVisible == true } ?? mains.first
     }
 
-    /// A new main window on `path` of the open place.
+    /// A new main window on `path` of the open place, with saved native tabs when restoring.
     @discardableResult
-    func openMain(path: String = "/") -> MainWindowController {
-        let controller = MainWindowController(place: currentPlace(), path: path)
+    func openMain(path: String = "/", tabs: TabsModel.Saved? = nil) -> MainWindowController {
+        let controller = MainWindowController(place: currentPlace(), path: path, tabs: tabs)
         mains.append(controller)
         controller.showWindow(nil)
         return controller
@@ -74,9 +74,9 @@ final class WindowManager {
         if let path { navigate(main.view, to: path) }
     }
 
-    /// Sends a view to a path: as a command once its page is up (the page's router moves, nothing reloads),
-    /// else when it is.
+    /// Sends a view to a path: as a command once its page is up (or straight to the native frame), else when loaded.
     func navigate(_ view: FoleviWebView, to path: String) {
+        if NativeFrame.handle(["type": "navigate", "path": path], to: view) { return }
         guard view.loaded else {
             pending[ObjectIdentifier(view), default: []].append(path)
             return

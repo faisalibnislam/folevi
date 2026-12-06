@@ -28,6 +28,9 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     DEAD_CODE_STRIPPING: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    Debug:
+      ENABLE_TESTABILITY: YES
 targets:
   Folevi:
     type: application
@@ -39,6 +42,10 @@ targets:
           - "Resources/*.entitlements"
           - "Bridge/mac-bridge.js"
       - path: Folevi/Bridge/mac-bridge.js
+        buildPhase: resources
+      # Bundled note cover artwork thumbnails (synced by scripts/project.mjs into build/covers).
+      - path: build/covers
+        type: folder
         buildPhase: resources
       # The app icon, the iPhone and iPad app's (Icon Composer files serve every platform).
       - path: ../ios/ios/App/App/AppIcon.icon

@@ -4,6 +4,27 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.10.93: Big update
+
+Released 2026-12-06 09:39:11+06:00 (build 125, tag v1.10.93)
+
+Folevi for Mac is rebuilt as a native macOS 26 app: a Liquid Glass title bar with tabs, a native sidebar, note inspector, search and Settings, with the same notes and the same editor.
+
+### Added
+
+- On the Mac, a native title bar with tabs you can drag to reorder, a pinned Home tab and previews when you hover over a tab.
+- On the Mac, Show All Tabs, a ⌘K search window with a live preview of each note, and a native Settings window.
+- On the Mac, a note inspector beside the note for its style, format, inserts, Foli AI and outline. On narrow windows it floats over the note.
+- On the Mac, floating notes and a native sidebar you can resize by dragging its edge.
+
+### Improved
+
+- The Mac app uses less memory when it sits in the background or a window is hidden.
+
+### Fixed
+
+- Dialogs stay open when the window switches between the phone and desktop layouts, and switches that are off read as off in dark mode.
+
 ## Version 1.9.93: Small update
 
 Released 2026-12-03 12:25:44+06:00 (build 124, tag v1.9.93)

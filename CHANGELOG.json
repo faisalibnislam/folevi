@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "version": "1.10.93",
+      "build": 125,
+      "released": "2026-12-06T09:39:11+06:00",
+      "type": "update",
+      "summary": "Folevi for Mac is rebuilt as a native macOS 26 app: a Liquid Glass title bar with tabs, a native sidebar, note inspector, search and Settings, with the same notes and the same editor.",
+      "added": [
+        "On the Mac, a native title bar with tabs you can drag to reorder, a pinned Home tab and previews when you hover over a tab.",
+        "On the Mac, Show All Tabs, a ⌘K search window with a live preview of each note, and a native Settings window.",
+        "On the Mac, a note inspector beside the note for its style, format, inserts, Foli AI and outline. On narrow windows it floats over the note.",
+        "On the Mac, floating notes and a native sidebar you can resize by dragging its edge."
+      ],
+      "improved": [
+        "The Mac app uses less memory when it sits in the background or a window is hidden."
+      ],
+      "fixed": [
+        "Dialogs stay open when the window switches between the phone and desktop layouts, and switches that are off read as off in dark mode."
+      ],
+      "tag": "v1.10.93"
+    },
+    {
       "version": "1.9.93",
       "build": 124,
       "released": "2026-12-03T12:25:44+06:00",

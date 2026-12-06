@@ -80,14 +80,39 @@ func (b Bundle) Wrap(program string, args ...string) (string, []string) {
 	return program, args
 }
 
-// patched reports whether program's ELF interpreter (PT_INTERP) is inside the bundle.
+// patched reports whether program's ELF interpreter (PT_INTERP) is inside the bundle. The QNAP package's
+// interpreter is /usr/local/lib/folevi-rt/ld.so, a link that folevi.sh points at runtime/lib/ld-linux-*, so
+// links are followed (a missing link reads as not patched, and the program runs through the loader instead).
 func (b Bundle) patched(program string) bool {
 	interp := ELFInterp(program)
 	if interp == "" {
 		return false
 	}
-	rel, err := filepath.Rel(b.Dir, interp)
-	return err == nil && !strings.HasPrefix(rel, "..")
+	dir := b.Dir
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	for _, p := range []string{interp, resolved(interp)} {
+		if p == "" {
+			continue
+		}
+		if rel, err := filepath.Rel(dir, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+		if rel, err := filepath.Rel(b.Dir, p); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// resolved is path with every link followed, or "" when that fails.
+func resolved(path string) string {
+	r, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return ""
+	}
+	return r
 }
 
 // ELFInterp returns the PT_INTERP path of an ELF program ("" when it has none or is not ELF).

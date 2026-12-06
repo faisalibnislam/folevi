@@ -68,7 +68,7 @@ export function LinuxDownload() {
           Download for Linux ({suggested.label})
         </ButtonLink>
       ) : null}
-      <table className={`${suggestion ? "mt-5" : ""} w-full max-w-[520px] border-collapse text-left text-[14px]`}>
+      <table className={`${suggestion ? "mt-5" : ""} w-full max-w-[520px] border-collapse text-left mk-text-small`}>
         <caption className="sr-only">Folevi for Linux packages</caption>
         <thead>
           <tr className="text-muted">
@@ -102,7 +102,7 @@ export function LinuxDownload() {
           ))}
         </tbody>
       </table>
-      <p className="mt-3 text-[13px]">
+      <p className="mt-3 mk-text-caption">
         <a href={LINUX_CHECKSUMS_URL} className="text-muted underline underline-offset-2">
           SHA-256 checksums
         </a>

@@ -36,7 +36,8 @@ export function accountCapabilities(): Capabilities {
   const features = runtimeConfig().features;
   if (serverAccount && serverAccount.features === features) return serverAccount.value;
   const ai = features?.ai === true;
-  const value: Capabilities = { ...CLOUD_ACCOUNT, billing: false, aiServer: ai, foliAi: ai };
+  // Email to note only while the server reads its owner's mailbox (CONTRACT §8 emailIn).
+  const value: Capabilities = { ...CLOUD_ACCOUNT, billing: false, aiServer: ai, foliAi: ai, emailToNote: features?.emailIn === true };
   serverAccount = { features, value };
   return value;
 }

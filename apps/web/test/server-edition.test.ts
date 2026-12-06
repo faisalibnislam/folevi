@@ -114,12 +114,15 @@ describe("the well-known document", () => {
     minAppVersion: "1.6.0",
     urls: { app: "https://x", convex: "https://x/convex", convexSite: "https://x/convex-site" },
     signIn: { password: true, passkey: true, folevi: false, google: false, apple: false, signUp: "invite" },
-    features: { ai: false, email: false, push: false, publicLinks: true },
+    features: { ai: false, email: false, push: false, publicLinks: true, emailIn: true, covers: false },
     connect: { serverId: null, hostnames: [] },
     needsSetup: false,
   };
   test("reads a server's answer", () => {
     expect(parseServerInfo(doc)).toEqual(doc);
+  });
+  test("an older server without email-in and covers has both off", () => {
+    expect(parseServerInfo({ ...doc, features: { ai: true, email: true, push: true, publicLinks: true } })?.features).toEqual({ ai: true, email: true, push: true, publicLinks: true, emailIn: false, covers: false });
   });
   test("refuses anything else", () => {
     expect(parseServerInfo(null)).toBeNull();

@@ -81,8 +81,8 @@ export function AudioDemo() {
   const progress = time / LENGTH;
 
   return (
-    <div ref={root} onPointerDown={take} onKeyDown={take} role="group" aria-label="A sample of audio recordings: type /rec, record, then play the recording in the note." className="mk-app-pop mx-auto min-h-[340px] w-full max-w-[520px] rounded-container px-5 pb-6 pt-6 text-[14px] text-ink">
-      <p className="mk-display text-[22px] text-(--color-heading)">Standup, Tuesday</p>
+    <div ref={root} onPointerDown={take} onKeyDown={take} role="group" aria-label="A sample of audio recordings: type /rec, record, then play the recording in the note." className="mk-app-pop mx-auto min-h-[340px] w-full max-w-[520px] rounded-container px-5 pb-6 pt-6 mk-ui-13 text-ink">
+      <p className="mk-display mk-ui-13 text-(--color-heading)">Standup, Tuesday</p>
       <p className="mt-2">Quick voice note after the call.</p>
 
       {phase.kind === "typing" ? (
@@ -92,7 +92,7 @@ export function AudioDemo() {
             <span className="mx-px inline-block h-[17px] w-px translate-y-[3px] animate-pulse bg-(--color-heading)" />
           </p>
           {phase.text === "/rec" ? (
-            <p className="mk-app-pop mk-appear absolute left-0 top-[calc(100%+6px)] flex w-[240px] items-center gap-2.5 rounded-panel px-2.5 py-2 text-[13px] text-(--color-heading)">
+            <p className="mk-app-pop mk-appear absolute left-0 top-[calc(100%+6px)] flex w-[240px] items-center gap-2.5 rounded-panel px-2.5 py-2 mk-ui-13 text-(--color-heading)">
               <span className="grid size-6 place-items-center rounded-chip bg-(--color-surface) shadow-(--shadow-control)">
                 <Mic size={14} />
               </span>
@@ -101,14 +101,14 @@ export function AudioDemo() {
           ) : null}
         </div>
       ) : phase.kind === "recording" ? (
-        <div className="mk-app-pop mk-appear mt-3 grid gap-3 rounded-panel p-3 text-[13px]">
+        <div className="mk-app-pop mk-appear mt-3 grid gap-3 rounded-panel p-3 mk-ui-13">
           <div className="flex items-center gap-2.5">
             <span className={cx("grid size-8 place-items-center rounded-chip", phase.paused ? "bg-(--glass-hover) text-muted" : "bg-[color-mix(in_oklab,#e5484d_16%,transparent)] text-[#e5484d]")}>
               <Mic size={16} />
             </span>
             <div className="flex-1">
               <p className="font-medium text-(--color-heading)">{phase.paused ? "Paused" : "Recording"}</p>
-              <p className="text-[12px] tabular-nums text-muted">
+              <p className="mk-ui-12 tabular-nums text-muted">
                 {fmt(phase.seconds)}
                 <span className="text-faint"> / 1:00:00</span>
               </p>
@@ -144,7 +144,7 @@ export function AudioDemo() {
             {playing ? <Pause size={15} className="fill-current" /> : <Play size={15} className="ml-0.5 fill-current" />}
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[14px] font-medium">{NAME}</p>
+            <p className="break-words mk-ui-13 font-medium">{NAME}</p>
             <div className="mt-1.5 flex items-center gap-2.5">
               <div
                 role="slider"
@@ -168,13 +168,13 @@ export function AudioDemo() {
                 <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-tiny bg-(--color-line-strong)" />
                 <span className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-tiny bg-(--color-heading) transition-[width] duration-200" style={{ width: `${progress * 100}%` }} />
               </div>
-              <span className="text-[12px] tabular-nums text-muted">
+              <span className="mk-ui-12 tabular-nums text-muted">
                 {fmt(time)} / {fmt(LENGTH)}
               </span>
             </div>
-            <p className="mt-0.5 text-[12px] text-muted">338 KB</p>
+            <p className="mt-0.5 mk-ui-12 text-muted">338 KB</p>
           </div>
-          <span className="h-8 min-w-11 rounded-chip px-1.5 text-center text-[12px] font-semibold leading-8 text-muted">1×</span>
+          <span className="h-8 min-w-11 rounded-chip px-1.5 text-center mk-ui-12 font-semibold leading-8 text-muted">1×</span>
           <Download size={15} className="text-muted" />
         </div>
       )}

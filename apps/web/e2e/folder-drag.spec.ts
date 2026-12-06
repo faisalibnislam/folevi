@@ -14,12 +14,14 @@ test("mouse: reorder, nest, un-nest, refuse, open while resting, and +N more", a
   await page.goto(`${APP}/documents`);
   for (const name of ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]) await newFolder(page, name, false);
 
-  // "+N more" shows every folder, and the list scrolls once it's long; "Show less" goes back.
+  // "+N more" shows every folder in the sidebar's own scroll (never a scroller of its own, which kept the wheel
+  // from reaching the sidebar in the Mac app); "Show less" goes back.
   await expect(folderLink(page, "Foxtrot")).toHaveCount(0);
   await more(page).click();
   await expect(folderLink(page, "Foxtrot")).toBeVisible();
   const all = nav(page).getByRole("group", { name: "All folders" });
-  expect(await all.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+  expect(await all.evaluate((el) => getComputedStyle(el).overflowY)).toBe("visible");
+  expect(await all.evaluate((el) => getComputedStyle(el.closest("[data-drag-scroll]")!).overflowY)).toBe("auto");
   await nav(page).getByRole("button", { name: "Show less folders" }).click();
   await expect(folderLink(page, "Foxtrot")).toHaveCount(0);
   await more(page).click();

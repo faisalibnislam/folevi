@@ -120,7 +120,7 @@ export function ConnectDemo() {
   return (
     <div className="grid gap-3 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-4">
       <DemoCard title={SOURCE} onReset={reset} clip={false}>
-        <div className="space-y-3 px-5 pb-5 pt-4 text-[15px] leading-[1.7] text-ink">
+        <div className="space-y-3 px-5 pb-5 pt-4 mk-ui-13 leading-[1.7] text-ink">
           {paragraphs.map((segments, i) => (
             <p key={i}>
               <Segments segments={segments} />
@@ -160,7 +160,7 @@ export function ConnectDemo() {
                 onKeyDown={onKeyDown}
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
-                className="h-9 min-w-[10ch] flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-faint"
+                className="h-9 min-w-[10ch] flex-1 bg-transparent mk-ui-13 text-ink outline-none placeholder:text-faint"
               />
             </div>
             <ul
@@ -184,7 +184,7 @@ export function ConnectDemo() {
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => choose(id)}
                     onMouseMove={() => setActiveIndex(options.indexOf(id))}
-                    className={cx("flex h-10 cursor-pointer items-center gap-2.5 rounded-chip px-2 text-[14px]", selected ? "bg-(--color-surface-sunken) text-(--color-heading)" : "text-ink hover:bg-(--glass-hover)")}
+                    className={cx("flex h-10 cursor-pointer items-center gap-2.5 rounded-chip px-2 mk-ui-13", selected ? "bg-(--color-surface-sunken) text-(--color-heading)" : "text-ink hover:bg-(--glass-hover)")}
                   >
                     <FileText size={14} aria-hidden="true" className="shrink-0 text-muted" />
                     {PAGES[id].title}
@@ -203,31 +203,31 @@ export function ConnectDemo() {
           const count = page.staticBacklinks.length + (linked ? 1 : 0);
           return (
             <li key={id} className={cx("mk-card px-4 py-3 transition-shadow duration-200", linked && "shadow-[var(--shadow-edge),var(--shadow-resting),0_0_0_1.5px_color-mix(in_oklab,var(--color-heading)_30%,transparent)]")}>
-              <p className="flex items-center gap-2 text-[14px] font-medium text-ink">
+              <p className="flex items-center gap-2 mk-ui-13 font-medium text-ink">
                 <FileText size={14} aria-hidden="true" className="shrink-0 text-muted" />
                 {page.title}
-                <span className="ml-auto text-[12px] font-normal text-muted">
+                <span className="ml-auto mk-ui-12 font-normal text-muted">
                   {count} backlink{count === 1 ? "" : "s"}
                 </span>
               </p>
               {count > 0 ? (
                 <ul className="mt-2 space-y-1 border-t mk-hair pt-2" aria-label={`Backlinks to ${page.title}`}>
                   {linked ? (
-                    <li key={`${id}-${fresh === id ? "fresh" : "static"}`} className={cx("rounded-tiny px-1.5 py-1 text-[13px]", fresh === id && "mk-appear mk-flash")}>
+                    <li key={`${id}-${fresh === id ? "fresh" : "static"}`} className={cx("rounded-tiny px-1.5 py-1 mk-ui-13", fresh === id && "mk-appear mk-flash")}>
                       <span className="flex items-center gap-1.5 font-medium text-(--color-heading)">
                         <Icon name="link" size={12} /> {SOURCE}
                       </span>
-                      <span className="line-clamp-1 text-muted">{snippetFor(id)}</span>
+                      <span className="block text-muted">{snippetFor(id)}</span>
                     </li>
                   ) : null}
                   {page.staticBacklinks.map((source) => (
-                    <li key={source} className="flex items-center gap-1.5 px-1.5 py-0.5 text-[13px] text-muted">
+                    <li key={source} className="flex items-center gap-1.5 px-1.5 py-0.5 mk-ui-13 text-muted">
                       <Icon name="link" size={12} /> {source}
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-1 text-[13px] text-faint">No backlinks yet</p>
+                <p className="mt-1 mk-ui-13 text-faint">No backlinks yet</p>
               )}
             </li>
           );
@@ -249,7 +249,7 @@ function Segments({ segments }: { segments: Segment[] }) {
         ) : (
           <span
             key={i}
-            className="mx-0.5 inline-flex items-center gap-0.5 align-baseline text-[15px] font-medium text-(--color-heading) underline decoration-(--color-line-strong) underline-offset-[3px]"
+            className="mx-0.5 inline-flex items-center gap-0.5 align-baseline mk-ui-13 font-medium text-(--color-heading) underline decoration-(--color-line-strong) underline-offset-[3px]"
           >
             <ArrowUpRight size={13} aria-hidden="true" className="shrink-0 text-muted" />
             {PAGES[segment.page].title}

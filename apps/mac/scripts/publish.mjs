@@ -10,7 +10,8 @@
 //      Keychain (account "folevi"), wrangler signed in
 //   2. the universal release build (release.mjs's steps, into apps/mac/release-dist/<version>)
 //   3. notarizes the app (notarytool, the keychain profile folevi-notary) and staples it
-//   4. the ZIP Sparkle installs and the DMG (with an Applications link), the DMG signed, notarized, stapled
+//   4. the ZIP Sparkle installs and the designed DMG (apps/mac/dmg/make-dmg.sh: the app, an Applications link, the
+//      window art), the DMG signed, notarized, stapled
 //   5. the appcast: generate_appcast signs the new ZIP (EdDSA, the Keychain's key) and makes deltas from the
 //      versions kept in apps/mac/release-archive/ (the ZIPs of earlier releases), with the feed from the bucket as
 //      its starting point (read from the bucket's own address, so no cache stands between), and the version's
@@ -18,12 +19,15 @@
 //   6. uploads with wrangler to the update bucket (Cloudflare R2 `folevi-updates`), which people reach through
 //      https://folevi.com/download/ (a rewrite in apps/web/next.config.ts): mac/Folevi-<v>.zip, the deltas,
 //      mac/Folevi-<v>.dmg, mac/Folevi.dmg (the stable download link), then mac/appcast.xml last
+//   7. the archive's dSYMs to Sentry (project folevi-mac, scripts/sentry-dsyms.mjs), only when SENTRY_AUTH_TOKEN is
+//      set in the environment; otherwise one line says it was skipped
 // --plan prints what it would do and stops.
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MAC } from "./project.mjs";
 import { buildRelease, currentVersion, identity, SPARKLE_ACCOUNT, sparkleBin, unregister, verify } from "./release.mjs";
+import { uploadDsyms } from "../../../scripts/sentry-dsyms.mjs";
 import { appcastReleases, compareVersions, findRelease, RELEASE_TYPES, releaseNotesHtml } from "../../../scripts/version.mjs";
 
 const argv = process.argv.slice(2);
@@ -53,7 +57,8 @@ if (argv.includes("--plan")) {
   sign the appcast with the Sparkle key (login Keychain, account ${SPARKLE_ACCOUNT}), deltas from ${archiveDir},
   the current feed from ${bucketUrl}/mac/appcast.xml,
   upload to ${bucket} (wrangler r2 object put --remote): mac/${zipName}, mac/${dmgName}, mac/Folevi.dmg, then mac/appcast.xml,
-  downloads at ${base}/mac/Folevi.dmg, the feed at ${base}/mac/appcast.xml`);
+  downloads at ${base}/mac/Folevi.dmg, the feed at ${base}/mac/appcast.xml,
+  then the dSYMs to Sentry (folevi-mac) ${process.env.SENTRY_AUTH_TOKEN ? "with SENTRY_AUTH_TOKEN from the environment" : "skipped: SENTRY_AUTH_TOKEN isn't set"}`);
   process.exit(0);
 }
 
@@ -97,16 +102,13 @@ if (checked.problems.length) fail(`After notarizing:\n  ${checked.problems.join(
 const updates = join(out, "updates");
 mkdirSync(updates, { recursive: true });
 run("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", app, join(updates, zipName)]);
-const stage = join(out, "dmg");
-mkdirSync(stage, { recursive: true });
-run("ditto", [app, join(stage, "Folevi.app")]);
-symlinkSync("/Applications", join(stage, "Applications"));
+// The designed installer window (apps/mac/dmg: folevi.com's look, made headless with dmgbuild).
 const dmg = join(out, dmgName);
-run("hdiutil", ["create", "-volname", "Folevi", "-srcfolder", stage, "-ov", "-format", "UDZO", dmg]);
+run("bash", [join(MAC, "dmg", "make-dmg.sh"), app, dmg]);
 run("codesign", ["--sign", identity(), "--timestamp", dmg]);
 notarize(dmg);
 run("xcrun", ["stapler", "staple", dmg]);
-unregister(app, join(stage, "Folevi.app"));
+unregister(app);
 
 // 5. The appcast: the bucket's feed as it is (read in step 1), earlier ZIPs for deltas, the new ZIP signed, its
 // release notes from CHANGELOG.json (an HTML fragment generate_appcast embeds as the item's description).
@@ -131,3 +133,6 @@ put("mac/Folevi.dmg", dmg, "application/x-apple-diskimage", "no-cache");
 put("mac/appcast.xml", join(updates, "appcast.xml"), "application/xml", "no-cache");
 
 console.log(`Published Folevi for Mac ${version}: ${base}/mac/Folevi.dmg, feed ${base}/mac/appcast.xml`);
+
+// 7. The debug symbols to Sentry, so crash reports read as code (skipped without SENTRY_AUTH_TOKEN; never fails).
+uploadDsyms("folevi-mac", join(out, "Folevi.xcarchive"));

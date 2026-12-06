@@ -4,6 +4,47 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.9.93: Small update
+
+Released 2026-12-03 12:25:44+06:00 (build 124, tag v1.9.93)
+
+The iPad app is tidier: page titles, tabs, list rows, Foli AI, search and the note tools all fit the screen, with or without the on-screen keyboard.
+
+### Fixed
+
+- On the iPad, the tabs, Foli AI and New note no longer hide in the "…" menu after launch.
+- On the iPad, a folder, All notes, Folders and Tags show their title row the same way as on the web, with every control in one style.
+- On the iPad, the open tab keeps its whole title and the other tabs get narrower first.
+- In note lists, the folder badge no longer shows a tick, and it lines up after the tags. On the Mac, iPhone and iPad.
+- On the iPad, Foli AI and the sidebar no longer squeeze when the on-screen keyboard is up, and search fits above the keyboard.
+- On the iPad, the note tools show the text styles in a grid, and a note's last lines scroll clear of the floating tools.
+
+## Version 1.9.92: Small update
+
+Released 2026-12-03 03:32:15+06:00 (build 123, tag v1.9.92)
+
+Signing in to your own Folevi Server is easier: the apps now list the servers they find on your network. The Mac sidebar scrolls properly over your folders, and the Mac download has a new installer window.
+
+### Added
+
+- On the Your own server sign-in, an On this network list shows the Folevi servers the app finds at home. Pick one to sign in without typing its address. On the Mac, iPhone and iPad.
+- A new installer window for Folevi for Mac, in the same look as folevi.com.
+
+### Fixed
+
+- In the Mac app, the sidebar scrolls when the pointer is over your folders, so the last folders are always in reach.
+- While you drag a subfolder, Move to the top level stays in view at the bottom of the sidebar.
+
+## Version 1.9.91: Small update
+
+Released 2026-12-01 07:03:37+06:00 (build 122, tag v1.9.91)
+
+Folevi now sends crash and error reports so we can find and fix problems faster. They never include your notes, titles, file names or searches, and you can turn them off.
+
+### Added
+
+- Crash and error reports on the web, Mac, iPhone and iPad. Turn them off on each device with Send crash reports in Settings > About (on the web, Settings > Privacy).
+
 ## Version 1.9.90: Small update
 
 Released 2026-11-29 08:22:10+06:00 (build 121, tag v1.9.90)

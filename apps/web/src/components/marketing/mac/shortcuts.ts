@@ -2,7 +2,7 @@
  * Menu and shortcut data for the Mac app illustrations. Keys follow macOS glyph order (⌃ ⌥ ⇧ ⌘).
  * MAC_MENUS mirrors the app menu in the AppKit Mac app's MenuModel.swift (tag archive/mac-appkit). SHORTCUT_GROUPS lists keys the
  * web app handles itself (components/app/Shell.tsx, editor/plugins.ts, editor/extensions.ts) plus the
- * Mac menu's own (⌘N, ⇧⌘N, ⌘[ ⌘], and Quick Add's ⌥Space, which can be changed).
+ * Mac menu's own (⌘N, ⇧⌘N, ⌘[ ⌘], and the menu bar note's ⌥Space, which can be changed in Settings > General).
  */
 
 export type MenuItem = { label: string; keys?: string } | "separator";
@@ -13,7 +13,7 @@ export const MAC_MENUS: Menu[] = [
     name: "File",
     items: [
       { label: "New Note", keys: "⌘N" },
-      { label: "Quick Add Task…", keys: "⌥Space" },
+      { label: "Quick Add Task…", keys: "⇧⌘A" },
       "separator",
       { label: "New Window", keys: "⇧⌘N" },
       { label: "Close Window", keys: "⌘W" },
@@ -74,9 +74,8 @@ export const SHORTCUT_GROUPS: Array<{ group: string; rows: Array<{ action: strin
     group: "Notes & windows",
     rows: [
       { action: "New note", keys: ["⌘N"] },
-      { action: "New note (also on the web)", keys: ["⌥⌘N"] },
       { action: "New window", keys: ["⇧⌘N"] },
-      { action: "Quick Add a task from any app", keys: ["⌥Space"] },
+      { action: "Open the menu bar note from any app", keys: ["⌥Space"] },
       { action: "Quick Add a task in Folevi", keys: ["⇧⌘A"] },
     ],
   },

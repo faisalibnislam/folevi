@@ -7,6 +7,7 @@ import { APP_STORE_URL, MAC_DOWNLOAD_URL, WEB_APP_URL } from "../site";
 import { ButtonLink, SectionHeading, box, container, cx } from "../ui";
 import { Float, Mark, Sticker } from "../fun";
 import { AiPiece, TaskPiece } from "../pieces";
+import { FreeSyncPlaces } from "./SyncPlaces";
 
 export const SECURITY_CONTROLS: Array<{ icon: IconName; title: string; body: string }> = [
   {
@@ -47,13 +48,13 @@ const BADGES: Partial<Record<(typeof PLAN_ORDER)[number], string>> = {
 };
 
 /**
- * The four personal plans, kept short on the home page: name, monthly price and the plan's own one-line
- * blurb, all from lib/plans. Team plans, yearly prices and credit packs are on /pricing.
+ * The free apps first (with the places they sync through, by their own marks), then the four Folevi Cloud plans:
+ * name, monthly price and the plan's own blurb, all from lib/plans. Team plans and yearly prices are on /pricing.
  */
 export function PricingSection() {
   return (
     <section id="pricing" aria-labelledby="pricing-title" className={cx(container, "scroll-mt-20")}>
-      <div className={cx(box, "mk-dark")}>
+      <div className={cx(box, "mk-tint")}>
         <SectionHeading
           align="center"
           id="pricing-title"
@@ -66,23 +67,21 @@ export function PricingSection() {
               <Mark>Cloud</Mark> when you want it.
             </>
           }
-          lede={`The Folevi apps cost nothing, with every feature and no account. Folevi Cloud, from ${formatPrice(PRICES.core.month)} a month, stores and syncs your notes for you and adds the web app, sharing and AI credits. Every new account gets ${TIER_NAMES[TRIAL_TIER]} free for ${TRIAL_DAYS} days, with no card needed.`}
+          lede={`The apps sync through your own drive. Folevi Cloud adds the web app, sharing and teams, from ${formatPrice(PRICES.core.month)} a month.`}
         />
-        <div className="mk-card mt-10 flex flex-col gap-5 p-6 sm:p-7 lg:flex-row lg:items-center">
-          <div className="flex-1">
+        <div className="mk-card mt-10 flex flex-col gap-6 p-6 sm:p-7 lg:flex-row lg:items-center">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h3 className="text-[16px] font-semibold text-(--color-heading)">Folevi apps, on your devices</h3>
-              <Sticker shine tone="violet" rotate={-4} className="text-[12px]">
+              <h3 className="mk-text-h4">Folevi for Mac, iPhone and iPad</h3>
+              <Sticker shine tone="violet" rotate={-4} className="mk-text-label">
                 No account
               </Sticker>
             </div>
             <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5">
-              <span className="mk-display text-[36px] leading-none">{formatPrice(0)}</span>
-              <span className="text-[14px] text-muted">forever</span>
+              <span className="mk-text-h2 leading-none">{formatPrice(0)}</span>
+              <span className="mk-text-small text-muted">forever, every feature</span>
             </p>
-            <p className="mt-3 max-w-[60ch] text-[15px] leading-snug text-muted">
-              Mac, iPhone and iPad. Unlimited notes in a folder you pick or on your own Folevi Server. They work offline, and Foli AI works with your own OpenAI, Anthropic or Google key, or Apple Intelligence on your Mac.
-            </p>
+            <FreeSyncPlaces className="mt-5" />
           </div>
           <div className="flex flex-wrap gap-2.5">
             <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac">
@@ -90,9 +89,6 @@ export function PricingSection() {
             </ButtonLink>
             <ButtonLink href={APP_STORE_URL} lead="app-store" variant="secondary">
               App Store
-            </ButtonLink>
-            <ButtonLink href="/downloads" variant="secondary">
-              All downloads
             </ButtonLink>
           </div>
         </div>
@@ -113,29 +109,30 @@ export function PricingSection() {
                 )}
               >
                 <div className="flex min-h-7 items-center gap-2">
-                  <h3 className="flex items-center gap-1.5 text-[16px] font-semibold text-(--color-heading)">
+                  <h3 className="mk-text-h4 flex items-center gap-1.5">
                     {/* The plans with the most AI credits carry Foli AI's flower. */}
                     {tier === "pro" || tier === "pro_ai" ? <AiIcon size={16} /> : null}
                     {plan.name}
                   </h3>
                   {badge ? (
-                    <Sticker shine tone="violet" rotate={tier === "pro_ai" ? 6 : -6} className="-my-1 ml-auto text-[12px]">
+                    <Sticker shine tone="violet" rotate={6} className="mk-text-label -my-1 ml-auto">
                       {badge}
                     </Sticker>
                   ) : null}
                 </div>
                 <p className="mt-4 flex flex-wrap items-baseline gap-x-1.5">
-                  <span className="mk-display text-[36px] leading-none">
-                    {formatPrice(tier === "free" ? 0 : plan.monthlyCents)}
-                  </span>
-                  {tier === "free" ? null : <span className="text-[14px] text-muted">/ month</span>}
+                  <span className="mk-text-h2 leading-none">{formatPrice(tier === "free" ? 0 : plan.monthlyCents)}</span>
+                  {tier === "free" ? null : <span className="mk-text-small text-muted">/ month</span>}
                 </p>
-                <p className="mt-3 text-[15px] leading-snug text-muted">{plan.blurb}</p>
+                <p className="mk-text-body mt-3 text-muted">{plan.blurb}</p>
               </li>
             );
           })}
         </ul>
-        <p className="mt-8 text-center text-[15px]">
+        <p className="mk-text-caption mt-6 text-center text-muted">
+          New accounts get {TIER_NAMES[TRIAL_TIER]} free for {TRIAL_DAYS} days, no card needed.
+        </p>
+        <p className="mk-text-small mt-4 text-center">
           <Link href="/pricing" className="mk-link inline-flex min-h-11 items-center gap-1.5">
             Team plans and all pricing <Icon name="arrow-right" size={15} />
           </Link>
@@ -156,13 +153,10 @@ export function FinalCta() {
           <AiPiece text="Welcome in. Ask me anything about your notes." />
         </Float>
         <FoleviMark size={48} className="mx-auto block" />
-        <h2
-          id="cta-title"
-          className="mk-display relative mx-auto mt-7 max-w-[16ch] text-[44px] sm:text-[72px]"
-        >
+        <h2 id="cta-title" className="mk-text-h1 relative mx-auto mt-7 max-w-[16ch]">
           Start with one <Mark kind="circle">note</Mark>.
         </h2>
-        <p className="mk-lede mx-auto mt-5 max-w-[46ch]">Free forever on your Mac, iPhone and iPad, and on the web. No account needed for the apps.</p>
+        <p className="mk-text-lead mx-auto mt-5 max-w-[46ch]">Free on your Mac, iPhone and iPad, with no account.</p>
         <div className="mt-9 flex flex-wrap justify-center gap-2.5">
           <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac" size="lg">
             Download for Mac

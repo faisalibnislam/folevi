@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/faisalibnislam/folevi/server/folevid/internal/proxy"
 )
 
 const (
@@ -81,24 +83,27 @@ type Internal struct {
 
 // Config is config.json.
 type Config struct {
-	Name          string   `json:"name,omitempty"`
-	Port          int      `json:"port"`
-	HTTPSPort     int      `json:"httpsPort"`
-	ControlPort   int      `json:"controlPort"`
-	BindAddress   string   `json:"bindAddress,omitempty"`
-	PublicURL     string   `json:"publicUrl,omitempty"` // fixed by the owner; empty means work it out
-	ConnectURL    string   `json:"connectUrl"`
-	RelayURL      string   `json:"relayUrl"`
-	ACMEDirectory string   `json:"acmeDirectory,omitempty"` // Let's Encrypt production when empty
-	MemoryProfile string   `json:"memoryProfile,omitempty"` // auto | tiny | low | high
-	MDNS          *bool    `json:"mdns,omitempty"`
-	Channel       string   `json:"channel,omitempty"`
-	Remote        Remote   `json:"remote"`
-	Connect       Connect  `json:"connect"`
-	Backup        Backup   `json:"backup"`
-	Deployed      Deployed `json:"deployed"`
-	LastVersion   string   `json:"lastVersion,omitempty"` // bundle version of the last start, for pre-update backups
-	Internal      Internal `json:"internal,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Port        int    `json:"port"`
+	HTTPSPort   int    `json:"httpsPort"`
+	ControlPort int    `json:"controlPort"`
+	BindAddress string `json:"bindAddress,omitempty"`
+	// TrustedProxies are reverse proxies in front of folevid (IPs, CIDR ranges or "loopback") whose
+	// X-Forwarded-For is believed. Empty: the direct peer is the visitor.
+	TrustedProxies []string `json:"trustedProxies,omitempty"`
+	PublicURL      string   `json:"publicUrl,omitempty"` // fixed by the owner; empty means work it out
+	ConnectURL     string   `json:"connectUrl"`
+	RelayURL       string   `json:"relayUrl"`
+	ACMEDirectory  string   `json:"acmeDirectory,omitempty"` // Let's Encrypt production when empty
+	MemoryProfile  string   `json:"memoryProfile,omitempty"` // auto | tiny | low | high
+	MDNS           *bool    `json:"mdns,omitempty"`
+	Channel        string   `json:"channel,omitempty"`
+	Remote         Remote   `json:"remote"`
+	Connect        Connect  `json:"connect"`
+	Backup         Backup   `json:"backup"`
+	Deployed       Deployed `json:"deployed"`
+	LastVersion    string   `json:"lastVersion,omitempty"` // bundle version of the last start, for pre-update backups
+	Internal       Internal `json:"internal,omitempty"`
 }
 
 // Default is a fresh config.
@@ -158,7 +163,7 @@ func (c *Config) fillDefaults() {
 
 // ApplyEnv applies the environment overrides packages may set (FOLEVI_PORT, FOLEVI_HTTPS_PORT,
 // FOLEVI_CONTROL_PORT, FOLEVI_PUBLIC_URL, FOLEVI_CONNECT_URL, FOLEVI_RELAY_URL, FOLEVI_ACME_DIRECTORY,
-// FOLEVI_BIND). They are not written back to config.json.
+// FOLEVI_BIND, FOLEVI_TRUSTED_PROXIES as a comma-separated list). They are not written back to config.json.
 func (c *Config) ApplyEnv(getenv func(string) string) error {
 	ports := []struct {
 		env string
@@ -188,6 +193,13 @@ func (c *Config) ApplyEnv(getenv func(string) string) error {
 	if v := getenv("FOLEVI_BIND"); v != "" {
 		c.BindAddress = v
 	}
+	if v := getenv("FOLEVI_TRUSTED_PROXIES"); strings.TrimSpace(v) != "" {
+		list, err := proxy.NormalizeTrustedProxies(strings.Split(v, ","))
+		if err != nil {
+			return fmt.Errorf("FOLEVI_TRUSTED_PROXIES: %w", err)
+		}
+		c.TrustedProxies = list
+	}
 	return nil
 }
 
@@ -208,6 +220,9 @@ func (c *Config) Validate() error {
 		if _, err := NormalizeOrigin(c.PublicURL); err != nil {
 			return fmt.Errorf("publicUrl: %w", err)
 		}
+	}
+	if _, err := proxy.ParseTrustedProxies(c.TrustedProxies); err != nil {
+		return err
 	}
 	switch c.Backup.Target.Kind {
 	case "local":
@@ -286,6 +301,7 @@ func (f *File) Get() Config {
 	defer f.mu.Unlock()
 	c := f.cfg
 	c.Connect.LANHostnames = append([]string(nil), f.cfg.Connect.LANHostnames...)
+	c.TrustedProxies = append([]string(nil), f.cfg.TrustedProxies...)
 	if f.env != nil {
 		_ = c.ApplyEnv(f.env)
 	}

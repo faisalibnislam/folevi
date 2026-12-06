@@ -18,8 +18,8 @@ packages:
     path: ../native-kit
 settings:
   base:
-    MARKETING_VERSION: "1.9.90"
-    CURRENT_PROJECT_VERSION: 121
+    MARKETING_VERSION: "1.9.93"
+    CURRENT_PROJECT_VERSION: 124
     MACOSX_DEPLOYMENT_TARGET: "26.0"
     DEVELOPMENT_TEAM: 7K32QQ2FX8
     # The shared iOS Swift is written for the Swift 5 language mode (as the iOS project builds it).
@@ -116,6 +116,9 @@ targets:
       # The menu bar note (Chrome/MenuBarNoteHost.swift).
       - package: FoleviKit
         product: FoleviMenuBarNote
+      # Crash, error and hang reports through Sentry (App/AppDelegate.swift; Settings > About turns them off).
+      - package: FoleviKit
+        product: FoleviCrashReporter
     settings:
       base:
         PRODUCT_MODULE_NAME: Folevi
@@ -135,6 +138,8 @@ targets:
           CODE_SIGN_IDENTITY: Apple Development
           CODE_SIGN_ENTITLEMENTS: Folevi/Resources/FoleviDev.entitlements
           FOLEVI_URL_SCHEME: folevi-dev
+          # No crash reports from a development build (Info.plist FoleviSentryDSN stays empty).
+          FOLEVI_SENTRY_DSN: ""
           # The development copy of the built-in interface (apps/mac/web, from build-shell.mjs).
           FOLEVI_DEV_SHELL_DIR: "$(SRCROOT)/web"
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG $(inherited)"
@@ -148,6 +153,8 @@ targets:
           OTHER_CODE_SIGN_FLAGS: "--timestamp"
           FOLEVI_URL_SCHEME: folevi
           FOLEVI_DEV_SHELL_DIR: ""
+          # Sentry project folevi-mac (a public DSN: it can only send reports).
+          FOLEVI_SENTRY_DSN: "https://789d7e91c1366d0a16168eb1ea0471b8@o4512269877641216.ingest.us.sentry.io/4512523445862400"
   FoleviTests:
     type: bundle.unit-test
     platform: macOS

@@ -1,4 +1,5 @@
-import { Cloud, Folder, HardDrive } from "lucide-react";
+import { Folder, HardDrive } from "lucide-react";
+import { SyncMark } from "../SyncMarks";
 import { cx } from "../ui";
 
 /*
@@ -15,7 +16,12 @@ export const LIBRARY_PLACES: Array<{ kind: "icloud" | "dropbox" | "gdrive" | "fo
   { kind: "device", title: "This device only", detail: "Turn on sync later in Settings." },
 ];
 
-const ICONS = { icloud: Cloud, dropbox: Cloud, gdrive: Cloud, folder: Folder, device: HardDrive } as const;
+/** iCloud Drive, Dropbox and Google Drive by their own marks; a folder and this device by Lucide icons. */
+function PlaceIcon({ kind }: { kind: PlaceKind }) {
+  if (kind === "icloud" || kind === "dropbox" || kind === "gdrive") return <SyncMark name={kind} size={18} className="mt-0.5 flex-none" />;
+  const Glyph = kind === "folder" ? Folder : HardDrive;
+  return <Glyph size={18} strokeWidth={1.25} className="mt-0.5 flex-none text-(--color-heading)" />;
+}
 
 type PlaceKind = (typeof LIBRARY_PLACES)[number]["kind"];
 const SPOKEN: Record<PlaceKind, string> = { icloud: "iCloud", dropbox: "Dropbox", gdrive: "Google Drive", folder: "a folder you choose", device: "this device only" };
@@ -45,11 +51,10 @@ export function LibraryPlaces({
       className={cx("mk-app-pop rounded-panel p-4 text-ink sm:p-5", className)}
     >
       <div aria-hidden="true">
-        <p className="text-[15px] font-semibold text-(--color-heading)">Where should your library live?</p>
-        <p className="mt-1 text-[13px] text-muted">Folevi’s servers never see these notes.</p>
+        <p className="mk-ui-13 font-semibold text-(--color-heading)">Where should your library live?</p>
+        <p className="mk-ui-12 mt-1 text-muted">Folevi’s servers never see these notes.</p>
         <ul className="mt-4 space-y-2">
           {places.map((place, index) => {
-            const PlaceIcon = ICONS[place.kind];
             return (
               <li
                 key={place.kind}
@@ -58,10 +63,10 @@ export function LibraryPlaces({
                   index === 0 ? "bg-(--mk-violet-soft)" : "bg-(--color-surface-sunken)",
                 )}
               >
-                <PlaceIcon size={18} strokeWidth={1.6} className="mt-0.5 flex-none text-(--color-heading)" />
+                <PlaceIcon kind={place.kind} />
                 <span className="min-w-0">
-                  <span className="block text-[14px] font-semibold text-(--color-heading)">{place.title}</span>
-                  {compact ? null : <span className="mt-0.5 block text-[13px] leading-snug text-muted">{place.detail}</span>}
+                  <span className="mk-ui-13 block font-semibold text-(--color-heading)">{place.title}</span>
+                  {compact ? null : <span className="mk-ui-12 mt-0.5 block text-muted">{place.detail}</span>}
                 </span>
               </li>
             );

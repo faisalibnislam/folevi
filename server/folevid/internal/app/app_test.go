@@ -30,6 +30,8 @@ import (
 const fakeWeb = `const http = require("http");
 http.createServer((req, res) => {
   res.setHeader("content-type", "text/plain");
+  res.setHeader("x-seen-real", req.headers["x-real-ip"] || "");
+  console.log(req.method + " " + req.url + " 200");
   res.end("web ok " + process.env.FOLEVI_PUBLIC_URL + " " + process.env.FOLEVI_EDITION + " " + req.url);
 }).listen(Number(process.env.PORT), process.env.HOSTNAME);
 process.on("SIGTERM", () => process.exit(0));
@@ -143,6 +145,55 @@ func TestIntegration(t *testing.T) {
 	}
 	if body, code := get(t, public+"/convex-site/api/auth/convex/jwks", ""); code != 200 || !strings.Contains(body, "k1") {
 		t.Fatalf("site: %d %q", code, body)
+	}
+
+	// Trusted proxies: off by default, so a forwarded address is ignored; with loopback trusted (the test
+	// client connects from 127.0.0.1) it is believed. Changed through PUT /v1/remote without a restart.
+	seenReal := func() string {
+		req, _ := http.NewRequest("GET", public+"/documents", nil)
+		req.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.7")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.Header.Get("X-Seen-Real")
+	}
+	if got := seenReal(); got != "127.0.0.1" {
+		t.Fatalf("untrusted peer: web saw %q", got)
+	}
+	if body, code := sendBody(t, "PUT", ctl+"/v1/remote", serverSecret, `{"trustedProxies":["0.0.0.0/0"]}`); code != 400 {
+		t.Fatalf("trust everyone accepted: %d %s", code, body)
+	}
+	if body, code := sendBody(t, "PUT", ctl+"/v1/remote", serverSecret, `{"trustedProxies":[" Loopback ","192.168.1.0/24"]}`); code != 200 ||
+		!strings.Contains(body, `"trustedProxies":["loopback","192.168.1.0/24"]`) {
+		t.Fatalf("set trusted proxies: %d %s", code, body)
+	}
+	if got := seenReal(); got != "203.0.113.7" {
+		t.Fatalf("trusted peer: web saw %q", got)
+	}
+	if body, code := sendBody(t, "PUT", ctl+"/v1/remote", serverSecret, `{"trustedProxies":[]}`); code != 200 ||
+		!strings.Contains(body, `"trustedProxies":[]`) {
+		t.Fatalf("clear trusted proxies: %d %s", code, body)
+	}
+	if got := seenReal(); got != "127.0.0.1" {
+		t.Fatalf("after clearing: web saw %q", got)
+	}
+
+	// URL tokens never reach web.log or GET /v1/logs.
+	shareTok := "shrIntegrationTok42" // gitleaks:allow
+	get(t, public+"/s/"+shareTok, "")
+	get(t, public+"/setup?token="+shareTok, "")
+	waitFor(t, 5*time.Second, func() bool {
+		b, _ := os.ReadFile(filepath.Join(data, "logs", "web.log"))
+		return strings.Contains(string(b), "/setup?token=[redacted]")
+	})
+	if b, _ := os.ReadFile(filepath.Join(data, "logs", "web.log")); strings.Contains(string(b), shareTok) ||
+		!strings.Contains(string(b), "/s/[redacted]") {
+		t.Fatalf("web.log holds a URL token:\n%s", b)
+	}
+	if body, code := get(t, ctl+"/v1/logs?service=web&lines=50", serverSecret); code != 200 || strings.Contains(body, shareTok) {
+		t.Fatalf("/v1/logs: %d %s", code, body)
 	}
 
 	// Backend flags and environment.
@@ -465,6 +516,25 @@ func TestPatchedRunsDirectly(t *testing.T) {
 	}
 	if p, _ := b.Wrap(prog); p != prog {
 		t.Fatalf("patched program wrapped: %s", p)
+	}
+	// The QNAP way: the interpreter is a link outside the bundle (/usr/local/lib/folevi-rt/ld.so) that points
+	// at the bundle's loader. Not wrapped while the link resolves into the bundle; wrapped when it is missing.
+	rt := filepath.Join(t.TempDir(), "folevi-rt")
+	if err := os.MkdirAll(rt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(rt, "ld.so")
+	if out, err := exec.Command(patchelf, "--set-interpreter", link, prog).CombinedOutput(); err != nil {
+		t.Fatalf("patchelf: %v %s", err, out)
+	}
+	if p, _ := b.Wrap(prog); p != loader {
+		t.Fatalf("program with a missing interpreter link not wrapped: %s", p)
+	}
+	if err := os.Symlink(loader, link); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := b.Wrap(prog); p != prog {
+		t.Fatalf("program with the interpreter link into the bundle wrapped: %s", p)
 	}
 }
 

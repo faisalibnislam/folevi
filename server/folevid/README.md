@@ -20,7 +20,10 @@ while the server is not answering yet.
 
 1. Creates `data/{convex/storage,backups,logs,tmp}` and every missing secret in `data/secrets` (mode 700/600; the
    admin key through `convex-backend keygen`). Secrets are never logged: every log line, ours and the children's,
-   goes through a redactor that knows all secret values plus bearer/admin-key/password patterns.
+   goes through a redactor that knows all secret values plus bearer/admin-key/password patterns and URL tokens
+   (`token`, `sig`, `code`, `*secret`, `*key`, `*token` query parameters, also percent-encoded inside another
+   parameter, and the path segment after `/join/`, `/s/`, `/api/calendar/`, `/api/auth/reset-password/`).
+   `GET /v1/logs` and diagnostics redact again on the way out, so older lines are covered too.
 2. Listens on `:8460` (the one public port: `/convex/*` and its WebSocket to 3510, `/convex-site/*` to 3511, the
    rest to 3501) and `127.0.0.1:8461` (control API, bearer `server-secret`, constant-time compare, loopback Host
    only). `:8443` starts once a certificate exists; relay streams are served by the same HTTPS server.
@@ -43,12 +46,20 @@ SIGTERM to their process group, SIGKILL after 15 s. Logs: `data/logs/{folevid,ba
 
 `data/config.json` (created on first start). Environment overrides, not written back: `FOLEVI_PORT`,
 `FOLEVI_HTTPS_PORT`, `FOLEVI_CONTROL_PORT`, `FOLEVI_PUBLIC_URL`, `FOLEVI_CONNECT_URL`, `FOLEVI_RELAY_URL`,
-`FOLEVI_ACME_DIRECTORY`, `FOLEVI_BIND`. Also `FOLEVI_TMPDIR` (when the data path is too long for the 80-character
+`FOLEVI_ACME_DIRECTORY`, `FOLEVI_BIND`, `FOLEVI_TRUSTED_PROXIES`. Also `FOLEVI_TMPDIR` (when the data path is too long for the 80-character
 socket limit), `FOLEVI_MANAGED_BY` (`store` or `apt`, shown by `GET /v1/update`), `FOLEVI_DEBUG=1`.
 
 The public origin is, in order: `publicUrl` (or `FOLEVI_PUBLIC_URL`), `https://<customDomain>`,
 `https://<id>.folevi.app` once Connect gave a certificate, else `http://<LAN IP>:<port>`. When it changes,
 folevid restarts both services and redeploys.
+
+Behind a reverse proxy (DSM's, nginx, Caddy, cloudflared), set `trustedProxies` (config.json, `PUT /v1/remote`,
+or `FOLEVI_TRUSTED_PROXIES` as a comma-separated list, which wins): IPs, CIDR ranges and the keyword `loopback`
+(127.0.0.0/8 and ::1); `0.0.0.0/0` and `::/0` are refused. Only when the direct peer is in the list does folevid
+read the visitor from `X-Forwarded-For` (the rightmost entry that is not a trusted proxy; `X-Real-IP` when there
+is no `X-Forwarded-For`) and pass it on as `X-Real-IP` and the first `X-Forwarded-For` entry. Otherwise, and by
+default, the direct peer is the visitor and forwarded headers are ignored, so a visitor cannot pick a new
+address for each sign-in attempt. Without it, everyone behind the proxy shares one rate-limit bucket.
 
 Memory profile (`memoryProfile`: `auto`, `tiny`, `low`, `high`): `auto` picks `tiny` at 2.5 GB of RAM or less
 (a 2 GB DS223: node actions 1, isolates idle 15 s, web heap 192 MB), `high` at 8 GB or more, else Phase 0's low

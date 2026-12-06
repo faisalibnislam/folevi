@@ -12,18 +12,18 @@ import { Mark } from "../fun";
  */
 
 const card = "mk-mini-card px-3 py-2.5";
-const label = "block text-[11px] font-semibold text-(--color-heading)";
+const label = "block mk-ui-11 font-semibold text-(--color-heading)";
 
 function DocsPicture() {
   const pages = ["Onboarding", "How we write", "Release checklist"];
   return (
     <div className={cx(card, "w-[240px]")}>
-      <span className="flex items-center gap-1.5 text-[13px] font-semibold text-(--color-heading)">
+      <span className="flex items-center gap-1.5 mk-ui-13 font-semibold text-(--color-heading)">
         <FileText size={13} className="text-(--mk-violet-ink)" /> Team wiki
       </span>
-      <span className="mt-1.5 block text-[11px] leading-snug text-muted">Everything new people need, in one place.</span>
+      <span className="mt-1.5 block mk-ui-11 leading-snug text-muted">Everything new people need, in one place.</span>
       {pages.map((p) => (
-        <span key={p} className="mt-1.5 flex items-center gap-1.5 text-[11px] text-(--mk-violet-ink)">
+        <span key={p} className="mt-1.5 flex items-center gap-1.5 mk-ui-11 text-(--mk-violet-ink)">
           <ArrowUpRight size={11} /> <span className="underline underline-offset-2">{p}</span>
         </span>
       ))}
@@ -42,16 +42,16 @@ function TasksPicture() {
       <div className={cx(card, "w-[170px]")}>
         <span className={label}>This week</span>
         {tasks.map((x) => (
-          <span key={x.t} className="mt-1.5 flex items-center gap-1.5 text-[11px]">
+          <span key={x.t} className="mt-1.5 flex items-center gap-1.5 mk-ui-11">
             <span className={cx("grid size-3 flex-none place-items-center rounded-tiny", x.done ? "bg-(--mk-violet-strong) text-white" : "shadow-[inset_0_0_0_1.2px_var(--color-line-strong)]")}>
               {x.done ? <Check size={8} strokeWidth={3} /> : null}
             </span>
             <span className={cx("min-w-0 flex-1 truncate", x.done ? "text-muted line-through" : "text-ink")}>{x.t}</span>
-            <span className="flex-none rounded-chip bg-(--color-surface-sunken) px-1.5 text-[11px] text-muted">{x.d}</span>
+            <span className="flex-none rounded-chip bg-(--color-surface-sunken) px-1.5 mk-ui-11 text-muted">{x.d}</span>
           </span>
         ))}
       </div>
-      <div className="mk-mini-card grid w-[112px] grid-cols-7 gap-0.5 px-2 py-2 text-center text-[11px] text-muted max-sm:hidden">
+      <div className="mk-mini-card grid w-[112px] grid-cols-7 gap-0.5 px-2 py-2 text-center mk-ui-11 text-muted max-sm:hidden">
         {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
           <span key={i} className="font-semibold">
             {d}
@@ -75,7 +75,7 @@ function BoardPicture() {
   ];
   return (
     <div className={cx(card, "w-[260px]")}>
-      <span className="flex gap-1 text-[11px]">
+      <span className="flex gap-1 mk-ui-11">
         {["Table", "Gallery", "Board"].map((v) => (
           <span key={v} className={cx("rounded-chip px-1.5 py-0.5", v === "Board" ? "bg-(--color-heading) text-(--color-canvas)" : "text-muted")}>
             {v}
@@ -85,9 +85,9 @@ function BoardPicture() {
       <span className="mt-2 grid grid-cols-3 gap-1.5">
         {cols.map((c) => (
           <span key={c.name} className="block rounded-tiny bg-(--color-surface-sunken) p-1.5">
-            <span className="block text-[11px] font-semibold text-muted">{c.name}</span>
+            <span className="block mk-ui-11 font-semibold text-muted">{c.name}</span>
             {c.cards.map((x) => (
-              <span key={x} className="mt-1 block truncate rounded-tiny bg-(--color-surface) px-1.5 py-1 text-[11px] text-ink shadow-[var(--shadow-raised)]">
+              <span key={x} className="mt-1 block rounded-tiny bg-(--color-surface) px-1.5 py-1 mk-ui-11 text-ink shadow-[var(--shadow-raised)]">
                 {x}
               </span>
             ))}
@@ -110,10 +110,10 @@ function TeamPicture() {
           ))}
         </span>
       </span>
-      <span className="mt-2 block text-[11px] leading-snug text-ink">
+      <span className="mt-2 block mk-ui-11 leading-snug text-ink">
         Let’s keep the launch <span className="rounded-tiny bg-(--mk-violet-soft) px-0.5">small and calm</span>.
       </span>
-      <span className="mt-2 flex items-start gap-1.5 rounded-tiny bg-(--color-surface-sunken) p-1.5 text-[11px] leading-snug text-muted">
+      <span className="mt-2 flex items-start gap-1.5 rounded-tiny bg-(--color-surface-sunken) p-1.5 mk-ui-11 leading-snug text-muted">
         <MessageSquare size={11} className="mt-px flex-none" />
         <span>
           <span className="font-semibold text-ink">Sam</span> Agreed. I’ll share the page with the guests.
@@ -126,28 +126,28 @@ function TeamPicture() {
 const PILLARS: Array<{ title: string; body: string; href: string; label: string; picture: ReactNode }> = [
   {
     title: "Docs and wikis",
-    body: "Pages inside pages, linked with [[, for notes, docs and a team wiki. Publish any page to the web.",
+    body: "Pages inside pages, linked with [[, and published to the web when you like.",
     href: "/features/blocks",
     label: "A team wiki page that links to Onboarding, How we write and Release checklist.",
     picture: <DocsPicture />,
   },
   {
     title: "Tasks and a calendar",
-    body: "Write a to-do on any page, give it a date, and plan your week from one list and a calendar.",
+    body: "A to-do on any page, with a date, in one list and a calendar.",
     href: "/features/tasks",
     label: "This week's tasks with dates, beside a small two-week calendar.",
     picture: <TasksPicture />,
   },
   {
     title: "Databases and views",
-    body: "Collections you can see as a table, a gallery or a kanban board, with formulas.",
-    href: "/features/blocks",
+    body: "Table, board, gallery and calendar views, with formulas.",
+    href: "/features/databases",
     label: "A collection shown as a board, with Ideas, Doing and Done columns.",
     picture: <BoardPicture />,
   },
   {
     title: "Teams and sharing",
-    body: "Team workspaces with real-time editing and comments. Guests are free.",
+    body: "Shared workspaces with live editing and comments.",
     href: "/features/team-workspaces",
     label: "A shared page with three people in it and a comment from Sam.",
     picture: <TeamPicture />,
@@ -169,7 +169,7 @@ export function Suite() {
               and your <Mark>team</Mark>, in one place.
             </>
           }
-          lede="What you’d otherwise spread across a few apps, in one workspace that works offline and syncs."
+          lede="What you’d otherwise spread across a few apps."
         />
         <ul className="mt-10 grid gap-x-5 gap-y-8 sm:grid-cols-2">
           {PILLARS.map((p) => (
@@ -179,12 +179,12 @@ export function Suite() {
                   {p.picture}
                 </div>
               </div>
-              <h3 className="mk-h3 mt-3 text-[18px]">
+              <h3 className="mk-text-h4 mt-3">
                 <Link href={p.href} className="group inline-flex min-h-11 items-center gap-1.5 hover:underline">
                   {p.title} <ArrowRight size={15} aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </h3>
-              <p className="text-[15px] leading-relaxed text-muted">{p.body}</p>
+              <p className="mk-text-body text-muted">{p.body}</p>
             </li>
           ))}
         </ul>

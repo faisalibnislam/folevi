@@ -755,7 +755,7 @@ public struct WebFolderBadge: View {
         let s = WebStyles.named(name == nil ? "notes.list.badge" : "notes.list.badge.folder").resolve(scheme)
         HStack(spacing: s.gap) {
             if let name {
-                WebIconView(.check, size: 11, strokeWidth: 2.5)
+                // (No tick before the glyph: the web's badge has none, and a green tick on every row read as a state.)
                 FolderGlyph(colorId: colorId, size: 13)
                 Text(name).webText(s.text.cardInterface(system || chrome != nil)).lineLimit(1)
             } else {

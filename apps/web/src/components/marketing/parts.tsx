@@ -19,13 +19,13 @@ export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: 
     <>
       <JsonLd data={breadcrumbLd(items)} />
       <nav aria-label="Breadcrumb" className={className}>
-        <ol className="flex flex-wrap items-center gap-x-0.5 gap-y-1 text-[14px] text-muted">
+        <ol className="flex flex-wrap items-center gap-x-0.5 gap-y-1 mk-text-small text-muted">
           {items.map((item, i) => {
             const last = i === items.length - 1;
             return (
               <li key={item.path} className="flex min-w-0 items-center gap-0.5">
                 {last ? (
-                  <span aria-current="page" className="truncate px-1.5 text-ink">
+                  <span aria-current="page" className="px-1.5 text-ink">
                     {item.name}
                   </span>
                 ) : (
@@ -78,16 +78,16 @@ export function FaqSection({
           <div className="mt-4 pb-4 sm:pb-6">
             {faqs.map((item, index) => (
               <details key={item.q} className={cx("group py-4", index > 0 && "border-t mk-hair")}>
-                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 text-[16px] font-semibold tracking-[-0.012em] text-(--color-heading) [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 mk-text-h4 [&::-webkit-details-marker]:hidden">
                   <span>{item.q}</span>
                   <span
                     aria-hidden="true"
-                    className="grid size-7 flex-none place-items-center rounded-chip text-[18px] font-normal text-(--mk-violet-ink) bg-(--mk-violet-soft) transition-transform duration-200 group-open:rotate-45"
+                    className="grid size-7 flex-none place-items-center rounded-chip mk-text-h4 font-normal text-(--mk-violet-ink) bg-(--mk-violet-soft) transition-transform duration-200 group-open:rotate-45"
                   >
                     +
                   </span>
                 </summary>
-                <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-muted">{item.a}</p>
+                <p className="mt-2 max-w-[70ch] mk-text-body text-muted">{item.a}</p>
               </details>
             ))}
           </div>
@@ -101,7 +101,7 @@ export function FaqSection({
                   index > 0 && "border-t mk-hair",
                 )}
               >
-                <dt className="text-[17px] font-semibold tracking-[-0.012em] text-(--color-heading)">
+                <dt className="mk-text-h4">
                   {item.q}
                 </dt>
                 <dd className="text-muted">{item.a}</dd>
@@ -162,7 +162,7 @@ export function LinkCard({
       ) : null}
       <div className={cx("flex flex-col", grow ? "flex-none" : "flex-1", cover ? "p-5 sm:p-6" : undefined, wide && "lg:flex-1 lg:justify-center lg:p-10")}>
         {icon ? <span className="mb-4">{icon}</span> : null}
-        <Heading className={cx("mk-h3 text-[17px] leading-snug", wide && "lg:text-[24px]")}>
+        <Heading className={cx("mk-h3 mk-text-h4")}>
           <Link
             href={href}
             className="after:absolute after:inset-0 after:rounded-control focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--color-focus)"
@@ -170,10 +170,10 @@ export function LinkCard({
             {title}
           </Link>
         </Heading>
-        <div className={cx("mt-1.5 text-[15px] leading-relaxed text-muted", grow ? undefined : "flex-1", wide && "lg:mt-3 lg:text-[16px]")}>{body}</div>
+        <div className={cx("mt-1.5 mk-text-body text-muted", grow ? undefined : "flex-1", wide && "lg:mt-3")}>{body}</div>
         <span
           aria-hidden="true"
-          className="mt-4 inline-flex items-center gap-1.5 text-[14px] font-medium text-(--color-heading)"
+          className="mt-4 inline-flex items-center gap-1.5 mk-text-small font-medium text-(--color-heading)"
         >
           Read more{" "}
           <Icon
@@ -213,7 +213,7 @@ export function SignUpPanel({
         <FoleviMark size={44} className="mx-auto block" />
         <h2
           id="signup-title"
-          className="mk-display relative mx-auto mt-6 max-w-[18ch] text-[38px] sm:text-[60px]"
+          className="mk-text-h1 relative mx-auto mt-6 max-w-[18ch]"
         >
           {title}
         </h2>

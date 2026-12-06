@@ -85,7 +85,7 @@ export function TitleDemo() {
           setTitle(MESSY);
           setPhase({ kind: "menu", active: 0 });
         }}
-        className="mk-display -mx-1.5 block rounded-control px-1.5 text-left text-[24px] text-(--color-heading) hover:bg-(--glass-hover)"
+        className="mk-display -mx-1.5 block rounded-control px-1.5 text-left mk-ui-13 text-(--color-heading) hover:bg-(--glass-hover)"
         aria-label="Select the title"
       >
         <span className="bg-[color-mix(in_oklab,var(--mk-violet)_24%,transparent)]">{shownTitle.slice(0, selectedChars)}</span>
@@ -93,13 +93,13 @@ export function TitleDemo() {
         {phase.kind === "writing" ? <span className="ml-0.5 inline-block h-6 w-[2px] translate-y-1 animate-pulse bg-[var(--mk-violet)]" /> : null}
       </button>
       {phase.kind === "pill" ? (
-        <span className="mk-app-pop mk-appear mt-2.5 inline-flex items-center gap-1.5 rounded-chip px-3 py-1.5 text-[13px] font-medium text-ink">
+        <span className="mk-app-pop mk-appear mt-2.5 inline-flex items-center gap-1.5 rounded-chip px-3 py-1.5 mk-ui-13 font-medium text-ink">
           <AiIcon size={14} className="text-[var(--mk-violet)]" /> Edit with Foli AI
-          <kbd className="ml-1 font-sans text-[11px] text-faint">⌘J</kbd>
+          <kbd className="ml-1 font-sans mk-ui-11 text-faint">⌘J</kbd>
         </span>
       ) : null}
       {phase.kind === "menu" || phase.kind === "thinking" ? (
-        <div className="mk-app-pop mk-appear mt-2.5 overflow-hidden rounded-panel text-[14px]">
+        <div className="mk-app-pop mk-appear mt-2.5 overflow-hidden rounded-panel mk-ui-13">
           <div className="flex items-center gap-2 px-3 py-2.5">
             <AiIcon size={16} className={cx("flex-none text-[var(--mk-violet)]", phase.kind === "thinking" && "animate-pulse")} />
             <span className="min-w-0 flex-1 truncate text-faint">{phase.kind === "thinking" ? `${ROWS[phase.row]!.label}…` : "Ask Foli AI to edit the title…"}</span>
@@ -128,7 +128,7 @@ export function TitleDemo() {
           </ul>
         </div>
       ) : null}
-      {phase.kind === "idle" && !auto ? <p className="mt-3 text-[13px] text-muted">Click the title to try another.</p> : null}
+      {phase.kind === "idle" && !auto ? <p className="mt-3 mk-ui-13 text-muted">Click the title to try another.</p> : null}
     </div>
   );
 }

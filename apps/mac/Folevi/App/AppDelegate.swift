@@ -2,6 +2,7 @@
 // window on the built-in interface. One app bundle is one instance (LaunchServices brings it forward); a Debug
 // build is com.folevi.mac.dev with its own folder, Keychain names and folevi-dev:// links (Paths).
 import AppKit
+import FoleviCrashReporter
 import FoleviDesign
 import WebKit
 
@@ -70,6 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // Crash, error and hang reports (Sentry), first so a crash during launch is caught: only in a Release build with
+        // a DSN, and only while Settings > About > Send crash reports is on (FoleviCrashReporter).
+        if !Paths.testing { FoleviCrashReporter.start(app: "mac", environment: "production") }
         URLCache.shared = URLCache(memoryCapacity: 2 * 1024 * 1024, diskCapacity: 20 * 1024 * 1024)
         // Native text drawn as the web draws it (no font smoothing), before any window shows text
         // (docs/MAC_REBUILD_PLAN.md section 3; the screenshot diffs check it).

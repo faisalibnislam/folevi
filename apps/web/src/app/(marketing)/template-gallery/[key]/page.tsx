@@ -39,7 +39,10 @@ function describe(t: GalleryTemplate): string {
   const sections = templateSections(t);
   const base = `${t.description} A free ${inSentence(t.searchName)} template for Folevi`;
   const full = sections.length ? `${base}, with sections for ${listJoin(sections)}.` : `${base}.`;
-  return full.length <= 160 ? full : `${base}.`;
+  if (full.length <= 160) return full;
+  // Too long with the sections: add the shorter closing line instead, when that still fits.
+  const short = `${base}, free in the Mac, iPhone and iPad apps.`;
+  return short.length <= 160 ? short : `${base}.`;
 }
 
 export async function generateMetadata({ params }: Params) {
@@ -102,7 +105,7 @@ export default async function TemplatePage({ params }: Params) {
             <TemplateTile name={t.icon} />
             <Eyebrow>{group ? `${group.name} template` : "Template"}</Eyebrow>
           </div>
-          <h1 className="mk-display mt-5 max-w-[20ch] text-[40px] sm:text-[56px] lg:text-[64px]">{heading}</h1>
+          <h1 className="mk-text-h1 mt-5 max-w-[20ch]">{heading}</h1>
           <p className="mk-lede mt-5 max-w-[60ch]">{t.description} Free on every Folevi plan.</p>
           <div className="mt-8 flex flex-wrap items-center gap-2.5">
             <ButtonLink href={signUpWithTemplate(t.key)} icon="arrow-right" size="lg">
@@ -122,16 +125,16 @@ export default async function TemplatePage({ params }: Params) {
             <div className="mk-panel p-4 sm:p-8">
               <TemplateSheet blocks={t.blocks} title={t.name} topHeading={3} className="mx-auto max-w-[720px]" />
             </div>
-            <p className="mt-3 px-1 pb-1 text-[14px] text-muted sm:px-2">A new page from this template, as Folevi creates it. The empty lines are where you write.</p>
+            <p className="mt-3 px-1 pb-1 mk-text-caption text-muted sm:px-2">A new page from this template, as Folevi creates it. The empty lines are where you write.</p>
           </section>
 
           <div className="space-y-(--mk-stack-gap) self-start lg:sticky lg:top-8">
             <section aria-labelledby="inside-title" className="mk-box p-5 sm:p-6">
-              <h2 id="inside-title" className="text-[16px] font-semibold text-(--color-heading)">
+              <h2 id="inside-title" className="mk-text-h4">
                 What’s in it
               </h2>
               {sections.length ? (
-                <ul className="mt-3 space-y-1.5 text-[15px] text-ink">
+                <ul className="mt-3 space-y-1.5 mk-text-body text-ink">
                   {sections.map((s) => (
                     <li key={s} className="flex gap-2.5">
                       <span aria-hidden="true" className="mt-[9px] size-[5px] flex-none rounded-tiny bg-(--color-ink-muted)" />
@@ -140,18 +143,18 @@ export default async function TemplatePage({ params }: Params) {
                   ))}
                 </ul>
               ) : null}
-              {makeup(t) ? <p className="mt-3 text-[14px] leading-relaxed text-muted">{makeup(t)}</p> : null}
+              {makeup(t) ? <p className="mt-3 mk-text-body text-muted">{makeup(t)}</p> : null}
               {stats.todos ? (
-                <p className="mt-2 text-[14px] leading-relaxed text-muted">
+                <p className="mt-2 mk-text-body text-muted">
                   To-dos are <Link href="/features/tasks" className="mk-link">tasks</Link> in Folevi: give one a date and it shows up in Today.
                 </p>
               ) : null}
             </section>
             <section aria-labelledby="how-title" className="mk-box p-5 sm:p-6">
-              <h2 id="how-title" className="text-[16px] font-semibold text-(--color-heading)">
+              <h2 id="how-title" className="mk-text-h4">
                 How to use it
               </h2>
-              <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[15px] leading-relaxed text-ink marker:text-muted">
+              <ol className="mt-3 list-decimal space-y-1.5 pl-5 mk-text-body text-ink marker:text-muted">
                 <li>Sign in to Folevi, or create a free account.</li>
                 <li>Open Templates in the sidebar.</li>
                 <li>

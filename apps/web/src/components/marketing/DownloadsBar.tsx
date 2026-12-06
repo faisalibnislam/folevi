@@ -60,7 +60,7 @@ export function DownloadsBar({ items }: { items: DownloadsBarItem[] }) {
               href={`#${item.id}`}
               aria-current={current === item.id ? "location" : undefined}
               className={cx(
-                "mk-downloads-bar-link flex h-11 items-center gap-2 whitespace-nowrap rounded-control px-3 text-[14px] font-medium sm:h-10",
+                "mk-downloads-bar-link flex h-11 items-center gap-2 whitespace-nowrap rounded-control px-3 mk-text-small font-medium sm:h-10",
                 current === item.id && "is-active",
               )}
             >

@@ -12,7 +12,7 @@ export function BetaBadge({ className }: { className?: string }) {
 /** "Beta: works, but expect rough edges. Send feedback", the link opening the support page. */
 export function BetaNote({ className, badge = false }: { className?: string; badge?: boolean }) {
   return (
-    <span className={cx("flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted", className)}>
+    <span className={cx("flex flex-wrap items-center gap-x-2 gap-y-1 mk-text-caption text-muted", className)}>
       {badge ? <BetaBadge /> : null}
       <span>
         {BETA_NOTE}{" "}

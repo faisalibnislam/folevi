@@ -51,6 +51,8 @@ import { StyleShowcase } from "../product/StyleShowcase";
 import { TemplateSheet } from "../templates/TemplateSheet";
 import { cx } from "../ui";
 import { OwnServerPicture, SpellingPicture } from "./WritingPictures";
+import { CapturePicture, CollabPicture, ConnectedPicture, DatabasePicture, LockPicture, PhoneExtrasPicture, PresentPicture, PublishPicture, RecurringPicture, RichBlocksPicture, SplitPicture, SyncPlacesPicture, VaultPicture } from "./NewPictures";
+import { MeetingPicture, StudyPicture } from "../foli/pictures";
 
 /*
  * One product picture per feature page, built from the site's replicas of the app (Replica.tsx, the demos,
@@ -104,6 +106,21 @@ export function coverPicture(visual: VisualKey, art: string): { width: number; n
     security: [780, <SecurityGrid key="security" />],
     spelling: [620, <SpellingPicture key="spelling" />],
     server: [520, <OwnServerPicture key="server" />],
+    vault: [600, <VaultPicture key="vault" />],
+    split: [900, <SplitPicture key="split" />],
+    publish: [560, <PublishPicture key="publish" />],
+    collab: [900, <CollabPicture key="collab" />],
+    study: [520, <StudyPicture key="study" />],
+    connected: [560, <ConnectedPicture key="connected" />],
+    present: [800, <PresentPicture key="present" />],
+    recurring: [900, <RecurringPicture key="recurring" />],
+    iphone: [800, <PhoneExtrasPicture key="iphone" />],
+    richBlocks: [940, <RichBlocksPicture key="richBlocks" />],
+    capture: [900, <CapturePicture key="capture" />],
+    lock: [520, <LockPicture key="lock" />],
+    transcribe: [520, <MeetingPicture key="transcribe" />],
+    devices: [520, <SyncPlacesPicture key="devices" />],
+    database: [800, <DatabasePicture key="database" />],
   };
   const [width, piece] = pieces[visual];
   return {
@@ -178,6 +195,36 @@ function Visual({ visual, art }: { visual: VisualKey; art: string }) {
       return <TemplateTrio />;
     case "export":
       return <ExportPanels />;
+    case "vault":
+      return <VaultPicture />;
+    case "split":
+      return <SplitPicture />;
+    case "publish":
+      return <PublishPicture />;
+    case "collab":
+      return <CollabPicture />;
+    case "study":
+      return <StudyPicture />;
+    case "connected":
+      return <ConnectedPicture />;
+    case "present":
+      return <PresentPicture />;
+    case "recurring":
+      return <RecurringPicture />;
+    case "iphone":
+      return <PhoneExtrasPicture />;
+    case "richBlocks":
+      return <RichBlocksPicture />;
+    case "capture":
+      return <CapturePicture />;
+    case "lock":
+      return <LockPicture />;
+    case "transcribe":
+      return <MeetingPicture />;
+    case "devices":
+      return <SyncPlacesPicture />;
+    case "database":
+      return <DatabasePicture />;
     default:
       return null;
   }
@@ -187,11 +234,11 @@ function Visual({ visual, art }: { visual: VisualKey; art: string }) {
 
 function Pop({ label, title, icon, children, className }: { label: string; title: string; icon?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div role="img" aria-label={label} className={cx("mk-app-pop mx-auto w-full overflow-hidden rounded-panel text-[13px]", className)}>
+    <div role="img" aria-label={label} className={cx("mk-app-pop mx-auto w-full overflow-hidden rounded-panel mk-ui-13", className)}>
       <div aria-hidden="true">
         <div className="flex items-center gap-2.5 border-b border-(--color-line) px-4 py-3">
           {icon}
-          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold text-(--color-heading)">{title}</p>
+          <p className="min-w-0 flex-1 truncate mk-ui-13 font-semibold text-(--color-heading)">{title}</p>
           <X size={15} className="flex-none text-muted" />
         </div>
         {children}
@@ -205,7 +252,7 @@ function MenuRow({ icon, label, hint, active = false }: { icon: ReactNode; label
     <li className={cx("flex h-8 items-center gap-2.5 rounded-chip px-2.5", active ? "mk-app-row-on" : "text-ink")}>
       <span className="flex-none text-muted">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {hint ? <span className="flex-none text-[11px] text-faint">{hint}</span> : null}
+      {hint ? <span className="flex-none mk-ui-11 text-faint">{hint}</span> : null}
     </li>
   );
 }
@@ -234,7 +281,7 @@ function SyncStatuses() {
       <div aria-hidden="true">
         <div className="flex h-12 items-center gap-2 border-b mk-hair px-4">
           <FileText size={14} className="flex-none text-muted" />
-          <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-(--color-heading)">Train notes</p>
+          <p className="min-w-0 flex-1 truncate mk-ui-13 font-semibold text-(--color-heading)">Train notes</p>
           <StatusPill status="Offline" detail="3 waiting" />
         </div>
         <ul className="divide-y divide-(--mk-hair)">
@@ -243,14 +290,14 @@ function SyncStatuses() {
               <span className="w-[150px] flex-none">
                 <StatusPill status={row.status} detail={row.detail} />
               </span>
-              <span className="text-[14px] leading-snug text-ink">{row.body}</span>
+              <span className="mk-ui-13 leading-snug text-ink">{row.body}</span>
             </li>
           ))}
         </ul>
-        <div className="flex flex-wrap items-center gap-2 border-t mk-hair bg-(--mk-well) px-4 py-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2 border-t mk-hair bg-(--mk-well) px-4 py-2 mk-ui-13">
           <span className="text-muted">Conflict:</span>
           {["Keep mine", "Keep theirs", "Keep both"].map((label) => (
-            <span key={label} className="mk-btn mk-btn-secondary h-7 px-2.5 text-[12px]">
+            <span key={label} className="mk-btn mk-btn-secondary h-7 px-2.5 mk-ui-12">
               {label}
             </span>
           ))}
@@ -274,7 +321,7 @@ function FlowchartPicture({ art }: { art: string }) {
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
       <figure className="mk-note overflow-hidden" style={artVars(artById(art))}>
-        <div className="flex items-center gap-2 border-b border-[color-mix(in_oklab,var(--n-ink)_12%,transparent)] px-4 py-2.5 text-[12px] font-medium text-(--n-muted)">
+        <div className="flex items-center gap-2 border-b border-[color-mix(in_oklab,var(--n-ink)_12%,transparent)] px-4 py-2.5 mk-ui-12 font-medium text-(--n-muted)">
           <span className="rounded-tiny bg-[color-mix(in_oklab,var(--n-ink)_7%,transparent)] px-1.5 leading-5">Flowchart</span>
           <span className="flex-1" />
           <span aria-hidden="true">Tidy up</span>
@@ -286,13 +333,13 @@ function FlowchartPicture({ art }: { art: string }) {
         <figcaption className="sr-only">A flowchart drawn by Folevi from the Mermaid sample in the next panel.</figcaption>
       </figure>
       <div className="mk-card overflow-hidden">
-        <p className="flex h-10 items-center gap-2 border-b mk-hair px-4 text-[13px] font-semibold text-(--color-heading)">
+        <p className="flex h-10 items-center gap-2 border-b mk-hair px-4 mk-ui-13 font-semibold text-(--color-heading)">
           <FileCode size={14} aria-hidden="true" className="text-muted" /> Mermaid diagram
         </p>
-        <pre className="overflow-x-auto px-4 py-4 font-mono text-[13px] leading-[1.7] text-ink">
+        <pre className="overflow-x-auto px-4 py-4 font-mono mk-ui-13 leading-[1.7] text-ink">
           <code>{MERMAID_SAMPLE}</code>
         </pre>
-        <p className="border-t mk-hair px-4 py-3 text-[13px] text-muted">
+        <p className="border-t mk-hair px-4 py-3 mk-ui-13 text-muted">
           <span className="font-medium text-(--color-heading)">Convert to flowchart</span> turns this into the chart beside it.
         </p>
       </div>
@@ -381,13 +428,13 @@ function SharePanel() {
     >
       <div className="space-y-5 px-4 py-4">
         <div>
-          <p className="text-[13px] font-semibold text-(--color-heading)">Who has access</p>
+          <p className="mk-ui-13 font-semibold text-(--color-heading)">Who has access</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <span className="mk-app-well flex h-9 min-w-0 flex-1 items-center rounded-chip px-3 text-faint">name@example.com</span>
-            <span className="mk-btn mk-btn-secondary h-9 gap-1 px-3 text-[13px]">
+            <span className="mk-btn mk-btn-secondary h-9 gap-1 px-3 mk-ui-13">
               Can view <ChevronDown size={13} />
             </span>
-            <span className="mk-btn mk-btn-primary h-9 px-3 text-[13px]">Invite</span>
+            <span className="mk-btn mk-btn-primary h-9 px-3 mk-ui-13">Invite</span>
           </div>
           <ul className="mt-3 space-y-1">
             {people.map((p) => (
@@ -395,35 +442,35 @@ function SharePanel() {
                 <Avatar who={personNamed(p.name) ?? "alex"} size={28} />
                 <span className="min-w-0 flex-1 leading-tight">
                   <span className="block truncate font-medium text-ink">{p.name}</span>
-                  <span className="block truncate text-[12px] text-muted">{p.note}</span>
+                  <span className="block truncate mk-ui-12 text-muted">{p.note}</span>
                 </span>
-                <span className="flex-none text-[12px] text-muted">{p.role}</span>
+                <span className="flex-none mk-ui-12 text-muted">{p.role}</span>
               </li>
             ))}
           </ul>
         </div>
         <div className="border-t border-(--color-line) pt-4">
-          <p className="flex items-center gap-2 text-[13px] font-semibold text-(--color-heading)">
+          <p className="flex items-center gap-2 mk-ui-13 font-semibold text-(--color-heading)">
             <Globe size={14} /> Public link
           </p>
-          <p className="mt-1 text-[12px] leading-relaxed text-muted">Off by default. Anyone with the link can read this page (not its comments or nested pages). Search engines skip it unless you let them find it, and you can revoke it instantly.</p>
+          <p className="mt-1 mk-ui-12 leading-relaxed text-muted">Off by default. Anyone with the link can read this page (not its comments or nested pages). Search engines skip it unless you let them find it, and you can revoke it instantly.</p>
           <div className="mt-3 flex items-center gap-3 rounded-chip border border-(--color-line) px-3 py-2">
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-mono text-[12px] text-ink">…/s/k3Jd••••••••</span>
-              <span className="block truncate text-[12px] text-muted">Expires 12 Oct · Password protected · 4 views</span>
+              <span className="block truncate font-mono mk-ui-12 text-ink">…/s/k3Jd••••••••</span>
+              <span className="block mk-ui-12 text-muted">Expires 12 Oct · Password protected · 4 views</span>
             </span>
-            <span className="flex-none text-[12px] font-medium text-coral-ink">Revoke</span>
+            <span className="flex-none mk-ui-12 font-medium text-coral-ink">Revoke</span>
           </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <span className="text-[12px] text-muted">
+            <span className="mk-ui-12 text-muted">
               Expires (optional)
               <span className="mk-app-well mt-1 block h-8 rounded-chip" />
             </span>
-            <span className="text-[12px] text-muted">
-              Password (optional, 8+ characters)
+            <span className="mk-ui-12 text-muted">
+              Password (optional, 5+ characters)
               <span className="mk-app-well mt-1 block h-8 rounded-chip" />
             </span>
-            <span className="mk-btn mk-btn-primary h-8 self-end px-3 text-[12px]">Create link</span>
+            <span className="mk-btn mk-btn-primary h-8 self-end px-3 mk-ui-12">Create link</span>
           </div>
         </div>
       </div>
@@ -452,33 +499,33 @@ function WorkspacePanels() {
       aria-label="Two panels. The switcher lists Personal first, then two workspaces with your role: Owner of Alder Street Studio and Member of Reading group. The members list for Alder Street Studio shows an owner, an admin, two members (one who can only comment) and a guest. Four seats are billed; the guest is free."
       className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]"
     >
-      <div aria-hidden="true" className="mk-app-pop mx-auto w-full max-w-[340px] rounded-panel p-1.5 text-[13px]">
-        <p className="mk-caps px-2.5 pb-1 pt-2 text-[11px]">Switch to</p>
+      <div aria-hidden="true" className="mk-app-pop mx-auto w-full max-w-[340px] rounded-panel p-1.5 mk-ui-13">
+        <p className="mk-caps px-2.5 pb-1 pt-2 mk-ui-11">Switch to</p>
         <ul className="space-y-0.5">
           {spaces.map((s) => (
             <li key={s.name} className={cx("flex h-10 items-center gap-2.5 rounded-control px-2.5", s.on ? "mk-app-row-on" : "text-ink")}>
-              <span className="grid size-6 flex-none place-items-center rounded-chip bg-(--color-heading) text-[11px] font-semibold text-(--color-canvas)">{s.name[0]}</span>
+              <span className="grid size-6 flex-none place-items-center rounded-chip bg-(--color-heading) mk-ui-11 font-semibold text-(--color-canvas)">{s.name[0]}</span>
               <span className="min-w-0 flex-1 truncate">{s.name}</span>
-              <span className="flex-none text-[12px] font-normal text-muted">{s.role}</span>
+              <span className="flex-none mk-ui-12 font-normal text-muted">{s.role}</span>
             </li>
           ))}
         </ul>
         <p className="mt-1 flex h-9 items-center gap-2 border-t border-(--color-line) px-2.5 text-muted">
-          <span className="text-[15px] leading-none">+</span> Create workspace
+          <span className="mk-ui-13 leading-none">+</span> Create workspace
         </p>
       </div>
-      <div aria-hidden="true" className="mk-card overflow-hidden text-[13px]">
+      <div aria-hidden="true" className="mk-card overflow-hidden mk-ui-13">
         <div className="flex items-center justify-between gap-3 border-b mk-hair px-4 py-3">
           <p className="font-semibold text-(--color-heading)">Members</p>
-          <span className="rounded-chip bg-(--color-surface-sunken) px-2 text-[12px] font-medium leading-6 text-muted">4 seats · Pro</span>
+          <span className="rounded-chip bg-(--color-surface-sunken) px-2 mk-ui-12 font-medium leading-6 text-muted">4 seats · Pro</span>
         </div>
         <ul className="divide-y divide-(--mk-hair)">
           {members.map((m) => (
             <li key={m.name} className="flex items-center gap-3 px-4 py-3">
               <Avatar who={personNamed(m.name) ?? "alex"} size={28} />
               <span className="min-w-0 flex-1 truncate text-ink">{m.name}</span>
-              <span className="flex-none text-[12px] text-muted">{m.role}</span>
-              <span className={cx("hidden w-14 flex-none text-right text-[12px] sm:block", m.seat ? "text-muted" : "font-medium text-moss-ink")}>{m.seat ? "Seat" : "Free"}</span>
+              <span className="flex-none mk-ui-12 text-muted">{m.role}</span>
+              <span className={cx("hidden w-14 flex-none text-right mk-ui-12 sm:block", m.seat ? "text-muted" : "font-medium text-moss-ink")}>{m.seat ? "Seat" : "Free"}</span>
             </li>
           ))}
         </ul>
@@ -494,7 +541,7 @@ function TemplateTrio() {
   return (
     <div role="img" aria-label="Three built-in templates as new pages: Meeting Notes, Weekly Reset and Travel Plan." className="grid gap-4 md:grid-cols-3">
       {picks.map((t, i) => (
-        <div key={t.key} aria-hidden="true" className={cx("h-[340px] overflow-hidden rounded-control [mask-image:linear-gradient(black_80%,transparent)]", i === 2 && "hidden md:block")}>
+        <div key={t.key} aria-hidden="true" className={cx("h-[340px] overflow-hidden rounded-control", i === 2 && "hidden md:block")}>
           <TemplateSheet blocks={t.blocks} title={t.name} compact topHeading={3} className="h-full" />
         </div>
       ))}
@@ -511,7 +558,7 @@ function ExportPanels() {
       aria-label="A page's menu with Share, Version history, Export as Markdown, Export as HTML, Export as PDF (print), Duplicate, Save as template and Archive. Beside it, the Import and export settings: import Markdown or text files, a folder or a ZIP, and export everything in Personal as a ZIP."
       className="grid items-start gap-6 lg:grid-cols-2"
     >
-      <div aria-hidden="true" className="mk-app-pop mx-auto w-full max-w-[320px] rounded-panel p-1.5 text-[13px]">
+      <div aria-hidden="true" className="mk-app-pop mx-auto w-full max-w-[320px] rounded-panel p-1.5 mk-ui-13">
         <ul className="space-y-0.5">
           <MenuRow icon={<Bookmark size={14} />} label="Bookmark" />
           <MenuRow icon={<Share2 size={14} />} label="Share…" />
@@ -530,24 +577,24 @@ function ExportPanels() {
           <MenuRow icon={<Archive size={14} />} label="Archive" />
         </ul>
       </div>
-      <div aria-hidden="true" className="mk-card space-y-5 p-5 text-[13px]">
-        <p className="mk-caps text-[11px]">Settings · Import &amp; export</p>
+      <div aria-hidden="true" className="mk-card space-y-5 p-5 mk-ui-13">
+        <p className="mk-caps mk-ui-11">Settings · Import &amp; export</p>
         <div>
           <p className="font-semibold text-(--color-heading)">Import into Personal</p>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted">Markdown or text files, a folder, or a ZIP. Images they link to come along.</p>
+          <p className="mt-1 mk-ui-13 leading-relaxed text-muted">Markdown or text files, a folder, or a ZIP. Images they link to come along.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <span className="mk-btn mk-btn-secondary h-8 gap-1.5 px-3 text-[13px]">
+            <span className="mk-btn mk-btn-secondary h-8 gap-1.5 px-3 mk-ui-13">
               <Upload size={13} /> Choose files…
             </span>
-            <span className="mk-btn mk-btn-secondary h-8 gap-1.5 px-3 text-[13px]">
+            <span className="mk-btn mk-btn-secondary h-8 gap-1.5 px-3 mk-ui-13">
               <FolderUp size={13} /> Import a folder…
             </span>
           </div>
         </div>
         <div className="border-t mk-hair pt-5">
           <p className="font-semibold text-(--color-heading)">Export Personal</p>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted">A ZIP with every document as Markdown, all attachments in an assets folder, and a manifest.json.</p>
-          <span className="mk-btn mk-btn-primary mt-3 h-8 px-3 text-[13px]">Export Personal (.zip)</span>
+          <p className="mt-1 mk-ui-13 leading-relaxed text-muted">A ZIP with every document as Markdown, all attachments in an assets folder, and a manifest.json.</p>
+          <span className="mk-btn mk-btn-primary mt-3 h-8 px-3 mk-ui-13">Export Personal (.zip)</span>
         </div>
       </div>
     </div>
@@ -565,8 +612,8 @@ function SecurityGrid() {
             <span className="mk-tile">
               <Icon name={control.icon} size={17} />
             </span>
-            <p className="mk-h3 mt-3.5 text-[16px]">{control.title}</p>
-            <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{control.body}</p>
+            <p className="mk-text-h4 mt-3.5">{control.title}</p>
+            <p className="mk-text-body mt-1.5 text-muted">{control.body}</p>
           </li>
         ))}
       </ul>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Check, Clock, FileKey, KeyRound, LockKeyhole, ShieldCheck, Wifi } from "lucide-react";
+import { ArrowRight, Clock, FileKey, KeyRound, LockKeyhole, Wifi } from "lucide-react";
 import type { ReactNode } from "react";
 import { DnaDemo } from "../demos/DnaDemo";
 import { SectionHeading, box, container, cx } from "../ui";
@@ -12,22 +12,9 @@ import { Hand, Mark, Sticker } from "../fun";
  * notes in Settings → Privacy on every plan).
  */
 
-function Points({ items }: { items: string[] }) {
-  return (
-    <ul className="mt-7 grid gap-2.5">
-      {items.map((p) => (
-        <li key={p} className="flex gap-2.5 text-[15px] leading-snug">
-          <Check size={16} aria-hidden="true" className="mt-0.5 flex-none text-(--mk-violet-ink)" />
-          {p}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function More({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <p className="mt-7 text-[15px]">
+    <p className="mk-text-small mt-7">
       <Link href={href} className="mk-link group inline-flex min-h-11 items-center gap-1.5">
         {children} <ArrowRight size={15} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
       </Link>
@@ -49,15 +36,7 @@ export function FoliDna() {
                   See how your ideas <Mark kind="squiggle">connect</Mark>.
                 </>
               }
-              lede="Foli DNA draws your notes and the links between them as a map that shows which notes belong together."
-            />
-            <Points
-              items={[
-                "Clusters shade the groups your notes fall into",
-                "Suggested links between notes that mention the same thing",
-                "A view around any note, one to three steps out",
-                "A time-lapse of how your map grew, week by week",
-              ]}
+              lede="Your notes and their links, drawn as a map of what belongs together."
             />
             <More href="/features/foli-dna">More about Foli DNA</More>
           </div>
@@ -87,27 +66,24 @@ function VaultPicture() {
       <div aria-hidden="true">
         <div className="flex h-11 items-center gap-2 border-b mk-hair px-4">
           <LockKeyhole size={15} className="text-(--mk-violet-ink)" />
-          <span className="text-[14px] font-semibold text-(--color-heading)">Vault</span>
-          <span className="ml-auto flex items-center gap-1 rounded-chip bg-(--mk-violet-soft) px-2 py-0.5 text-[11px] font-semibold text-(--mk-violet-ink)">
-            <ShieldCheck size={12} /> End-to-end encrypted
-          </span>
+          <span className="mk-ui-13 font-semibold text-(--color-heading)">Vault</span>
         </div>
         <ul className="px-2 py-2">
           {items.map((it, i) => (
             <li key={it.name} className={cx("flex items-center gap-3 rounded-control px-2 py-2", i === 0 && "bg-(--color-surface-sunken)")}>
               <span className="mk-tile flex-none">{it.icon}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium text-(--color-heading)">{it.name}</span>
-                <span className="block text-[12px] text-muted">{it.kind}</span>
+                <span className="block truncate mk-ui-13 font-medium text-(--color-heading)">{it.name}</span>
+                <span className="block mk-ui-12 text-muted">{it.kind}</span>
               </span>
-              <span className="font-mono text-[13px] tracking-[0.2em] text-muted">••••••••</span>
+              <span className="font-mono mk-ui-13 tracking-[0.2em] text-muted">••••••••</span>
             </li>
           ))}
         </ul>
         <div className="flex items-center gap-3 border-t mk-hair px-4 py-3">
-          <span className="text-[12px] text-muted">2FA code</span>
-          <span className="font-mono text-[18px] font-semibold tracking-[0.15em] text-(--color-heading)">482 913</span>
-          <span className="ml-auto flex items-center gap-1 text-[12px] text-muted">
+          <span className="mk-ui-12 text-muted">2FA code</span>
+          <span className="font-mono mk-ui-13 font-semibold tracking-[0.15em] text-(--color-heading)">482 913</span>
+          <span className="ml-auto flex items-center gap-1 mk-ui-12 text-muted">
             <Clock size={12} /> 18s
           </span>
         </div>
@@ -115,13 +91,6 @@ function VaultPicture() {
     </div>
   );
 }
-
-const SECURITY: Array<{ title: string; body: string }> = [
-  { title: "End-to-end encryption", body: "Turn it on in Settings → Privacy, on every plan. Your notes are encrypted on your devices before they’re sent." },
-  { title: "Passkeys and two-step sign-in", body: "Sign in with a passkey, and add an authenticator app as a second step." },
-  { title: "No trackers", body: "Folevi loads no ads and no third-party trackers." },
-  { title: "Your notes off our servers", body: "In the Folevi apps with no account, our servers never see your notes." },
-];
 
 export function VaultSecurity() {
   return (
@@ -137,38 +106,19 @@ export function VaultSecurity() {
                   Your secrets, locked <Mark kind="circle">tight</Mark>.
                 </>
               }
-              lede="The Vault keeps passwords, 2FA codes, API keys and private files next to your work, and only you can open it. Even Folevi can’t."
+              lede="Passwords, 2FA codes, API keys and private files, end-to-end encrypted. Only you can open it."
             />
-            <Points
-              items={[
-                "Always end-to-end encrypted, opened with your own passcode",
-                "Passwords with a generator, strength checks and 2FA codes",
-                "A team Vault that only the people you add can open",
-                "A log of everything done in it that nobody can edit",
-              ]}
-            />
+            <More href="/security">How Folevi keeps your work safe</More>
           </div>
           <div className="relative">
             <div className="pointer-events-none absolute -top-4 right-4 z-10">
-              <Sticker tone="violet" rotate={-6} className="text-[14px]">
+              <Sticker tone="violet" rotate={-6} className="mk-text-small">
                 On every plan
               </Sticker>
             </div>
             <VaultPicture />
           </div>
         </div>
-        <ul className="mt-12 grid gap-6 border-t mk-hair pt-8 sm:grid-cols-2 xl:grid-cols-4">
-          {SECURITY.map((s) => (
-            <li key={s.title}>
-              <span className="flex items-center gap-2 text-[16px] font-semibold text-(--color-heading)">
-                <ShieldCheck size={17} aria-hidden="true" className="text-(--mk-violet-ink)" />
-                {s.title}
-              </span>
-              <span className="mt-1.5 block text-[15px] leading-relaxed text-muted">{s.body}</span>
-            </li>
-          ))}
-        </ul>
-        <More href="/security">How Folevi keeps your work safe</More>
       </div>
     </section>
   );

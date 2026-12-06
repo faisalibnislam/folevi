@@ -9,6 +9,7 @@ import { bump } from "./lib/metrics";
 import { DEFAULT_WORKSPACE_QUOTA_BYTES } from "./lib/entitlements";
 import { seatsChanged } from "./lib/seats";
 import { randomFolderColor } from "./lib/folderColors";
+import { assertNotGuest } from "./lib/serverGuest";
 import {
   READING_SHELF,
   WELCOME_TITLE,
@@ -22,6 +23,8 @@ import {
 
 /** Creates a team workspace owned by `owner` (Personal is not a workspace: it needs no row). */
 export async function createWorkspace(ctx: MutationCtx, owner: Doc<"profiles">, name: string): Promise<Id<"workspaces">> {
+  // Folevi Server: guests join workspaces they're invited to; they don't make their own.
+  assertNotGuest(owner);
   const now = Date.now();
   const workspaceId = await ctx.db.insert("workspaces", {
     publicId: ulid(),

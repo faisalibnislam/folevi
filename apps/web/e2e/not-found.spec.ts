@@ -5,7 +5,7 @@ import { APP } from "./helpers";
 // host's in the app's plain frame. Both are titled "Page not found · Folevi" and kept out of search.
 const SITE = (process.env.E2E_SITE_URL ?? APP.replace("://app.", "://")).replace(/\/$/, "");
 
-for (const path of ["/no-such-page", "/docs/no-such-article"]) {
+for (const path of ["/no-such-page", "/help-center/no-such-article"]) {
   test(`marketing ${path} is a 404 inside the site shell`, async ({ page, request }) => {
     const res = await request.get(`${SITE}${path}`);
     expect(res.status()).toBe(404);
@@ -19,7 +19,7 @@ for (const path of ["/no-such-page", "/docs/no-such-article"]) {
     await expect(page).toHaveTitle("Page not found · Folevi");
     const back = page.getByRole("navigation", { name: "Ways back" });
     await expect(back.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
-    await expect(back.getByRole("link", { name: "Docs" })).toHaveAttribute("href", "/docs");
+    await expect(back.getByRole("link", { name: "Help Center" })).toHaveAttribute("href", "/help-center");
     await expect(back.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", /\/signin$/);
     // The site's own frame: its footer is there.
     await expect(page.getByRole("contentinfo")).toBeVisible();
@@ -38,7 +38,7 @@ test("an unknown product address is a 404 in the app's frame", async ({ page, re
   await expect(page.getByRole("heading", { level: 1, name: "This page isn’t here" })).toBeVisible();
   const back = page.getByRole("navigation", { name: "Ways back" });
   await expect(back.getByRole("link", { name: "Open Folevi" })).toHaveAttribute("href", "/documents");
-  await expect(back.getByRole("link", { name: "Docs" })).toHaveAttribute("href", `${SITE}/docs`);
+  await expect(back.getByRole("link", { name: "Help Center" })).toHaveAttribute("href", `${SITE}/help-center`);
   await expect(back.getByRole("link", { name: "Home" })).toHaveAttribute("href", SITE);
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await expect(page).toHaveTitle("Page not found · Folevi");

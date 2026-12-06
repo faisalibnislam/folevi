@@ -69,3 +69,6 @@ b9ca0904fdc07051333200ea33436949fbf3ff8f:server/folevid/internal/connect/acme.go
 # Security audit (PR 145): the web-push library's published example key pair, used once as a test value and then
 # replaced by a pair made at run time. Not a secret, never used anywhere.
 8e83e11b003294d355b8345998a01cbc418ac478:tests/convex/security-http-feeds-push.test.ts:generic-api-key:111
+# Help Center REST API example: a YOUR_TOKEN placeholder in a curl line, not a secret (later reworded to $FOLEVI_TOKEN).
+eda5a5978f837af24c14d0488e88d2c448f37024:apps/web/src/components/marketing/help/articles/connect.tsx:curl-auth-header:150
+eda5a5978f837af24c14d0488e88d2c448f37024:apps/web/src/components/marketing/help/articles/connect.tsx:curl-auth-header:153

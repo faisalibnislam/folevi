@@ -20,11 +20,11 @@ import FoleviScreens
 public struct WebTopBar: View {
     @Bindable var model: FrameModel
     @Environment(\.colorScheme) private var scheme
-    @State var hoveredTab: String?
+    @State var hoveredTab: String? // axiom-ignore: internal for WebTopBar+Mac.swift's extension
     /// Each tab's frame in the strip (for dragging one among the others).
-    @State var tabFrames: [String: CGRect] = [:]
+    @State var tabFrames: [String: CGRect] = [:] // axiom-ignore: internal for WebTopBar+Mac.swift's extension
     /// The tab being dragged: how far it's moved from its own place, and where the pointer took hold of it.
-    @State var dragging: (id: String, dx: CGFloat, grab: CGFloat)?
+    @State var dragging: (id: String, dx: CGFloat, grab: CGFloat)? // axiom-ignore: internal for WebTopBar+Mac.swift's extension
     /// The list of tabs' scroll and measures, in one object the layout's reports and the timers change directly.
     @State var scroller = TabScroller()
     /// The open tab's raised pill, one view that slides from tab to tab (FoleviSpring.slide).
@@ -188,7 +188,9 @@ public struct WebTopBar: View {
             // The arrows only while the tabs overflow, each dimmed with nothing more on its side (TabStrip.tsx). With
             // one tab besides Home there's nothing to scroll to: the tab takes their room instead (an iPad in
             // portrait, its bar shared with the sidebar's width).
-            if overflow.start || overflow.end, model.tabs.tabs.filter({ !$0.isHome }).count > 1 {
+            // (None on the iPad: its tabs scroll under a finger, and a second ‹ › beside Back and Forward read as the
+            // same buttons twice while taking the open tab's room; the owner, 2026-12-03.)
+            if overflow.start || overflow.end, model.tabs.tabs.filter({ !$0.isHome }).count > 1, !WebStyles.isPad {
                 HStack(spacing: style("frame.topbar").gap) {
                     scrollArrow(.chevronLeft, "Scroll tabs left", enabled: overflow.start) { scrollTabs(-1) }
                     scrollArrow(.chevronRight, "Scroll tabs right", enabled: overflow.end) { scrollTabs(1) }

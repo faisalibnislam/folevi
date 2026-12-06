@@ -1,8 +1,8 @@
-import { Cloud, LockKeyhole, Sparkles, WifiOff } from "lucide-react";
 import { APP_STORE_URL, COMING_SOON_NOTE, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, WEB_APP_URL } from "../site";
 import { artById, artVars, CheckMark } from "../product/Replica";
 import { ButtonLink, cx } from "../ui";
 import { DeviceShowcase } from "./DeviceShowcase";
+import { FreeSyncPlaces } from "./SyncPlaces";
 import { Mark } from "../fun";
 
 /*
@@ -21,14 +21,14 @@ const MAC_NOTE: MiniNote = {
 };
 
 /** A note as the apps draw it: the cover with its title, then a line or two and a few to-dos. */
-function Note({ note, size }: { note: MiniNote; size: "sm" | "md" }) {
+function Note({ note }: { note: MiniNote }) {
   const art = artById(note.art);
   return (
     <div className="mk-note flex h-full flex-col overflow-hidden" style={artVars(art)}>
-      <div className={cx("mk-note-cover flex items-end", size === "sm" ? "min-h-[64px] px-3 pb-2 pt-6" : "min-h-[84px] px-4 pb-2.5 pt-8")} data-tone={art.tone}>
-        <p className={cx("mk-note-title", size === "sm" ? "text-[17px]" : "text-[21px]")}>{note.title}</p>
+      <div className="mk-note-cover flex min-h-[84px] items-end px-4 pb-2.5 pt-8" data-tone={art.tone}>
+        <p className="mk-note-title mk-text-h4">{note.title}</p>
       </div>
-      <div className={cx("flex-1 space-y-1.5 leading-[1.5]", size === "sm" ? "px-3 pt-2.5 text-[11px]" : "px-4 pt-3 text-[13px]")} style={{ fontFamily: "var(--font-serif)" }}>
+      <div className="mk-ui-13 flex-1 space-y-1.5 px-4 pt-3" style={{ fontFamily: "var(--font-serif)" }}>
         {note.lines.map((l) => (
           <p key={l}>{l}</p>
         ))}
@@ -48,68 +48,49 @@ function Note({ note, size }: { note: MiniNote; size: "sm" | "md" }) {
 /** A Mac window: traffic lights over a note. */
 export function MacPicture() {
   return (
-    <div className="mk-card mx-auto flex h-[196px] w-full max-w-[300px] flex-col overflow-hidden">
+    <div className="mk-card mx-auto flex h-[228px] w-full max-w-[300px] flex-col overflow-hidden">
       <div className="flex h-7 flex-none items-center gap-1.5 px-3">
         <span className="size-2.5 rounded-chip bg-[#ff5f57]" />
         <span className="size-2.5 rounded-chip bg-[#febc2e]" />
         <span className="size-2.5 rounded-chip bg-[#28c840]" />
       </div>
       <div className="min-h-0 flex-1 px-2 pb-2">
-        <Note note={MAC_NOTE} size="md" />
+        <Note note={MAC_NOTE} />
       </div>
     </div>
   );
 }
 
-/** What the apps promise, as chips under the heading. */
-const PROMISES = [
-  { icon: LockKeyhole, text: "End-to-end encryption, when you want it" },
-  { icon: WifiOff, text: "Works offline" },
-  { icon: Cloud, text: "Your own iCloud Drive, Dropbox, Google Drive or Folevi Server" },
-  { icon: Sparkles, text: "Folevi Cloud and Foli AI, optional" },
-];
-
 /** The apps, inside the hero note under its text: the note and the apps are one card. */
 export function HeroApps() {
   return (
     <section id="apps" aria-labelledby="apps-title" className="mk-hero-apps scroll-mt-20">
+      <div className="mk-hero-overlap">
         <DeviceShowcase />
-        <div className="mt-12">
-        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
-          <div>
-            <h2 id="apps-title" className="mk-h2">
-              On your Mac, iPhone and iPad.
-              <br />
-              <Mark kind="circle">Free,</Mark> with no account.
-            </h2>
-            <p className="mk-lede mt-4 max-w-[54ch]">
-              The whole workspace, with every feature, on Mac, iPhone and iPad. The apps open in a moment and work offline. Choose Keep notes on my devices and start writing without signing up. There’s no trial and no limit.
-            </p>
-            <ul className="mt-5 flex flex-wrap gap-2">
-              {PROMISES.map((p) => (
-                <li key={p.text} className="mk-chip inline-flex items-center gap-1.5">
-                  <p.icon size={14} aria-hidden="true" className="text-(--mk-violet-ink)" />
-                  {p.text}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        </div>
-        <div className="mt-8 flex flex-wrap items-center gap-2.5">
-          <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac" size="lg">
-            Download for Mac
-          </ButtonLink>
-          <ButtonLink href={APP_STORE_URL} lead="app-store" size="lg">
-            Get it on the App Store
-          </ButtonLink>
-          <ButtonLink href={WEB_APP_URL} variant="secondary" size="lg">
-            Open the web app
-          </ButtonLink>
-        </div>
-        <p className="mt-4 text-[13px] text-muted">
-          {MAC_REQUIREMENT}. {IOS_REQUIREMENT}. The web app needs a free Folevi account. {COMING_SOON_NOTE}
-        </p>
+      </div>
+      <div className="mt-12">
+        <h2 id="apps-title" className="mk-text-h2">
+          Free on Mac, iPhone and iPad.
+          <br />
+          Synced through <Mark kind="circle">your</Mark> cloud.
+        </h2>
+        <p className="mk-text-lead mt-4 max-w-[54ch]">Every feature, no account. Your notes sync through a drive you already use.</p>
+        <FreeSyncPlaces className="mt-6" />
+      </div>
+      <div className="mt-8 flex flex-wrap items-center gap-2.5">
+        <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac" size="lg">
+          Download for Mac
+        </ButtonLink>
+        <ButtonLink href={APP_STORE_URL} lead="app-store" size="lg">
+          Get it on the App Store
+        </ButtonLink>
+        <ButtonLink href={WEB_APP_URL} variant="secondary" size="lg">
+          Open the web app
+        </ButtonLink>
+      </div>
+      <p className="mk-text-caption mt-4 text-muted">
+        Mac: {MAC_REQUIREMENT}. iPhone and iPad: {IOS_REQUIREMENT}. {COMING_SOON_NOTE}
+      </p>
     </section>
   );
 }

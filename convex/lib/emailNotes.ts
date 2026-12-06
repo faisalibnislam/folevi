@@ -51,6 +51,27 @@ export function noteTokenOf(address: string): string | null {
 }
 
 /**
+ * Folevi Server with its own mailbox (settings emailIn.mode "imap"): the token in any address whose local part
+ * is n-<token> or ends in "+n-<token>" (or ".n-", "-n-", "_n-"), whatever the domain. Null for any other address.
+ */
+export function noteTokenInAddress(address: string): string | null {
+  const at = address.trim().lastIndexOf("@");
+  if (at <= 0) return null;
+  const m = /(?:^|[+._-])n-([a-z0-9]{16,40})$/i.exec(address.trim().slice(0, at));
+  return m ? m[1]!.toLowerCase() : null;
+}
+
+/**
+ * The address people send to on Folevi Server reading the owner's mailbox: the mailbox's address with
+ * "+n-<token>" added (plus addressing, which Gmail, Outlook, iCloud, Fastmail and most servers deliver to the
+ * same mailbox). Null when the mailbox's user name isn't an email address.
+ */
+export function plusNoteAddress(token: string, mailbox: string): string | null {
+  const m = /^([^\s@+]+)(?:\+[^\s@]*)?@([^\s@]+\.[^\s@]+)$/.exec(mailbox.trim());
+  return m ? `${m[1]}+n-${token}@${m[2]!.toLowerCase()}` : null;
+}
+
+/**
  * Whether Resend's receiving server confirmed the From address: DMARC must pass (an aligned SPF or DKIM
  * pass for the From domain). Gmail, Outlook, iCloud and most providers sign their mail so it does. With
  * no results at all (older messages), or anything but a pass, the mail is treated as unverified.

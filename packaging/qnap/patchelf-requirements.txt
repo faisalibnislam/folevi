@@ -1,0 +1,6 @@
+# patchelf for the QNAP build (patch-private-glibc.sh): 0.19.3 is the first release that patches Node.js 24
+# without overlapping its segments. Install with: pip install --require-hashes -r patchelf-requirements.txt
+# Hashes: https://pypi.org/pypi/patchelf/0.19.3.0/json (the x86_64 and aarch64 Linux wheels).
+patchelf==0.19.3.0 \
+    --hash=sha256:1668a30fcc414debbb1604cd0a361b2f28a33a0ff6e74a74bc71766ee746e21f \
+    --hash=sha256:3c1cde40c0c5769415c29bcb510c6e529a061f4e11c91d4d74c367bf566d1d0c

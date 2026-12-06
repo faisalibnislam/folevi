@@ -21,7 +21,7 @@ test("every sitemap URL answers 200 with a unique title, a canonical, a descript
   const lastmods = [...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1]!);
   expect(urls.length).toBeGreaterThan(50);
   expect(lastmods).toHaveLength(urls.length);
-  for (const path of ["/features", "/features/offline-notes", "/template-gallery", "/template-gallery/meeting-notes", "/docs", "/docs/sync-and-offline", "/compare", "/compare/notion", "/blog", "/blog/how-offline-first-notes-work"]) {
+  for (const path of ["/features", "/features/offline-notes", "/template-gallery", "/template-gallery/meeting-notes", "/help-center", "/help-center/sync-and-offline", "/compare", "/compare/notion", "/blog", "/blog/how-offline-first-notes-work"]) {
     expect(urls.map((u) => new URL(u).pathname)).toContain(path);
   }
   expect(urls.some((u) => new URL(u).pathname.startsWith("/templates"))).toBe(false);
@@ -70,7 +70,7 @@ test("pages with questions carry FAQPage data, and home names a support contact"
   const home = await (await request.get(`${SITE}/`)).text();
   expect(home).toContain('"SoftwareApplication"');
   expect(home).toMatch(/"contactType":"customer support","email":"support@folevi.com"/);
-  expect(await (await request.get(`${SITE}/docs/getting-started`)).text()).toContain('"TechArticle"');
+  expect(await (await request.get(`${SITE}/help-center/getting-started`)).text()).toContain('"TechArticle"');
 });
 
 test("robots.txt keeps /templates disallowed and leaves the new pages open", async ({ request }) => {
@@ -79,7 +79,7 @@ test("robots.txt keeps /templates disallowed and leaves the new pages open", asy
   // Preview and local builds disallow everything; production lists the app's paths.
   if (disallowed.includes("/")) return;
   expect(disallowed).toContain("/templates");
-  for (const path of ["/template-gallery/meeting-notes", "/features/tasks", "/docs/getting-started", "/compare/notion", "/blog", "/blog/rss.xml"]) {
+  for (const path of ["/template-gallery/meeting-notes", "/features/tasks", "/help-center/getting-started", "/compare/notion", "/blog", "/blog/rss.xml"]) {
     expect(disallowed.filter((rule) => path.startsWith(rule)), path).toEqual([]);
   }
   expect(robots).toContain("sitemap.xml");
@@ -87,21 +87,21 @@ test("robots.txt keeps /templates disallowed and leaves the new pages open", asy
 
 test("old /docs anchors forward to their articles", async ({ page }) => {
   await page.goto(`${SITE}/docs#sync`);
-  await expect(page).toHaveURL(/\/docs\/sync-and-offline$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Sync and offline" })).toBeVisible();
+  await expect(page).toHaveURL(/\/help-center\/sync-and-offline$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Folevi Cloud: sync, offline and conflicts" })).toBeVisible();
 });
 
 const PAGES = [
   { path: "/features/offline-notes", h1: "Offline notes that sync when you’re back online" },
-  { path: "/features/flowcharts", h1: "Flowcharts and diagrams inside your notes" },
+  { path: "/features/flowcharts", h1: "Flowcharts inside your notes" },
   { path: "/template-gallery/meeting-notes", h1: "Meeting notes template" },
-  { path: "/docs/sync-and-offline", h1: "Sync and offline" },
-  { path: "/features", h1: "One workspace for your docs, tasks and team." },
+  { path: "/help-center/sync-and-offline", h1: "Folevi Cloud: sync, offline and conflicts" },
+  { path: "/features", h1: "Everything Folevi does, on one page." },
   { path: "/template-gallery", h1: "Free note templates for Folevi." },
-  { path: "/docs", h1: "How Folevi works." },
+  { path: "/help-center", h1: "How can we help?" },
   // Pages that gained links to the new ones.
   { path: "/", h1: "Folevi is a digital workspace for notes, docs, projects and team wikis." },
-  { path: "/pricing", h1: "Folevi is free." },
+  { path: "/pricing", h1: "The apps are free." },
   { path: "/apps", h1: "Folevi on your Mac, iPhone and iPad." },
   // Comparison pages and the blog.
   { path: "/compare", h1: "How Folevi compares." },
@@ -212,7 +212,7 @@ test("the blog lists posts newest first, each post is a BlogPosting, and the RSS
   }, xml);
   expect(feed).not.toBeNull();
   expect(feed!.version).toBe("2.0");
-  expect(feed!.items).toHaveLength(6);
+  expect(feed!.items.length).toBeGreaterThanOrEqual(26);
   for (const item of feed!.items) {
     expect(item.link).toMatch(/^https?:\/\/[^/]+\/blog\/[a-z0-9-]+$/);
     expect(item.guid).toBe(item.link);

@@ -8,7 +8,7 @@ import { cx } from "./ui";
 export function Checks({ items, className, size = "md" }: { items: ReactNode[]; className?: string; size?: "sm" | "md" }) {
   if (!items.length) return null;
   return (
-    <ul className={cx("mk-checks", size === "sm" ? "space-y-2 text-[14px]" : "space-y-2.5 text-[15px]", className)}>
+    <ul className={cx("mk-checks", size === "sm" ? "space-y-2 mk-text-small" : "space-y-2.5 mk-text-body", className)}>
       {items.map((item, i) => (
         <li key={i} className="flex items-start gap-2.5 leading-snug text-ink [&_b]:font-medium [&_b]:text-(--color-heading)">
           <span aria-hidden="true" className="mk-checks-tick">

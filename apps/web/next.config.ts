@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import path from "node:path";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL ?? "";
 // HTTP actions live on *.convex.site; derive it from the deployment URL when not set explicitly.
@@ -75,6 +76,12 @@ const serverHeaders = (entries: { key: string; value: string }[]) =>
 // a static export of src/app/*.shell.tsx only, so every page.tsx, layout.tsx, route.ts and proxy.ts (admin,
 // marketing, /api, share pages, auth pages) is left out. Static export has no headers or redirects.
 const isShell = process.env.FOLEVI_BUILD === "shell";
+
+// Crash reports (src/lib/diagnostics, owner 2026-12-01): Folevi Cloud built on Vercel only (production and
+// previews), never a local build, Folevi Server or the apps' shell. The DSN is public (it only lets you send
+// reports); SENTRY_DSN_WEB or NEXT_PUBLIC_SENTRY_DSN in the environment wins over the built-in one.
+const SENTRY_WEB_DSN = "https://4dcc28d1eef4eed219b6982efeac291a@o4512269877641216.ingest.us.sentry.io/4512523444027392";
+const sentryDsn = isShell || isServerEdition ? "" : (process.env.NEXT_PUBLIC_SENTRY_DSN ?? (process.env.VERCEL ? SENTRY_WEB_DSN : ""));
 const shellConfig: NextConfig = {
   pageExtensions: ["shell.tsx", "shell.ts"],
   images: { unoptimized: true },
@@ -102,6 +109,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_CONVEX_SITE_URL: convexSite,
     ...(isShell ? { NEXT_PUBLIC_FOLEVI_SHELL: "1" } : {}),
     ...(isServerEdition ? { NEXT_PUBLIC_FOLEVI_EDITION: "server" } : {}),
+    ...(sentryDsn ? { NEXT_PUBLIC_SENTRY_DSN: sentryDsn, NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "" } : {}),
   },
   ...(isServerEdition && !isShell ? { output: "standalone" as const, outputFileTracingRoot: path.resolve(process.cwd(), "../..") } : {}),
   reactStrictMode: true,
@@ -135,11 +143,11 @@ async function redirects() {
     { source: "/features/note-styles", destination: "/features/note-themes", permanent: true },
     // The Foli page became the Foli AI page.
     { source: "/foli", destination: "/foli-ai", permanent: true },
-    // The Bear, Evernote, Craft and Apple Notes comparisons were retired (2026-11-06); links land on the hub.
-    { source: "/compare/bear", destination: "/compare", permanent: true },
-    { source: "/compare/craft", destination: "/compare", permanent: true },
-    { source: "/compare/apple-notes", destination: "/compare", permanent: true },
-    { source: "/compare/evernote", destination: "/compare", permanent: true },
+    // Docs became the Help Center (owner, 2026-12-02); every old link lands on the same article.
+    { source: "/docs", destination: "/help-center", permanent: true },
+    { source: "/docs/:slug", destination: "/help-center/:slug", permanent: true },
+    // The Bear, Evernote, Craft and Apple Notes comparisons are back (owner, 2026-12-02), so their old redirects to
+    // the hub are gone.
   ];
 }
 
@@ -239,4 +247,19 @@ async function headers() {
   ];
 }
 
-export default nextConfig;
+// Source maps go to Sentry (and are then deleted from the deployment) when SENTRY_AUTH_TOKEN is set in the build
+// environment; without it the build is the same as before.
+export default sentryDsn
+  ? withSentryConfig(nextConfig, {
+      org: "faisal-islam",
+      project: "folevi-web",
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      silent: !process.env.CI,
+      telemetry: false,
+      sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN, deleteSourcemapsAfterUpload: true },
+      widenClientFileUpload: true,
+      // Folevi relays reports itself (src/app/api/monitoring/route.ts), with its own allow-list; no generated
+      // route or catch-all rewrite from the plugin.
+      tunnelRoute: false,
+    })
+  : nextConfig;

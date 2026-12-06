@@ -148,6 +148,19 @@ export function googleSignIn(): { clientId: string; clientSecret: string } | nul
 }
 
 /**
+ * Folevi Server's Google provider: the owner's keys from the server settings (or the environment's), read per
+ * request because createAuth runs for each one, and only while Google sign-in is on. Off otherwise, so
+ * /sign-in/social with provider google is refused as an unknown provider rather than half working.
+ */
+async function serverGoogleProvider(ctx: GenericCtx<DataModel>) {
+  const off = { enabled: false, clientId: "", clientSecret: "" };
+  const runQuery = (ctx as { runQuery?: (fn: never, args: never) => Promise<unknown> }).runQuery;
+  if (!runQuery) return off;
+  const keys = (await runQuery(internal.server.googleSignInKeys as never, {} as never)) as { clientId: string; clientSecret: string } | null;
+  return keys ? { ...keys, prompt: "select_account" as const } : off;
+}
+
+/**
  * Sign in with Apple, when APPLE_SIGNIN_CLIENT_ID (the Services ID, com.folevi.signin), APPLE_SIGNIN_TEAM_ID,
  * APPLE_SIGNIN_KEY_ID and APPLE_SIGNIN_KEY (the .p8 key) are all set (docs/DEPLOYMENT.md). Its return URL is
  * ${SITE_URL}/api/auth/callback/apple, which Apple posts to (apps/web lib/auth/appleCallback.ts). Without them
@@ -328,7 +341,8 @@ export function createAuthOptions(ctx: GenericCtx<DataModel>) {
     // existing Folevi account, once that account's own address is confirmed (Better Auth's
     // requireLocalEmailVerified), so nobody can claim an address first and wait for its owner to arrive.
     socialProviders: {
-      ...(googleSignIn() ? { google: { ...googleSignIn()!, prompt: "select_account" as const } } : {}),
+      // Folevi Server: the owner's keys from its settings (lib/serverSettings.ts serverGoogleKeys).
+      ...(isServerEdition() ? { google: () => serverGoogleProvider(ctx) } : googleSignIn() ? { google: { ...googleSignIn()!, prompt: "select_account" as const } } : {}),
       ...(appleSignIn() ? { apple: appleProvider } : {}),
     },
     account: {

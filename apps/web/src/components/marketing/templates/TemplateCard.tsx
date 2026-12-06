@@ -21,7 +21,7 @@ export function TemplateCard({
     <div className="mk-card group relative flex h-full items-start gap-3.5 p-5 transition-shadow duration-150 hover:shadow-[var(--shadow-edge),var(--shadow-lifted)]">
       <TemplateTile name={template.icon} />
       <div className="min-w-0">
-        <Heading className="text-[16px] font-semibold leading-snug text-(--color-heading)">
+        <Heading className="mk-text-h4">
           <Link
             href={templatePath(template.key)}
             className="after:absolute after:inset-0 after:rounded-control focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--color-focus)"
@@ -29,11 +29,11 @@ export function TemplateCard({
             {template.name}
           </Link>
         </Heading>
-        <p className="mt-1 text-[14px] leading-relaxed text-muted">{template.description}</p>
+        <p className="mt-1 mk-text-body text-muted">{template.description}</p>
       </div>
       {sticker ? (
         <span aria-hidden="true" className="pointer-events-none absolute -top-3 right-4 z-10">
-          <Sticker tone="violet" rotate={6} className="px-2.5 py-1 text-[12px]">
+          <Sticker tone="violet" rotate={6} className="px-2.5 py-1 mk-text-label">
             {sticker}
           </Sticker>
         </span>

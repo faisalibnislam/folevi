@@ -32,14 +32,14 @@ describe("the website's copy matches what shipped", () => {
   });
 
   test.each([
-    ["spell-check", "/docs/writing-settings"],
-    ["self-hosting", "/docs/your-own-server"],
+    ["spell-check", "/help-center/writing-settings"],
+    ["self-hosting", "/help-center/your-own-server"],
   ])("the %s feature page exists and its docs article too", (slug, docsHref) => {
     const feature = FEATURES.find((f) => f.slug === slug);
     expect(feature).toBeDefined();
     expect(feature?.docs?.href).toBe(docsHref);
-    expect(DOC_ARTICLES.some((a) => `/docs/${a.slug}` === docsHref)).toBe(true);
-    expect(read("app/(marketing)/features/page.tsx")).toContain(`slug: "${slug}"`);
+    expect(DOC_ARTICLES.some((a) => `/help-center/${a.slug}` === docsHref)).toBe(true);
+    expect(read("app/(marketing)/features/page.tsx")).toContain(`"${slug}"`);
   });
 
   test("self-hosting is marked as beta wherever it is described", () => {
@@ -53,7 +53,7 @@ describe("the website's copy matches what shipped", () => {
     const importPage = FEATURES.find((f) => f.slug === "import-and-export");
     expect(importPage?.description).toContain("Apple Notes");
     expect(FOLEVI_ROWS.import.value).toContain("Apple Notes");
-    expect(read("components/marketing/content/docs.tsx")).toContain("Apple Notes (Mac app)");
+    expect(DOC_ARTICLES.some((a) => a.slug === "import-from-apple-notes")).toBe(true);
     expect(read("app/(marketing)/mac/page.tsx")).toContain("Apple Notes");
   });
 });

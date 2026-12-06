@@ -90,11 +90,12 @@ export const myServers = action({
 
 /**
  * Links the server waiting on `code` (shown on its setup page, 10 minutes) to the signed-in person's account.
- * `{ok: false, error}`: "not_available" (no Connect here), "invalid_code", "expired" or "failed".
+ * `{ok: false, error}`: "not_available" (no Connect here), "invalid_code", "expired", "too_many_servers" (the
+ * account already has as many servers as it may link) or "failed".
  */
 export const approveLink = action({
   args: { code: v.string() },
-  handler: async (ctx, args): Promise<{ ok: boolean; error?: "not_available" | "invalid_code" | "expired" | "failed" }> => {
+  handler: async (ctx, args): Promise<{ ok: boolean; error?: "not_available" | "invalid_code" | "expired" | "too_many_servers" | "failed" }> => {
     await requireIdentity(ctx);
     const key = serviceKey();
     if (!key) return { ok: false, error: "not_available" };
@@ -109,6 +110,11 @@ export const approveLink = action({
     }
     if (res.status === 404) return { ok: false, error: "invalid_code" };
     if (res.status === 410) return { ok: false, error: "expired" };
+    // Connect answers 409 {"error":"too_many_servers"} when the account is at its limit of linked servers.
+    if (res.status === 409) {
+      const body: unknown = await res.json().catch(() => null);
+      if ((body as { error?: unknown } | null)?.error === "too_many_servers") return { ok: false, error: "too_many_servers" };
+    }
     return { ok: false, error: "failed" };
   },
 });

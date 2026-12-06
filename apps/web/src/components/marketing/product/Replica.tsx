@@ -412,11 +412,13 @@ export function Dock({ active }: { active: DockItem }) {
 
 export function NoteSheet({ art, note, artSize = "large", className }: { art: CoverArt; note: NoteContent; artSize?: "thumb" | "large"; className?: string }) {
   return (
-    <article className={cx("mk-note mx-auto h-[calc(100%+16px)] max-w-[720px] overflow-hidden", className)} style={artVars(art, artSize)}>
-      <header className="mk-note-cover flex min-h-[112px] items-end px-5 pb-4 pt-10 sm:min-h-[150px] sm:px-12 sm:pb-5" data-tone={art.tone}>
+    <article className={cx("mk-note mx-auto flex h-[calc(100%+16px)] max-w-[720px] flex-col overflow-hidden", className)} style={artVars(art, artSize)}>
+      <header className="mk-note-cover flex min-h-[112px] flex-none items-end px-5 pb-4 pt-10 sm:min-h-[150px] sm:px-12 sm:pb-5" data-tone={art.tone}>
         <p className="mk-note-title text-[27px] sm:text-[38px]">{note.title}</p>
       </header>
-      <div className="space-y-2.5 px-5 pb-24 pt-5 text-[14px] leading-[1.6] sm:px-12 sm:text-[15px]" style={{ fontFamily: "var(--font-serif)" }}>
+      {/* The page goes on below the window's edge. The blocks are a wrapping column, so a block that would be cut by
+          the edge moves to a second column out of sight (past the side padding) and the page ends on a whole line. */}
+      <div className="flex min-h-0 flex-1 flex-col flex-wrap content-start gap-x-12 gap-y-2.5 overflow-hidden px-5 pb-24 pt-5 text-[14px] leading-[1.6] sm:px-12 sm:text-[15px] [&>*]:w-full [&>*]:flex-none" style={{ fontFamily: "var(--font-serif)" }}>
         {note.blocks.map((block, i) => (
           <NoteBlockView key={i} block={block} />
         ))}

@@ -1,72 +1,44 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { CREDIT_PACKS, MONTHLY_CREDITS, PACK_VALID_MONTHS, PLAN_CATALOG, PRICES, STORAGE_BYTES, TRIAL_CREDITS, TRIAL_DAYS, formatPrice, sizeLabel } from "@/lib/plans";
+import { CREDIT_PACKS, MONTHLY_CREDITS, PACK_VALID_MONTHS, PLAN_CATALOG, PRICES, STORAGE_BYTES, TRIAL_CREDITS, TRIAL_DAYS } from "@/lib/plans";
 import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT } from "../site";
 import { Kbd } from "../ui";
+import { BLOG_AUTHOR, Table, gb, n, p, type BlogPost } from "../blog/shared";
+import { AI_POSTS } from "../blog/ai";
+import { APP_POSTS } from "../blog/apps";
+import { PRIVACY_POSTS } from "../blog/privacy";
+import { SERVER_POSTS } from "../blog/server";
+import { SYNC_POSTS } from "../blog/sync";
+import { WORK_POSTS } from "../blog/work";
+import { AiCreditsPicture, FeaturePiece, FoliAiCard, ImportPicture, Shot, WhereNotesLive, thumb } from "../blog/pictures";
+import { LockPicture } from "../features/NewPictures";
+import { MeetingPicture, TodosPicture } from "../foli/pictures";
+import { TitleDemo } from "../demos/TitleDemo";
+import { PhoneWidgetsMock, TaskList } from "../help/figures";
+
+export { BLOG_AUTHOR, type BlogPost } from "../blog/shared";
 
 /*
- * The blog (/blog/<slug>), one typed module per post. Every claim describes what Folevi does today; the
- * code or doc it comes from is named in a comment where it isn't obvious. Prices and limits come from the
- * plan catalog. `published` and `updated` are YYYY-MM-DD: the sitemap, the RSS feed and the post's
- * structured data use them, so change `updated` with the text. Bodies use the same prose styles as the docs.
+ * The blog (/blog/<slug>). The first six posts are below; the newer ones live in components/marketing/blog/, one
+ * file per topic, and are joined here. Every claim describes what Folevi does today; the code or doc it comes from
+ * is named in a comment where it isn't obvious. Prices and limits come from the plan catalog. `published` and
+ * `updated` are YYYY-MM-DD: the sitemap, the RSS feed and the post's structured data use them, so change `updated`
+ * with the text. Bodies use the same prose styles as the Help Center (.mk-prose).
  */
 
-export type BlogPost = {
-  slug: string;
-  /** The post's H1 and <title>. */
-  title: string;
-  description: string;
-  published: string;
-  updated: string;
-  author: string;
-  tags: string[];
-  /** Slugs of posts to suggest after this one. */
-  related: string[];
-  body: () => ReactNode;
-};
-
-export const BLOG_AUTHOR = "The Folevi team";
-
-const p = (cents: number) => formatPrice(cents);
-const gb = sizeLabel;
-const n = (value: number) => value.toLocaleString("en-US");
 const VERSION_DAYS = PLAN_CATALOG.personal_free.entitlements.versionHistoryDays;
 
-function Table({ label, head, rows }: { label: string; head: [string, string]; rows: Array<[ReactNode, ReactNode]> }) {
-  return (
-    <div className="mk-table-card overflow-x-auto" role="region" aria-label={label} tabIndex={0}>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{head[0]}</th>
-            <th scope="col">{head[1]}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([name, body], i) => (
-            <tr key={i}>
-              <th scope="row" className="font-medium text-ink sm:whitespace-nowrap">
-                {name}
-              </th>
-              <td>{body}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-const POSTS: BlogPost[] = [
+const FIRST_POSTS: BlogPost[] = [
   {
     slug: "folevi-on-iphone-and-ipad",
     title: "Folevi is on iPhone and iPad, free with no account",
     description: "Folevi for iPhone and iPad is on the App Store. Like the Mac app, it’s free forever with no account: your notes are files in a folder you pick.",
+    excerpt: "Folevi for iPhone and iPad is on the App Store, free and with no account. Your notes are files in a folder you pick.",
     published: "2026-11-06",
-    updated: "2026-11-06",
+    updated: "2026-12-02",
     author: BLOG_AUTHOR,
     tags: ["Apps", "Privacy"],
     related: ["how-offline-first-notes-work", "moving-your-notes-into-folevi"],
+    thumbnail: thumb("art-13", 560, () => <PhoneWidgetsMock />),
     // The apps' "Keep notes on my devices" mode: packages/local-store, components/app/LibrarySetup.tsx,
     // native-kit WebGates.swift (the places) and the Foli AI setup screens. Requirements: site.ts.
     body: () => (
@@ -82,6 +54,9 @@ const POSTS: BlogPost[] = [
         <p>
           The iPhone and iPad app is a native app, built for each screen. On the iPad, Foli DNA, the map of your linked notes, is drawn right on the screen, and the iPhone has its own view of it. Both have the Folevi basics: checklists with due dates, note themes, links between notes and search.
         </p>
+        <Shot art="art-01" motion="rise">
+          <LockPicture />
+        </Shot>
         <p>
           You can lock the app with Face ID or Touch ID, so the notes stay private even when someone borrows your phone.
         </p>
@@ -94,6 +69,9 @@ const POSTS: BlogPost[] = [
           <li><strong>Any folder</strong> the Files app offers, such as one in OneDrive.</li>
           <li><strong>This device only</strong>, if you’d rather nothing left it. You can turn on sync later.</li>
         </ul>
+        <Shot art="art-13" motion="pick" label="Where should your notes live? Keep notes on my devices is chosen, then Sync with iCloud among the five places a library can live.">
+          <WhereNotesLive />
+        </Shot>
         <p>
           A library is a folder of files: one file for each note, and a small index beside them. Your own cloud keeps the copies in step, and Folevi merges changes from two devices. Folevi’s servers never see these notes. If you stop using Folevi one day, the folder is still there.
         </p>
@@ -103,7 +81,7 @@ const POSTS: BlogPost[] = [
           Everything you need to write and organize notes on your own devices: the editor, folders, tasks, note themes, search and Foli DNA. There’s no limit on notes and no limit on devices, because there’s no account to count them against.
         </p>
         <p>
-          On the Mac, Foli AI can help too. It runs on Apple Intelligence, or on your own OpenAI, Anthropic or Google key. Either way, your notes go straight from your Mac to the model, never through Folevi.
+          Foli AI can help too. On devices with Apple Intelligence it can run on Apple’s on-device model, or it can use your own OpenAI, Anthropic or Google key. Either way, your notes go straight from your device to the model, never through Folevi, and no credits are used.
         </p>
 
         <h2 id="cloud">What Folevi Cloud adds</h2>
@@ -134,11 +112,13 @@ const POSTS: BlogPost[] = [
     slug: "how-offline-first-notes-work",
     title: "How offline-first notes work in Folevi",
     description: "Folevi saves every edit on your device before it syncs. Where edits wait, what each sync status means, and what happens when two devices edit one block.",
+    excerpt: "Every change is written to your device first and sent afterward. Where edits wait, what the sync status means, and how conflicts are handled.",
     published: "2026-09-30",
-    updated: "2026-11-18",
+    updated: "2026-12-02",
     author: BLOG_AUTHOR,
     tags: ["Sync", "Offline"],
     related: ["moving-your-notes-into-folevi", "meeting-notes-that-turn-into-tasks"],
+    thumbnail: thumb("art-13", 640, () => <FeaturePiece visual="offline" art="art-13" />),
     // docs/SYNC_PROTOCOL.md, apps/web/src/components/app/SyncStatus.tsx, components/doc/DocumentView.tsx (conflicts).
     body: () => (
       <>
@@ -171,6 +151,9 @@ const POSTS: BlogPost[] = [
             ["Not saved", "The server turned a change down, or you need to sign in again. Open the status for the details and a retry button."],
           ]}
         />
+        <Shot art="art-13" motion="list">
+          <FeaturePiece visual="offline" art="art-13" />
+        </Shot>
         <p>
           The rule we care most about is the first one: Folevi shows Saved only after the server has confirmed every change on the page, including the sentence you are still typing. Any other status means some of your work is only on this device for now, and the status tells you why. Open it to see which pages still have changes waiting.
         </p>
@@ -213,7 +196,7 @@ const POSTS: BlogPost[] = [
 
         <h2 id="more">Read more</h2>
         <p>
-          The <Link href="/docs/sync-and-offline">Sync and offline</Link> article in the docs has the short version, and <Link href="/features/offline-notes">offline notes</Link> covers the feature. If you’re moving from another app, <Link href="/blog/moving-your-notes-into-folevi">moving your notes into Folevi</Link> explains the import.
+          The <Link href="/help-center/sync-and-offline">Sync and offline</Link> article in the Help Center has the short version, and <Link href="/features/offline-notes">offline notes</Link> covers the feature. If you’re moving from another app, <Link href="/blog/moving-your-notes-into-folevi">moving your notes into Folevi</Link> explains the import.
         </p>
       </>
     ),
@@ -222,18 +205,20 @@ const POSTS: BlogPost[] = [
     slug: "why-folevi-has-a-plan-with-no-ai",
     title: "Why Folevi had a plan with no AI",
     description: "Until 27 November 2026, Core never sent notes to an AI model. Now every plan can use Foli AI, and turning it off is a setting on every plan.",
+    excerpt: "Until 27 November 2026, the Core plan never sent notes to an AI model. Now turning Foli AI off is a setting on every plan.",
     published: "2026-09-30",
-    updated: "2026-11-27",
+    updated: "2026-12-02",
     author: BLOG_AUTHOR,
     tags: ["Plans", "AI", "Privacy"],
     related: ["what-an-ai-credit-is", "how-offline-first-notes-work"],
+    thumbnail: thumb("art-49", 560, () => <FoliAiCard />),
     // A post about Core before the 2026-11-27 prices (docs/PRICING_PLAN.md). Its numbers are the old ones on
     // purpose, written out instead of read from the plan catalog, which now holds the new prices. The note at the
     // top says what changed (convex/lib/credits.ts aiBlockedIn, profiles.aiEnabled, workspaces.aiDisabled).
     body: () => (
       <>
         <p>
-          <strong>Update, 27 November 2026.</strong> Since 27 November 2026, every Folevi plan can use Foli AI, Core included: Core has no monthly AI credits, and it works with credit packs. Turning Foli AI off is now a setting on every plan. Turn it off in Settings → Foli AI for your Personal, or, as an owner or admin, in a workspace’s Privacy settings for the whole workspace. While it’s off, the server refuses every AI request there, as it did on Core. If you subscribed to Core before then, you keep its 10 GB of storage while you stay on it. The rest of this post describes Core as it was before that date.
+          <strong>Update, 27 November 2026.</strong> Since 27 November 2026, every Folevi plan can use Foli AI, Core included: Core has no monthly AI credits, and it works with credit packs. Turning Foli AI off is now a setting on every plan. Turn it off in Settings → Foli AI for your Personal, or, as an owner or admin, in a workspace’s Privacy settings for the whole workspace. While it’s off, the server refuses every AI request there, as it did on Core. The rest of this post describes Core as it was before that date.
         </p>
         <p>
           Folevi has four plans. Three of them include Foli AI. The fourth, Core, doesn’t, on purpose. Core cost $1.99 a month or $19 a year, had 10 GB of storage and no device limit, and never sends anything to an AI model.
@@ -248,6 +233,9 @@ const POSTS: BlogPost[] = [
         <p>
           On Core, the server refuses every AI request from a Core Personal or a Core workspace, whoever sends it: the owner, a member or a guest. The app also hides every AI entry point there, so you won’t see Ask Foli AI, the <Kbd>⌘J</Kbd> writing menu or Catch me up. The server check is the one that counts, because it holds even if an older copy of the app, or a script, tried to call the AI.
         </p>
+        <Shot art="art-49" motion="settings" label="The Foli AI card in Settings, with its switch turned off.">
+          <FoliAiCard />
+        </Shot>
         <p>Core also covers the edges:</p>
         <ul>
           <li>Pages in a Core space are never sent to AI from anywhere else, so someone on another plan who can open them still can’t have the AI read them.</li>
@@ -279,7 +267,7 @@ const POSTS: BlogPost[] = [
 
         <h2 id="where">Where your notes go when AI is on</h2>
         <p>
-          On the plans with AI, your request and the notes it needs go to Google. Google doesn’t use requests to its paid AI service to train its models, and Folevi doesn’t train models on your notes. Folevi records how many requests and credits you used each day. It doesn’t keep your prompts, your notes or the answers in those records. More on the <Link href="/privacy#ai">Privacy</Link> page.
+          When Foli AI is on, your request and the notes it needs go to Google, OpenAI or Anthropic, depending on the feature, or to your own key’s provider if you added one. Folevi doesn’t train models on your notes. Folevi records how many requests and credits you used each day. It doesn’t keep your prompts, your notes or the answers in those records. More on the <Link href="/privacy#ai">Privacy</Link> page.
         </p>
 
         <h2 id="why">Why we built it</h2>
@@ -296,11 +284,13 @@ const POSTS: BlogPost[] = [
     slug: "what-an-ai-credit-is",
     title: "What an AI credit is, and why we count them",
     description: "One Folevi AI credit is one cent of what the AI costs to run. How a request becomes credits, what common actions cost, and how packs and fair use work.",
+    excerpt: "One credit is one cent of what the AI costs to run. How a request becomes credits, what common actions cost, and how packs work.",
     published: "2026-09-30",
-    updated: "2026-11-27",
+    updated: "2026-12-02",
     author: BLOG_AUTHOR,
     tags: ["AI", "Plans"],
     related: ["why-folevi-has-a-plan-with-no-ai", "meeting-notes-that-turn-into-tasks"],
+    thumbnail: thumb("art-49", 560, () => <AiCreditsPicture />),
     // docs/BILLING.md (AI credits), convex/lib/credits.ts, convex/lib/plans.ts.
     body: () => (
       <>
@@ -312,6 +302,9 @@ const POSTS: BlogPost[] = [
         <p>
           Foli AI runs on AI models from Google, OpenAI and Anthropic, and each provider charges by the token. A token is a short piece of a word, and the provider charges for the tokens sent to the model and the tokens it writes back. After each request, Folevi reads the token counts the provider reports, prices them at that provider’s rates and rounds up to whole cents. A request that costs a third of a cent uses 1 credit. One that costs 2.1 cents uses 3.
         </p>
+        <Shot art="art-49" motion="rise">
+          <TitleDemo />
+        </Shot>
         <p>
           Every request uses at least 1 credit. Short jobs, such as suggesting a title, fixing spelling or rewriting up to about 1,500 characters, go to a smaller, cheaper model, so they usually cost 1.
         </p>
@@ -346,6 +339,9 @@ const POSTS: BlogPost[] = [
             The {TRIAL_DAYS}-day trial for new accounts: {TRIAL_CREDITS} credits for the whole trial.
           </li>
         </ul>
+        <Shot art="art-49" motion="rise" label="Settings, Plan and billing: the AI credits tile with the credits left this month and when they reset.">
+          <AiCreditsPicture />
+        </Shot>
         <p>
           Paid plans reset each month of the billing period, including yearly plans, and Free resets on the first of each calendar month (UTC). Monthly credits don’t carry over. In terms of work, {MONTHLY_CREDITS.pro} credits is about {MONTHLY_CREDITS.pro} paragraph rewrites, or about {Math.round(MONTHLY_CREDITS.pro / 3)} questions to Foli AI at 3 credits each. Settings → Plan & billing shows how many credits you have left and the day they reset.
         </p>
@@ -368,7 +364,7 @@ const POSTS: BlogPost[] = [
           Before each request, Folevi sets aside a cautious estimate of what it could cost. If you don’t have enough credits left, the request is turned down before anything is sent, and a refused request costs nothing. The message tells you when your credits reset and offers a credit pack or an upgrade.
         </p>
         <p>
-          When a request finishes, Folevi charges what it really cost and releases the rest of the estimate. If the real cost turns out to be more than you had left, your balance goes to zero and the difference is never charged later. If a reply fails after the model has already answered, it is still charged, because Google charged us for it.
+          When a request finishes, Folevi charges what it really cost and releases the rest of the estimate. If the real cost turns out to be more than you had left, your balance goes to zero and the difference is never charged later. If a reply fails after the model has already answered, it is still charged, because the provider charged us for it.
         </p>
 
         <h2 id="why">Why we count at all</h2>
@@ -376,7 +372,7 @@ const POSTS: BlogPost[] = [
           Counting in real cost means no plan can cost more in AI than it earns, so the prices on the <Link href="/pricing">pricing page</Link> can stay where they are. It also means you can see what you use, in a unit that means something.
         </p>
         <p>
-          Credits are only for Folevi Cloud. In a library on your devices, Foli AI with your own OpenAI, Anthropic or Google key, or with Apple Intelligence on the Mac, uses no credits. If you’d rather not use AI at all, turn Foli AI off in Settings → Foli AI on any plan. For what the AI can do, see <Link href="/features/ai-notes">AI notes</Link> and the <Link href="/docs/ai-assistant">Foli AI docs</Link>.
+          Foli AI on your own OpenAI, Anthropic or Google key uses no credits, on every plan (<Link href="/blog/bring-your-own-ai-key-to-your-notes">how that works</Link>). Neither does Apple’s on-device model in the Mac, iPhone and iPad apps. If you’d rather not use AI at all, turn Foli AI off in Settings → Foli AI on any plan. For what the AI can do, see <Link href="/features/ai-notes">AI notes</Link> and the <Link href="/help-center/ai-assistant">Foli AI article</Link> in the Help Center.
         </p>
       </>
     ),
@@ -385,11 +381,13 @@ const POSTS: BlogPost[] = [
     slug: "meeting-notes-that-turn-into-tasks",
     title: "Meeting notes that turn into tasks",
     description: "Use Folevi’s Meeting Notes template so the follow-ups you write become tasks with dates, owners and reminders, and show up in Today when they’re due.",
+    excerpt: "Write follow-ups as to-dos in the Meeting Notes template, give them dates, and they show up in Today when they’re due.",
     published: "2026-09-30",
-    updated: "2026-11-18",
+    updated: "2026-12-02",
     author: BLOG_AUTHOR,
     tags: ["Tasks", "Templates"],
     related: ["what-an-ai-credit-is", "how-offline-first-notes-work"],
+    thumbnail: thumb("art-30", 520, () => <MeetingPicture />),
     // convex/lib/templates.ts (meeting-notes), components/editor/EditorMenus.tsx (TaskDetails, ⌘⇧D),
     // components/views/HelpView.tsx (shortcuts), content/docs.tsx (task views).
     body: () => (
@@ -422,7 +420,7 @@ const POSTS: BlogPost[] = [
 
         <h2 id="dates">Give each follow-up a date</h2>
         <p>
-          Put the cursor on a to-do and press <Kbd>⌘⇧D</Kbd> (<Kbd>Ctrl</Kbd>+<Kbd>Shift</Kbd>+<Kbd>D</Kbd> on Windows and Linux) to open its task details. There you can set:
+          Put the cursor on a to-do and press <Kbd>⌘⇧D</Kbd> (<Kbd>Ctrl</Kbd>+<Kbd>Shift</Kbd>+<Kbd>D</Kbd> in a browser on Windows or Linux) to open its task details. There you can set:
         </p>
         <ul>
           <li>a due date, and a time if it has one,</li>
@@ -451,6 +449,9 @@ const POSTS: BlogPost[] = [
           </li>
           <li>The calendar shows dated tasks by day.</li>
         </ul>
+        <Shot art="art-41" motion="rise" label="Today, with a task due today, one overdue and one done.">
+          <TaskList tasks={[{ text: "Send the venue shortlist", due: "Today" }, { text: "Book the photographer", due: "Yesterday" }, { text: "Draft the invite list", done: true }]} />
+        </Shot>
         <p>
           A task in Today and the to-do in the meeting notes are the same thing, so ticking it off in one place ticks it off in the other. When you open last week’s notes, you can see which follow-ups got done.
         </p>
@@ -467,15 +468,18 @@ const POSTS: BlogPost[] = [
 
         <h2 id="ai">Let the AI find the action items</h2>
         <p>
-          If you took notes as paragraphs, Foli AI can pull out the follow-ups. Open the AI on the note and choose <strong>Find action items</strong>. It lists the follow-ups and decisions it finds as to-dos, which you can date like any other. This uses AI credits and isn’t available on Core. <Link href="/blog/what-an-ai-credit-is">What an AI credit is</Link> explains the cost.
+          If you took notes as paragraphs, Foli AI can pull out the follow-ups. Open the AI on the note and choose <strong>Find action items</strong>. It lists the follow-ups and decisions it finds as to-dos, which you can date like any other. This uses AI credits, or your own AI key. <Link href="/blog/what-an-ai-credit-is">What an AI credit is</Link> explains the cost.
         </p>
+        <Shot art="art-30" motion="rise">
+          <TodosPicture />
+        </Shot>
 
         <h2 id="own">Make it your own</h2>
         <p>
           If your team always adds the same sections, say a Risks heading or a line for the next meeting date, add them to one meeting page and choose Save as template from its ••• menu. It appears under Your templates, and new meetings start from it.
         </p>
         <p>
-          Two other built-in templates follow the same pattern. The <Link href="/template-gallery/one-on-one">1:1 template</Link> has a check-in, both people’s topics, feedback and action items. The <Link href="/template-gallery/standup">Daily Standup template</Link> has yesterday, today as to-dos, and blockers. More on tasks in <Link href="/features/tasks">tasks</Link> and <Link href="/docs/tasks-and-calendar">Tasks and calendar</Link>.
+          Two other built-in templates follow the same pattern. The <Link href="/template-gallery/one-on-one">1:1 template</Link> has a check-in, both people’s topics, feedback and action items. The <Link href="/template-gallery/standup">Daily Standup template</Link> has yesterday, today as to-dos, and blockers. More on tasks in <Link href="/features/tasks">tasks</Link> and <Link href="/help-center/tasks-and-calendar">Tasks and calendar</Link>.
         </p>
       </>
     ),
@@ -483,30 +487,36 @@ const POSTS: BlogPost[] = [
   {
     slug: "moving-your-notes-into-folevi",
     title: "Moving your notes into Folevi",
-    description: "Folevi imports Markdown and text files, folders and ZIPs, and exports pages as Markdown, HTML or PDF, or everything as a ZIP. Here is what comes across and how.",
+    description: "Folevi imports Markdown, Notion, Evernote, Word, HTML and CSV files, plus Apple Notes on the Mac. What comes across, how Markdown maps to blocks, how to export.",
+    excerpt: "What Folevi imports, how Markdown turns into blocks, what to check afterward, and how to take everything out again.",
     published: "2026-09-30",
-    updated: "2026-09-30",
+    updated: "2026-12-02",
     author: BLOG_AUTHOR,
     tags: ["Import", "Export"],
-    related: ["how-offline-first-notes-work", "meeting-notes-that-turn-into-tasks"],
+    related: ["switch-from-notion-evernote-apple-notes-obsidian", "how-offline-first-notes-work"],
+    thumbnail: thumb("art-09", 780, () => <FeaturePiece visual="export" art="art-09" />),
     // packages/editor-schema/src/markdown.ts (markdownToBlocks), components/doc/importBundle.ts,
-    // components/views/settings/DataSection.tsx (50 per batch, image types), convex/imports.ts.
+    // components/views/settings/DataSection.tsx (the formats and Apple Notes), convex/imports.ts.
     body: () => (
       <>
         <p>
-          Folevi imports Markdown and plain text. Most note apps can export Markdown, so the usual way across is to export from your old app as Markdown, then import the files into Folevi. This post covers what comes across, what doesn’t, and how to take everything out again.
+          Folevi imports Markdown and plain text, a Notion export, Evernote .enex files, Word documents, HTML and CSV, and on the Mac your Apple Notes library. This post covers what comes across, how Markdown turns into blocks, and how to take everything out again.
         </p>
 
         <h2 id="import">What Folevi imports</h2>
-        <p>In Settings → Import & export, choose any of these:</p>
+        <p>In Settings → Import & export, choose files or a whole folder:</p>
         <ul>
-          <li>Markdown files (.md or .markdown)</li>
-          <li>plain text files (.txt)</li>
-          <li>a ZIP of them</li>
-          <li>a whole folder</li>
+          <li>Markdown and text files (.md, .markdown, .txt), a folder of them or a ZIP. An Obsidian vault works this way.</li>
+          <li>A Notion export (Markdown & CSV, as a ZIP). Pages keep their nesting, and databases come in as tables.</li>
+          <li>Evernote .enex files. Each notebook becomes a folder.</li>
+          <li>Word documents (.docx), web pages (.html) and spreadsheets (.csv, as tables).</li>
+          <li>Apple Notes, in the Mac app: choose Import from Apple Notes.</li>
         </ul>
+        <Shot art="art-09" motion="list" label="Settings, Import and export: Choose files, Import a folder and Import from Apple Notes, with 3 imported pages listed as they arrive.">
+          <ImportPicture />
+        </Shot>
         <p>
-          Each file becomes a page in the space you’re in: your Personal or a workspace. If a Markdown file starts with front matter that has a title, Folevi uses it; otherwise the page takes the file name. Folevi imports up to 50 documents at a time, so a large export goes in in parts. The new pages land in Drafts, where you can file them into folders.
+          Each file becomes a page in the space you’re in: your Personal or a workspace. If a Markdown file starts with front matter that has a title, Folevi uses it; otherwise the page takes the file name. A folder or ZIP keeps its subfolders. <Link href="/blog/switch-from-notion-evernote-apple-notes-obsidian">Switching from Notion, Evernote, Apple Notes or Obsidian</Link> has the steps for each app.
         </p>
 
         <h2 id="blocks">How Markdown turns into blocks</h2>
@@ -544,15 +554,13 @@ const POSTS: BlogPost[] = [
 
         <h2 id="check">Check the result</h2>
         <p>
-          When the import finishes, Settings lists every file with a link to its new page, how many images were uploaded, and any warnings with the line they came from. A file that came in cleanly says “Imported without changes”. Open a few pages next to the originals and look at tables, nested lists and images first, since those are where formats differ most.
+          When the import finishes, Settings lists every file with a link to its new page and anything it couldn’t bring across. A file that came in cleanly says “Imported without changes”. Open a few pages next to the originals and look at tables, nested lists and images first, since those are where formats differ most.
         </p>
-        <p>
-          Imported pages start in Drafts. Select several at once and choose Move to folder to file them, then tag or dock the ones you use most. If your export has more than 50 documents, import it one folder at a time.
-        </p>
+        <p>Select several pages at once and choose Move to folder to file them, then tag the ones you use most.</p>
 
         <h2 id="from">Exporting from the app you use now</h2>
         <p>
-          Our comparison pages have the steps for each app, with links to its own help pages: <Link href="/compare/notion">Notion</Link> and <Link href="/compare/obsidian">Obsidian</Link>. Obsidian notes are already Markdown files. Evernote exports ENEX, which Folevi can’t read, so those notes need converting to Markdown first.
+          Our comparison pages cover the differences, with links to each app’s own help pages: <Link href="/compare/notion">Notion</Link>, <Link href="/compare/obsidian">Obsidian</Link> and the rest in <Link href="/compare">Folevi compared</Link>. Obsidian notes are already Markdown files, and Evernote’s .enex files import as they are.
         </p>
 
         <h2 id="export">Taking everything out again</h2>
@@ -568,7 +576,7 @@ const POSTS: BlogPost[] = [
           The export uses the same Markdown the import reads. To-dos keep their due dates, and callouts are written in the <code>&gt; [!NOTE]</code> form, so a page you export from Folevi and import again comes back with its tasks and callouts in place.
         </p>
         <p>
-          If you move to a smaller plan, your notes stay, and you can still export all of them. <Link href="/docs/import-and-export">Import and export</Link> in the docs has the reference, and <Link href="/features/import-and-export">import and export</Link> the overview.
+          If you move to a smaller plan, your notes stay, and you can still export all of them. <Link href="/help-center/import-and-export">Import and export</Link> in the Help Center has the reference, and <Link href="/features/import-and-export">import and export</Link> the overview.
         </p>
       </>
     ),
@@ -576,6 +584,8 @@ const POSTS: BlogPost[] = [
 ];
 
 /** Newest first; posts from the same day keep the order above. */
+const POSTS: BlogPost[] = [...APP_POSTS, ...PRIVACY_POSTS, ...AI_POSTS, ...SERVER_POSTS, ...SYNC_POSTS, ...WORK_POSTS, ...FIRST_POSTS];
+
 export const BLOG_POSTS: BlogPost[] = [...POSTS].sort((a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0));
 
 export const blogPath = (slug: string) => `/blog/${slug}`;

@@ -12,6 +12,7 @@ import type { WithoutSystemFields } from "convex/server";
 import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { fail } from "./errors";
+import { assertGuestMayInsert } from "./serverGuest";
 
 export type Scope = { kind: "personal"; profileId: Id<"profiles"> } | { kind: "workspace"; workspaceId: Id<"workspaces"> };
 export type PersonalScope = Extract<Scope, { kind: "personal" }>;
@@ -311,6 +312,8 @@ type ScopedInsert<T extends ScopedTable> = Omit<WithoutSystemFields<Doc<T>>, "wo
  * directly (tests/convex/static/invariants.test.ts enforces it).
  */
 export async function insertScoped<T extends ScopedTable>(ctx: MutationCtx, table: T, scope: Scope, value: ScopedInsert<T>): Promise<Id<T>> {
+  // Folevi Server: a guest has no library of their own (lib/serverGuest.ts). Nothing is read on Folevi Cloud.
+  await assertGuestMayInsert(ctx, table, scope);
   const row = { ...(value as Record<string, unknown>), ...scopeFields(scope) };
   delete (row as ScopedRow)[scope.kind === "personal" ? "workspaceId" : "ownerProfileId"];
   return await ctx.db.insert(table, row as unknown as WithoutSystemFields<Doc<T>>);

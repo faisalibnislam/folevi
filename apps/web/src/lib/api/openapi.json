@@ -4,7 +4,7 @@
     "title": "Folevi REST API",
     "version": "1.0.0",
     "description": "Read and add notes and tasks in Folevi from scripts and automation tools. Authenticate with a personal access token from Settings > Connected apps, sent as `Authorization: Bearer fvpat_...`. Every request runs as you, limited to the places and scopes you gave the token. Errors are always `{ \"error\": { \"code\", \"message\" } }`.",
-    "contact": { "name": "Folevi support", "email": "support@folevi.com", "url": "https://folevi.com/docs/rest-api" }
+    "contact": { "name": "Folevi support", "email": "support@folevi.com", "url": "https://folevi.com/help-center/rest-api" }
   },
   "servers": [{ "url": "https://app.folevi.com/api/v1" }],
   "security": [{ "personalAccessToken": [] }],

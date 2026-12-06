@@ -90,7 +90,7 @@ export async function postWebhook(url: string, secret: string, body: string, met
       signal: controller.signal,
       headers: {
         "content-type": "application/json",
-        "user-agent": "Folevi-Webhooks/1.0 (+https://folevi.com/docs/webhooks)",
+        "user-agent": "Folevi-Webhooks/1.0 (+https://folevi.com/help-center/webhooks)",
         "folevi-event-id": meta.eventId,
         "folevi-event-type": meta.type,
         "folevi-signature": await signature(secret, body, Math.floor(Date.now() / 1000)),

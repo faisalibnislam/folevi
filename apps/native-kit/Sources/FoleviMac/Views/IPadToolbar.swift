@@ -65,11 +65,16 @@ struct IPadToolbar: ToolbarContent {
         let items = model.route.isNote ? nil : model.cardItems[model.route.tabKey]
         // The tabs right after Back and Forward, as today's strip has them, as wide as the bar leaves them (a toolbar
         // sizes an item by what it holds, so the room is worked out here: a few tabs, then the strip scrolls).
+        let strip = stripWidth(items)
         ToolbarItem(placement: .topBarLeading) {
             WebTopBar(model: model, stripOnly: true)
-                .frame(width: stripWidth(items), height: 44)
+                .frame(width: strip, height: 44)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Tabs")
+                // A new identity when the strip's room changes: iOS lays its bar out again. At launch the strip was
+                // first sized for the whole window (the sidebar not in yet); iOS put every item in the bar's "…" and
+                // kept them there once the sidebar came, until the iPad turned (the owner, 2026-12-03).
+                .id(Int(strip / 16))
         }
         ForEach(items?.leading ?? []) { g in
             ToolbarItem(placement: .primaryAction) { IPadToolbarGroup(group: g) }

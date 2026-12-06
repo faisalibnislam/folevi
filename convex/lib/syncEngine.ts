@@ -41,6 +41,7 @@ import { emitWebhook } from "./webhooks";
 import { canReferenceSource, refreshSyncedSource } from "./synced";
 import { failE2ee } from "./e2ee/state";
 import { E2EE_LIMITS } from "./e2ee/validators";
+import { assertNotGuest } from "./serverGuest";
 import {
   NoteKeyVersions,
   SpaceRows,
@@ -873,6 +874,8 @@ export class SyncEngine {
     if (!scope) fail("not_found", "Workspace not found.");
     if (scope.kind === "personal") {
       if (scope.profileId !== this.profile._id) fail("forbidden", "You can't add pages here.");
+      // Folevi Server: a guest has no library of their own (lib/serverGuest.ts).
+      assertNotGuest(this.profile);
       return { scope, parent };
     }
     const workspace = await this.ctx.db.get(scope.workspaceId);

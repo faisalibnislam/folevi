@@ -3,11 +3,15 @@
 // Notifications (PushNotifications) start here, so one that launches the app is heard, and the page starts
 // loading here too (WebHost.prewarm()), before the window exists.
 import UIKit
+import FoleviCrashReporter
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         PhoneMetrics.mark("didFinishLaunching")
+        // Crash, error and hang reports (Sentry): only in a Release build with a DSN, and only while Settings > About >
+        // Send crash reports is on (FoleviCrashReporter). A TestFlight build reports as "testflight".
+        FoleviCrashReporter.start(app: "ios", environment: FoleviCrashReporter.environment(receiptURL: Bundle.main.appStoreReceiptURL))
         // Links from App Intents go to the page from here on (an intent can run before the window exists).
         PendingLink.handler = { url in Task { @MainActor in DeepLinkRouter.open(url) } }
         // Before launching finishes: a notification that opened the app (or a button pressed on one) arrives.

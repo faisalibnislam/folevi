@@ -1,11 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
+import { Check } from "lucide-react";
 import { COMPETITORS, FOLEVI_ROWS, TRIAL_LINE, checkedRange, comparePath, competitorBySlug, trademarkLine, type Competitor } from "@/components/marketing/content/compare";
 import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
 import { FaqSection, LinkCard, SignUpPanel } from "@/components/marketing/parts";
 import { JsonLd, pageMetadata } from "@/components/marketing/seo";
 import { SIGN_UP_URL, absoluteUrl, formatDay } from "@/components/marketing/site";
+import { SyncPlacesRow } from "@/components/marketing/SyncMarks";
+import { CompetitorLogo } from "@/components/marketing/CompetitorLogos";
+import { FoleviLogo } from "@/components/brand/FoleviMark";
 import { ButtonLink, Eyebrow, container, cx } from "@/components/marketing/ui";
 
 export const dynamicParams = false;
@@ -61,7 +65,7 @@ function CompareTable({ competitor }: { competitor: Competitor }) {
   const sourceNumbers = (ids: string[]) => {
     const numbers = ids.map(number).filter((x) => x > 0);
     return numbers.length ? (
-      <sup className="ml-0.5 whitespace-nowrap text-[11px] font-medium text-muted">
+      <sup className="mk-text-caption ml-0.5 whitespace-nowrap font-medium text-muted">
         <span className="sr-only"> Sources: </span>
         {numbers.join(", ")}
       </sup>
@@ -73,8 +77,8 @@ function CompareTable({ competitor }: { competitor: Competitor }) {
       <dl className="mk-card px-5 sm:hidden">
         {competitor.rows.map((row, i) => (
           <div key={row.key} className={cx("py-4", i > 0 && "border-t mk-hair")}>
-            <dt className="text-[16px] font-semibold text-(--color-heading)">{FOLEVI_ROWS[row.key].label}</dt>
-            <dd className="mt-2 grid gap-2.5 text-[15px] leading-relaxed">
+            <dt className="mk-text-h4">{FOLEVI_ROWS[row.key].label}</dt>
+            <dd className="mk-text-small mt-2 grid gap-2.5">
               <p>
                 <span className="mk-caps block">Folevi</span>
                 {FOLEVI_ROWS[row.key].value}
@@ -132,6 +136,24 @@ function CompareTableWide({ competitor, sourceNumbers }: { competitor: Competito
   );
 }
 
+/** One side of "Who should pick which": a short list, one reason per line. */
+function PickCard({ title, items, accent = false, children }: { title: string; items: string[]; accent?: boolean; children?: ReactNode }) {
+  return (
+    <div className={cx("rounded-panel border mk-hair p-6", accent ? "bg-[color-mix(in_oklab,var(--mk-violet)_9%,var(--color-surface))]" : "bg-(--color-surface)")}>
+      <h3 className="mk-text-h4">{title}</h3>
+      <ul className="mt-4 space-y-3">
+        {items.map((item) => (
+          <li key={item} className="mk-text-body flex gap-2.5">
+            <Check size={18} strokeWidth={1.25} aria-hidden="true" className="mt-1 flex-none text-(--mk-violet-strong)" />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+      {children}
+    </div>
+  );
+}
+
 /** A card of the comparison: the prose styles at a readable measure. */
 const proseCard = "mk-box mk-prose min-w-0 px-5 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12 [&>*]:max-w-[760px]";
 
@@ -142,9 +164,8 @@ export default async function ComparePage({ params }: Params) {
   const others = COMPETITORS.filter((x) => x.slug !== competitor.slug).slice(0, 3);
   const toc = [
     { id: "at-a-glance", label: "At a glance" },
-    { id: "different", label: "Where Folevi is different" },
-    { id: "suits-better", label: `Where ${competitor.name} may suit you better` },
-    { id: "switching", label: `Switching from ${competitor.name}` },
+    { id: "who-should-pick", label: "Who should pick which" },
+    { id: "switching", label: `Moving from ${competitor.name}` },
     { id: "faq-title", label: "Questions" },
     { id: "sources", label: "Sources" },
   ];
@@ -161,8 +182,14 @@ export default async function ComparePage({ params }: Params) {
           ]}
         >
           <Eyebrow>Compare</Eyebrow>
-          <h1 className="mk-display mt-4 max-w-[20ch] text-[40px] sm:text-[56px] lg:text-[64px]">{competitor.h1}</h1>
-          <p className="mk-lede mt-5 max-w-[62ch]">{competitor.intro}</p>
+          {/* The two logos side by side; the h1 below names both, so they are hidden from screen readers. */}
+          <div aria-hidden="true" className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <FoleviLogo height={30} title={null} className="flex-none text-(--color-heading)" />
+            <span className="mk-text-small text-muted">vs</span>
+            <CompetitorLogo slug={competitor.slug} height={28} decorative />
+          </div>
+          <h1 className="mk-text-h1 mt-4 max-w-[20ch]">{competitor.h1}</h1>
+          <p className="mk-text-lead mt-5 max-w-[62ch]">{competitor.intro}</p>
           <div className="mt-8 flex flex-wrap items-center gap-2.5">
             <ButtonLink href={SIGN_UP_URL} icon="arrow-right" size="lg">
               Try Folevi free
@@ -171,7 +198,7 @@ export default async function ComparePage({ params }: Params) {
               See pricing
             </ButtonLink>
           </div>
-          <p className="mt-4 text-[14px] text-muted">
+          <p className="mk-text-caption mt-4 text-muted">
             {competitor.name}’s details checked <CheckedDays competitor={competitor} />. Updated <time dateTime={competitor.updated}>{formatDay(competitor.updated)}</time>.
           </p>
         </HeaderCard>
@@ -184,7 +211,7 @@ export default async function ComparePage({ params }: Params) {
                 <li key={item.id}>
                   <a
                     href={`#${item.id}`}
-                    className="flex min-h-11 items-center rounded-chip px-2.5 py-1 text-[14px] leading-snug text-muted transition-colors duration-150 hover:bg-(--color-surface-sunken) hover:text-(--color-heading) max-xl:bg-(--color-surface-sunken) xl:-ml-px xl:min-h-8 xl:rounded-l-none xl:border-l xl:border-transparent xl:pl-3.5 xl:hover:border-(--color-heading)"
+                    className="flex min-h-11 items-center rounded-chip px-2.5 py-1 mk-text-small text-muted transition-colors duration-150 hover:bg-(--color-surface-sunken) hover:text-(--color-heading) max-xl:bg-(--color-surface-sunken) xl:-ml-px xl:min-h-8 xl:rounded-l-none xl:border-l xl:border-transparent xl:pl-3.5 xl:hover:border-(--color-heading)"
                   >
                     {item.label}
                   </a>
@@ -199,31 +226,23 @@ export default async function ComparePage({ params }: Params) {
               <CompareTable competitor={competitor} />
             </section>
 
-            <section aria-labelledby="different" className={proseCard}>
-              <h2 id="different">Where Folevi is different</h2>
-              {competitor.different.map((section) => (
-                <div key={section.title} className="[&>*+*]:mt-[1em]">
-                  <h3>{section.title}</h3>
-                  {section.body}
-                </div>
-              ))}
-            </section>
-
-            <section aria-labelledby="suits-better" className={proseCard}>
-              <h2 id="suits-better">Where {competitor.name} may suit you better</h2>
-              {competitor.suitsBetter.map((section) => (
-                <div key={section.title} className="[&>*+*]:mt-[1em]">
-                  <h3>{section.title}</h3>
-                  {section.body}
-                </div>
-              ))}
+            <section aria-labelledby="who-should-pick" className="mk-box min-w-0 px-5 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12">
+              <h2 id="who-should-pick" className="mk-text-h3">
+                Who should pick which
+              </h2>
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
+                <PickCard title="Pick Folevi if" items={competitor.pickFolevi} accent>
+                  <SyncPlacesRow size={18} className="mt-5" />
+                </PickCard>
+                <PickCard title={`Pick ${competitor.name} if`} items={competitor.pickThem} />
+              </div>
             </section>
 
             <section aria-labelledby="switching" className={proseCard}>
-              <h2 id="switching">Switching from {competitor.name}</h2>
+              <h2 id="switching">Moving from {competitor.name}</h2>
               {competitor.switching}
               <p>
-                The details are in <Link href="/docs/import-and-export">Import and export</Link>, and <Link href="/blog/moving-your-notes-into-folevi">moving your notes into Folevi</Link> explains what comes across.
+                Step by step, with every format Folevi reads: <Link href="/help-center/import-and-export">Import and export</Link> in the Help Center.
               </p>
             </section>
 
@@ -232,9 +251,9 @@ export default async function ComparePage({ params }: Params) {
             <section aria-labelledby="sources" className={proseCard}>
               <h2 id="sources">Sources</h2>
               <p>
-                {competitor.name}’s details come from its own website, checked <CheckedDays competitor={competitor} />. Each source below shows the day it was checked. Folevi’s come from our <Link href="/pricing">pricing</Link>, <Link href="/features">features</Link> and <Link href="/docs">docs</Link>.
+                {competitor.name}’s details come from its own website, checked <CheckedDays competitor={competitor} />. Each source below shows the day it was checked. Folevi’s come from our <Link href="/pricing">pricing</Link>, <Link href="/features">features</Link> and <Link href="/help-center">Help Center</Link>.
               </p>
-              <ol className="text-[15px]">
+              <ol className="mk-text-small">
                 {competitor.sources.map((s) => (
                   <li key={s.id} id={`source-${s.id}`}>
                     <a href={s.url} rel="noopener">
@@ -244,7 +263,7 @@ export default async function ComparePage({ params }: Params) {
                   </li>
                 ))}
               </ol>
-              <p className="text-[15px] text-muted">
+              <p className="mk-text-caption text-muted">
                 Prices and features of other products are from their public websites on the days shown and may have changed since. {trademarkLine(competitor.trademarks)} If something here is out of date, <Link href="/support">tell us</Link> and we’ll fix it.
               </p>
             </section>
@@ -252,7 +271,7 @@ export default async function ComparePage({ params }: Params) {
         </div>
 
         <Card aria-labelledby="more-title">
-          <h2 id="more-title" className="mk-h2">
+          <h2 id="more-title" className="mk-text-h2">
             More comparisons
           </h2>
           <ul className="mt-8 grid gap-4 md:grid-cols-3">
@@ -262,7 +281,7 @@ export default async function ComparePage({ params }: Params) {
               </li>
             ))}
           </ul>
-          <p className="mt-6 text-[15px] text-muted">
+          <p className="mk-text-small mt-6 text-muted">
             <Link href="/compare" className="mk-link">
               All comparisons
             </Link>

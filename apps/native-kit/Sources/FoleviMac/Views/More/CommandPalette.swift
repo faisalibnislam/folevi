@@ -167,6 +167,17 @@ public enum CommandPalette {
 /// system's type (13 pt rows, 11 pt section headings and details), the keyboard's row in the selection fill. Up and
 /// Down move, Return opens, Escape closes (the sheet's), a click opens.
 struct MacCommandPaletteView: View {
+    /// The results' most: 55% of the window on the Mac. On the iPad the sheet sits over the on-screen keyboard: at 55%
+    /// it rose over the tab bar and the keys cut its list off (the owner, 2026-12-03), so the list keeps to what's
+    /// left above the keys with the field and the sheet's margins.
+    @MainActor static func listMaxHeight(_ frame: FrameModel) -> CGFloat {
+        let window = FrameSheets.window(for: frame)?.contentView?.bounds.height ?? 820
+        #if os(iOS)
+        if MacLook.padWide { return min(window * 0.55, max(200, window * 0.34)) }
+        #endif
+        return window * 0.55
+    }
+
     @Bindable var model: PaletteModel
     let close: @MainActor () -> Void
     @FocusState private var fieldFocused: Bool
@@ -208,7 +219,7 @@ struct MacCommandPaletteView: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Results")
                 }
-                .frame(maxHeight: (FrameSheets.window(for: model.frame)?.contentView?.bounds.height ?? 820) * 0.55)
+                .frame(maxHeight: Self.listMaxHeight(model.frame))
                 .fixedSize(horizontal: false, vertical: true)
                 .onChange(of: model.active) { _, i in if items.indices.contains(i) { proxy.scrollTo(items[i].id) } }
             }

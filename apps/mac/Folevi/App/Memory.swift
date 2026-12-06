@@ -16,6 +16,8 @@ import WebKit
 @MainActor
 enum Memory {
     private static var source: DispatchSourceMemoryPressure?
+    nonisolated(unsafe) private static var lifecycleObservers: [NSObjectProtocol] = []
+    private static var idleTask: Task<Void, Never>?
     /// What the last relief did (Debug: `cmd memory`).
     private(set) static var lastRelief: [String: Any] = [:]
 
@@ -24,21 +26,50 @@ enum Memory {
         installEval()
         WebViewFactory.extraScripts.append("memory-probe")
         #endif
-        guard !Paths.testing, source == nil else { return }
-        let s = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
-        s.setEventHandler { [weak s] in
-            guard let event = s?.data else { return }
-            MainActor.assumeIsolated { Memory.relieve(critical: event.contains(.critical), why: "macOS") }
+        guard !Paths.testing else { return }
+        if source == nil {
+            let s = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+            s.setEventHandler { [weak s] in
+                guard let event = s?.data else { return }
+                MainActor.assumeIsolated { Memory.relieve(critical: event.contains(.critical), why: "macOS") }
+            }
+            s.activate()
+            source = s
         }
-        s.activate()
-        source = s
+        if lifecycleObservers.isEmpty {
+            let nc = NotificationCenter.default
+            lifecycleObservers.append(nc.addObserver(forName: NSApplication.didHideNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { scheduleIdleRelief(after: .seconds(5), why: "hidden", appHidden: true) }
+            })
+            lifecycleObservers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { scheduleIdleRelief(after: .seconds(45), why: "background", appHidden: false) }
+            })
+            for activeName in [NSApplication.didBecomeActiveNotification, NSApplication.didUnhideNotification] {
+                lifecycleObservers.append(nc.addObserver(forName: activeName, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated {
+                        idleTask?.cancel()
+                        idleTask = nil
+                    }
+                })
+            }
+        }
     }
 
-    /// Memory is short: everything the app can let go of goes (see the top of this file).
-    static func relieve(critical: Bool, why: String) {
-        let level = critical ? "critical" : "warning"
-        QuickAddPanel.shared.releaseNow()
-        let runners = BackgroundSync.shared.relieve()
+    static func shouldRelieveCardCovers(appHidden: Bool, visibleMainRoutesAreNotesOnly: Bool) -> Bool {
+        appHidden || visibleMainRoutesAreNotesOnly
+    }
+
+    private static func scheduleIdleRelief(after delay: Duration, why: String, appHidden: Bool) {
+        idleTask?.cancel()
+        idleTask = Task { @MainActor in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            idleTask = nil
+            relieveIdle(why: why, appHidden: appHidden)
+        }
+    }
+
+    private static func relieveWebViews(level: String) -> Int {
         var pages = 0
         for view in WindowManager.shared.allViews where view.loaded {
             pages += 1
@@ -48,13 +79,68 @@ enum Memory {
             if view.responds(to: clear) { view.perform(clear) }
         }
         Paths.dataStore.removeData(ofTypes: [WKWebsiteDataTypeMemoryCache], modifiedSince: .distantPast) {}
+        return pages
+    }
+
+    /// Proactive idle/background relief: trims caches and hidden runners without disturbing active visible views.
+    static func relieveIdle(why: String, appHidden: Bool) {
+        QuickAddPanel.shared.releaseNow()
+        let runners = BackgroundSync.shared.relieve()
+        let pages = relieveWebViews(level: "warning")
+        WebViewFactory.relieveTemplate()
+        BridgeBodies.shared.relieve(all: false)
+        URLCache.shared.removeAllCachedResponses()
+        WebLineLayout.shared.relieve()
+        CardPictures.shared.relieve()
+        if !WindowManager.shared.mains.contains(where: { $0.frame?.container.isInspectorShown == true }) {
+            EonCoverImageCache.shared.relieve()
+        }
+        let visibleMains = WindowManager.shared.mains.filter {
+            $0.window?.isVisible == true && $0.window?.isMiniaturized == false
+        }
+        let visibleMainRoutesAreNotesOnly = visibleMains.isEmpty || visibleMains.allSatisfy {
+            $0.frame?.model.route.isNote == true
+        }
+        if shouldRelieveCardCovers(appHidden: appHidden, visibleMainRoutesAreNotesOnly: visibleMainRoutesAreNotesOnly) {
+            CoverFiles.shared.relieve()
+        }
+        if appHidden || visibleMains.isEmpty {
+            TabPictureStore.relieveAll()
+            EonAvatarCache.shared.relieve()
+        }
+        lastRelief = ["level": "idle", "why": why, "at": Date().timeIntervalSince1970, "pages": pages, "runnersReleased": runners]
+    }
+
+    /// Memory is short: everything the app can let go of goes (see the top of this file).
+    static func relieve(critical: Bool, why: String) {
+        idleTask?.cancel()
+        idleTask = nil
+        let level = critical ? "critical" : "warning"
+        QuickAddPanel.shared.releaseNow()
+        let runners = BackgroundSync.shared.relieve()
+        let pages = relieveWebViews(level: level)
         // The native side's own caches (card covers decoded, card line breaks, cards' pictures): what shows asks
         // again.
         CoverFiles.shared.relieve()
         WebLineLayout.shared.relieve()
         CardPictures.shared.relieve()
+        // Release bridge template, static asset cache, expired bridge payloads, URLCache, avatar & cover caches, and floating UI.
+        WebViewFactory.relieveTemplate()
+        WebViewFactory.scheme.relieveCache()
+        BridgeBodies.shared.relieve(all: critical)
+        URLCache.shared.removeAllCachedResponses()
+        EonCoverImageCache.shared.relieve()
+        EonAvatarCache.shared.relieve()
+        EonAccountMenu.shared.close()
+        EonSyncPopover.shared.close()
+        EonNotificationsPopover.shared.relieve()
+        EonCommandPalette.shared.close(restoreFocus: false)
+        EonDialogs.close(restoreFocus: false)
         // The tabs' pages and pictures (Tab Overview, the strip's hover), every window's (memory, 2026-11-28).
         TabPictureStore.relieveAll()
+        for main in WindowManager.shared.mains {
+            main.frame?.container.chrome.tabRowsCache.relieve()
+        }
         lastRelief = ["level": level, "why": why, "at": Date().timeIntervalSince1970, "pages": pages, "runnersReleased": runners]
     }
 }

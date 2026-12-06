@@ -51,7 +51,7 @@ final class QuickAddPanel: NSObject, NSWindowDelegate {
     private var held: [NSEvent] = []
 
     /// How long its page stays after it closes (FOLEVI_QUICK_ADD_RELEASE seconds for test runs).
-    static let releaseAfter: TimeInterval = ProcessInfo.processInfo.environment["FOLEVI_QUICK_ADD_RELEASE"].flatMap(TimeInterval.init).map { max(1, $0) } ?? 600
+    static let releaseAfter: TimeInterval = ProcessInfo.processInfo.environment["FOLEVI_QUICK_ADD_RELEASE"].flatMap(TimeInterval.init).map { max(1, $0) } ?? 90
 
     /// The place Quick Add adds to: the one picked there last, or the open place.
     var place: String? {
@@ -137,37 +137,44 @@ final class QuickAddPanel: NSObject, NSWindowDelegate {
                 let q = QuickAddPanel.shared
                 guard q.view === view, !q.isShown else { return }
                 guard case .success(let free as Bool) = result, free else { return q.releaseLater() }
-                if let state = Chrome.states.index(forKey: ObjectIdentifier(view)) { Chrome.states.remove(at: state) }
+                Chrome.forget(view)
+                view.configuration.userContentController.removeScriptMessageHandler(forName: Self.focusMessage, contentWorld: .page)
                 view.load(URLRequest(url: URL(string: "about:blank")!))
                 view.removeFromSuperview()
                 q.view = nil
+                if let panel = q.panel {
+                    EonGlassPanel.replaceContent(NSView(frame: .zero), in: panel, cornerRadius: Self.radius)
+                }
             }
         }
     }
 
     /// The material follows the page's theme (Settings > Appearance), not only the Mac's.
     func setMaterialAppearance(_ appearance: NSAppearance?) {
+        panel?.appearance = appearance
         material?.appearance = appearance
     }
 
     /// The page's height (CSS px): the panel grows downwards, its top staying put.
     func size(height h: Double) {
         let next = min(Self.maxHeight, max(Self.minHeight, CGFloat(h) * (view?.pageZoom ?? 1))).rounded()
-        guard next != height || panel?.frame.height != next else { return }
+        let expectedOuterHeight = next + EonGlassPanel.shadowInset * 2
+        guard next != height || panel?.frame.height != expectedOuterHeight else { return }
         height = next
         guard let panel else { return }
-        var f = panel.frame
-        let top = f.maxY
-        f.size = NSSize(width: Self.width, height: next)
-        f.origin.y = top - next
-        panel.setFrame(f, display: true, animate: false)
-        panel.invalidateShadow()
+        let inset = EonGlassPanel.shadowInset
+        let currentCardTop = panel.frame.maxY - inset
+        let currentCardMinX = panel.frame.minX + inset
+        let cardFrame = NSRect(x: currentCardMinX, y: currentCardTop - next, width: Self.width, height: next)
+        panel.setFrame(EonGlassPanel.panelFrame(forCardFrame: cardFrame), display: true, animate: false)
     }
 
     // MARK: making it
 
     private func makePanel() -> QuickAddWindow {
-        let panel = QuickAddWindow(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: height), styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView], backing: .buffered, defer: false)
+        let initialCardSize = NSSize(width: Self.width, height: height)
+        let initialOuter = EonGlassPanel.panelFrame(forCardOrigin: .zero, cardSize: initialCardSize)
+        let panel = QuickAddWindow(contentRect: initialOuter, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
@@ -175,22 +182,18 @@ final class QuickAddPanel: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = false
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
         panel.animationBehavior = .utilityWindow
         panel.title = "Quick Add"
         panel.delegate = self
 
-        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: Self.width, height: height))
-        // A material that follows the appearance (light or dark, as the page's theme): .hudWindow is dark in both.
-        effect.material = .popover
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.maskImage = Self.roundedMask(radius: Self.radius)
-        effect.autoresizingMask = [.width, .height]
-        panel.contentView = effect
-        material = effect
+        EonGlassPanel.install(
+            content: NSView(frame: NSRect(origin: .zero, size: initialCardSize)),
+            in: panel,
+            cardSize: initialCardSize,
+            cornerRadius: Self.radius,
+            appearance: nil
+        )
+        material = nil
         self.panel = panel
 
         placesObserver = NotificationCenter.default.addObserver(forName: ShellPlaces.changed, object: nil, queue: .main) { _ in
@@ -207,18 +210,18 @@ final class QuickAddPanel: NSObject, NSWindowDelegate {
 
     /// The page of the Quick Add place, new (a place change makes a new view: its session and data are that place's).
     private func load() {
-        guard let panel, let content = panel.contentView else { return }
+        guard let panel, let cardView = EonGlassPanel.cardView(of: panel) else { return }
         let place = self.place
         let path = place.map { "/quick-add?place=\($0.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")" } ?? "/quick-add"
         let old = view
-        let next = WebViewFactory.make(place: place, role: .quickAdd, bootstrap: WindowManager.shared.bootstrapOf(place, .quickAdd), frame: content.bounds, window: { [weak panel] in panel })
-        next.autoresizingMask = [.width, .height]
-        next.wantsLayer = true
-        next.layer?.cornerRadius = Self.radius
-        next.layer?.masksToBounds = true
-        old?.load(URLRequest(url: URL(string: "about:blank")!))
-        old?.removeFromSuperview()
-        content.addSubview(next)
+        let next = WebViewFactory.make(place: place, role: .quickAdd, bootstrap: WindowManager.shared.bootstrapOf(place, .quickAdd), frame: cardView.bounds, window: { [weak panel] in panel })
+        if let old {
+            Chrome.forget(old)
+            old.configuration.userContentController.removeScriptMessageHandler(forName: Self.focusMessage, contentWorld: .page)
+            old.load(URLRequest(url: URL(string: "about:blank")!))
+            old.removeFromSuperview()
+        }
+        EonGlassPanel.replaceContent(next, in: panel, cornerRadius: Self.radius)
         view = next
         ready = false
         held = []
@@ -281,7 +284,8 @@ final class QuickAddPanel: NSObject, NSWindowDelegate {
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens.first
         guard let area = screen?.visibleFrame else { return }
         let top = area.maxY - area.height * 0.28
-        panel.setFrame(NSRect(x: (area.midX - Self.width / 2).rounded(), y: (top - height).rounded(), width: Self.width, height: height), display: false)
+        let cardFrame = NSRect(x: (area.midX - Self.width / 2).rounded(), y: (top - height).rounded(), width: Self.width, height: height)
+        panel.setFrame(EonGlassPanel.panelFrame(forCardFrame: cardFrame), display: false)
     }
 
     /// A 9-slice rounded rectangle for the material's corners.

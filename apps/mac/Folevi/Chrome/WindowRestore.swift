@@ -4,6 +4,7 @@
 // hides it instead, so its page keeps syncing and Quick Add and the menu bar icon keep working; the Dock icon or
 // ⌘N brings it back.
 import AppKit
+import FoleviMac
 
 @MainActor
 enum WindowRestore {
@@ -12,6 +13,8 @@ enum WindowRestore {
         var frame: [Double]
         var path: String
         var hidden: Bool?
+        /// Native tab strip state for this window.
+        var tabs: TabsModel.Saved?
     }
 
     struct Saves: Codable, Equatable {
@@ -50,20 +53,30 @@ enum WindowRestore {
         return keep.compactMap { c in
             guard let w = c.window else { return nil }
             let f = w.styleMask.contains(.fullScreen) ? (lastFrames[ObjectIdentifier(w)] ?? w.frame) : w.frame
-            return Saved(frame: [f.origin.x, f.origin.y, f.width, f.height], path: c.restorePath, hidden: visible.isEmpty ? true : nil)
+            return Saved(frame: [f.origin.x, f.origin.y, f.width, f.height], path: c.restorePath, hidden: visible.isEmpty ? true : nil, tabs: c.frame?.model.tabs.saved)
         }
     }
 
     /// Frames before full screen (a window saved in full screen comes back at its normal size).
     private static var lastFrames: [ObjectIdentifier: NSRect] = [:]
+    private static let ioQueue = DispatchQueue(label: "com.folevi.mac.windowRestore", qos: .utility)
 
-    static func save() {
+    static func save(synchronous: Bool = false) {
         pending?.cancel()
         pending = nil
         guard !restoring else { return }
         let saves = Saves(windows: snapshot())
-        guard !saves.windows.isEmpty, let data = try? JSONEncoder().encode(saves) else { return }
-        try? data.write(to: file, options: .atomic)
+        guard !saves.windows.isEmpty else { return }
+        let target = file
+        if synchronous {
+            guard let data = try? JSONEncoder().encode(saves) else { return }
+            try? data.write(to: target, options: .atomic)
+        } else {
+            ioQueue.async {
+                guard let data = try? JSONEncoder().encode(saves) else { return }
+                try? data.write(to: target, options: .atomic)
+            }
+        }
     }
 
     private static var pending: DispatchWorkItem?
@@ -83,6 +96,7 @@ enum WindowRestore {
             nc.addObserver(forName: name, object: nil, queue: .main) { n in
                 MainActor.assumeIsolated {
                     guard let w = n.object as? NSWindow, WindowManager.shared.mains.contains(where: { $0.window === w }) else { return }
+                    if n.name == NSWindow.didResizeNotification, w.inLiveResize { return }
                     if !w.styleMask.contains(.fullScreen) { WindowRestore.lastFrames[ObjectIdentifier(w)] = w.frame }
                     WindowRestore.changed()
                 }
@@ -92,18 +106,16 @@ enum WindowRestore {
             MainActor.assumeIsolated {
                 guard let w = n.object as? NSWindow else { return }
                 WindowRestore.lastFrames.removeValue(forKey: ObjectIdentifier(w))
-                TitleBar.spots.removeValue(forKey: ObjectIdentifier(w))
+                TitleBar.forgetWindow(w)
                 for view in WindowManager.shared.allViews where view.window === w {
-                    Chrome.states.removeValue(forKey: ObjectIdentifier(view))
-                    TitleBar.forget(view)
-                    TextMenu.forget(view)
+                    Chrome.forget(view)
                 }
                 // After WindowManager forgot it.
                 DispatchQueue.main.async { WindowRestore.changed() }
             }
         }
         nc.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { WindowRestore.save() }
+            MainActor.assumeIsolated { WindowRestore.save(synchronous: true) }
         }
     }
 
@@ -121,6 +133,7 @@ enum WindowRestore {
                 w.setContentSize(NSSize(width: 920, height: 640))
                 w.center()
             }
+            FloatingNotes.restore()
             return
         }
         restoring = true
@@ -130,11 +143,12 @@ enum WindowRestore {
         }
         for s in saved.reversed() {
             // (A window saved by the native-frame app, 1.5.64, kept a route of its frame's: Home instead.)
-            let controller = WindowManager.shared.openMain(path: s.path.hasPrefix("/native") ? "/" : s.path)
+            let controller = WindowManager.shared.openMain(path: s.path.hasPrefix("/native") ? "/" : s.path, tabs: s.tabs)
             guard let w = controller.window else { continue }
             w.setFrame(onScreen(NSRect(x: s.frame[0], y: s.frame[1], width: s.frame[2], height: s.frame[3])), display: false)
             lastFrames[ObjectIdentifier(w)] = w.frame
         }
+        FloatingNotes.restore()
     }
 
     /// A frame moved onto the nearest screen when its screen is gone (or it's mostly off every screen).

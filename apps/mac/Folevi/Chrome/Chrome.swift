@@ -143,6 +143,15 @@ enum Chrome {
         MainMenu.shared.viewLoaded(view)
     }
 
+    static func forget(_ view: FoleviWebView) {
+        let id = ObjectIdentifier(view)
+        states.removeValue(forKey: id)
+        afterLoad.removeValue(forKey: id)
+        MainMenu.shared.forget(view)
+        TitleBar.forget(view)
+        TextMenu.forget(view)
+    }
+
     /// The key main window's view; while Folevi isn't the active app (the Dock menu, the menu bar icon, a script),
     /// the front main window's if one is showing; nil otherwise (Settings or Quick Add is key, or no window).
     static var keyMainView: FoleviWebView? {

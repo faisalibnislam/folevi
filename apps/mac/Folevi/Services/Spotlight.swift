@@ -67,7 +67,7 @@ final class Spotlight {
         }
     }
 
-    static let domain = "com.folevi.notes"
+    nonisolated static let domain = "com.folevi.notes"
 
     /// What an entry is made of. Raise it when `item(_:place:)` changes: every note is then indexed again at launch.
     /// 2: no empty keyword for a note without a folder.
@@ -109,8 +109,10 @@ final class Spotlight {
         }
         AppDelegate.beforeFirstWindow.append {
             await Spotlight.shared.reindexIfChanged()
-            await Spotlight.shared.prune()
             return true
+        }
+        AppDelegate.whenLaunched {
+            Task { await Spotlight.shared.prune() }
         }
     }
 

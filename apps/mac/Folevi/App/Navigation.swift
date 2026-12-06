@@ -44,6 +44,11 @@ final class Navigation: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard let view = webView as? FoleviWebView else { return }
+        NativeFrame.pageEvent(view, .reloading)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let view = webView as? FoleviWebView, !view.loaded, Links.isAppUrl(webView.url ?? URL(fileURLWithPath: "/")) else { return }
         view.loaded = true
@@ -70,7 +75,8 @@ final class Navigation: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        // The page's process ended (memory pressure, a crash): it starts again where it was.
+        // The page's process ended (memory pressure, a crash): notify the native engine client and reload.
+        if let view = webView as? FoleviWebView { NativeFrame.pageEvent(view, .terminated) }
         webView.reload()
     }
 

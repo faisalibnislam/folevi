@@ -102,7 +102,7 @@ enum Sharing {
 
     /// File > Share's items for a view: the services that take a note (a Markdown file, and its link).
     static func menuItems(for view: FoleviWebView) -> [NSMenuItem] {
-        guard let target = targets[ObjectIdentifier(view)] else { return [] }
+        guard NativeFrame.showsNote(view), let target = targets[ObjectIdentifier(view)] else { return [] }
         let sample = FileManager.default.temporaryDirectory.appendingPathComponent("Folevi share sample.md")
         if !FileManager.default.fileExists(atPath: sample.path) { try? Data("Folevi".utf8).write(to: sample) }
         let services = NSSharingService.sharingServices(forItems: [sample] + (target.url.map { [$0] } ?? []))
@@ -176,9 +176,9 @@ enum Sharing {
         picker.show(relativeTo: anchorRect(nil, in: view), of: view, preferredEdge: .minY)
     }
 
-    /// File > Print: the page prints its open note in the note's print layout (the PDF export's clean page);
-    /// a page that has no note open, or doesn't answer, prints as it is.
+    /// File > Print: the page prints its open note in the note's print layout (the PDF export's clean page).
     static func printNote(_ view: FoleviWebView) async {
+        guard NativeFrame.showsNote(view) else { return }
         let answer = await Capabilities.ask(["type": "print"], to: view, timeout: 20)
         if answer?["handled"] as? Bool != true { Printing.printPage(view) }
     }

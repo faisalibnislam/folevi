@@ -102,28 +102,28 @@ enum Paths {
 
     /// The built-in interface (the shell export): FOLEVI_SHELL_DIR (see `redirectable`), else the app's
     /// Resources/web, else (Debug builds) the development copy in apps/mac/web.
-    static var shellRoot: URL {
+    static let shellRoot: URL = {
         if let raw = redirect("FOLEVI_SHELL_DIR") { return URL(fileURLWithPath: (raw as NSString).expandingTildeInPath, isDirectory: true).standardizedFileURL }
         if let res = Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true), FileManager.default.fileExists(atPath: res.appendingPathComponent("index.html").path) { return res }
         if isDebug, let dev = Bundle.main.object(forInfoDictionaryKey: "FoleviDevShellDir") as? String, !dev.isEmpty {
             return URL(fileURLWithPath: dev, isDirectory: true).standardizedFileURL
         }
         return Bundle.main.resourceURL?.appendingPathComponent("web", isDirectory: true) ?? URL(fileURLWithPath: "/nonexistent")
-    }
+    }()
 
     /// What the built-in interface was built for (shell/build.json: target, siteUrl, convexUrl, dbVersion...).
-    static var shellBuild: [String: Any]? {
+    static let shellBuild: [String: Any]? = {
         guard let data = try? Data(contentsOf: shellRoot.appendingPathComponent("shell/build.json")) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    }
+    }()
 
     /// Folevi's website: sign-in, the page's /api/auth requests and links. FOLEVI_URL (see `redirectable`), else the
     /// site the built-in interface was built for (a development export names the dev site), else app.folevi.com.
-    static var serviceURL: URL {
+    static let serviceURL: URL = {
         if let raw = redirect("FOLEVI_URL"), let url = URL(string: raw), url.scheme == "http" || url.scheme == "https" { return url }
         if let raw = shellBuild?["siteUrl"] as? String, let url = URL(string: raw), url.scheme == "http" || url.scheme == "https" { return url }
         return URL(string: "https://app.folevi.com")!
-    }
+    }()
 
     /// More origins signed-in pages may connect to (FOLEVI_SHELL_CONNECT, e.g. a local Convex backend; see
     /// `redirectable`).

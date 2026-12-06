@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // one that's saved and kept. Before any web view is made (WebKit reads it once). Correcting spelling
         // automatically is left as it was: the Mac's own Keyboard setting until the menu says otherwise.
         UserDefaults.standard.register(defaults: ["WebContinuousSpellCheckingEnabled": true])
+        EonFonts.install()
         let app = NSApplication.shared
         // The test host never comes to the front (no Dock icon, no menu bar, no focus taken from whoever is
         // working on this Mac while `xcodebuild test` runs).
@@ -69,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        URLCache.shared = URLCache(memoryCapacity: 2 * 1024 * 1024, diskCapacity: 20 * 1024 * 1024)
         // Native text drawn as the web draws it (no font smoothing), before any window shows text
         // (docs/MAC_REBUILD_PLAN.md section 3; the screenshot diffs check it).
         WebFont.useWebTextRendering()
@@ -77,8 +79,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURL(_:reply:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
         // Decision M4: Folevi keeps its own tab strip, so the system's window tabs are off.
         NSWindow.allowsAutomaticWindowTabbing = false
-        // The Mac chrome (WM2): menus, title bar, windows, Quick Add, menu bar icon, Dock, Settings, notifications.
+        // Native macOS chrome and frame (AppKit + SwiftUI + Liquid Glass), keeping only the Tiptap note editor in WebKit.
         if !Paths.testing { Chrome.install() }
+        NativeFrame.install()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

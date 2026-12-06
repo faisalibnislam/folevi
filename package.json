@@ -36,7 +36,7 @@
     "@folevi/email": "workspace:*",
     "@folevi/local-store": "workspace:*",
     "better-auth": "1.6.33",
-    "convex": "1.46.0",
+    "convex": "1.51.1",
     "fflate": "0.8.3",
     "openai": "7.64.0",
     "ts-fsrs": "5.4.2",

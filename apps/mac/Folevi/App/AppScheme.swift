@@ -63,7 +63,8 @@ struct AppResponse {
 }
 
 /// Bodies of bridge calls too big for a message, and answers too big for a reply: each is taken once.
-/// Enforces a strict total byte budget (64 MB) and 120-second TTL so abandoned payloads never leak RAM.
+/// Held under a total byte budget (96 MB, room for one body of the largest size plus others) and a 60-second
+/// TTL, so abandoned payloads never keep memory for long.
 final class BridgeBodies {
     static let shared = BridgeBodies()
     private struct Entry {
@@ -77,7 +78,8 @@ final class BridgeBodies {
     /// Above this, a call's options or an answer go through app://folevi/_bridge/<id> (mac-bridge.js has the same).
     static let limit = 256 * 1024
     static let maxBody = 64 * 1024 * 1024
-    static let maxTotalBytes = 32 * 1024 * 1024
+    /// Above `maxBody`, so one large call never pushes out every other waiting body.
+    static let maxTotalBytes = 96 * 1024 * 1024
     static let ttl: TimeInterval = 60
     private static let idPattern = #"^[A-Za-z0-9_-]{8,64}$"#
 
@@ -203,7 +205,6 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
     private let work = DispatchQueue(label: "com.folevi.mac.app-scheme", qos: .userInitiated, attributes: .concurrent)
     private var stopped = Set<ObjectIdentifier>()
     private let lock = NSLock()
-    func relieveCache() {}
 
     init(root: URL, serviceOrigin: String, extraConnect: [String] = [], bodies: BridgeBodies = .shared) {
         self.root = root.standardizedFileURL.resolvingSymlinksInPath()

@@ -30,7 +30,6 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
   configs:
     Debug:
-      SWIFT_OPTIMIZATION_LEVEL: "-O"
       ENABLE_TESTABILITY: YES
 targets:
   Folevi:
@@ -114,8 +113,6 @@ targets:
         product: FoleviScreens
       - package: FoleviKit
         product: FoleviMac
-      - package: FoleviKit
-        product: FoleviEngineDemo
       # The menu bar note (Chrome/MenuBarNoteHost.swift).
       - package: FoleviKit
         product: FoleviMenuBarNote

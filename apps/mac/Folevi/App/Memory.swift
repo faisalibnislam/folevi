@@ -126,7 +126,6 @@ enum Memory {
         CardPictures.shared.relieve()
         // Release bridge template, static asset cache, expired bridge payloads, URLCache, avatar & cover caches, and floating UI.
         WebViewFactory.relieveTemplate()
-        WebViewFactory.scheme.relieveCache()
         BridgeBodies.shared.relieve(all: critical)
         URLCache.shared.removeAllCachedResponses()
         EonCoverImageCache.shared.relieve()

@@ -24,7 +24,7 @@ Folevi for Mac runs a hybrid architecture built for macOS 26 (Tahoe) on top of `
    - The WebView runs the IndexedDB/Convex sync engine and draws only the Tiptap note editor canvas when a note is open (`route.isNote`). Home, Folders, Tasks, Calendar, Bookmarks, Drafts, Shared with Me, Vault, Changes, Templates, Search, and Sidebar render natively via `FoleviScreens` / `FoleviMac` / `Frame/`.
 
 3. **Demo Mode and Web-Frame Escape Hatch:**
-   - `FOLEVI_FRAME_DEMO=1` (Debug builds only): runs `FrameController` and `FloatingNotes` against `DemoEngine` from `FoleviEngineDemo` with no live account or web export required.
+   - `FOLEVI_FRAME_DEMO=1` (Debug builds only): runs `FrameController` and `FloatingNotes` against `DemoEngine` from `FoleviEngineDemo` with no live account or web export required. `FoleviMac` depends on `FoleviEngineDemo` in `apps/native-kit/Package.swift`, so the demo engine's code ships inside the app either way; the app target doesn't link it on its own.
    - `FOLEVI_WEB_FRAME=1` (or defaults key `folevi.webFrame`): falls back to the legacy full-page web frame (`MainWindowController.install(view)`).
 
 ---
@@ -58,7 +58,7 @@ Folevi for Mac runs a hybrid architecture built for macOS 26 (Tahoe) on top of `
 ### `apps/mac/Folevi/App/`, `Bridge/`, `Debug/`, `Services/`
 - `AppDelegate.swift`: Calls `EonFonts.install()`, configures `URLCache.shared` (2 MB memory / 20 MB disk), installs `NativeFrame.install()`, and preserves `MigrationFlow.runAtLaunch()` and `aboutPanelOptions`.
 - `Paths.swift`: Preserves all Folevi bundle IDs, folders, Keychain prefixes, and URL schemes; caches `shellRoot`, `shellBuild`, and `serviceURL` as `static let`.
-- `AppScheme.swift`: Adds `BridgeBodies` `32 MB` total byte cap and `60 s` TTL, off-main-thread body stream draining, `public, max-age=31536000, immutable` headers for `/covers/` and `/fonts/`, and inline 64-char hex validation in `libraryFile`.
+- `AppScheme.swift`: Adds `BridgeBodies` `96 MB` total byte budget (above the `64 MB` single-body limit, so one large call never pushes out the others) and `60 s` TTL, off-main-thread body stream draining, `public, max-age=31536000, immutable` headers for `/covers/` and `/fonts/`, and inline 64-char hex validation in `libraryFile`.
 - `MainWindowController.swift`: Installs `FrameController` + `EonModalFixer` + `TitleBar.adoptNative`, preserves `window.title = "Folevi"` and `"FoleviMain"` autosave, and rebuilds tabs across place switches.
 - `Memory.swift`: Adds `relieveIdle(why:appHidden:)` (fires 5 s after hide or 45 s after resign active), `shouldRelieveCardCovers`, and full native cache/popover cleanup in `relieve(critical:why:)`.
 - `Navigation.swift`, `WindowManager.swift`, `WebViewFactory.swift`: Lifecycle events (`reloading`, `terminated`), `openMain(path:tabs:)`, native editor undo/redo (`FrameCommands.pageKeyboard`), and `EonFonts.webFontRestoreScript()`.
@@ -92,8 +92,10 @@ Do **not** change these identifiers:
    - `EonWindowRootViewController.removeLegacyTabOverviewHost` strips `FoleviMac`'s legacy `TabOverviewHost` so only one overview exists.
 4. **Liquid Glass Borderless Panels (`EonGlassPanel.swift`):**
    - Always use `EonGlassPanel` (`48` pt `shadowInset`, `panel.hasShadow = false`) for floating Liquid Glass panels (`EonCommandPalette`, `EonAccountMenu`, `EonNotificationsPopover`, `EonSyncPopover`, `EonDialogs`, `QuickAddPanel`). Enabling `panel.hasShadow = true` on borderless glass panels causes rectangular corner artifacts on macOS 26.
-5. **Debug `SWIFT_OPTIMIZATION_LEVEL: -O` (`apps/mac/project.yml`):**
-   - Enabled in `Debug` alongside `ENABLE_TESTABILITY: YES` so SwiftUI frame/layout code runs smoothly during development while still supporting `@testable import Folevi` in `FoleviTests`.
+5. **Debug builds stay unoptimized (`apps/mac/project.yml`):**
+   - Debug keeps Xcode's default `-Onone` so the debugger can show variables; `ENABLE_TESTABILITY: YES` keeps `@testable import Folevi` working in `FoleviTests`. Judge frame and layout speed in a Release build.
+6. **Fonts (`EonFonts.swift`):**
+   - `EonFonts.install()` swaps AppKit's system-font calls for Instrument Sans app-wide (menus, alerts, tooltips, Sparkle's window included). `monospacedDigitSystemFont` returns Instrument Sans with tabular figures (`nsSansTabular`), so counts and timers keep their width; `EonTests` checks every digit is the same width.
 
 ---
 

@@ -128,6 +128,21 @@ public enum EonFonts {
         cachedFont(familyTag: 3, size: size, weight: weight) { WebFont.ctFont(.mono, size: $0, weight: $1) }
     }
 
+    /// Instrument Sans with equal-width (tabular) digits, for what asks for monospacedDigitSystemFont: counts,
+    /// timers and columns of numbers keep their width as the digits change.
+    public static func nsSansTabular(size: CGFloat, weight: CGFloat = 400) -> NSFont {
+        cachedFont(familyTag: 4, size: size, weight: weight) { size, weight in
+            let base = WebFont.ctFont(.sans, size: size, weight: weight) as NSFont
+            let tabular = base.fontDescriptor.addingAttributes([
+                .featureSettings: [[
+                    NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
+                    NSFontDescriptor.FeatureKey.selectorIdentifier: kMonospacedNumbersSelector,
+                ]],
+            ])
+            return (NSFont(descriptor: tabular, size: size) ?? base) as CTFont
+        }
+    }
+
     private nonisolated(unsafe) static var installed = false
 
     /// Registers Folevi's bundled web fonts and redirects AppKit's system font factories to Instrument Sans
@@ -182,7 +197,7 @@ private extension NSFont {
     }
 
     @objc class func eon_monospacedDigitSystemFont(ofSize fontSize: CGFloat, weight: NSFont.Weight) -> NSFont {
-        EonFonts.nsSans(size: fontSize > 0 ? fontSize : 13, weight: EonFonts.cssWeight(for: weight))
+        EonFonts.nsSansTabular(size: fontSize > 0 ? fontSize : 13, weight: EonFonts.cssWeight(for: weight))
     }
 
     @objc class func eon_menuFont(ofSize fontSize: CGFloat) -> NSFont {

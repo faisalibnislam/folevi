@@ -225,14 +225,34 @@ final class EonTests: XCTestCase {
     func testBridgeBodiesEnforcesByteBudgetAndRelief() {
         let store = BridgeBodies()
         let chunk = Data(repeating: 0xAB, count: 16 * 1024 * 1024) // 16 MB
-        for i in 0..<6 {
+        for i in 0..<8 {
             XCTAssertTrue(store.putCall("testcall000\(i)", chunk))
         }
-        // 6 x 16 MB = 96 MB inserted, must never exceed 64 MB budget!
+        // 8 x 16 MB = 128 MB inserted: the oldest go, and the total never passes the budget.
         XCTAssertLessThanOrEqual(store.currentBytes, BridgeBodies.maxTotalBytes)
-        XCTAssertGreaterThan(store.currentBytes, 0)
+        XCTAssertNil(store.takeCall("testcall0000"))
+        XCTAssertNotNil(store.takeCall("testcall0007"))
         store.relieve(all: true)
         XCTAssertEqual(store.currentBytes, 0)
+    }
+
+    func testBridgeBodiesKeepsAWaitingBodyWhenALargeOneArrives() {
+        // The budget holds a body of the largest size plus others, so one big call doesn't push out the rest.
+        XCTAssertGreaterThan(BridgeBodies.maxTotalBytes, BridgeBodies.maxBody)
+        let store = BridgeBodies()
+        XCTAssertTrue(store.putCall("waitingcall1", Data(repeating: 1, count: 16 * 1024 * 1024)))
+        XCTAssertTrue(store.putCall("largecall001", Data(repeating: 2, count: 60 * 1024 * 1024)))
+        XCTAssertNotNil(store.takeCall("waitingcall1"))
+        XCTAssertNotNil(store.takeCall("largecall001"))
+    }
+
+    @MainActor func testMonospacedDigitSystemFontKeepsDigitsEqualWidth() {
+        EonFonts.install()
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        let widths = "0123456789".map { ch in
+            (String(ch) as NSString).size(withAttributes: [.font: font]).width
+        }
+        XCTAssertEqual(widths.max()! - widths.min()!, 0, accuracy: 0.01, "digits \(widths)")
     }
 
     func testLayoutGeometryStressAcrossExtremeWindowSizes() {

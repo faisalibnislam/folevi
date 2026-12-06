@@ -9,7 +9,8 @@ onlyBuiltDependencies:
 overrides:
   lodash-es: ">=4.18.0"
   # Security fixes for packages that come in through other packages (docs/SECURITY_PLAN.md P0.1).
-  dompurify: ">=3.4.17"
+  # GHSA-hrxw-jjj6-2g2j (high, 2026-12-06): SAFE_FOR_TEMPLATES bypass; dompurify comes in through mermaid.
+  dompurify: ">=3.5.0"
   sharp: ">=0.35.5"
   zod: ">=4.6.6"
   undici: ">=8.12.2"

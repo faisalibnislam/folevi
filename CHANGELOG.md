@@ -4,6 +4,24 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.11.93: Big update
+
+Released 2026-12-12 14:45:32+06:00 (build 126, tag v1.11.93)
+
+Adds the 3-pane Columns layout for Mac, closes Web and Mac feature parity gaps, and redesigns Floating Notes with a full-bleed Liquid Glass top bar.
+
+### Added
+
+- 3-pane Columns layout on Mac (sidebar, date-grouped note list column, and note editor) with sidebar popover switch, View menu toggle, and Settings > Appearance > Note lists preference.
+- Full Note Inspector modes on Mac: Related (backlinks, outgoing links, graph), Write (style and format controls), Ask (Foli AI), Study (flashcards), and Info.
+- Float This Note action across the note menu, note card context menus, and Command Palette.
+
+### Improved
+
+- Floating Notes now use a full-bleed window with a translucent Liquid Glass top bar integrating traffic lights, title, and pin control directly over the note surface.
+- Mac Home screen now shows live Shared with Me, Templates, and Pinned sections; Tasks groups items by Overdue, Today, Upcoming, No due date, and Completed.
+- Sidebar and account menu parity with the web app, including Inbox routing, workspace invites, and Sync status popover.
+
 ## Version 1.10.93: Big update
 
 Released 2026-12-06 09:39:11+06:00 (build 125, tag v1.10.93)

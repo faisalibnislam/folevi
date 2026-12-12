@@ -86,6 +86,7 @@ private final class EonSidebarDropState {
 @MainActor
 struct EonSidebarView: View {
     @Bindable var model: FrameModel
+    let chrome: EonChromeState
     let onOpenAccount: @MainActor (NSView?) -> Void
 
     @State private var scrollDivider = EonScrollDividerState()
@@ -109,12 +110,12 @@ struct EonSidebarView: View {
 
             EonScrollHairline(state: scrollDivider)
 
-            if let noteId = model.route.noteId, model.noteToolsShown {
+            if let noteId = model.route.noteId, model.noteToolsShown, !chrome.isColumnActive {
                 EonNoteToolsSidebar(model: model, noteId: noteId, scrollDivider: scrollDivider)
                     .id(noteId)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
-                EonSidebarMainList(model: model, scrollDivider: scrollDivider)
+                EonSidebarMainList(model: model, chrome: chrome, scrollDivider: scrollDivider)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -128,6 +129,7 @@ struct EonSidebarView: View {
 @MainActor
 private struct EonSidebarMainList: View {
     let model: FrameModel
+    let chrome: EonChromeState
     let scrollDivider: EonScrollDividerState
 
     @State private var dropState = EonSidebarDropState()
@@ -136,13 +138,14 @@ private struct EonSidebarMainList: View {
     private static let trashTarget = "__trash__"
 
     var body: some View {
+        let activeKey = chrome.activeColumnList?.route.tabKey ?? model.route.tabKey
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
-                EonDestinationsSection(model: model, dropState: dropState)
-                EonFoldersSection(model: model, dropState: dropState)
-                EonTagsSection(model: model)
+                EonDestinationsSection(model: model, chrome: chrome, dropState: dropState)
+                EonFoldersSection(model: model, chrome: chrome, dropState: dropState)
+                EonTagsSection(model: model, chrome: chrome)
                 VStack(alignment: .leading, spacing: 0) {
-                    EonSidebarNavRow(model: model, route: .notes(.archive), symbol: "archivebox", title: "Archive")
+                    EonSidebarNavRow(model: model, activeTabKey: activeKey, route: .notes(.archive), symbol: "archivebox", title: "Archive")
                         .overlay { EonSidebarDropRing(targetId: Self.archiveTarget, dropState: dropState) }
                         .onDrop(of: [.foleviNoteRef], delegate: EonNoteActionDrop(
                             targetId: Self.archiveTarget,
@@ -154,7 +157,7 @@ private struct EonSidebarMainList: View {
                                 model.archive(ids, true)
                             }
                         ))
-                    EonSidebarNavRow(model: model, route: .notes(.trash), symbol: "trash", title: "Trash")
+                    EonSidebarNavRow(model: model, activeTabKey: activeKey, route: .notes(.trash), symbol: "trash", title: "Trash")
                         .overlay { EonSidebarDropRing(targetId: Self.trashTarget, dropState: dropState) }
                         .onDrop(of: [.foleviNoteRef], delegate: EonNoteActionDrop(
                             targetId: Self.trashTarget,
@@ -172,6 +175,15 @@ private struct EonSidebarMainList: View {
             .padding(.horizontal, MacLook.sidebarInset)
             .padding(.bottom, MacLook.Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .contextMenu {
+                Button("Customize Sidebar…") {
+                    EonDialogs.customizeSidebar(model)
+                }
+                Button("Reset Sidebar Layout") {
+                    model.sidebarLayout.save(nil)
+                }
+            }
         }
         .scrollIndicators(.automatic)
         .eonSoftTopScrollEdge()
@@ -188,6 +200,7 @@ private struct EonSidebarMainList: View {
 @MainActor
 private struct EonDestinationsSection: View {
     @Bindable var model: FrameModel
+    let chrome: EonChromeState
     let dropState: EonSidebarDropState
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -200,11 +213,15 @@ private struct EonDestinationsSection: View {
     private static let bookmarksTarget = "__bookmarks__"
     private static let folderLimit = 5
 
+    private var activeTabKey: String {
+        chrome.activeColumnList?.route.tabKey ?? model.route.tabKey
+    }
+
     var body: some View {
         let sections = SidebarSections(
             slots: model.sidebarLayout.slots,
             available: { isAvailable($0) },
-            selected: { model.route.tabKey == route(for: $0).tabKey },
+            selected: { activeTabKey == route(for: $0).tabKey },
             toggled: moreOpen
         )
         return VStack(alignment: .leading, spacing: 0) {
@@ -274,11 +291,12 @@ private struct EonDestinationsSection: View {
             destinationRow(id, route: target, level: level, count: nil)
             if let views = model.dnaViews.value?.views, !views.isEmpty {
                 ForEach(views, id: \.id) { v in
-                    EonSidebarNavRow(model: model, route: .web("/graph?view=\(v.id)"), symbol: id.symbol, title: v.name, level: level + 1)
+                    EonSidebarNavRow(model: model, activeTabKey: activeTabKey, route: .web("/graph?view=\(v.id)"), symbol: id.symbol, title: v.name, level: level + 1)
                 }
             }
         case .bookmarks:
             let starred = home?.starred.rows ?? []
+            let extraBookmarks = max(0, starred.count - Self.folderLimit)
             destinationRow(id, route: target, level: level, count: nil)
                 .overlay(alignment: .trailing) {
                     if !starred.isEmpty {
@@ -301,17 +319,48 @@ private struct EonDestinationsSection: View {
                 ))
             if starredOpen, !starred.isEmpty {
                 ForEach(starred.prefix(Self.folderLimit), id: \.id) { note in
-                    EonSidebarNavRow(
+                    EonSidebarCustomNavRow(
                         model: model,
+                        activeTabKey: activeTabKey,
                         route: .note(note.id),
-                        symbol: "doc.text",
                         title: note.title.isEmpty ? "Untitled" : note.title,
                         level: level + 1,
-                        newTab: true
+                        newTab: !chrome.columnsOn,
+                        icon: {
+                            MacSymbol("doc.text", size: MacLook.rowSymbolSize)
+                                .foregroundStyle(activeTabKey == FrameRoute.note(note.id).tabKey ? MacLook.Colors.label : MacLook.Colors.secondary)
+                        },
+                        trailing: {
+                            if note.encrypted {
+                                MacSymbol("lock.fill", size: 10)
+                                    .foregroundStyle(MacLook.Colors.secondary)
+                            }
+                        }
                     )
                     .draggable(NoteDragItem(id: note.id, title: note.title, folderId: note.folder?.id))
+                    .contextMenu {
+                        if model.host?.frameCanFloatNotes == true {
+                            Button("Float This Note") { model.host?.frameFloatNote(note.id) }
+                        }
+                        if model.session.value?.mode != .local {
+                            Button("Copy Link") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(FoleviLinks.note(note.id), forType: .string)
+                                model.toast("Link copied")
+                            }
+                        }
+                        Divider()
+                        Button("Remove Bookmark") {
+                            model.star([note.id], false)
+                        }
+                    }
                 }
                 .transition(.opacity)
+                if extraBookmarks > 0 {
+                    EonSidebarLinkRow("+\(extraBookmarks) more") {
+                        model.open(.notes(.starred), .replace, fromPage: false)
+                    }
+                }
             }
         case .drafts:
             let draftCount = home?.rows.first { $0.id == .drafts }?.count
@@ -341,15 +390,19 @@ private struct EonDestinationsSection: View {
     }
 
     private func destinationRow(_ id: SidebarItemID, route: FrameRoute, level: Int, count: Int?) -> some View {
-        let selected = model.route.tabKey == route.tabKey
+        let selected = activeTabKey == route.tabKey
         return Group {
-            if id == .shared {
-                EonSidebarCustomNavRow(model: model, route: route, title: id.title, level: level, count: count) {
+            if id == .ai {
+                EonSidebarCustomNavRow(model: model, activeTabKey: activeTabKey, route: route, title: id.title, level: level, count: count) {
+                    AiMarkGlyph(size: 15)
+                }
+            } else if id == .shared {
+                EonSidebarCustomNavRow(model: model, activeTabKey: activeTabKey, route: route, title: id.title, level: level, count: count) {
                     WebIconView(.share2, size: 17)
                         .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
                 }
             } else {
-                EonSidebarNavRow(model: model, route: route, symbol: id.symbol, title: id.title, level: level, count: count)
+                EonSidebarNavRow(model: model, activeTabKey: activeTabKey, route: route, symbol: id.symbol, title: id.title, level: level, count: count)
             }
         }
         .contextMenu {
@@ -427,6 +480,7 @@ private struct EonDestinationsSection: View {
 @MainActor
 private struct EonFoldersSection: View {
     @Bindable var model: FrameModel
+    let chrome: EonChromeState
     let dropState: EonSidebarDropState
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -435,6 +489,7 @@ private struct EonFoldersSection: View {
     @AppStorage("folevi.sidebar.closedFolders") private var closedFoldersRaw = ""
     @AppStorage("folevi.sidebar.folderSort") private var folderSortRaw = SidebarFolderSort.manual.rawValue
     @State private var folderChanges: ValueStore<FolderCardsValue>?
+    @State private var locksStore: ValueStore<FolderLocksValue>?
     @State private var spring = SpringLoader()
 
     private static let topLevelTarget = "__top__"
@@ -449,7 +504,12 @@ private struct EonFoldersSection: View {
         Set(closedFoldersRaw.split(separator: ",").map(String.init))
     }
 
+    private var activeTabKey: String {
+        chrome.activeColumnList?.route.tabKey ?? model.route.tabKey
+    }
+
     private var activeFolderId: String? {
+        if case .folder(let id) = chrome.activeColumnList { return id }
         if case .folder(let id) = model.route { return id }
         return nil
     }
@@ -470,10 +530,16 @@ private struct EonFoldersSection: View {
             limit: Self.folderLimit,
             showAll: allFoldersShown
         )
-        let here = model.route.tabKey == FrameRoute.web("/folders").tabKey
+        let here = activeTabKey == FrameRoute.web("/folders").tabKey
         let aiEnabled = model.session.value?.capabilities.ai == true
         let hasMultiplePlaces = (model.places.value?.places.count ?? 0) > 1
         let isLocal = model.session.value?.mode == .local
+        let folderContext = FolderMenuContext(
+            session: model.session.value,
+            places: model.places.value,
+            links: FolderRules.links(all),
+            locks: locksStore?.error == nil ? locksStore?.value : nil
+        )
 
         return VStack(alignment: .leading, spacing: 0) {
             EonSidebarSectionHeader(title: "Folders", selected: here) {
@@ -539,7 +605,8 @@ private struct EonFoldersSection: View {
                                 sort: sort,
                                 aiEnabled: aiEnabled,
                                 hasMultiplePlaces: hasMultiplePlaces,
-                                isLocal: isLocal
+                                isLocal: isLocal,
+                                folderContext: folderContext
                             )
                         }
                     }
@@ -565,9 +632,16 @@ private struct EonFoldersSection: View {
                 folderChanges = nil
             }
         }
+        .onAppear {
+            if locksStore == nil {
+                locksStore = model.client.watch(PendingN7Views.FolderLocks(SpaceArgs(space: nil)))
+            }
+        }
         .onDisappear {
             folderChanges?.cancel()
             folderChanges = nil
+            locksStore?.cancel()
+            locksStore = nil
         }
     }
 
@@ -579,7 +653,8 @@ private struct EonFoldersSection: View {
         sort: SidebarFolderSort,
         aiEnabled: Bool,
         hasMultiplePlaces: Bool,
-        isLocal: Bool
+        isLocal: Bool,
+        folderContext: FolderMenuContext
     ) -> some View {
         let f = row.folder
         let route = FrameRoute.folder(f.id)
@@ -626,15 +701,32 @@ private struct EonFoldersSection: View {
             }
         )
 
+        let locked = folderContext.isLocked(f.id)
         return EonSidebarCustomNavRow(
             model: model,
+            activeTabKey: activeTabKey,
             route: route,
             title: f.name,
             level: f.depth + 1,
-            count: (f.noteCount ?? 0) > 0 ? f.noteCount : nil
-        ) {
-            FolderGlyph(colorId: f.color, size: 15, kind: f.childCount > 0 ? .stack : .notes)
-        }
+            count: (f.noteCount ?? 0) > 0 ? f.noteCount : nil,
+            icon: {
+                FolderGlyph(colorId: f.color, size: 15, kind: f.childCount > 0 ? .stack : .notes)
+            },
+            trailing: {
+                HStack(spacing: 4) {
+                    if locked {
+                        MacSymbol("lock.fill", size: 10)
+                            .foregroundStyle(MacLook.Colors.secondary)
+                    }
+                    if let n = f.noteCount, n > 0 {
+                        Text("\(n)")
+                            .font(EonFonts.small)
+                            .monospacedDigit()
+                            .foregroundStyle(MacLook.Colors.secondary)
+                    }
+                }
+            }
+        )
         .overlay(alignment: .leading) {
             if row.hasChildren {
                 EonSidebarDisclosureButton(open: row.isOpen, label: "folders in \(f.name)") {
@@ -647,7 +739,9 @@ private struct EonFoldersSection: View {
         .onDrop(of: [.foleviNoteRef, .foleviFolderRef], delegate: dropDelegate)
         .draggable(FolderDragItem(id: f.id, name: f.name, parentId: f.parentId))
         .contextMenu {
-            Button("Open in New Tab") { model.openInBackground(route, title: f.name, fromPage: false) }
+            if !chrome.columnsOn {
+                Button("Open in New Tab") { model.openInBackground(route, title: f.name, fromPage: false) }
+            }
             if canEdit {
                 Button("New Note in Folder") { model.newNote(in: f.id) }
                 if f.depth + 1 < FolderRules.maxDepth {
@@ -675,11 +769,26 @@ private struct EonFoldersSection: View {
                     Button("Move to Another Place…") { model.host?.frameMoveOrCopy() }
                 }
             }
+            if folderContext.canLock {
+                Button(locked ? "Always Fully Encrypted (On)" : "Always Fully Encrypted") {
+                    FrameDialogs.lockFolder(model, MenuFolder(f), locked: locked, level: folderContext.level)
+                }
+            }
+            if model.session.value?.capabilities.sharing == true {
+                Button("Share…") {
+                    FrameDialogs.folderShare(model, folderId: f.id, name: f.name)
+                }
+            }
             if !isLocal {
                 Button("Copy Link") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("https://app.folevi.com/folders/\(f.id)", forType: .string)
+                    NSPasteboard.general.setString(FoleviLinks.folder(f.id), forType: .string)
                     model.toast("Folder link copied")
+                }
+            }
+            if folderContext.inviteSpace != nil {
+                Button("Invite People…") {
+                    model.host?.frameOpenSettings(section: "members")
                 }
             }
             if canEdit {
@@ -750,6 +859,7 @@ private struct EonFoldersSection: View {
 @MainActor
 private struct EonTagsSection: View {
     @Bindable var model: FrameModel
+    let chrome: EonChromeState
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("folevi.sidebar.tagsOpen") private var tagsOpen = false
@@ -761,11 +871,26 @@ private struct EonTagsSection: View {
         return s.spaces.first { $0.id == s.space }?.canEdit ?? true
     }
 
+    private var activeTabKey: String {
+        chrome.activeColumnList?.route.tabKey ?? model.route.tabKey
+    }
+
+    private var activeTagId: String? {
+        if case .tag(let id) = chrome.activeColumnList { return id }
+        if case .tag(let id) = model.route { return id }
+        return nil
+    }
+
     var body: some View {
         let tags = model.folders.value?.tags ?? model.home.value?.tags ?? []
-        let shownTags = Array(tags.prefix(Self.tagLimit))
+        var shownTags = Array(tags.prefix(Self.tagLimit))
+        if let activeId = activeTagId,
+           !shownTags.contains(where: { $0.id == activeId }),
+           let extra = tags.first(where: { $0.id == activeId }) {
+            shownTags.append(extra)
+        }
         let extraCount = max(0, tags.count - shownTags.count)
-        let here = model.route.tabKey == FrameRoute.web("/tags").tabKey
+        let here = activeTabKey == FrameRoute.web("/tags").tabKey
         return VStack(alignment: .leading, spacing: 0) {
             EonSidebarSectionHeader(title: "Tags", selected: here) {
                 model.open(.web("/tags"), .replace, fromPage: false)
@@ -779,12 +904,14 @@ private struct EonTagsSection: View {
                     EonSidebarQuietNote("No tags yet")
                 } else {
                     ForEach(shownTags, id: \.id) { tag in
-                        EonSidebarCustomNavRow(model: model, route: .tag(tag.id), title: tag.name, level: 0, count: nil) {
+                        EonSidebarCustomNavRow(model: model, activeTabKey: activeTabKey, route: .tag(tag.id), title: tag.name, level: 0, count: nil) {
                             WebIconView(.hash, size: 15)
                                 .foregroundStyle(EonTagColors.color(for: tag.color))
                         }
                         .contextMenu {
-                            Button("Open in New Tab") { model.openInBackground(.tag(tag.id), title: "#\(tag.name)", fromPage: false) }
+                            if !chrome.columnsOn {
+                                Button("Open in New Tab") { model.openInBackground(.tag(tag.id), title: "#\(tag.name)", fromPage: false) }
+                            }
                             if canEdit {
                                 Divider()
                                 Button("Edit Tag…") { EonDialogs.editTag(model, tag) }
@@ -865,6 +992,7 @@ private struct EonFolderDropOverlayView: View {
 @MainActor
 private struct EonSidebarNavRow: View {
     @Bindable var model: FrameModel
+    var activeTabKey: String? = nil
     let route: FrameRoute
     let symbol: String
     let title: String
@@ -873,8 +1001,9 @@ private struct EonSidebarNavRow: View {
     var newTab: Bool = false
 
     var body: some View {
-        let selected = model.route.tabKey == route.tabKey
-        EonSidebarCustomNavRow(model: model, route: route, title: title, level: level, count: count, newTab: newTab) {
+        let currentKey = activeTabKey ?? model.route.tabKey
+        let selected = currentKey == route.tabKey
+        EonSidebarCustomNavRow(model: model, activeTabKey: currentKey, route: route, title: title, level: level, count: count, newTab: newTab) {
             MacSymbol(symbol, size: MacLook.rowSymbolSize)
                 .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
         }
@@ -882,17 +1011,74 @@ private struct EonSidebarNavRow: View {
 }
 
 @MainActor
-private struct EonSidebarCustomNavRow<Icon: View>: View {
+private struct EonSidebarCustomNavRow<Icon: View, Trailing: View>: View {
     @Bindable var model: FrameModel
+    var activeTabKey: String? = nil
     let route: FrameRoute
     let title: String
     var level: Int = 0
     var count: Int? = nil
     var newTab: Bool = false
     @ViewBuilder let icon: () -> Icon
+    let trailing: () -> Trailing
+
+    init(
+        model: FrameModel,
+        activeTabKey: String? = nil,
+        route: FrameRoute,
+        title: String,
+        level: Int = 0,
+        count: Int? = nil,
+        newTab: Bool = false,
+        @ViewBuilder icon: @escaping () -> Icon,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) {
+        self.model = model
+        self.activeTabKey = activeTabKey
+        self.route = route
+        self.title = title
+        self.level = level
+        self.count = count
+        self.newTab = newTab
+        self.icon = icon
+        self.trailing = trailing
+    }
+
+    init(
+        model: FrameModel,
+        activeTabKey: String? = nil,
+        route: FrameRoute,
+        title: String,
+        level: Int = 0,
+        count: Int? = nil,
+        newTab: Bool = false,
+        @ViewBuilder icon: @escaping () -> Icon
+    ) where Trailing == AnyView {
+        self.init(
+            model: model,
+            activeTabKey: activeTabKey,
+            route: route,
+            title: title,
+            level: level,
+            count: count,
+            newTab: newTab,
+            icon: icon,
+            trailing: {
+                if let count, count > 0 {
+                    return AnyView(
+                        Text("\(count)")
+                            .font(EonFonts.small)
+                            .monospacedDigit()
+                            .foregroundStyle(MacLook.Colors.secondary)
+                    )
+                }
+                return AnyView(EmptyView())
+            }
+        )
+    }
 
     var body: some View {
-        let selected = model.route.tabKey == route.tabKey
+        let selected = (activeTabKey ?? model.route.tabKey) == route.tabKey
         Button {
             if NSEvent.modifierFlags.contains(.command) {
                 model.openInBackground(route, title: title, fromPage: false)
@@ -905,14 +1091,7 @@ private struct EonSidebarCustomNavRow<Icon: View>: View {
                 selected: selected,
                 level: level,
                 icon: icon(),
-                trailing: Group {
-                    if let count, count > 0 {
-                        Text("\(count)")
-                            .font(EonFonts.small)
-                            .monospacedDigit()
-                            .foregroundStyle(MacLook.Colors.secondary)
-                    }
-                }
+                trailing: trailing()
             )
         }
         .buttonStyle(.plain)

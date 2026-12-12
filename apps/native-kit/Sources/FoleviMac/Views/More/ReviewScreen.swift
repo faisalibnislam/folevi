@@ -9,22 +9,22 @@ import FoleviScreens
 
 @MainActor
 @Observable
-final class ReviewModel {
-    let client: EngineClient
-    let feedback: ScreenFeedback
-    private(set) var store: ValueStore<ReviewsValue>
+public final class ReviewModel {
+    public let client: EngineClient
+    public let feedback: ScreenFeedback
+    public private(set) var store: ValueStore<ReviewsValue>
     /// Cards answered this session ("block:lastReview"); one rated Again comes back with a newer review.
     private(set) var done: Set<String> = []
-    private(set) var reviewed = 0
-    var revealed = false
+    public private(set) var reviewed = 0
+    public var revealed = false
 
-    static let ratings: [(id: String, label: String, key: Character)] = [("again", "Again", "1"), ("hard", "Hard", "2"), ("good", "Good", "3"), ("easy", "Easy", "4")]
+    public static let ratings: [(id: String, label: String, key: Character)] = [("again", "Again", "1"), ("hard", "Hard", "2"), ("good", "Good", "3"), ("easy", "Easy", "4")]
     static let newPerDayOptions = [0, 10, 20, 30, 50, 100]
 
     /// One note's cards (`/review?note=<id>`, a note menu's "Review 3 cards in this note"), else everywhere.
-    let noteId: String?
+    public let noteId: String?
 
-    init(client: EngineClient, feedback: ScreenFeedback, noteId: String? = nil) {
+    public init(client: EngineClient, feedback: ScreenFeedback, noteId: String? = nil) {
         self.client = client
         self.feedback = feedback
         self.noteId = noteId
@@ -37,25 +37,25 @@ final class ReviewModel {
     }
 
     /// A fresh session with the queue as of now (the day by this Mac's clock).
-    func restart() {
+    public func restart() {
         store = client.watch(.reviews(noteId: noteId))
         done = []
         reviewed = 0
         revealed = false
     }
 
-    var value: ReviewsValue? { store.value }
+    public var value: ReviewsValue? { store.value }
     private func key(_ c: ReviewCard) -> String { "\(c.blockId):\(c.lastReview.map(String.init) ?? "new")" }
-    var card: ReviewCard? { value?.cards.first { !done.contains(key($0)) } }
-    var left: Int {
+    public var card: ReviewCard? { value?.cards.first { !done.contains(key($0)) } }
+    public var left: Int {
         guard let v = value else { return 0 }
         let answered = v.cards.filter { done.contains(key($0)) }.count
         return max(0, v.due + v.new - answered)
     }
 
-    func reveal() { if card != nil { revealed = true } }
+    public func reveal() { if card != nil { revealed = true } }
 
-    func rate(_ rating: String) {
+    public func rate(_ rating: String) {
         guard let card, revealed else { return }
         done.insert(key(card))
         revealed = false
@@ -71,10 +71,10 @@ final class ReviewModel {
         }
     }
 
-    static func cardCount(_ n: Int) -> String { "\(n) card\(n == 1 ? "" : "s")" }
+    public static func cardCount(_ n: Int) -> String { "\(n) card\(n == 1 ? "" : "s")" }
 
     /// How long until a card comes back, short, for a button: "1m", "10m", "3h", "4d", "2mo", "1.5y".
-    static func intervalLabel(_ ms: Int) -> String {
+    public static func intervalLabel(_ ms: Int) -> String {
         let minute = 60_000.0, hour = 60 * minute, day = 24 * hour, v = Double(ms)
         if v < hour { return "\(max(1, Int((v / minute).rounded())))m" }
         if v < day { return "\(Int((v / hour).rounded()))h" }

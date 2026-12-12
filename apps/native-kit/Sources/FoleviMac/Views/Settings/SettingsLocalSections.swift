@@ -753,6 +753,9 @@ struct AppearanceSettingsView: View {
                 // Three pictures of the window across the card (ThemeTiles), not a small segmented control.
                 ThemeTiles(selected: theme.shown(stored)) { chooseTheme($0) }
             }
+            SettingsCard("Note lists", description: "Choose how your note lists open.") {
+                NoteListsTiles()
+            }
             SettingsCard("Editor text size") {
                 let shownZoom = zoom.shown(storedZoom)
                 let value = Binding<Double>(get: { zoom.shown(storedZoom) }, set: { zoom.begin($0) })
@@ -1057,6 +1060,148 @@ struct DesktopSettingsView: View {
         }
         guard let key else { return nil }
         return (mods + [key]).joined(separator: "+")
+    }
+}
+
+private struct NoteListsTiles: View {
+    @State private var columnsOn = WebSidebarController.defaults.bool(forKey: "folevi.noteColumns")
+
+    var body: some View {
+        HStack(alignment: .top, spacing: MacLook.Space.m) {
+            tile(columns: false, name: "Cards and rows", caption: "Grid or rows")
+            tile(columns: true, name: "Columns", caption: "List beside note")
+        }
+        .frame(maxWidth: .infinity)
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("com.folevi.noteColumnsChanged"))) { _ in
+            let next = WebSidebarController.defaults.bool(forKey: "folevi.noteColumns")
+            if columnsOn != next {
+                columnsOn = next
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Note lists")
+    }
+
+    private func tile(columns: Bool, name: String, caption: String) -> some View {
+        let selected = columnsOn == columns
+        return Button {
+            guard columnsOn != columns else { return }
+            columnsOn = columns
+            WebSidebarController.defaults.set(columns, forKey: "folevi.noteColumns")
+            NotificationCenter.default.post(name: Notification.Name("com.folevi.noteColumnsChanged"), object: nil)
+        } label: {
+            VStack(alignment: .leading, spacing: MacLook.Space.s) {
+                NoteListsThumbnail(columns: columns)
+                    .aspectRatio(160.0 / 100.0, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                HStack(alignment: .top, spacing: 7) {
+                    ZStack {
+                        Circle().fill(selected ? MacLook.Colors.accent : Color.clear)
+                        Circle().strokeBorder(selected ? Color.clear : MacLook.Colors.secondary.opacity(0.55), lineWidth: 1)
+                        if selected {
+                            WebIconView(.check, size: 9, strokeWidth: 3)
+                                .foregroundStyle(MacLook.Colors.onAccent)
+                        }
+                    }
+                    .frame(width: 15, height: 15)
+                    .padding(.top, 1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(name)
+                            .font(selected ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                            .foregroundStyle(MacLook.Colors.label)
+                        Text(caption)
+                            .font(MacLook.Text.small)
+                            .foregroundStyle(MacLook.Colors.secondary)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(6)
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(selected ? MacLook.Colors.accent : MacLook.Colors.separator, lineWidth: selected ? 2 : 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.webHover(radius: 12))
+        .accessibilityLabel(name)
+        .accessibilityHint(caption)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+private struct NoteListsThumbnail: View {
+    let columns: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let bg = scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.04)
+        let pane = scheme == .dark ? Color.white.opacity(0.10) : Color.white
+        let line = scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10)
+        GeometryReader { _ in
+            HStack(spacing: 4) {
+                // Sidebar miniature
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(0..<4, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(i == 1 ? MacLook.Colors.accent.opacity(0.45) : line)
+                            .frame(height: 5)
+                    }
+                    Spacer()
+                }
+                .padding(5)
+                .frame(width: 34)
+                .background(RoundedRectangle(cornerRadius: 5).fill(bg))
+
+                if columns {
+                    // Middle column miniature
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(0..<5, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 2.5)
+                                .fill(i == 1 ? MacLook.Colors.accent.opacity(0.25) : line)
+                                .frame(height: 11)
+                        }
+                        Spacer()
+                    }
+                    .padding(4)
+                    .frame(width: 44)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(pane))
+
+                    // Open note pane miniature
+                    VStack(alignment: .leading, spacing: 5) {
+                        RoundedRectangle(cornerRadius: 2).fill(line).frame(width: 42, height: 6)
+                        RoundedRectangle(cornerRadius: 2).fill(line.opacity(0.75)).frame(height: 4)
+                        RoundedRectangle(cornerRadius: 2).fill(line.opacity(0.75)).frame(width: 46, height: 4)
+                        Spacer()
+                    }
+                    .padding(6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(pane))
+                } else {
+                    // Cards and rows miniature
+                    VStack(spacing: 4) {
+                        HStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 4).fill(pane)
+                            RoundedRectangle(cornerRadius: 4).fill(pane)
+                            RoundedRectangle(cornerRadius: 4).fill(pane)
+                        }
+                        HStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 4).fill(pane)
+                            RoundedRectangle(cornerRadius: 4).fill(pane)
+                            RoundedRectangle(cornerRadius: 4).fill(pane)
+                        }
+                    }
+                    .padding(4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(bg))
+                }
+            }
+            .padding(6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(bg.opacity(0.6)))
+        }
     }
 }
 #endif

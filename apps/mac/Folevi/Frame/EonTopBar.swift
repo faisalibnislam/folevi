@@ -69,23 +69,29 @@ struct EonTopBar: View {
             EonHistoryButtons(model: model)
                 .padding(.trailing, 2)
 
-            EonTabStripView(
-                model: model,
-                preview: chrome.tabPreview,
-                windowActive: appearsActive,
-                trackInset: Self.trackInset,
-                trackHeight: Self.trackHeight,
-                tabGap: Self.tabGap,
-                closeButtonSize: Self.closeButtonSize,
-                closeLeading: Self.closeLeading,
-                closeClear: Self.closeClear,
-                stripSpace: Self.stripSpace
-            )
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-            .padding(.trailing, 2)
+            if chrome.columnsOn {
+                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity)
+                    .layoutPriority(1)
+            } else {
+                EonTabStripView(
+                    model: model,
+                    preview: chrome.tabPreview,
+                    windowActive: appearsActive,
+                    trackInset: Self.trackInset,
+                    trackHeight: Self.trackHeight,
+                    tabGap: Self.tabGap,
+                    closeButtonSize: Self.closeButtonSize,
+                    closeLeading: Self.closeLeading,
+                    closeClear: Self.closeClear,
+                    stripSpace: Self.stripSpace
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+                .padding(.trailing, 2)
+            }
 
-            EonNewNoteButton(model: model, windowActive: appearsActive, trackHeight: Self.trackHeight)
+            EonNewNoteButton(model: model, chrome: chrome, windowActive: appearsActive, trackHeight: Self.trackHeight)
                 .padding(.horizontal, 2)
 
             EonSyncButton(model: model)
@@ -387,7 +393,7 @@ private struct EonTabStripView: View {
             menu.addItem(EonClosureMenuItem(title: t.pinned ? "Unpin Tab" : "Pin Tab") { [model] in
                 model.setTabPinned(t.id, !t.pinned)
             })
-            if let noteId = t.route.noteId, !t.isJoined, model.host?.frameCanFloatNotes == true {
+            if let noteId = t.route.noteId, model.host?.frameCanFloatNotes == true {
                 let alreadyFloating = model.floatingNotes.contains(noteId)
                 menu.addItem(EonClosureMenuItem(title: alreadyFloating ? "Show Floating Note" : "Float This Note") { [model] in
                     model.floatNote(noteId)
@@ -483,41 +489,30 @@ private struct EonTopBarLead: View {
     @Bindable var model: FrameModel
     @Bindable var chrome: EonChromeState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sidebarAnchor: NSView?
 
     var body: some View {
         let hidden = model.sidebarHidden
         let targetWidth = hidden
-            ? MacLook.trafficLightsRoom + (model.route.isNote ? 76 : 38)
+            ? MacLook.trafficLightsRoom + 38
             : chrome.effectiveSidebarWidth
         return HStack(spacing: 0) {
             Color.clear.frame(width: MacLook.trafficLightsRoom)
             Spacer(minLength: 0)
-            if model.route.isNote {
-                let tools = model.noteToolsShown
-                eonStripIconButton(
-                    symbol: tools ? "folder" : "list.bullet.rectangle",
-                    label: tools ? "Show folders" : "Show note tools",
-                    help: tools ? "Show Folders in the Sidebar" : "Show Note Tools in the Sidebar"
-                ) {
-                    withAnimation(MacLook.animation(reduceMotion)) {
-                        if hidden {
-                            model.sidebarCollapsed = false
-                            WebSidebarController.setNoteTools(model, shown: true)
-                        } else {
-                            WebSidebarController.setNoteTools(model, shown: !tools)
-                        }
-                    }
+            Button {
+                if let win = sidebarAnchor?.window ?? WindowManager.shared.frontMain?.window {
+                    EonSidebarMenuPopover.shared.toggle(model: model, chrome: chrome, in: win, anchor: sidebarAnchor)
                 }
+            } label: {
+                MacSymbol("sidebar.left", size: MacLook.iconButtonSymbol)
+                    .frame(width: MacLook.stripButtonWidth, height: MacLook.iconButton)
+                    .contentShape(Rectangle())
+                    .background(EonViewAnchor { v in if sidebarAnchor !== v { sidebarAnchor = v } })
             }
-            eonStripIconButton(
-                symbol: "sidebar.left",
-                label: hidden ? "Show sidebar" : "Hide sidebar",
-                help: hidden ? "Show Sidebar (⌘\\)" : "Hide Sidebar (⌘\\)"
-            ) {
-                withAnimation(MacLook.animation(reduceMotion)) {
-                    model.toggleSidebar()
-                }
-            }
+            .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
+            .foregroundStyle(MacLook.Colors.secondary)
+            .help("Sidebar & Layout")
+            .accessibilityLabel("Sidebar and layout")
             .padding(.trailing, 8)
         }
         .frame(width: targetWidth)
@@ -786,6 +781,7 @@ private struct EonTabCellView: View {
 @MainActor
 private struct EonNewNoteButton: View {
     let model: FrameModel
+    let chrome: EonChromeState
     let windowActive: Bool
     let trackHeight: CGFloat
     @Environment(\.colorScheme) private var scheme
@@ -797,7 +793,21 @@ private struct EonNewNoteButton: View {
             ? (dark ? Color.white.opacity(0.92) : Color.black.opacity(0.88))
             : MacLook.Colors.hover
         let ink: Color = windowActive ? (dark ? Color.black : Color.white) : MacLook.Colors.secondary
-        Button { model.newNote() } label: {
+        Button {
+            if chrome.columnsOn {
+                let folderId = chrome.activeColumnList?.folderId
+                model.perform {
+                    let r = try await model.client.command(.noteCreate(folderId: folderId))
+                    if let list = chrome.activeColumnList {
+                        EonColumnsPreferences.rememberNote(r.id, for: list)
+                    }
+                    model.open(.note(r.id), .replace, title: "Untitled", fromPage: false)
+                    _ = try? await model.client.editor(.noteShow(id: r.id, focus: true))
+                }
+            } else {
+                model.newNote()
+            }
+        } label: {
             HStack(spacing: 5) {
                 MacSymbol("plus", size: 13, weight: .semibold)
                 Text("New note")
@@ -1148,6 +1158,7 @@ final class EonSyncPopover: NSObject, NSWindowDelegate {
     func show(model: FrameModel, in window: NSWindow, anchor: NSView?) {
         EonNotificationsPopover.shared.close()
         EonAccountMenu.shared.close()
+        EonSidebarMenuPopover.shared.close()
         close()
         self.anchorView = anchor
 
@@ -1314,19 +1325,57 @@ private struct EonSyncPopoverContent: View {
                 .font(EonFonts.body)
                 .foregroundStyle(MacLook.Colors.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let s, s.conflicts > 0 {
+                HStack(spacing: 6) {
+                    MacSymbol("exclamationmark.triangle.fill", size: 12)
+                        .foregroundStyle(MacLook.Colors.orange)
+                    Text(s.conflicts == 1 ? "1 sync conflict needs attention" : "\(s.conflicts) sync conflicts need attention")
+                        .font(EonFonts.smallMedium)
+                        .foregroundStyle(MacLook.Colors.label)
+                }
+            }
+            if let s, s.authRequired {
+                HStack(spacing: 6) {
+                    MacSymbol("person.crop.circle.badge.exclamationmark", size: 12)
+                        .foregroundStyle(MacLook.Colors.red)
+                    Text("Sign in again to resume cloud sync")
+                        .font(EonFonts.smallMedium)
+                        .foregroundStyle(MacLook.Colors.red)
+                }
+            }
             if let s, s.pending > 0 {
                 Text("\(s.pending) waiting on this Mac")
                     .font(EonFonts.small)
                     .foregroundStyle(MacLook.Colors.tertiary)
             }
-            if let spaces = s?.spaces, let d = spaces.first(where: { $0.state == .downloading }), let total = d.total, total > 0 {
-                ProgressView(value: Double(d.have), total: Double(total)) {
-                    Text("Downloading notes to this Mac")
-                        .font(EonFonts.small)
+            if let spaces = s?.spaces, !spaces.isEmpty {
+                Divider()
+                    .opacity(0.45)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(spaces, id: \.space) { info in
+                        let spaceName = model.session.value?.spaces.first(where: { $0.id == info.space })?.name ?? info.space
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Self.spaceColor(info.state))
+                                .frame(width: 6, height: 6)
+                            Text(spaceName)
+                                .font(EonFonts.smallMedium)
+                                .foregroundStyle(MacLook.Colors.label)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(Self.spaceStatusText(info))
+                                .font(EonFonts.small)
+                                .monospacedDigit()
+                                .foregroundStyle(MacLook.Colors.secondary)
+                        }
+                        if info.state == .downloading, let total = info.total, total > 0 {
+                            ProgressView(value: Double(info.have), total: Double(total))
+                                .tint(MacLook.Colors.accent)
+                        }
+                    }
                 }
-                .tint(MacLook.Colors.accent)
             }
-            if s?.canRetry == true {
+            if s?.canRetry == true || s?.authRequired == true {
                 Button("Retry") {
                     model.retrySync()
                 }
@@ -1338,6 +1387,29 @@ private struct EonSyncPopoverContent: View {
         .frame(width: 280, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popover.sync")
+    }
+
+    private static func spaceColor(_ state: SpaceSyncInfo.State) -> Color {
+        switch state {
+        case .ready: MacLook.Colors.green
+        case .downloading, .opening: MacLook.Colors.orange
+        case .locked: MacLook.Colors.secondary
+        }
+    }
+
+    private static func spaceStatusText(_ info: SpaceSyncInfo) -> String {
+        switch info.state {
+        case .opening: return "Opening…"
+        case .downloading:
+            if let total = info.total, total > 0 {
+                return "\(info.have) of \(total)"
+            }
+            return "Downloading…"
+        case .ready:
+            return info.have > 0 ? "\(info.have) synced" : "Ready"
+        case .locked:
+            return "Locked"
+        }
     }
 
     private static func symbol(_ state: SyncIndicator) -> String {
@@ -1356,5 +1428,291 @@ private struct EonSyncPopoverContent: View {
         case .offline: MacLook.Colors.secondary
         case .conflict, .error: MacLook.Colors.red
         }
+    }
+}
+
+// MARK: - Liquid Glass Sidebar & Layout Menu Popover (matches web SidebarMenu.tsx)
+
+@MainActor
+final class EonSidebarMenuPopover: NSObject, NSWindowDelegate {
+    static let shared = EonSidebarMenuPopover()
+
+    private(set) var panel: NSPanel?
+    private weak var anchorView: NSView?
+    private var lastClosedAt: TimeInterval = 0
+    private var keyMonitor: Any?
+    private var localMouseMonitor: Any?
+    private var globalMouseMonitor: Any?
+
+    var isShown: Bool { panel?.isVisible == true }
+
+    private override init() { super.init() }
+
+    func toggle(model: FrameModel, chrome: EonChromeState, in window: NSWindow, anchor: NSView?) {
+        if isShown {
+            close()
+            return
+        }
+        if ProcessInfo.processInfo.systemUptime - lastClosedAt < 0.25 {
+            return
+        }
+        show(model: model, chrome: chrome, in: window, anchor: anchor)
+    }
+
+    func show(model: FrameModel, chrome: EonChromeState, in window: NSWindow, anchor: NSView?) {
+        EonNotificationsPopover.shared.close()
+        EonAccountMenu.shared.close()
+        EonSyncPopover.shared.close()
+        close()
+        self.anchorView = anchor
+
+        let content = EonSidebarMenuContent(
+            model: model,
+            chrome: chrome,
+            dismiss: { [weak self] in self?.close() }
+        )
+        .macNativeChrome()
+        .environment(\.nativeChrome, EonFonts.brandChrome)
+        .font(EonFonts.body)
+
+        let host = NSHostingView(rootView: AnyView(content))
+        host.safeAreaRegions = []
+        host.sizingOptions = .intrinsicContentSize
+
+        let panelWidth: CGFloat = 232
+        let fitting = host.fittingSize
+        let panelHeight = max(140, ceil(fitting.height > 1 ? fitting.height : 200))
+        let panelSize = NSSize(width: panelWidth, height: panelHeight)
+        host.sizingOptions = []
+        host.frame = NSRect(origin: .zero, size: panelSize)
+        host.autoresizingMask = [.width, .height]
+
+        let origin = computeOrigin(panelSize: panelSize, in: window, anchor: anchor)
+        let outerFrame = EonGlassPanel.panelFrame(forCardOrigin: origin, cardSize: panelSize)
+        let p = EonSyncPopoverPanel(
+            contentRect: outerFrame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        p.isFloatingPanel = true
+        p.level = .popUpMenu
+        p.isMovableByWindowBackground = false
+        p.hidesOnDeactivate = false
+        p.collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
+        p.delegate = self
+
+        EonGlassPanel.install(
+            content: host,
+            in: p,
+            cardSize: panelSize,
+            cornerRadius: 14,
+            appearance: window.effectiveAppearance
+        )
+        p.setFrame(outerFrame, display: true)
+
+        self.panel = p
+        installMonitors()
+
+        if !EonMotion.reduceMotion { p.alphaValue = 0 }
+        p.orderFront(nil)
+        if !EonMotion.reduceMotion {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.14
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                p.animator().alphaValue = 1
+            }
+        }
+    }
+
+    func close() {
+        let wasShown = panel?.isVisible == true
+        removeMonitors()
+        if let p = panel {
+            p.delegate = nil
+            p.contentView = nil
+            p.orderOut(nil)
+            p.close()
+        }
+        panel = nil
+        anchorView = nil
+        if wasShown { lastClosedAt = ProcessInfo.processInfo.systemUptime }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard let resigned = notification.object as? NSWindow, resigned === panel else { return }
+        close()
+    }
+
+    private func computeOrigin(panelSize: NSSize, in window: NSWindow, anchor: NSView?) -> NSPoint {
+        let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let insetVisible = visible.insetBy(dx: 8, dy: 8)
+        let anchorRect: NSRect
+        if let anchor, anchor.window === window {
+            let inWindow = anchor.convert(anchor.bounds, to: nil)
+            anchorRect = window.convertToScreen(inWindow)
+        } else {
+            let wf = window.frame
+            anchorRect = NSRect(x: wf.minX + 190, y: wf.maxY - MacLook.titleBarHeight, width: 32, height: 28)
+        }
+        let desiredX = anchorRect.minX
+        let desiredY = anchorRect.minY - 8 - panelSize.height
+        let clampedX = min(max(desiredX, insetVisible.minX), max(insetVisible.minX, insetVisible.maxX - panelSize.width))
+        let clampedY = min(max(desiredY, insetVisible.minY), max(insetVisible.minY, insetVisible.maxY - panelSize.height))
+        return NSPoint(x: clampedX.rounded(), y: clampedY.rounded())
+    }
+
+    private func installMonitors() {
+        removeMonitors()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, let panel = self.panel, panel.isVisible else { return event }
+            if event.keyCode == 53 {
+                self.close()
+                return nil
+            }
+            return event
+        }
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self, let panel = self.panel, panel.isVisible else { return event }
+            if !EonGlassPanel.isEventInsideCard(event, panel: panel) {
+                let clickedAnchor: Bool = {
+                    guard let anchor = self.anchorView, event.window === anchor.window else { return false }
+                    let pt = anchor.convert(event.locationInWindow, from: nil)
+                    return anchor.bounds.contains(pt)
+                }()
+                self.close()
+                return clickedAnchor ? nil : event
+            }
+            return event
+        }
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor in self?.close() }
+        }
+    }
+
+    private func removeMonitors() {
+        if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
+        if let m = localMouseMonitor { NSEvent.removeMonitor(m); localMouseMonitor = nil }
+        if let m = globalMouseMonitor { NSEvent.removeMonitor(m); globalMouseMonitor = nil }
+    }
+}
+
+@MainActor
+private struct EonSidebarMenuContent: View {
+    @Bindable var model: FrameModel
+    @Bindable var chrome: EonChromeState
+    let dismiss: @MainActor () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            menuRow(
+                symbol: "sidebar.left",
+                title: model.sidebarHidden ? "Show Sidebar" : "Hide Sidebar",
+                shortcut: "⌘\\"
+            ) {
+                dismiss()
+                model.toggleSidebar()
+            }
+
+            menuRow(
+                symbol: "arrow.up.left.and.arrow.down.right",
+                title: "Focus Mode",
+                shortcut: "⌥⌘\\",
+                checked: model.focusMode,
+                disabled: !model.route.isNote
+            ) {
+                dismiss()
+                if model.route.isNote {
+                    model.editor(.focusToggle)
+                }
+            }
+
+            Divider()
+                .padding(.vertical, 4)
+
+            Text("LAYOUT")
+                .font(EonFonts.smallStrong)
+                .tracking(0.7)
+                .foregroundStyle(MacLook.Colors.secondary)
+                .padding(.horizontal, 10)
+                .padding(.top, 2)
+                .padding(.bottom, 2)
+
+            menuRow(
+                symbol: "square.grid.2x2",
+                title: "Cards and rows",
+                checked: !chrome.columnsOn
+            ) {
+                chrome.setColumns(false)
+                dismiss()
+            }
+
+            menuRow(
+                symbol: "rectangle.split.3x1",
+                title: "Columns",
+                checked: chrome.columnsOn
+            ) {
+                chrome.setColumns(true)
+                dismiss()
+            }
+
+            if model.route.isNote && !chrome.isColumnActive {
+                Divider()
+                    .padding(.vertical, 4)
+                let tools = model.noteToolsShown
+                menuRow(
+                    symbol: tools ? "folder" : "list.bullet.rectangle",
+                    title: tools ? "Show Folders" : "Show Document"
+                ) {
+                    dismiss()
+                    if model.sidebarHidden {
+                        model.sidebarCollapsed = false
+                        WebSidebarController.setNoteTools(model, shown: true)
+                    } else {
+                        WebSidebarController.setNoteTools(model, shown: !tools)
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .frame(width: 232, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popover.sidebarMenu")
+    }
+
+    private func menuRow(
+        symbol: String,
+        title: String,
+        shortcut: String? = nil,
+        checked: Bool = false,
+        disabled: Bool = false,
+        action: @escaping @MainActor () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                MacSymbol(symbol, size: 13, weight: .medium)
+                    .frame(width: 16)
+                    .foregroundStyle(disabled ? MacLook.Colors.tertiary : MacLook.Colors.secondary)
+                Text(title)
+                    .font(EonFonts.body)
+                    .foregroundStyle(disabled ? MacLook.Colors.tertiary : MacLook.Colors.label)
+                Spacer(minLength: 6)
+                if let shortcut {
+                    Text(shortcut)
+                        .font(EonFonts.small)
+                        .foregroundStyle(MacLook.Colors.tertiary)
+                }
+                if checked {
+                    MacSymbol("checkmark", size: 11.5, weight: .semibold)
+                        .foregroundStyle(MacLook.Colors.accent)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
+        .disabled(disabled)
     }
 }

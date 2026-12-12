@@ -4,9 +4,40 @@
 import AppKit
 import WebKit
 import SwiftUI
+import FoleviDesign
 import FoleviEngine
 import FoleviMac
 import FoleviScreens
+
+/// Pure full-bleed geometry for the native Floating Note window and its overlay bar.
+public enum EonFloatingLayout {
+    public struct Frames: Equatable {
+        public var webView: CGRect
+        public var overlayBar: CGRect
+        public var editorTopInset: CGFloat
+    }
+
+    public static func layout(bounds: CGRect, titleBarHeight: CGFloat) -> Frames {
+        let h = titleBarHeight + 8
+        let overlay = CGRect(
+            x: 0,
+            y: max(0, bounds.height - h),
+            width: bounds.width,
+            height: h
+        )
+        return Frames(
+            webView: bounds,
+            overlayBar: overlay,
+            editorTopInset: titleBarHeight + 6
+        )
+    }
+}
+
+@MainActor
+@Observable
+private final class EonFloatingChromeState {
+    var isHovered = false
+}
 
 @MainActor
 enum FloatingNotes {
@@ -110,6 +141,7 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
     private let transport: MacEngineTransport?
     private var observers: [Observer] = []
     private var barHost: NSView?
+    private let chromeState = EonFloatingChromeState()
 
     static let defaultSize = NSSize(width: 380, height: 480)
 
@@ -131,6 +163,7 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
         panel.tabbingMode = .disallowed
         panel.minSize = NSSize(width: 280, height: 220)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.isMovableByWindowBackground = false
         panel.backgroundColor = NSColor(name: nil) { a in
             a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(red: 0x10 / 255, green: 0x10 / 255, blue: 0x11 / 255, alpha: 1) : .white
         }
@@ -142,6 +175,7 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
             nativeFrame: true,
             window: { [weak panel] in panel }
         )
+        view.setValue(false, forKey: "drawsBackground")
         view.configuration.userContentController.addUserScript(FrameController.markerScript(place: place))
         let client: EngineClient
         if NativeFrame.demo {
@@ -175,19 +209,26 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
     private func layOut(_ panel: NSPanel) {
         let content = EonFloatingHoverContainer(frame: NSRect(origin: .zero, size: Self.defaultSize))
         content.onHoverChanged = { [weak self] inside in
-            guard let bar = self?.barHost else { return }
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = inside ? 0.14 : 0.22
-                bar.animator().alphaValue = inside ? 1 : 0.34
-            }
+            guard let self else { return }
+            self.chromeState.isHovered = inside
         }
         panel.contentView = content
-        state.barHeight = max(28, panel.frame.height - panel.contentLayoutRect.height)
-        if let zoom = panel.standardWindowButton(.zoomButton) { state.buttonsWidth = zoom.frame.maxX + 4 }
-        let bar = ClickThroughHostingView(rootView: FloatingNoteBar(model: model, state: state) { [weak self] in self?.toggleOnTop() }
-            .environment(\.nativeChrome, EonFonts.brandChrome)
-            .font(EonFonts.body)
-            .macClickThrough())
+        let titleBarH = max(32, panel.frame.height - panel.contentLayoutRect.height)
+        state.barHeight = titleBarH
+        if let zoom = panel.standardWindowButton(.zoomButton) { state.buttonsWidth = zoom.frame.maxX + 8 }
+        let noteId = self.noteId
+        let bar = ClickThroughHostingView(rootView: EonFloatingNoteBar(
+            model: model,
+            state: state,
+            chrome: chromeState,
+            toggleOnTop: { [weak self] in self?.toggleOnTop() },
+            openInMain: {
+                WindowManager.shared.showMain(path: "/d/\(noteId)")
+            }
+        )
+        .environment(\.nativeChrome, EonFonts.brandChrome)
+        .font(EonFonts.body)
+        .macClickThrough())
         bar.safeAreaRegions = []
         bar.sizingOptions = []
         bar.translatesAutoresizingMaskIntoConstraints = false
@@ -196,14 +237,14 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
         content.addSubview(view)
         content.addSubview(bar)
         NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: content.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            bar.heightAnchor.constraint(equalToConstant: state.barHeight),
-            view.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            view.topAnchor.constraint(equalTo: content.topAnchor),
             view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            bar.topAnchor.constraint(equalTo: content.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: titleBarH + 8),
         ])
     }
 
@@ -224,6 +265,15 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
             guard let self else { return }
             let title = FloatingNoteBar.title(self.model)
             if self.window?.title != title { self.window?.title = title }
+        })
+        observers.append(Observer { [weak self] in
+            guard let self else { return }
+            guard self.model.drawnNote == self.noteId || self.model.route.noteId == self.noteId else { return }
+            let inset = EonFloatingLayout.layout(
+                bounds: self.view.bounds,
+                titleBarHeight: self.state.barHeight
+            ).editorTopInset
+            self.model.editor(.insets(top: Double(inset), bottom: 0))
         })
         observers.append(Observer { [weak self] in
             guard let self else { return }
@@ -312,7 +362,7 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
     func frameStateChanged() {}
 }
 
-/// Tracks pointer hover over a floating note window so its top bar gently dims into a calm reference sheet at rest.
+/// Tracks pointer hover over a floating note window so overlays gently appear when engaged and stay calm at rest.
 @MainActor
 private final class EonFloatingHoverContainer: NSView {
     var onHoverChanged: (@MainActor (Bool) -> Void)?
@@ -333,4 +383,116 @@ private final class EonFloatingHoverContainer: NSView {
 
     override func mouseEntered(with event: NSEvent) { onHoverChanged?(true) }
     override func mouseExited(with event: NSEvent) { onHoverChanged?(false) }
+}
+
+/// Borderless overlay title strip for Floating Notes: transparent over the note canvas, drag + double-click aware,
+/// with Liquid Glass pills for the note title (on hover) and top-right Pin / Open-in-Main actions.
+@MainActor
+private struct EonFloatingNoteBar: View {
+    @Bindable var model: FrameModel
+    let state: FloatingNoteState
+    @Bindable var chrome: EonFloatingChromeState
+    let toggleOnTop: @MainActor () -> Void
+    let openInMain: @MainActor () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var title: String { FloatingNoteBar.title(model) }
+
+    private var emoji: String? {
+        guard let icon = model.activeNote?.icon,
+              icon.count == 1,
+              icon.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0xFF) }) else {
+            return nil
+        }
+        return icon
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ZStack(alignment: .leading) {
+                EonFloatingDragView()
+                HStack(spacing: 6) {
+                    Color.clear
+                        .frame(width: state.buttonsWidth)
+                    if !title.isEmpty {
+                        HStack(spacing: 4) {
+                            if let emoji {
+                                Text(emoji)
+                                    .font(.system(size: 11.5))
+                            }
+                            Text(verbatim: title)
+                                .font(EonFonts.smallStrong)
+                                .foregroundStyle(MacLook.Colors.label)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 22)
+                        .glassEffect(.regular, in: Capsule())
+                        .opacity(chrome.isHovered ? 1 : 0)
+                        .animation(EonMotion.subtle(reduceMotion: reduceMotion), value: chrome.isHovered)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .allowsHitTesting(false)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack(spacing: 2) {
+                if chrome.isHovered {
+                    Button(action: openInMain) {
+                        MacSymbol("macwindow", size: 11, weight: .medium)
+                            .foregroundStyle(MacLook.Colors.secondary)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
+                    .help("Open in Main Window")
+                    .accessibilityLabel("Open in main window")
+                    .transition(.opacity.combined(with: .scale(scale: 0.88)))
+                }
+
+                let on = state.onTop
+                let hint = on ? "Stop keeping on top" : "Keep on top"
+                Button(action: toggleOnTop) {
+                    MacSymbol(on ? "pin.fill" : "pin", size: 11.5, weight: .medium)
+                        .foregroundStyle(on ? MacLook.Colors.label : MacLook.Colors.secondary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
+                .help(hint)
+                .accessibilityLabel(hint)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            .padding(2)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .opacity(chrome.isHovered ? 1 : (state.onTop ? 0.82 : 0.72))
+            .animation(EonMotion.subtle(reduceMotion: reduceMotion), value: chrome.isHovered)
+            .padding(.trailing, 8)
+        }
+        .frame(height: state.barHeight)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.clear)
+    }
+}
+
+private struct EonFloatingDragView: NSViewRepresentable {
+    func makeNSView(context: Context) -> EonFloatingDragNSView { EonFloatingDragNSView() }
+    func updateNSView(_ nsView: EonFloatingDragNSView, context: Context) {}
+}
+
+@MainActor
+private final class EonFloatingDragNSView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        if event.clickCount == 2 {
+            TitleBar.doubleClick(window)
+        } else {
+            window.performDrag(with: event)
+        }
+    }
 }

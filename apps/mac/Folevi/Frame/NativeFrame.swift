@@ -129,6 +129,9 @@ enum NativeFrame {
             if let fm = req["focusMode"] as? Bool, fm != frame.model.focusMode {
                 frame.model.editor(.focusToggle)
             }
+            if let cols = req["columns"] as? Bool {
+                frame.container.chrome.setColumns(cols)
+            }
             if let ov = req["overview"] as? Bool {
                 frame.model.overviewShown = ov
             }
@@ -162,10 +165,15 @@ enum NativeFrame {
                     if let win = frame.window {
                         EonSyncPopover.shared.toggle(model: frame.model, in: win, anchor: nil)
                     }
+                case "sidebarMenu":
+                    if let win = frame.window {
+                        EonSidebarMenuPopover.shared.toggle(model: frame.model, chrome: frame.container.chrome, in: win, anchor: nil)
+                    }
                 case "dismiss":
                     EonDialogs.close(restoreFocus: false)
                     EonAccountMenu.shared.close()
                     EonSyncPopover.shared.close()
+                    EonSidebarMenuPopover.shared.close()
                     EonNotificationsPopover.shared.close()
                     EonCommandPalette.shared.close(restoreFocus: false)
                     FrameSheets.dismissAll()
@@ -178,6 +186,9 @@ enum NativeFrame {
             }
             if req["closeSettings"] as? Bool == true {
                 SettingsWindow.shared.window?.close()
+            }
+            if let noteId = req["floatNote"] as? String {
+                FloatingNotes.float(noteId, place: frame.place)
             }
             let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? NSScreen.main?.frame.height ?? 900
             func cgRectDict(_ r: NSRect?) -> [String: Int]? {
@@ -205,11 +216,15 @@ enum NativeFrame {
                 "sheetShowing": FrameSheets.isShowing(frame.model),
                 "paletteShowing": EonCommandPalette.shared.isShown,
                 "syncPopoverShowing": EonSyncPopover.shared.isShown,
+                "sidebarMenuPopoverShowing": EonSidebarMenuPopover.shared.isShown,
                 "notificationsPopoverShowing": EonNotificationsPopover.shared.isShown,
+                "columnsOn": frame.container.chrome.columnsOn,
+                "columnActive": frame.container.chrome.isColumnActive,
                 "accountMenuShowing": EonAccountMenu.shared.isShown,
                 "paletteWindowNumber": EonCommandPalette.shared.panel?.windowNumber ?? 0,
                 "attachedSheetFrame": frame.window?.attachedSheet.map { NSStringFromRect($0.frame) } ?? "",
                 "windowNumber": frame.window?.windowNumber ?? 0,
+                "floatWindowNumber": FloatingNotes.open.last?.window?.windowNumber ?? 0,
                 "sheetWindowNumber": frame.window?.attachedSheet?.windowNumber ?? 0,
             ]
             if let winRect = cgRectDict(frame.window?.frame) { navOut["windowCGRect"] = winRect }
@@ -252,6 +267,10 @@ enum NativeFrame {
                     return done(["ok": ok, "size": "\(Int(cv.bounds.width))x\(Int(cv.bounds.height))"])
                 }
                 if let cv = EonGlassPanel.cardView(of: EonSyncPopover.shared.panel), EonSyncPopover.shared.isShown {
+                    let ok = snapView(cv)
+                    return done(["ok": ok, "size": "\(Int(cv.bounds.width))x\(Int(cv.bounds.height))"])
+                }
+                if let cv = EonGlassPanel.cardView(of: EonSidebarMenuPopover.shared.panel), EonSidebarMenuPopover.shared.isShown {
                     let ok = snapView(cv)
                     return done(["ok": ok, "size": "\(Int(cv.bounds.width))x\(Int(cv.bounds.height))"])
                 }
@@ -430,6 +449,12 @@ final class FrameController: FrameHost {
                 let parts = path.split(separator: "/")
                 let section = parts.count >= 2 ? String(parts[1].split(separator: "?").first ?? "") : nil
                 SettingsWindow.shared.show(section: section?.isEmpty == false ? section : nil)
+            } else if path == "/inbox" || path.hasPrefix("/inbox?") || path.hasPrefix("/inbox/") {
+                let m = self.model
+                m.perform {
+                    let res = try await m.client.command(.inboxOpen())
+                    m.open(.note(res.id))
+                }
             } else {
                 model.open(FrameRoute(path: path))
             }
@@ -647,7 +672,7 @@ enum FrameCommands {
         case "note.copy-link":
             if let id = m.route.noteId {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("https://app.folevi.com/d/\(id)", forType: .string)
+                NSPasteboard.general.setString(FoleviLinks.note(id), forType: .string)
                 m.toast("Link copied")
             }
         case "format.bold": m.editor(.format(mark: .bold))
@@ -679,6 +704,8 @@ enum FrameCommands {
         case "view.cards", "view.list":
             guard frame.root.split.content.listShowsCards != nil else { return true }
             frame.root.split.content.setListCards(id == "view.cards")
+        case "view.columns":
+            _ = EonColumnsPreferences.toggle()
         case "edit.find", "edit.find-selection":
             if noteOpen {
                 m.sidebarCollapsed = false

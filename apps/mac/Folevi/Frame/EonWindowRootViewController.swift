@@ -8,6 +8,7 @@ import SwiftUI
 import FoleviDesign
 import FoleviEngine
 import FoleviMac
+import FoleviScreens
 
 /// Pure layout geometry for Folevi's resizable sidebar, content card, top strip, Focus Mode, and inspector.
 public enum EonFrameLayout {
@@ -24,6 +25,8 @@ public enum EonFrameLayout {
     public struct Frames: Equatable {
         public var strip: CGRect
         public var sidebar: CGRect
+        public var noteColumn: CGRect?
+        public var columnDivider: CGRect?
         public var card: CGRect
         public var divider: CGRect?
         public var inspector: CGRect?
@@ -53,7 +56,10 @@ public enum EonFrameLayout {
         sidebarWidth: CGFloat = defaultSidebarWidth,
         sidebarHidden: Bool,
         inspectorShown: Bool,
-        focusBarHidden: Bool = false
+        focusBarHidden: Bool = false,
+        columnsOn: Bool = false,
+        columnActive: Bool = false,
+        columnWidth: CGFloat = EonColumnsLogic.columnDefaultWidth
     ) -> Frames {
         let m = MacLook.containerMargin
         let top = MacLook.titleBarHeight
@@ -66,13 +72,30 @@ public enum EonFrameLayout {
             ? nil
             : CGRect(x: sw - dividerHitWidth / 2, y: 0, width: dividerHitWidth, height: below)
 
+        let showColumn = columnsOn && columnActive && !focusBarHidden
+        let noteColumn: CGRect?
+        let columnDivider: CGRect?
+        let cardLeft: CGFloat
+        if showColumn {
+            let cw = EonColumnsLogic.clampColumnWidth(columnWidth, availableWidth: bounds.width - left - m)
+            noteColumn = CGRect(x: left, y: 0, width: cw, height: below)
+            columnDivider = CGRect(x: left + cw - dividerHitWidth / 2, y: 0, width: dividerHitWidth, height: below)
+            cardLeft = left + cw
+        } else {
+            noteColumn = nil
+            columnDivider = nil
+            cardLeft = left
+        }
+
         let cardHeight = focusBarHidden ? max(0, bounds.height - m * 2) : max(0, below - m)
 
         guard inspectorShown else {
-            let card = CGRect(x: left, y: m, width: max(0, bounds.width - left - m), height: cardHeight)
+            let card = CGRect(x: cardLeft, y: m, width: max(0, bounds.width - cardLeft - m), height: cardHeight)
             return Frames(
                 strip: strip,
                 sidebar: sidebar,
+                noteColumn: noteColumn,
+                columnDivider: columnDivider,
                 card: card,
                 divider: divider,
                 inspector: nil,
@@ -82,13 +105,15 @@ public enum EonFrameLayout {
         }
 
         let iw = MacLook.inspectorWidth
-        let remaining = bounds.width - left - iw
+        let remaining = bounds.width - cardLeft - iw
         if remaining >= MacLook.inspectorMinContent {
-            let card = CGRect(x: left, y: m, width: max(0, remaining), height: cardHeight)
+            let card = CGRect(x: cardLeft, y: m, width: max(0, remaining), height: cardHeight)
             let inspector = CGRect(x: bounds.width - iw, y: 0, width: iw, height: below)
             return Frames(
                 strip: strip,
                 sidebar: sidebar,
+                noteColumn: noteColumn,
+                columnDivider: columnDivider,
                 card: card,
                 divider: divider,
                 inspector: inspector,
@@ -96,7 +121,7 @@ public enum EonFrameLayout {
                 effectiveSidebarWidth: sw
             )
         } else {
-            let card = CGRect(x: left, y: m, width: max(0, bounds.width - left - m), height: cardHeight)
+            let card = CGRect(x: cardLeft, y: m, width: max(0, bounds.width - cardLeft - m), height: cardHeight)
             let overlayWidth = min(iw, max(240, bounds.width - m * 2))
             let inspector = CGRect(
                 x: bounds.width - overlayWidth - m,
@@ -107,6 +132,8 @@ public enum EonFrameLayout {
             return Frames(
                 strip: strip,
                 sidebar: sidebar,
+                noteColumn: noteColumn,
+                columnDivider: columnDivider,
                 card: card,
                 divider: divider,
                 inspector: inspector,
@@ -153,15 +180,73 @@ final class EonChromeState {
     var preferredSidebarWidth: CGFloat
     var effectiveSidebarWidth: CGFloat
     var isResizingSidebar = false
+
+    var columnsOn: Bool
+    var preferredColumnWidth: CGFloat
+    var isResizingColumn = false
+    var activeColumnList: EonColumnsListKind?
+    var columnEmpty = false
+    var focusModeActive = false
+
+    var isColumnActive: Bool {
+        columnsOn && activeColumnList != nil && !focusModeActive
+    }
+
     @ObservationIgnored let tabPreview = EonTabPreviewController()
     @ObservationIgnored let tabRowsCache = EonTabRowsCache()
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored nonisolated(unsafe) private var columnsObserver: NSObjectProtocol?
 
     init(defaults: UserDefaults = Paths.defaults) {
+        self.defaults = defaults
         let stored = defaults.object(forKey: Self.sidebarWidthKey) as? Double
         let initial = stored.map { CGFloat($0) } ?? EonFrameLayout.defaultSidebarWidth
         let clamped = min(EonFrameLayout.maxSidebarWidth, max(EonFrameLayout.minSidebarWidth, initial.rounded()))
         preferredSidebarWidth = clamped
         effectiveSidebarWidth = clamped
+
+        columnsOn = EonColumnsPreferences.isEnabled(defaults: defaults)
+        preferredColumnWidth = EonColumnsPreferences.savedWidth(defaults: defaults)
+        columnsObserver = NotificationCenter.default.addObserver(
+            forName: EonColumnsPreferences.changedNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self, defaults] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let next = EonColumnsPreferences.isEnabled(defaults: defaults)
+                if self.columnsOn != next {
+                    self.columnsOn = next
+                }
+            }
+        }
+    }
+
+    deinit {
+        if let columnsObserver {
+            NotificationCenter.default.removeObserver(columnsObserver)
+        }
+    }
+
+    func setColumns(_ enabled: Bool) {
+        EonColumnsPreferences.setEnabled(enabled, defaults: defaults)
+        if columnsOn != enabled {
+            columnsOn = enabled
+        }
+    }
+
+    func setColumnWidth(_ width: CGFloat, availableWidth: CGFloat, persist: Bool) {
+        let clamped = EonColumnsLogic.clampColumnWidth(width, availableWidth: availableWidth)
+        if preferredColumnWidth != clamped {
+            preferredColumnWidth = clamped
+        }
+        if persist {
+            EonColumnsPreferences.saveWidth(clamped, defaults: defaults)
+        }
+    }
+
+    func resetColumnWidth(availableWidth: CGFloat) {
+        setColumnWidth(EonColumnsLogic.columnDefaultWidth, availableWidth: availableWidth, persist: true)
     }
 
     func setSidebarWidth(_ width: CGFloat, windowWidth: CGFloat, persist: Bool, defaults: UserDefaults = Paths.defaults) {
@@ -195,6 +280,12 @@ final class EonWindowRootViewController: NSViewController {
     private var topBarHost: ClickThroughHostingView<AnyView>?
     private var topEdgeSensor: EonTopEdgeHoverView?
     private var dividerView: EonSidebarDividerView?
+    private var columnHost: ClickThroughHostingView<AnyView>?
+    private var columnDividerView: EonSidebarDividerView?
+    private var columnEmptyHost: ClickThroughHostingView<AnyView>?
+    private var activeColumnModel: EonNoteColumnModel?
+    private var pendingColumnRouteTarget: FrameRoute?
+    private var lastSyncedRouteTabKey: String?
     private var inspectorHost: ClickThroughHostingView<AnyView>?
     private var overviewHost: ClickThroughHostingView<AnyView>?
     private var previewHost: NSView?
@@ -208,7 +299,7 @@ final class EonWindowRootViewController: NSViewController {
     private var focusHideWork: DispatchWorkItem?
     private var lastNoteDrawnAt = Date.distantPast
     private var lastDrawnNoteId: String?
-    private var lastLaidOut: (shown: Bool, sidebarHidden: Bool, focusHidden: Bool)?
+    private var lastLaidOut: (shown: Bool, sidebarHidden: Bool, focusHidden: Bool, columnActive: Bool)?
 
     var isInspectorShown: Bool {
         inspectorState.isOpen && model.route.isNote && !model.focusMode && !model.tabs.active.isJoined
@@ -280,7 +371,7 @@ final class EonWindowRootViewController: NSViewController {
         let previewLayer: NSView? = preview
 
         let sidebarHost = ClickThroughHostingView(rootView: AnyView(
-            EonSidebarView(model: model) { [weak self] anchor in
+            EonSidebarView(model: model, chrome: chrome) { [weak self] anchor in
                 guard let self, let window = self.view.window else { return }
                 EonAccountMenu.shared.toggle(model: self.model, in: window, anchor: anchor)
             }
@@ -372,6 +463,47 @@ final class EonWindowRootViewController: NSViewController {
         }
         dividerView = divider
 
+        let colDivider = EonSidebarDividerView()
+        colDivider.isHidden = true
+        colDivider.onBeginDrag = { [weak self] in
+            self?.chrome.isResizingColumn = true
+        }
+        colDivider.onDragToX = { [weak self] rawX in
+            guard let self else { return }
+            let left = self.model.sidebarHidden ? MacLook.containerMargin : self.chrome.effectiveSidebarWidth
+            let winW = self.frameRoot.split.view.bounds.width
+            let avail = winW - left - MacLook.containerMargin
+            let prev = self.chrome.preferredColumnWidth
+            self.chrome.setColumnWidth(rawX - left, availableWidth: avail, persist: false)
+            if self.chrome.preferredColumnWidth != prev {
+                self.applySplitLayout()
+            }
+        }
+        colDivider.onEndDrag = { [weak self] rawX in
+            guard let self else { return }
+            self.chrome.isResizingColumn = false
+            let left = self.model.sidebarHidden ? MacLook.containerMargin : self.chrome.effectiveSidebarWidth
+            let winW = self.frameRoot.split.view.bounds.width
+            let avail = winW - left - MacLook.containerMargin
+            self.chrome.setColumnWidth(rawX - left, availableWidth: avail, persist: true)
+            self.applySplitLayout()
+        }
+        colDivider.onDoubleClick = { [weak self] in
+            guard let self else { return }
+            EonHaptics.alignment()
+            let left = self.model.sidebarHidden ? MacLook.containerMargin : self.chrome.effectiveSidebarWidth
+            let winW = self.frameRoot.split.view.bounds.width
+            let avail = winW - left - MacLook.containerMargin
+            self.chrome.resetColumnWidth(availableWidth: avail)
+            self.relayoutSplit(animated: true)
+        }
+        if let previewLayer {
+            splitView.addSubview(colDivider, positioned: .below, relativeTo: previewLayer)
+        } else {
+            splitView.addSubview(colDivider)
+        }
+        columnDividerView = colDivider
+
         // Inspector is mounted lazily on first open and torn down on close so a closed inspector
         // never observes model.editorState on keystrokes or consumes RAM.
         inspectorHost = nil
@@ -445,6 +577,9 @@ final class EonWindowRootViewController: NSViewController {
         frameObservers.removeAll()
         overviewHost?.removeFromSuperview()
         overviewHost = nil
+        tearDownColumnHosts()
+        columnDividerView?.removeFromSuperview()
+        columnDividerView = nil
         previewHost?.removeFromSuperview()
         previewHost = nil
         inspectorHost?.removeFromSuperview()
@@ -542,14 +677,24 @@ final class EonWindowRootViewController: NSViewController {
             self.chrome.tabRowsCache.ensureLoaded(for: openNoteIds, existing: existing, client: self.model.client)
         })
 
-        // Smoothly re-layout whenever inspector visibility, sidebar collapse, or Focus Mode changes.
+        // Smoothly re-layout whenever inspector visibility, sidebar collapse, Focus Mode, or Columns state changes.
         observers.append(Observer { [weak self] in
             guard let self else { return }
-            let now = (self.isInspectorShown, self.model.sidebarHidden, self.isFocusBarHidden)
-            guard self.lastLaidOut.map({ $0 != now }) ?? true else { return }
+            if self.chrome.focusModeActive != self.model.focusMode {
+                self.chrome.focusModeActive = self.model.focusMode
+            }
+            let now = (self.isInspectorShown, self.model.sidebarHidden, self.isFocusBarHidden, self.chrome.isColumnActive)
+            let changed = self.lastLaidOut.map({ $0 != now }) ?? true
+            guard changed else { return }
             let first = self.lastLaidOut == nil
             self.lastLaidOut = now
-            self.relayoutSplit(animated: !first && !self.chrome.isResizingSidebar)
+            self.relayoutSplit(animated: !first && !self.chrome.isResizingSidebar && !self.chrome.isResizingColumn)
+        })
+
+        // Synchronize Columns mode list + active note whenever route, columns toggle, or noteMeta updates.
+        observers.append(Observer { [weak self] in
+            guard let self else { return }
+            self.syncColumnsState()
         })
     }
 
@@ -660,7 +805,10 @@ final class EonWindowRootViewController: NSViewController {
             sidebarWidth: chrome.preferredSidebarWidth,
             sidebarHidden: model.sidebarHidden,
             inspectorShown: isInspectorShown,
-            focusBarHidden: focusHidden
+            focusBarHidden: focusHidden,
+            columnsOn: chrome.columnsOn,
+            columnActive: chrome.isColumnActive,
+            columnWidth: chrome.preferredColumnWidth
         )
 
         if abs(chrome.effectiveSidebarWidth - result.effectiveSidebarWidth) > 0.5 {
@@ -716,6 +864,32 @@ final class EonWindowRootViewController: NSViewController {
             }
         } else {
             dividerView?.isHidden = true
+        }
+        if let colFrame = result.noteColumn, chrome.isColumnActive, let colModel = activeColumnModel {
+            let host = ensureColumnHost(for: colModel)
+            host.isHidden = false
+            if host.frame != colFrame {
+                host.frame = colFrame
+            }
+            if let colDivFrame = result.columnDivider {
+                columnDividerView?.isHidden = false
+                if columnDividerView?.frame != colDivFrame {
+                    columnDividerView?.frame = colDivFrame
+                }
+            } else {
+                columnDividerView?.isHidden = true
+            }
+        } else {
+            columnDividerView?.isHidden = true
+            if let host = columnHost {
+                host.isHidden = true
+            }
+        }
+        if let emptyHost = columnEmptyHost {
+            if emptyHost.frame != result.card {
+                emptyHost.frame = result.card
+            }
+            emptyHost.isHidden = !(chrome.isColumnActive && chrome.columnEmpty)
         }
         if let inspFrame = result.inspector {
             let host = ensureInspectorHost()
@@ -839,6 +1013,174 @@ final class EonWindowRootViewController: NSViewController {
 
     func closeInspector() {
         inspectorState.close()
+    }
+
+    // MARK: - Three-Pane Columns Management
+
+    private func syncColumnsState() {
+        guard chrome.columnsOn else {
+            if chrome.activeColumnList != nil || activeColumnModel != nil || chrome.columnEmpty {
+                chrome.activeColumnList = nil
+                chrome.columnEmpty = false
+                pendingColumnRouteTarget = nil
+                lastSyncedRouteTabKey = nil
+                tearDownColumnHosts()
+                relayoutSplit(animated: true)
+            }
+            return
+        }
+
+        let route = model.route
+        let key = route.tabKey
+
+        if let listKind = EonColumnsListKind(route: route) {
+            if model.noteToolsShown {
+                model.noteToolsShown = false
+            }
+            chrome.columnEmpty = false
+            pendingColumnRouteTarget = route
+            lastSyncedRouteTabKey = key
+            activateColumn(listKind, keepNoteId: nil)
+            return
+        }
+
+        if let noteId = route.noteId {
+            if model.noteToolsShown {
+                model.noteToolsShown = false
+            }
+            chrome.columnEmpty = false
+            if pendingColumnRouteTarget == nil || lastSyncedRouteTabKey != key {
+                lastSyncedRouteTabKey = key
+                if chrome.activeColumnList == nil {
+                    let derived = model.noteMeta[noteId].map(EonColumnsLogic.listForNote) ?? .all
+                    activateColumn(derived, keepNoteId: noteId)
+                }
+                if let list = chrome.activeColumnList {
+                    EonColumnsPreferences.rememberNote(noteId, for: list)
+                }
+            }
+            if let current = chrome.activeColumnList,
+               let meta = model.noteMeta[noteId],
+               meta.found,
+               pendingColumnRouteTarget == nil {
+                // Only auto-adjust from default .all when meta just resolved its real folder/archive/trash/shared.
+                let derived = EonColumnsLogic.listForNote(meta)
+                if current == .all && derived != .all && !(activeColumnModel?.orderedIds.contains(noteId) ?? false) {
+                    activateColumn(derived, keepNoteId: noteId)
+                }
+            }
+            return
+        }
+
+        // Templates, Home, Tasks, Calendar, Foli AI, Foli DNA, Settings, Review, etc.: hide the column.
+        pendingColumnRouteTarget = nil
+        lastSyncedRouteTabKey = key
+        if chrome.activeColumnList != nil || chrome.columnEmpty {
+            chrome.activeColumnList = nil
+            chrome.columnEmpty = false
+            tearDownColumnHosts()
+        }
+    }
+
+    private func activateColumn(_ listKind: EonColumnsListKind, keepNoteId: String?) {
+        if chrome.activeColumnList != listKind {
+            chrome.activeColumnList = listKind
+        }
+        if activeColumnModel?.kind != listKind {
+            activeColumnModel?.tearDown()
+            columnHost?.removeFromSuperview()
+            columnHost = nil
+
+            let colModel = EonNoteColumnModel(kind: listKind, frame: model)
+            colModel.onSelectNote = { [weak self] noteId in
+                guard let self else { return }
+                self.pendingColumnRouteTarget = nil
+                self.chrome.columnEmpty = false
+                self.updateEmptyColumnOverlay(shown: false, kind: listKind)
+                if self.model.route.noteId != noteId {
+                    self.model.open(.note(noteId), .replace, fromPage: false)
+                }
+            }
+            colModel.onEmptyColumn = { [weak self] in
+                guard let self, self.chrome.isColumnActive else { return }
+                self.pendingColumnRouteTarget = nil
+                self.chrome.columnEmpty = true
+                self.updateEmptyColumnOverlay(shown: true, kind: listKind)
+            }
+            activeColumnModel = colModel
+            _ = ensureColumnHost(for: colModel)
+            relayoutSplit(animated: true)
+            _ = colModel.ensureValidOpenNote(currentNoteId: keepNoteId)
+        } else if let colModel = activeColumnModel, pendingColumnRouteTarget != nil {
+            _ = colModel.ensureValidOpenNote(currentNoteId: keepNoteId)
+        }
+    }
+
+    private func ensureColumnHost(for colModel: EonNoteColumnModel) -> ClickThroughHostingView<AnyView> {
+        if let existing = columnHost {
+            return existing
+        }
+        let splitView = frameRoot.split.view
+        let host = ClickThroughHostingView(rootView: AnyView(
+            EonNoteColumnView(column: colModel, frame: model)
+                .defaultAppStorage(Paths.defaults)
+                .macNativeChrome()
+                .environment(\.nativeChrome, EonFonts.brandChrome)
+                .font(EonFonts.body)
+                .macClickThrough()
+        ))
+        host.safeAreaRegions = []
+        host.sizingOptions = []
+        host.clipsToBounds = true
+        if let anchor = columnDividerView ?? topBarHost ?? previewHost {
+            splitView.addSubview(host, positioned: .below, relativeTo: anchor)
+        } else {
+            splitView.addSubview(host)
+        }
+        columnHost = host
+        return host
+    }
+
+    private func updateEmptyColumnOverlay(shown: Bool, kind: EonColumnsListKind) {
+        if shown {
+            if let existing = columnEmptyHost {
+                existing.isHidden = false
+                return
+            }
+            let splitView = frameRoot.split.view
+            let colModel = activeColumnModel
+            let placeholder = ClickThroughHostingView(rootView: AnyView(
+                EonColumnEmptyNotePlaceholder(
+                    kind: kind,
+                    canCreate: colModel?.canCreateNote ?? false,
+                    onCreate: { colModel?.createNoteInColumn() }
+                )
+                .background(Color(nsColor: .textBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: MacLook.containerRadius, style: .continuous))
+            ))
+            placeholder.safeAreaRegions = []
+            placeholder.sizingOptions = []
+            placeholder.frame = frameRoot.split.content.view.frame
+            if let anchor = topBarHost ?? previewHost {
+                splitView.addSubview(placeholder, positioned: .below, relativeTo: anchor)
+            } else {
+                splitView.addSubview(placeholder)
+            }
+            columnEmptyHost = placeholder
+        } else {
+            columnEmptyHost?.removeFromSuperview()
+            columnEmptyHost = nil
+        }
+    }
+
+    private func tearDownColumnHosts() {
+        activeColumnModel?.tearDown()
+        activeColumnModel = nil
+        columnHost?.removeFromSuperview()
+        columnHost = nil
+        columnDividerView?.isHidden = true
+        columnEmptyHost?.removeFromSuperview()
+        columnEmptyHost = nil
     }
 }
 

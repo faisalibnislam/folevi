@@ -19,6 +19,8 @@ overrides:
   katex: ">=0.18.2"
   # GHSA-37g9-w4hg-h9qr (high, 2026-12-02): memory exhaustion through automatic pong replies; ws comes in through convex.
   ws: ">=8.23.0 <9"
+  # GHSA-g5c8-w9fp-h5vm (high, 2026-12-12): stream and paginator cursors can bypass index range constraints; convex-helpers comes in through @convex-dev/better-auth.
+  convex-helpers: ">=0.1.127"
 # Advisories reviewed and not reachable in Folevi (2026-10-29). The fixes are in better-auth 1.7.7, which
 # @convex-dev/better-auth (0.12.6, better-auth <1.7.0) doesn't support yet: upgrade both when it does, and drop these.
 auditConfig:

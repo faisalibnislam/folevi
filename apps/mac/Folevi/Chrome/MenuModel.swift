@@ -239,6 +239,7 @@ enum MenuModel {
                 // ⌘1 and ⌘2 are the tabs'; in a note list the page takes them for the view first.
                 page("view.cards", "As Cards", window: true),
                 page("view.list", "As List", window: true),
+                page("view.columns", "Columns", window: true),
                 .separator,
                 // The page's theme (Settings > Appearance), checked as the page says.
                 .submenu(id: "view.appearance", title: "Appearance", nodes: [

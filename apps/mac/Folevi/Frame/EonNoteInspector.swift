@@ -209,6 +209,7 @@ public enum EonInspectorTab: String, CaseIterable, Identifiable, Hashable, Senda
     case format
     case insert
     case ai
+    case related
     case info
 
     public var id: String { rawValue }
@@ -219,6 +220,7 @@ public enum EonInspectorTab: String, CaseIterable, Identifiable, Hashable, Senda
         case .format: "Format"
         case .insert: "Insert"
         case .ai: "Foli AI"
+        case .related: "Related"
         case .info: "Info"
         }
     }
@@ -229,6 +231,7 @@ public enum EonInspectorTab: String, CaseIterable, Identifiable, Hashable, Senda
         case .format: .type
         case .insert: .plus
         case .ai: .sparkles
+        case .related: .waypoints
         case .info: .info
         }
     }
@@ -240,8 +243,25 @@ public enum EonInspectorTab: String, CaseIterable, Identifiable, Hashable, Senda
         case .format: self = .format
         case .insert: self = .insert
         case .ai: self = .ai
-        case .info, .related: self = .info
+        case .related: self = .related
+        case .info: self = .info
         case .comments: return nil
+        }
+    }
+}
+
+public enum EonAIMode: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case write
+    case ask
+    case study
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .write: "Write"
+        case .ask: "Ask"
+        case .study: "Study"
         }
     }
 }
@@ -288,6 +308,7 @@ struct EonNoteInspectorView: View {
     let onFloat: @MainActor @Sendable (String) -> Void
 
     @State private var aiChat: FoliChatModel?
+    @State private var aiMode: EonAIMode = .ask
     @State private var scrollDivider = EonScrollDividerState()
     @State private var renamingChat = false
     @State private var renameChatDraft = ""
@@ -295,7 +316,12 @@ struct EonNoteInspectorView: View {
 
     private var availableTabs: [EonInspectorTab] {
         let aiEnabled = model.session.value?.capabilities.ai != false
-        return EonInspectorTab.allCases.filter { $0 != .ai || aiEnabled }
+        let graphEnabled = model.session.value?.capabilities.graph != false
+        return EonInspectorTab.allCases.filter { tab in
+            if tab == .ai && !aiEnabled { return false }
+            if tab == .related && !graphEnabled { return false }
+            return true
+        }
     }
 
     private var currentNoteContext: FoliContext? {
@@ -492,13 +518,23 @@ struct EonNoteInspectorView: View {
                 EonInsertInspector(model: model)
             case .ai:
                 if let chat = aiChat {
-                    EonAIInspector(model: model, chat: chat)
+                    EonAIInspector(model: model, chat: chat, mode: $aiMode, noteId: noteId)
                 } else {
                     Color.clear
                         .onAppear { if aiChat == nil { aiChat = makeChat() } }
                 }
+            case .related:
+                EonRelatedInspector(model: model, noteId: noteId)
             case .info:
-                EonInfoInspector(model: model, noteId: noteId, onFloat: onFloat)
+                EonInfoInspector(
+                    model: model,
+                    noteId: noteId,
+                    onFloat: onFloat,
+                    onOpenStudy: {
+                        aiMode = .study
+                        state.open(.ai)
+                    }
+                )
             }
         } else {
             VStack(spacing: 8) {
@@ -1591,9 +1627,114 @@ private struct EonInsertTileButton: View {
 private struct EonAIInspector: View {
     @Bindable var model: FrameModel
     @Bindable var chat: FoliChatModel
+    @Binding var mode: EonAIMode
+    let noteId: String
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var reviewModel: ReviewModel?
 
     var body: some View {
+        VStack(spacing: 0) {
+            modeBar
+                .padding(.horizontal, MacLook.Space.m)
+                .padding(.vertical, 8)
+            Rectangle()
+                .fill(MacLook.Colors.separator.opacity(0.4))
+                .frame(height: 0.5)
+
+            switch mode {
+            case .write:
+                EonAIWriteView(
+                    noteTitle: model.noteMeta[noteId]?.title ?? "this note",
+                    onDispatch: { prompt in
+                        mode = .ask
+                        chat.historyOpen = false
+                        chat.send(prompt)
+                    }
+                )
+            case .ask:
+                askBody
+            case .study:
+                studyBody
+            }
+        }
+        .onChange(of: reduceMotion, initial: true) { _, r in
+            chat.reduceMotion = r
+        }
+        .onChange(of: chat.historyOpen) { _, open in
+            if open && mode != .ask {
+                mode = .ask
+            }
+        }
+        .onChange(of: noteId) { _, nextId in
+            if mode == .study {
+                reviewModel = makeReviewModel(for: nextId)
+            } else {
+                reviewModel = nil
+            }
+        }
+        .onChange(of: mode) { _, next in
+            if next == .study {
+                if reviewModel?.noteId != noteId {
+                    reviewModel = makeReviewModel(for: noteId)
+                }
+            }
+        }
+        .onAppear {
+            if mode == .study && reviewModel?.noteId != noteId {
+                reviewModel = makeReviewModel(for: noteId)
+            }
+        }
+        .onDisappear {
+            reviewModel = nil
+        }
+        .onChange(of: chat.announcement) { _, text in
+            guard let text else { return }
+            AccessibilityNotification.Announcement(text).post()
+        }
+        .confirmationDialog(
+            "Some notes changed after Foli AI's edits",
+            isPresented: Binding(get: { chat.undoConflict != nil }, set: { if !$0 { chat.dismissUndoConflict() } }),
+            titleVisibility: .visible
+        ) {
+            if let c = chat.undoConflict {
+                Button("Undo anyway", role: .destructive) { chat.undo(c.run, force: .all) }
+                Button("Undo the rest") { chat.undo(c.run, force: .rest) }
+                Button("Cancel", role: .cancel) { chat.dismissUndoConflict() }
+            }
+        } message: {
+            Text("Undo anyway puts them back as they were before Foli AI. The later edits stay in version history.")
+        }
+        .animation(EonMotion.subtle(reduceMotion: reduceMotion), value: chat.historyOpen)
+    }
+
+    private var modeBar: some View {
+        HStack(spacing: 3) {
+            ForEach(EonAIMode.allCases) { item in
+                let selected = mode == item
+                Button {
+                    mode = item
+                } label: {
+                    Text(item.title)
+                        .font(selected ? EonFonts.smallStrong : EonFonts.smallMedium)
+                        .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(selected ? MacLook.Colors.selection : .clear)
+                        )
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(MacLook.Colors.hover.opacity(0.6)))
+    }
+
+    @ViewBuilder
+    private var askBody: some View {
         VStack(spacing: 0) {
             ZStack {
                 if chat.historyOpen {
@@ -1615,27 +1756,519 @@ private struct EonAIInspector: View {
                 EonAIComposer(chat: chat)
             }
         }
-        .onChange(of: reduceMotion, initial: true) { _, r in
-            chat.reduceMotion = r
+    }
+
+    @ViewBuilder
+    private var studyBody: some View {
+        if let review = reviewModel {
+            EonAIStudyView(review: review, noteId: noteId, model: model)
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onChange(of: chat.announcement) { _, text in
-            guard let text else { return }
-            AccessibilityNotification.Announcement(text).post()
-        }
-        .confirmationDialog(
-            "Some notes changed after Foli AI's edits",
-            isPresented: Binding(get: { chat.undoConflict != nil }, set: { if !$0 { chat.dismissUndoConflict() } }),
-            titleVisibility: .visible
-        ) {
-            if let c = chat.undoConflict {
-                Button("Undo anyway", role: .destructive) { chat.undo(c.run, force: .all) }
-                Button("Undo the rest") { chat.undo(c.run, force: .rest) }
-                Button("Cancel", role: .cancel) { chat.dismissUndoConflict() }
+    }
+
+    private func makeReviewModel(for id: String) -> ReviewModel {
+        let feedback = ScreenFeedback(
+            toast: { t in
+                let tone: FrameToast.Tone = switch t.tone {
+                case .info: .info
+                case .success: .success
+                case .error: .error
+                }
+                model.toast(t.message, tone: tone, actionTitle: t.actionTitle, action: t.action)
+            },
+            copy: { text in
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
             }
-        } message: {
-            Text("Undo anyway puts them back as they were before Foli AI. The later edits stay in version history.")
+        )
+        return ReviewModel(client: model.client, feedback: feedback, noteId: id)
+    }
+}
+
+@MainActor
+private struct EonAIWriteView: View {
+    let noteTitle: String
+    let onDispatch: @MainActor (String) -> Void
+
+    private static let actions: [(title: String, icon: WebIcon, prompt: String)] = [
+        ("Summarize", .fileText, "Summarize this note concisely."),
+        ("Continue writing", .penLine, "Continue writing from where this note leaves off, matching its tone and style."),
+        ("Action items", .squareCheckBig, "Extract all action items and next steps from this note."),
+        ("Outline", .list, "Create a clear structured outline of this note."),
+        ("Brainstorm", .sparkles, "Brainstorm related ideas and angles based on this note."),
+        ("Suggest title", .type, "Suggest 3 concise, clear titles for this note."),
+        ("Meeting notes", .calendarDays, "Organize this note into structured meeting notes with decisions and next steps."),
+        ("Flashcards", .layers, "Generate study flashcards (question and answer pairs) from this note."),
+        ("Quiz", .circleQuestionMark, "Create a short practice quiz with questions and answers based on this note."),
+    ]
+
+    private static let frameworks: [(title: String, hint: String, prompt: String)] = [
+        ("Pros & cons", "Weigh both sides", "Lay out a balanced pros and cons analysis based on this note."),
+        ("Decision matrix", "Score options", "Build a weighted decision matrix for the options in this note."),
+        ("SWOT", "Strengths to threats", "Analyze the topic in this note using a concise SWOT matrix."),
+        ("Risks", "Spot what could fail", "Identify the key risks and mitigations for what is described in this note."),
+        ("Pre-mortem", "Assume it failed", "Run a pre-mortem assuming the plan in this note failed, and list why and how to prevent it."),
+        ("Mind map", "Branch out concepts", "Create a hierarchical text mind map expanding on the core ideas in this note."),
+        ("How might we", "Reframe challenges", "Turn the problems in this note into actionable 'How might we...' questions."),
+        ("SCAMPER", "Creative variations", "Apply SCAMPER prompts to evolve the ideas in this note."),
+        ("Six Hats", "Multi-angle review", "Evaluate this note from each of De Bono's Six Thinking Hats."),
+    ]
+
+    private static let languages = [
+        "Spanish", "French", "German", "Japanese", "Chinese", "Arabic", "Portuguese", "Korean"
+    ]
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    InspectorSectionLabel("Note actions")
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                        ForEach(Self.actions, id: \.title) { item in
+                            Button {
+                                onDispatch(item.prompt)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    WebIconView(item.icon, size: 12.5)
+                                        .foregroundStyle(MacLook.Colors.secondary)
+                                    Text(item.title)
+                                        .font(EonFonts.smallMedium)
+                                        .foregroundStyle(MacLook.Colors.label)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 7)
+                                .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(MacLook.Colors.separator.opacity(0.35), lineWidth: 0.5)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    InspectorSectionLabel("Think it through")
+                    VStack(spacing: 3) {
+                        ForEach(Self.frameworks, id: \.title) { fw in
+                            Button {
+                                onDispatch(fw.prompt)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(fw.title)
+                                            .font(EonFonts.bodyMedium)
+                                            .foregroundStyle(MacLook.Colors.label)
+                                        Text(fw.hint)
+                                            .font(EonFonts.small)
+                                            .foregroundStyle(MacLook.Colors.secondary)
+                                    }
+                                    Spacer(minLength: 4)
+                                    MacSymbol("arrow.up.right", size: 10.5, weight: .semibold)
+                                        .foregroundStyle(MacLook.Colors.tertiary)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            }
+                            .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    InspectorSectionLabel("Translate")
+                    Menu {
+                        ForEach(Self.languages, id: \.self) { lang in
+                            Button(lang) {
+                                onDispatch("Translate this note into \(lang), keeping meaning and formatting intact.")
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            MacSymbol("globe", size: 13)
+                                .foregroundStyle(MacLook.Colors.secondary)
+                            Text("Translate note to…")
+                                .font(EonFonts.bodyMedium)
+                                .foregroundStyle(MacLook.Colors.label)
+                            Spacer(minLength: 4)
+                            MacSymbol("chevron.down", size: 10, weight: .semibold)
+                                .foregroundStyle(MacLook.Colors.tertiary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(MacLook.Colors.separator.opacity(0.35), lineWidth: 0.5)
+                        )
+                    }
+                    .menuStyle(.borderlessButton)
+                }
+            }
+            .padding(.horizontal, MacLook.Space.m)
+            .padding(.top, MacLook.Space.m)
+            .padding(.bottom, MacLook.Space.xl)
         }
-        .animation(EonMotion.subtle(reduceMotion: reduceMotion), value: chat.historyOpen)
+        .scrollIndicators(.never)
+        .eonSoftTopScrollEdge()
+    }
+}
+
+@MainActor
+private struct EonAIStudyView: View {
+    @Bindable var review: ReviewModel
+    let noteId: String
+    let model: FrameModel
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 14) {
+                if let card = review.card {
+                    HStack {
+                        Text("\(review.left) due")
+                            .font(EonFonts.smallMedium)
+                            .monospacedDigit()
+                            .foregroundStyle(MacLook.Colors.secondary)
+                        Spacer()
+                        Button("Open Full Review") {
+                            model.open(.web("/review?note=\(noteId)"))
+                        }
+                        .buttonStyle(.plain)
+                        .font(EonFonts.smallMedium)
+                        .foregroundStyle(MacLook.Colors.accent)
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(card.front)
+                            .font(EonFonts.display(size: 16, weight: 600))
+                            .foregroundStyle(MacLook.Colors.label)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if review.revealed {
+                            Divider()
+                                .opacity(0.45)
+                            Text(card.back)
+                                .font(EonFonts.body)
+                                .foregroundStyle(MacLook.Colors.label)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5)
+                    )
+
+                    if review.revealed {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                            ratingButton("again", label: "Again", interval: card.intervals.again)
+                            ratingButton("hard", label: "Hard", interval: card.intervals.hard)
+                            ratingButton("good", label: "Good", interval: card.intervals.good)
+                            ratingButton("easy", label: "Easy", interval: card.intervals.easy)
+                        }
+                    } else {
+                        Button {
+                            review.reveal()
+                        } label: {
+                            Text("Show answer")
+                                .font(EonFonts.bodyMedium)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(MacLook.Colors.accent)
+                    }
+                } else {
+                    VStack(spacing: 8) {
+                        WebIconView(.layers, size: 22)
+                            .foregroundStyle(MacLook.Colors.tertiary)
+                        Text(review.reviewed > 0 ? "All caught up for this note" : "No study cards in this note")
+                            .font(EonFonts.headline)
+                            .foregroundStyle(MacLook.Colors.label)
+                            .multilineTextAlignment(.center)
+                        Text(review.reviewed > 0 ? "You reviewed \(ReviewModel.cardCount(review.reviewed)) this session." : "Add flashcards or a quiz block, or use Write to generate cards.")
+                            .font(EonFonts.small)
+                            .foregroundStyle(MacLook.Colors.secondary)
+                            .multilineTextAlignment(.center)
+                        Button("Open All Reviews") {
+                            model.open(.web("/review"))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .padding(.top, 4)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
+                }
+            }
+            .padding(.horizontal, MacLook.Space.m)
+            .padding(.top, MacLook.Space.m)
+            .padding(.bottom, MacLook.Space.xl)
+        }
+        .scrollIndicators(.never)
+        .eonSoftTopScrollEdge()
+    }
+
+    private func ratingButton(_ id: String, label: String, interval: Int) -> some View {
+        Button {
+            review.rate(id)
+        } label: {
+            VStack(spacing: 2) {
+                Text(label)
+                    .font(EonFonts.smallStrong)
+                    .foregroundStyle(MacLook.Colors.label)
+                Text(ReviewModel.intervalLabel(interval))
+                    .font(EonFonts.small)
+                    .foregroundStyle(MacLook.Colors.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+@MainActor
+private struct EonRelatedInspector: View {
+    let model: FrameModel
+    let noteId: String
+
+    @State private var graphStore: ValueStore<GraphValue>?
+    @State private var linkedTargets: Set<String> = []
+
+    var body: some View {
+        let graph = graphStore?.value
+        let nodesById = Dictionary((graph?.nodes ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 18) {
+                if let graph {
+                    let connectedIds = connectedNoteIds(in: graph)
+                    if !connectedIds.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            InspectorSectionLabel("Connected notes")
+                            VStack(spacing: 3) {
+                                ForEach(connectedIds, id: \.self) { peerId in
+                                    if let peer = nodesById[peerId] {
+                                        Button {
+                                            model.open(.note(peerId))
+                                        } label: {
+                                            HStack(spacing: 8) {
+                                                WebIconView(.fileText, size: 13)
+                                                    .foregroundStyle(MacLook.Colors.secondary)
+                                                Text(peer.label.isEmpty ? "Untitled" : peer.label)
+                                                    .font(EonFonts.bodyMedium)
+                                                    .foregroundStyle(MacLook.Colors.label)
+                                                    .lineLimit(1)
+                                                Spacer(minLength: 4)
+                                                MacSymbol("arrow.up.forward", size: 10, weight: .semibold)
+                                                    .foregroundStyle(MacLook.Colors.tertiary)
+                                            }
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 7)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        }
+                                        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    let suggestions = suggestionsForNote(in: graph)
+                    if !suggestions.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            InspectorSectionLabel("Suggested links")
+                            VStack(spacing: 6) {
+                                ForEach(suggestions, id: \.peerId) { item in
+                                    let peerLabel = nodesById[item.peerId]?.label ?? "Untitled"
+                                    HStack(spacing: 8) {
+                                        Button {
+                                            model.open(.note(item.peerId))
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(peerLabel.isEmpty ? "Untitled" : peerLabel)
+                                                    .font(EonFonts.bodyMedium)
+                                                    .foregroundStyle(MacLook.Colors.label)
+                                                    .lineLimit(1)
+                                                if !item.entities.isEmpty {
+                                                    Text(item.entities.prefix(3).joined(separator: ", "))
+                                                        .font(EonFonts.small)
+                                                        .foregroundStyle(MacLook.Colors.secondary)
+                                                        .lineLimit(1)
+                                                }
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        if linkedTargets.contains(item.peerId) {
+                                            Text("Linked")
+                                                .font(EonFonts.smallMedium)
+                                                .foregroundStyle(MacLook.Colors.secondary)
+                                        } else {
+                                            Button("Link") {
+                                                linkedTargets.insert(item.peerId)
+                                                model.perform {
+                                                    _ = try await model.client.command(.graphLink(noteId: noteId, targetId: item.peerId))
+                                                    model.toast("Notes linked", tone: .success)
+                                                }
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.small)
+                                        }
+                                    }
+                                    .padding(10)
+                                    .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .strokeBorder(MacLook.Colors.separator.opacity(0.35), lineWidth: 0.5)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    let duplicates = duplicatesForNote(in: graph)
+                    if !duplicates.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            InspectorSectionLabel("Possible duplicates")
+                            VStack(spacing: 4) {
+                                ForEach(duplicates, id: \.peerId) { dup in
+                                    let label = nodesById[dup.peerId]?.label ?? "Untitled"
+                                    Button {
+                                        model.open(.note(dup.peerId))
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            Text(label.isEmpty ? "Untitled" : label)
+                                                .font(EonFonts.bodyMedium)
+                                                .foregroundStyle(MacLook.Colors.label)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 4)
+                                            Text("\(dup.percent)% similar")
+                                                .font(EonFonts.small)
+                                                .foregroundStyle(MacLook.Colors.secondary)
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 7)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    if connectedIds.isEmpty && suggestions.isEmpty && duplicates.isEmpty {
+                        VStack(spacing: 8) {
+                            WebIconView(.waypoints, size: 22)
+                                .foregroundStyle(MacLook.Colors.tertiary)
+                            Text("No related notes yet")
+                                .font(EonFonts.headline)
+                                .foregroundStyle(MacLook.Colors.label)
+                            Text("Link to other notes with @ or [[ to see connections here.")
+                                .font(EonFonts.small)
+                                .foregroundStyle(MacLook.Colors.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                    }
+
+                    Button {
+                        model.open(.web("/graph?note=\(noteId)"))
+                    } label: {
+                        HStack(spacing: 6) {
+                            WebIconView(.waypoints, size: 13)
+                            Text("Open in Foli DNA")
+                                .font(EonFonts.bodyMedium)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    VStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Finding related notes…")
+                            .font(EonFonts.small)
+                            .foregroundStyle(MacLook.Colors.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
+                }
+            }
+            .padding(.horizontal, MacLook.Space.m)
+            .padding(.top, MacLook.Space.m)
+            .padding(.bottom, MacLook.Space.xl)
+        }
+        .scrollIndicators(.never)
+        .eonSoftTopScrollEdge()
+        .onAppear {
+            graphStore = model.client.watch(.graph(center: noteId))
+        }
+        .onChange(of: noteId) { _, nextId in
+            linkedTargets.removeAll()
+            graphStore?.cancel()
+            graphStore = model.client.watch(.graph(center: nextId))
+        }
+        .onDisappear {
+            graphStore?.cancel()
+            graphStore = nil
+        }
+    }
+
+    private func connectedNoteIds(in graph: GraphValue) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for edge in graph.edges {
+            let peer = edge.source == noteId ? edge.target : (edge.target == noteId ? edge.source : nil)
+            if let peer, peer != noteId, seen.insert(peer).inserted {
+                out.append(peer)
+            }
+        }
+        return out
+    }
+
+    private func suggestionsForNote(in graph: GraphValue) -> [(peerId: String, entities: [String])] {
+        var seen = Set<String>()
+        var out: [(String, [String])] = []
+        for s in graph.suggested {
+            let peer = s.source == noteId ? s.target : (s.target == noteId ? s.source : nil)
+            if let peer, peer != noteId, seen.insert(peer).inserted {
+                out.append((peer, s.entities))
+            }
+        }
+        return out
+    }
+
+    private func duplicatesForNote(in graph: GraphValue) -> [(peerId: String, percent: Int)] {
+        var seen = Set<String>()
+        var out: [(String, Int)] = []
+        for d in graph.duplicates {
+            let peer = d.a == noteId ? d.b : (d.b == noteId ? d.a : nil)
+            if let peer, peer != noteId, seen.insert(peer).inserted {
+                out.append((peer, d.percent))
+            }
+        }
+        return out
     }
 }
 
@@ -2195,8 +2828,12 @@ private struct EonInfoInspector: View {
     let model: FrameModel
     let noteId: String
     let onFloat: (String) -> Void
+    let onOpenStudy: @MainActor () -> Void
 
     @State private var slice = EonInfoEditorSlice()
+    @State private var graphStore: ValueStore<GraphValue>?
+    @State private var reviewsStore: ValueStore<ReviewsValue>?
+    @State private var optimisticAddedTagIds: Set<String> = []
 
     private var meta: NoteMeta? { model.noteMeta[noteId] }
     private var tools: NoteToolsEvent? { model.noteTools[noteId] }
@@ -2214,6 +2851,8 @@ private struct EonInfoInspector: View {
             VStack(alignment: .leading, spacing: 18) {
                 titleHeader
                 metricsGrid
+                tagsGroup
+                propertiesGroup
                 statusGroup
                 actionsGroup
             }
@@ -2223,8 +2862,25 @@ private struct EonInfoInspector: View {
         }
         .scrollIndicators(.never)
         .eonSoftTopScrollEdge()
-        .onAppear { slice.bind(model: model) }
-        .onDisappear { slice.cancel() }
+        .onAppear {
+            slice.bind(model: model)
+            graphStore = model.client.watch(.graph(center: noteId))
+            reviewsStore = model.client.watch(.reviews(noteId: noteId))
+        }
+        .onChange(of: noteId) { _, nextId in
+            optimisticAddedTagIds.removeAll()
+            graphStore?.cancel()
+            reviewsStore?.cancel()
+            graphStore = model.client.watch(.graph(center: nextId))
+            reviewsStore = model.client.watch(.reviews(noteId: nextId))
+        }
+        .onDisappear {
+            slice.cancel()
+            graphStore?.cancel()
+            graphStore = nil
+            reviewsStore?.cancel()
+            reviewsStore = nil
+        }
     }
 
     private var titleHeader: some View {
@@ -2251,11 +2907,159 @@ private struct EonInfoInspector: View {
                     .font(EonFonts.small)
                     .foregroundStyle(MacLook.Colors.secondary)
             }
+            if let crumbs = meta?.breadcrumbs, !crumbs.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(crumbs, id: \.id) { crumb in
+                            Button {
+                                model.open(.note(crumb.id))
+                            } label: {
+                                Text(crumb.title.isEmpty ? "Untitled" : crumb.title)
+                                    .font(EonFonts.small)
+                                    .foregroundStyle(MacLook.Colors.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(MacLook.Colors.hover.opacity(0.7), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
+    }
+
+    private var currentTagIds: [String] {
+        let serverIds = graphStore?.value?.nodes.first(where: { $0.id == noteId })?.tagIds ?? []
+        var merged = serverIds
+        for id in optimisticAddedTagIds where !merged.contains(id) {
+            merged.append(id)
+        }
+        return merged
+    }
+
+    private var tagsGroup: some View {
+        let allTags = model.folders.value?.tags ?? []
+        let activeTagIds = currentTagIds
+        let assignedTags = activeTagIds.compactMap { tid in allTags.first { $0.id == tid } }
+        let availableToAdd = allTags.filter { !activeTagIds.contains($0.id) }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                InspectorSectionLabel("Tags")
+                Spacer()
+                if !availableToAdd.isEmpty, slice.state.canEdit {
+                    Menu {
+                        ForEach(availableToAdd, id: \.id) { tag in
+                            Button("#\(tag.name)") {
+                                let existing = activeTagIds
+                                optimisticAddedTagIds.insert(tag.id)
+                                model.perform {
+                                    _ = try await model.client.command(.graphTag(notes: [GraphTagNote(id: noteId, tagIds: existing)], tagId: tag.id))
+                                    model.toast("Tagged #\(tag.name)", tone: .success)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            MacSymbol("plus", size: 10, weight: .semibold)
+                            Text("Add tag")
+                                .font(EonFonts.smallMedium)
+                        }
+                        .foregroundStyle(MacLook.Colors.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                }
+            }
+
+            if assignedTags.isEmpty {
+                Text(allTags.isEmpty ? "No tags in this space yet." : "No tags on this note.")
+                    .font(EonFonts.small)
+                    .foregroundStyle(MacLook.Colors.tertiary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(assignedTags, id: \.id) { tag in
+                            Button {
+                                model.open(.tag(tag.id))
+                            } label: {
+                                Text("#\(tag.name)")
+                                    .font(EonFonts.smallMedium)
+                                    .foregroundStyle(MacLook.Colors.label)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(MacLook.Colors.panel, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var propertiesGroup: some View {
+        let accessLabel: String = switch meta?.access {
+        case "full": "Full access"
+        case "edit": "Can edit"
+        case "comment": "Can comment"
+        case "read": "Read only"
+        default: slice.state.canEdit ? "Full access" : "Read only"
+        }
+        let syncLabel: String = switch meta?.sync {
+        case .saved: "Saved"
+        case .conflict: "Conflict"
+        case .waiting: "Waiting to sync"
+        case .failed: "Sync failed"
+        case nil: "Saved"
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            InspectorSectionLabel("Properties")
+            VStack(spacing: 6) {
+                HStack {
+                    Text("Access")
+                        .font(EonFonts.small)
+                        .foregroundStyle(MacLook.Colors.secondary)
+                    Spacer()
+                    Text(accessLabel)
+                        .font(EonFonts.smallMedium)
+                        .foregroundStyle(MacLook.Colors.label)
+                }
+                if meta?.encrypted == true {
+                    HStack {
+                        Text("Encryption")
+                            .font(EonFonts.small)
+                            .foregroundStyle(MacLook.Colors.secondary)
+                        Spacer()
+                        HStack(spacing: 4) {
+                            MacSymbol("lock.fill", size: 10)
+                            Text("End-to-end encrypted")
+                        }
+                        .font(EonFonts.smallMedium)
+                        .foregroundStyle(MacLook.Colors.label)
+                    }
+                }
+                HStack {
+                    Text("Sync")
+                        .font(EonFonts.small)
+                        .foregroundStyle(MacLook.Colors.secondary)
+                    Spacer()
+                    Text(syncLabel)
+                        .font(EonFonts.smallMedium)
+                        .foregroundStyle(MacLook.Colors.label)
+                }
+            }
+            .padding(10)
+            .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
+        }
     }
 
     private var metricsGrid: some View {
@@ -2316,8 +3120,13 @@ private struct EonInfoInspector: View {
                 }
                 InfoActionRow(icon: .link, title: "Copy Link") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("https://app.folevi.com/d/\(noteId)", forType: .string)
+                    NSPasteboard.general.setString(FoleviLinks.note(noteId), forType: .string)
                     model.toast("Link copied")
+                }
+                if let cardCount = reviewsStore?.value?.cards.count, cardCount > 0 {
+                    InfoActionRow(icon: .layers, title: "Review \(ReviewModel.cardCount(cardCount)) in This Note") {
+                        onOpenStudy()
+                    }
                 }
                 InfoActionRow(icon: .search, title: "Find in Note…") {
                     model.sidebarCollapsed = false
@@ -2336,6 +3145,11 @@ private struct EonInfoInspector: View {
                     InfoActionRow(icon: .folderInput, title: "Move to Folder…") {
                         let meta = model.noteMeta[noteId]
                         EonDialogs.moveNotes(model, ids: [noteId], title: model.activeNote?.title ?? meta?.title, currentFolderId: .some(meta?.folder?.id))
+                    }
+                }
+                if (model.places.value?.places.count ?? 0) > 1 {
+                    InfoActionRow(icon: .folderInput, title: "Move to Another Place…") {
+                        model.host?.frameMoveOrCopy()
                     }
                 }
                 if canAction(.copyTo) {

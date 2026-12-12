@@ -895,6 +895,20 @@ private struct EonPaletteResultsColumn: View {
                                 let cmd = NSEvent.modifierFlags.contains(.command)
                                 onOpen(item, cmd)
                             }
+                            .contextMenu {
+                                if case .note(let noteId, _, _, _, _, _, _, _, _) = item {
+                                    if state.frame.host?.frameCanFloatNotes == true {
+                                        Button("Float This Note") {
+                                            state.frame.host?.frameFloatNote(noteId)
+                                        }
+                                    }
+                                    if !EonColumnsPreferences.isEnabled() {
+                                        Button("Open in New Tab") {
+                                            onOpen(item, true)
+                                        }
+                                    }
+                                }
+                            }
                     }
                 }
                 .padding(.horizontal, 10)

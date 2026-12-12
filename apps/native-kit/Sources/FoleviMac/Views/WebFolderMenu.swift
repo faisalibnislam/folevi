@@ -111,7 +111,7 @@ extension FrameDialogs {
     }
 
     /// Always fully encrypted (e2ee/LockDialog.tsx): turning it on, or off.
-    static func lockFolder(_ frame: FrameModel, _ folder: MenuFolder, locked: Bool, level: String) {
+    public static func lockFolder(_ frame: FrameModel, _ folder: MenuFolder, locked: Bool, level: String) {
         let standard = level == "standard"
         let title = locked ? "Stop encrypting \(folder.name)?" : "Always fully encrypt \(folder.name)?"
         let description = locked

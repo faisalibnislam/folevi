@@ -297,6 +297,9 @@ func noteMenuEntries(_ row: NoteRow, list: NotesListModel, frame: FrameModel, re
     if template || !TouchReveal.always {
         out.append(WebMenuEntry(.item(template ? "Edit template" : "Open", icon: .externalLink)) { frame.open(.note(row.id)) })
     }
+    if !template && frame.host?.frameCanFloatNotes == true {
+        out.append(WebMenuEntry(.item("Float this note", icon: .pin)) { frame.floatNote(row.id) })
+    }
     let starred = list.isStarred(row)
     out.append(WebMenuEntry(.item(starred ? "Remove bookmark" : "Bookmark", icon: starred ? .bookmarkOff : .bookmark)) { run(starred ? .unstar : .star) })
     out.append(WebMenuEntry(.item("Duplicate", icon: .copy)) { run(.duplicate) })
@@ -628,6 +631,10 @@ struct WebHomeScreen: View {
     let list: NotesListModel
     let allFolders: ValueStore<FolderCardsValue>
     @State private var planner: PlannerTasks
+    @State private var sharedList: ValueStore<SharedValue>?
+    @State private var templatesList: ListStore<NoteRow>?
+    @State private var builtInTemplates: ValueStore<BuiltInTemplatesValue>?
+    @State private var pinnedFallbackMeta: NoteMeta?
     @Environment(\.colorScheme) private var scheme
     /// The Mac's native look (NativeChrome): system type, native buttons, flat panels.
     @Environment(\.nativeChrome) private var chrome
@@ -678,6 +685,12 @@ struct WebHomeScreen: View {
         .onDisappear {
             home.setVisible(false)
             dash.setVisible(false)
+            sharedList?.cancel()
+            sharedList = nil
+            templatesList?.cancel()
+            templatesList = nil
+            builtInTemplates?.cancel()
+            builtInTemplates = nil
         }
         .accessibilityIdentifier("screen.home")
     }
@@ -778,10 +791,10 @@ struct WebHomeScreen: View {
             tasksList(twoColumns: !paired && width >= 640, width: width)
         case .shared:
             HomeSectionHead("Shared with me", icon: .users) { frame.open(.shared, .newTab) }
-            hint("Notes people share with you are in Shared with me.")
+            homeSharedBlock(width: width)
         case .templates:
             HomeSectionHead("Templates", icon: .layoutTemplate) { frame.open(.web("/templates"), .newTab) }
-            hint("Start a note from one of your templates or a built-in one.")
+            homeTemplatesBlock(width: width)
         case .pinned:
             HomeSectionHead("Pinned note", icon: .pin, link: nil)
             pinned(width: width)
@@ -857,6 +870,115 @@ struct WebHomeScreen: View {
         }
     }
 
+    @ViewBuilder private func homeSharedBlock(width: CGFloat) -> some View {
+        let rows = sharedList?.value?.rows ?? []
+        Group {
+            if sharedList?.value == nil && sharedList?.status == .loading {
+                hint("Loading shared notes…")
+            } else if rows.isEmpty {
+                hint("Notes people share with you appear here.")
+            } else {
+                let cols = Self.columns(width)
+                let colW = ((width - Self.cardGap * CGFloat(cols - 1)) / CGFloat(cols)).rounded(.down)
+                HStack(alignment: .top, spacing: Self.cardGap) {
+                    ForEach(Array(rows.prefix(cols)), id: \.id) { row in
+                        Button {
+                            frame.open(.note(row.id))
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(row.title.isEmpty ? "Untitled" : row.title)
+                                    .webText(.role(.headline, weight: 600))
+                                    .foregroundStyle(webVar("color-heading", scheme).color)
+                                    .lineLimit(2)
+                                if !row.excerpt.isEmpty {
+                                    Text(row.excerpt)
+                                        .webText(.role(.subheadline))
+                                        .foregroundStyle(webVar("color-ink-muted", scheme).color)
+                                        .lineLimit(2)
+                                }
+                                Text("By \(row.ownerName ?? row.sharedBy)")
+                                    .webText(.role(.caption2))
+                                    .foregroundStyle(webVar("color-ink-muted", scheme).color)
+                                    .lineLimit(1)
+                            }
+                            .padding(12)
+                            .frame(width: colW, height: 112, alignment: .topLeading)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(webVar("color-surface", scheme).color))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(webVar("color-line", scheme).color, lineWidth: 1))
+                        }
+                        .buttonStyle(.webHover(radius: 12))
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
+        .onAppear {
+            if sharedList == nil {
+                sharedList = frame.client.watch(.sharedList, snapshotKey: "shared.list")
+            }
+        }
+    }
+
+    @ViewBuilder private func homeTemplatesBlock(width: CGFloat) -> some View {
+        let custom = templatesList?.rows ?? []
+        let builtIn = builtInTemplates?.value?.templates ?? []
+        Group {
+            if custom.isEmpty && builtIn.isEmpty {
+                hint("Start a note from one of your templates or a built-in one.")
+            } else {
+                let cols = Self.columns(width)
+                let colW = ((width - Self.cardGap * CGFloat(cols - 1)) / CGFloat(cols)).rounded(.down)
+                HStack(alignment: .top, spacing: Self.cardGap) {
+                    ForEach(Array(custom.prefix(cols)), id: \.id) { row in
+                        WebNoteCell(
+                            card: list.card(row),
+                            drag: NoteDragItem(id: row.id, title: row.title, folderId: row.folder?.id),
+                            selected: false,
+                            compact: false,
+                            unsynced: false,
+                            menu: { noteMenuEntries(row, list: list, frame: frame, recent: false, canSelect: false, arrange: false) },
+                            open: { frame.open(.note(row.id)) },
+                            useTemplate: { frame.newNote(template: row.id) }
+                        )
+                        .frame(width: colW)
+                    }
+                    let remaining = max(0, cols - custom.count)
+                    ForEach(Array(builtIn.prefix(remaining)), id: \.key) { tpl in
+                        Button {
+                            frame.newNote(template: tpl.key)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(tpl.name)
+                                    .webText(.role(.headline, weight: 600))
+                                    .foregroundStyle(webVar("color-heading", scheme).color)
+                                    .lineLimit(2)
+                                Text(tpl.description)
+                                    .webText(.role(.subheadline))
+                                    .foregroundStyle(webVar("color-ink-muted", scheme).color)
+                                    .lineLimit(3)
+                            }
+                            .padding(12)
+                            .frame(width: colW, height: 112, alignment: .topLeading)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(webVar("color-surface", scheme).color))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(webVar("color-line", scheme).color, lineWidth: 1))
+                        }
+                        .buttonStyle(.webHover(radius: 12))
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
+        .onAppear {
+            if templatesList == nil {
+                templatesList = frame.client.watchList(.notesList(view: .templates))
+                templatesList?.setVisible(true)
+            }
+            if builtInTemplates == nil {
+                builtInTemplates = frame.client.watch(.templatesBuiltIn)
+            }
+        }
+    }
+
     /// The Pinned note: the note this person pinned (homePrefs), or a menu of recent notes to pin.
     @ViewBuilder private func pinned(width: CGFloat) -> some View {
         let pinnedRow = dash.pinnedNote.flatMap { id in (home.recents + home.starred).first { $0.id == id } }
@@ -865,14 +987,42 @@ struct WebHomeScreen: View {
                 WebNoteCell(card: list.card(row), drag: NoteDragItem(id: row.id, title: row.title, folderId: row.folder?.id), selected: false, compact: false, unsynced: false,
                             menu: { [WebMenuEntry(.item("Unpin from Home", icon: .pinOff)) { Task { await dash.pin(nil) } }] }, open: { frame.open(.note(row.id)) })
                     .frame(width: (width - Self.cardGap * 5) / 6)
+            } else if let meta = pinnedFallbackMeta, meta.found, meta.id == dash.pinnedNote {
+                Button {
+                    frame.open(.note(meta.id))
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(meta.title.isEmpty ? "Untitled" : meta.title)
+                            .webText(.role(.headline, weight: 600))
+                            .foregroundStyle(webVar("color-heading", scheme).color)
+                            .lineLimit(2)
+                        if let folder = meta.folder {
+                            WebFolderBadge(name: folder.name, colorId: folder.color)
+                        }
+                    }
+                    .padding(12)
+                    .frame(width: (width - Self.cardGap * 5) / 6, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(webVar("color-surface", scheme).color))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(webVar("color-line", scheme).color, lineWidth: 1))
+                }
+                .buttonStyle(.webHover(radius: 12))
+                .webContextMenu { [WebMenuEntry(.item("Unpin from Home", icon: .pinOff)) { Task { await dash.pin(nil) } }] }
             } else {
-                hint(dash.pinnedNote == nil ? "Pin a note to keep it here." : "The pinned note isn\u{2019}t in your recent notes.")
+                hint(dash.pinnedNote == nil ? "Pin a note to keep it here." : "Loading pinned note…")
             }
             WebMenuButton(width: 260, align: .start, entries: {
                 home.recents.prefix(12).map { r in WebMenuEntry(.item(r.title.isEmpty ? "Untitled" : r.title, checked: r.id == dash.pinnedNote)) { Task { await dash.pin(r.id) } } }
             }) {
-                HomeDestinationLabel(pinnedRow == nil ? "Choose a note" : "Change", folderColor: nil)
+                HomeDestinationLabel(pinnedRow == nil && pinnedFallbackMeta?.found != true ? "Choose a note" : "Change", folderColor: nil)
             }
+        }
+        .task(id: dash.pinnedNote) {
+            guard let id = dash.pinnedNote else { pinnedFallbackMeta = nil; return }
+            if (home.recents + home.starred).contains(where: { $0.id == id }) {
+                pinnedFallbackMeta = nil
+                return
+            }
+            pinnedFallbackMeta = try? await frame.client.query(.noteMeta(id: id))
         }
     }
 

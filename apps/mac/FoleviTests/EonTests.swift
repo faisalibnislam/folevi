@@ -68,7 +68,7 @@ final class EonTests: XCTestCase {
         XCTAssertEqual(EonInspectorTab(panel: .insert), .insert)
         XCTAssertEqual(EonInspectorTab(panel: .ai), .ai)
         XCTAssertEqual(EonInspectorTab(panel: .info), .info)
-        XCTAssertEqual(EonInspectorTab(panel: .related), .info)
+        XCTAssertEqual(EonInspectorTab(panel: .related), .related)
         XCTAssertNil(EonInspectorTab(panel: .comments))
     }
 
@@ -432,7 +432,7 @@ final class EonTests: XCTestCase {
         XCTAssertEqual(EonInspectorTab(panel: .insert), .insert)
         XCTAssertEqual(EonInspectorTab(panel: .ai), .ai)
         XCTAssertEqual(EonInspectorTab(panel: .info), .info)
-        XCTAssertEqual(EonInspectorTab(panel: .related), .info)
+        XCTAssertEqual(EonInspectorTab(panel: .related), .related)
         XCTAssertNil(EonInspectorTab(panel: .comments))
     }
 
@@ -747,4 +747,87 @@ final class EonTests: XCTestCase {
         controller.hide()
         XCTAssertNil(controller.shown)
     }
+
+    func testColumnsListKindAndTemplatesExclusion() {
+        XCTAssertEqual(EonColumnsListKind(route: .notes(.all)), .all)
+        XCTAssertEqual(EonColumnsListKind(route: .notes(.unsorted)), .drafts)
+        XCTAssertEqual(EonColumnsListKind(route: .notes(.starred)), .starred)
+        XCTAssertEqual(EonColumnsListKind(route: .notes(.archive)), .archive)
+        XCTAssertEqual(EonColumnsListKind(route: .notes(.trash)), .trash)
+        XCTAssertEqual(EonColumnsListKind(route: .folder("f1")), .folder("f1"))
+        XCTAssertEqual(EonColumnsListKind(route: .tag("t1")), .tag("t1"))
+        XCTAssertEqual(EonColumnsListKind(route: .shared), .shared)
+        XCTAssertEqual(EonColumnsListKind(route: .web("/folders")), .folders)
+        XCTAssertNil(EonColumnsListKind(route: .notes(.templates)))
+        XCTAssertNil(EonColumnsListKind(route: .home))
+        XCTAssertNil(EonColumnsListKind(route: .note("n1")))
+    }
+
+    func testColumnsLogicGroupingAndStepping() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 14))!
+        let todayMs = now.timeIntervalSince1970 * 1000
+        let yesterdayMs = cal.date(byAdding: .day, value: -1, to: now)!.timeIntervalSince1970 * 1000
+        let weekMs = cal.date(byAdding: .day, value: -5, to: now)!.timeIntervalSince1970 * 1000
+        let monthMs = cal.date(byAdding: .day, value: -20, to: now)!.timeIntervalSince1970 * 1000
+        let olderSameYearMs = cal.date(from: DateComponents(year: 2026, month: 5, day: 10, hour: 12))!.timeIntervalSince1970 * 1000
+        let priorYearMs = cal.date(from: DateComponents(year: 2025, month: 5, day: 10, hour: 12))!.timeIntervalSince1970 * 1000
+
+        XCTAssertEqual(EonColumnsLogic.dateGroup(timestampMs: todayMs, now: now, calendar: cal), "Today")
+        XCTAssertEqual(EonColumnsLogic.dateGroup(timestampMs: yesterdayMs, now: now, calendar: cal), "Yesterday")
+        XCTAssertEqual(EonColumnsLogic.dateGroup(timestampMs: weekMs, now: now, calendar: cal), "Previous 7 days")
+        XCTAssertEqual(EonColumnsLogic.dateGroup(timestampMs: monthMs, now: now, calendar: cal), "Previous 30 days")
+        XCTAssertEqual(EonColumnsLogic.dateGroup(timestampMs: olderSameYearMs, now: now, calendar: cal), "May")
+        XCTAssertEqual(EonColumnsLogic.dateGroup(timestampMs: priorYearMs, now: now, calendar: cal), "May 2025")
+
+        let sample = [
+            (id: "b", starred: false, ts: todayMs),
+            (id: "c", starred: false, ts: yesterdayMs),
+            (id: "a", starred: true, ts: monthMs),
+        ]
+        let withPinned = EonColumnsLogic.groupNotes(sample, isStarred: \.starred, timestampMs: \.ts, includePinned: true, now: now, calendar: cal)
+        XCTAssertEqual(withPinned.map(\.title), ["Pinned", "Today", "Yesterday"])
+        let withoutPinned = EonColumnsLogic.groupNotes(sample, isStarred: \.starred, timestampMs: \.ts, includePinned: false, now: now, calendar: cal)
+        XCTAssertEqual(withoutPinned.map(\.title), ["Today", "Yesterday", "Previous 30 days"])
+
+        let ordered = ["n1", "n2", "n3"]
+        XCTAssertEqual(EonColumnsLogic.pickNote(orderedIds: ordered, currentId: "n2", rememberedId: "n3"), "n2")
+        XCTAssertEqual(EonColumnsLogic.pickNote(orderedIds: ordered, currentId: "gone", rememberedId: "n3"), "n3")
+        XCTAssertEqual(EonColumnsLogic.pickNote(orderedIds: ordered, currentId: nil, rememberedId: nil), "n1")
+        XCTAssertEqual(EonColumnsLogic.noteAfterLeaving(leavingId: "n1", orderedIds: ordered), "n2")
+        XCTAssertEqual(EonColumnsLogic.noteAfterLeaving(leavingId: "n3", orderedIds: ordered), "n2")
+        XCTAssertEqual(EonColumnsLogic.noteAfterLeaving(leavingId: "n1", orderedIds: ["n1"]), nil)
+        XCTAssertEqual(EonColumnsLogic.stepNote(currentId: "n1", orderedIds: ordered, delta: 1), "n2")
+        XCTAssertEqual(EonColumnsLogic.stepNote(currentId: "n1", orderedIds: ordered, delta: -1), nil)
+
+        var map: [String: String] = [:]
+        for i in 0..<210 {
+            map = EonColumnsLogic.rememberNote(listPath: "/folders/\(i)", noteId: "note-\(i)", existing: map)
+        }
+        XCTAssertEqual(map.count, EonColumnsLogic.maxRememberedLists)
+    }
+
+    func testColumnsLayoutGeometryAndClamp() {
+        XCTAssertEqual(EonColumnsLogic.clampColumnWidth(180, availableWidth: 1000), 240)
+        XCTAssertEqual(EonColumnsLogic.clampColumnWidth(600, availableWidth: 1000), 480)
+        XCTAssertEqual(EonColumnsLogic.clampColumnWidth(400, availableWidth: 640), 280)
+
+        let bounds = CGRect(x: 0, y: 0, width: 1280, height: 820)
+        let f = EonFrameLayout.layout(
+            bounds: bounds,
+            sidebarWidth: 238,
+            sidebarHidden: false,
+            inspectorShown: false,
+            focusBarHidden: false,
+            columnsOn: true,
+            columnActive: true,
+            columnWidth: 300
+        )
+        XCTAssertEqual(f.noteColumn, CGRect(x: 238, y: 0, width: 300, height: 820 - MacLook.titleBarHeight))
+        XCTAssertEqual(f.columnDivider, CGRect(x: 538 - EonFrameLayout.dividerHitWidth / 2, y: 0, width: EonFrameLayout.dividerHitWidth, height: 820 - MacLook.titleBarHeight))
+        XCTAssertEqual(f.card.minX, 538)
+        XCTAssertEqual(f.card.maxX, 1280 - MacLook.containerMargin)
+    }
 }
+

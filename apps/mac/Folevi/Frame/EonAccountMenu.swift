@@ -449,12 +449,13 @@ enum EonAccountRows {
                 )
                 for w in s.spaces where w.kind == .workspace {
                     let wsInfo = p.workspaces.first { $0.id == w.id }
+                    let detail = w.role == "guest" ? "Guest" : wsInfo?.planName
                     out.append(
                         EonAccountRow(
                             id: "ws:\(w.id)",
                             kind: .sub,
                             title: w.name,
-                            detail: wsInfo?.planName,
+                            detail: detail,
                             mark: .avatar(name: w.name, url: wsInfo?.logoUrl, size: 20),
                             checked: s.space == w.id
                         ) { model.switchSpace(w.id) }

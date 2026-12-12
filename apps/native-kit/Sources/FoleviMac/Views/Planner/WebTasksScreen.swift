@@ -14,6 +14,42 @@ import FoleviDesign
 import FoleviEngine
 import FoleviScreens
 
+public struct TaskWhenGroup: Equatable, Sendable {
+    public let key: String
+    public let label: String
+    public let items: [TaskRow]
+}
+
+public enum WebTasksGrouping {
+    public static func groupByWhen(_ items: [TaskRow], todayYMD: String) -> [TaskWhenGroup] {
+        var overdue: [TaskRow] = []
+        var today: [TaskRow] = []
+        var upcoming: [TaskRow] = []
+        var nodate: [TaskRow] = []
+
+        for t in items {
+            guard let due = t.dueDate, !due.isEmpty else {
+                nodate.append(t)
+                continue
+            }
+            if due < todayYMD {
+                overdue.append(t)
+            } else if due == todayYMD {
+                today.append(t)
+            } else {
+                upcoming.append(t)
+            }
+        }
+
+        var out: [TaskWhenGroup] = []
+        if !overdue.isEmpty { out.append(TaskWhenGroup(key: "overdue", label: "Overdue", items: overdue)) }
+        if !today.isEmpty { out.append(TaskWhenGroup(key: "today", label: "Today", items: today)) }
+        if !upcoming.isEmpty { out.append(TaskWhenGroup(key: "upcoming", label: "Upcoming", items: upcoming)) }
+        if !nodate.isEmpty { out.append(TaskWhenGroup(key: "nodate", label: "No date", items: nodate)) }
+        return out
+    }
+}
+
 /// The web's views in its order, with their words.
 enum WebTaskView {
     static let all: [(TaskViewName, String)] = [(.inbox, "Inbox"), (.today, "Today"), (.upcoming, "Upcoming"), (.all, "All"), (.completed, "Completed"), (.mine, "My Tasks")]
@@ -107,6 +143,25 @@ struct WebTasksScreen: View {
                                 card(items)
                             }
                             .padding(.top, 24)
+                        }
+                    } else if [.today, .all, .mine, .inbox].contains(model.view) {
+                        let todayYMD = frame.session.value?.today ?? Self.fallbackTodayYMD()
+                        let buckets = WebTasksGrouping.groupByWhen(shown, todayYMD: todayYMD)
+                        if buckets.count <= 1 && buckets.first?.key == "nodate" && model.view == .inbox {
+                            card(shown).padding(.top, 24)
+                        } else {
+                            ForEach(buckets, id: \.key) { bucket in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    let g = PS("tasks.group.title").resolve(scheme)
+                                    if chrome != nil {
+                                        NativeHeading(bucket.label).padding(.bottom, 8).padding(.leading, PS("tasks.row").resolve(scheme).padding.left)
+                                    } else {
+                                        Text(bucket.label.uppercased()).webText(g.text).lineLimit(1).foregroundStyle(g.color.color).padding(.bottom, g.margin.bottom)
+                                    }
+                                    card(bucket.items)
+                                }
+                                .padding(.top, 24)
+                            }
                         }
                     } else {
                         card(shown).padding(.top, 24)
@@ -223,6 +278,14 @@ struct WebTasksScreen: View {
             by[k, default: []].append(t)
         }
         return order.map { k in (k, k == "none" ? "No date" : PlannerDates.long(k), by[k] ?? []) }
+    }
+
+    private static func fallbackTodayYMD() -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
     }
 }
 

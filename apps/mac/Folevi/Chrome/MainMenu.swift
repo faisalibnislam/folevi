@@ -259,6 +259,7 @@ final class MainMenu: NSObject, NSMenuItemValidation, NSMenuDelegate {
             case "view.focus": item.state = m.focusMode ? .on : .off
             case "view.cards": item.state = frame.root.split.content.listShowsCards == true ? .on : .off
             case "view.list": item.state = frame.root.split.content.listShowsCards == false ? .on : .off
+            case "view.columns": item.state = EonColumnsPreferences.isEnabled() ? .on : .off
             case "view.appearance-light": item.state = m.session.value?.appearance == .light ? .on : .off
             case "view.appearance-dark": item.state = m.session.value?.appearance == .dark ? .on : .off
             case "view.appearance-system": item.state = (m.session.value?.appearance ?? .system) == .system ? .on : .off

@@ -58,13 +58,32 @@ final class MoreModels {
         sharedFolders[id] = m
         return m
     }
+
+    func inviteModel(kind: InviteTokenArgs.Kind, token: String) -> InviteModel {
+        let m = InviteModel(client: frame.client, kind: kind, token: token, feedback: feedback)
+        let frame = self.frame
+        m.onAccepted = { res in
+            if let noteId = res.noteId {
+                frame.open(.note(noteId), .replace)
+            } else if let folderId = res.folderId {
+                frame.open(.folder(folderId), .replace)
+            } else if let space = res.space {
+                frame.switchSpace(space)
+                frame.open(.home, .replace)
+            } else {
+                frame.open(.home, .replace)
+            }
+        }
+        return m
+    }
 }
 
-struct MoreScreen: View {
+public struct MoreScreen: View {
     /// The routes drawn here, over the content card's own fill as the web's are.
-    static func clear(_ route: FrameRoute) -> Bool {
+    public static func clear(_ route: FrameRoute) -> Bool {
         switch route {
-        case .web(let p): return ["/help", "/graph", "/review", "/shared/"].contains { p.hasPrefix($0) }
+        case .web(let p):
+            return ["/help", "/graph", "/review", "/shared/", "/invite/", "/share-invite/", "/folder-invite/"].contains { p.hasPrefix($0) }
         case .shared, .changes: return true
         default: return false
         }
@@ -74,7 +93,7 @@ struct MoreScreen: View {
     let more: MoreModels
     let path: String
 
-    var body: some View {
+    public var body: some View {
         // The path's own parts, without its query (Foli DNA's `/graph?note=…`).
         let head = (path.split(separator: "?").first.map(String.init) ?? path).split(separator: "/").map(String.init)
         switch head.first {
@@ -82,6 +101,18 @@ struct MoreScreen: View {
         case "graph": GraphScreen(model: more.graphModel(), frame: model, path: path)
         case "review": ReviewScreen(model: more.reviewModel(noteId: ReviewModel.noteId(in: path)), frame: model)
         case "shared" where head.count > 1: SharedFolderScreen(model: more.sharedFolder(head[1].removingPercentEncoding ?? head[1]), frame: model)
+        case "invite" where head.count > 1:
+            InviteScreen(model: more.inviteModel(kind: .workspace, token: head[1].removingPercentEncoding ?? head[1])) {
+                model.open(.home, .replace)
+            }
+        case "share-invite" where head.count > 1:
+            InviteScreen(model: more.inviteModel(kind: .page, token: head[1].removingPercentEncoding ?? head[1])) {
+                model.open(.home, .replace)
+            }
+        case "folder-invite" where head.count > 1:
+            InviteScreen(model: more.inviteModel(kind: .folder, token: head[1].removingPercentEncoding ?? head[1])) {
+                model.open(.home, .replace)
+            }
         // Folevi's empty state, in plain words with a way back, never the raw path (MAC-65).
         default:
             WebEmptyState(icon: .circleQuestionMark, title: "This page isn't here", message: "It may have moved, or it isn't in the Mac app yet.") {

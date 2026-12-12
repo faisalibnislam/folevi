@@ -88,8 +88,8 @@ describe("LocalClient drives the real convex/react hooks", () => {
     const installed = JSON.parse(readFileSync(require.resolve("convex/package.json"), "utf8")) as { version: string };
     const declared = JSON.parse(readFileSync(require.resolve("../package.json"), "utf8")) as { dependencies: Record<string, string> };
     // An upgrade must come with a review of convex/react's client surface (lib/local/client.ts) and this suite.
-    expect(declared.dependencies.convex).toBe("1.46.0");
-    expect(installed.version).toBe("1.46.0");
+    expect(declared.dependencies.convex).toBe("1.48.0");
+    expect(installed.version).toBe("1.48.0");
   });
 
   test("useQuery: undefined while loading, then the result; a write it doesn't see keeps the same object", async () => {

@@ -829,5 +829,16 @@ final class EonTests: XCTestCase {
         XCTAssertEqual(f.card.minX, 538)
         XCTAssertEqual(f.card.maxX, 1280 - MacLook.containerMargin)
     }
+
+    func testFloatingNoteFullBleedLayout() {
+        let bounds = CGRect(x: 0, y: 0, width: 380, height: 480)
+        let f = EonFloatingLayout.layout(bounds: bounds, titleBarHeight: 28)
+        XCTAssertEqual(f.webView, bounds)
+        XCTAssertEqual(f.overlayBar.minX, 0)
+        XCTAssertEqual(f.overlayBar.width, 380)
+        XCTAssertEqual(f.overlayBar.maxY, 480)
+        XCTAssertEqual(f.overlayBar.height, 36)
+        XCTAssertGreaterThan(f.editorTopInset, 28)
+    }
 }
 

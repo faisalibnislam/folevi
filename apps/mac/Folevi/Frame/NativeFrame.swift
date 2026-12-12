@@ -187,6 +187,9 @@ enum NativeFrame {
             if req["closeSettings"] as? Bool == true {
                 SettingsWindow.shared.window?.close()
             }
+            if let noteId = req["floatNote"] as? String {
+                FloatingNotes.float(noteId, place: frame.place)
+            }
             let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? NSScreen.main?.frame.height ?? 900
             func cgRectDict(_ r: NSRect?) -> [String: Int]? {
                 guard let r else { return nil }
@@ -221,6 +224,7 @@ enum NativeFrame {
                 "paletteWindowNumber": EonCommandPalette.shared.panel?.windowNumber ?? 0,
                 "attachedSheetFrame": frame.window?.attachedSheet.map { NSStringFromRect($0.frame) } ?? "",
                 "windowNumber": frame.window?.windowNumber ?? 0,
+                "floatWindowNumber": FloatingNotes.open.last?.window?.windowNumber ?? 0,
                 "sheetWindowNumber": frame.window?.attachedSheet?.windowNumber ?? 0,
             ]
             if let winRect = cgRectDict(frame.window?.frame) { navOut["windowCGRect"] = winRect }

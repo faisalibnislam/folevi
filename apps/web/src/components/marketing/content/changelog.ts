@@ -14,6 +14,39 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.11.93",
+    name: "Columns on the Mac",
+    date: "2026-12-13",
+    label: "December 13, 2026",
+    intro: "Folevi for Mac can show your sidebar, a list of notes and the open note side by side. Floating notes lose their title strip, and the note inspector gets a Related tab.",
+    groups: [
+      {
+        title: "Columns",
+        items: [
+          "Choose Columns in the View menu, or under Note lists in Settings > Appearance, to keep a list of notes beside the one you’re writing",
+          "The list is grouped by date, with your bookmarked notes first. You can filter it, sort it and drag its edge to resize it",
+          "Cards and rows is still the default",
+        ],
+      },
+      {
+        title: "Notes",
+        items: [
+          "A floating note fills its whole window, and its title and buttons sit on the note itself",
+          "Float This Note is in the right-click menu of a note and in ⌘K",
+          "The inspector’s Related tab shows the notes linked to the open one and suggests others to link",
+          "Foli AI in the inspector has three tabs: Write, Ask and Study, where you review the note’s flashcards",
+        ],
+      },
+      {
+        title: "Home and Tasks",
+        items: [
+          "Home shows the notes people share with you, and your templates",
+          "Tasks are grouped under Overdue, Today, Upcoming and No date",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.9.93",
     name: "A tidier iPad",
     date: "2026-12-03",

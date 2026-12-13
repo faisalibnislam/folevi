@@ -225,6 +225,16 @@ public enum EonColumnsLogic {
         return orderedIds.first
     }
 
+    /// The note a column should show: the open one always stays, even when its row isn't in the column (an older note
+    /// the list hasn't loaded, or one opened from Search). The column only picks when no note is open.
+    public static func noteToShow(
+        openId: String?,
+        orderedIds: [String],
+        rememberedId: String?
+    ) -> String? {
+        openId ?? pickNote(orderedIds: orderedIds, currentId: nil, rememberedId: rememberedId)
+    }
+
     public static func noteAfterLeaving(leavingId: String, orderedIds: [String]) -> String? {
         guard let index = orderedIds.firstIndex(of: leavingId) else {
             return orderedIds.first
@@ -368,6 +378,8 @@ public final class EonNoteColumnModel {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var activeSlotIndices: Set<Int> = []
+    /// The column's order the last time the open note was in it (moveOnIfNoteLeft).
+    @ObservationIgnored private var idsWithOpenNote: [String] = []
 
     public init(
         kind: EonColumnsListKind,
@@ -583,6 +595,7 @@ public final class EonNoteColumnModel {
     /// Ensures an appropriate note from this column is active in the right pane when entering or updating the list.
     @discardableResult
     public func ensureValidOpenNote(currentNoteId: String?) -> String? {
+        if let currentNoteId { return currentNoteId }
         let ids = orderedIds
         guard !ids.isEmpty else {
             if !isLoading && filterQuery.isEmpty {
@@ -591,18 +604,40 @@ public final class EonNoteColumnModel {
             return nil
         }
         let remembered = EonColumnsPreferences.rememberedNote(for: kind, defaults: defaults)
-        guard let picked = EonColumnsLogic.pickNote(
+        guard let picked = EonColumnsLogic.noteToShow(
+            openId: currentNoteId,
             orderedIds: ids,
-            currentId: currentNoteId,
             rememberedId: remembered
         ) else {
             return nil
         }
         EonColumnsPreferences.rememberNote(picked, for: kind, defaults: defaults)
-        if picked != currentNoteId {
-            onSelectNote?(picked)
-        }
+        onSelectNote?(picked)
         return picked
+    }
+
+    /// The open note was trashed or archived out of this column (from its own menu, the inspector or another device):
+    /// the column moves to its neighbour, or to the list's own page when it was the last one. A note that was never in
+    /// the column, or is only outside its loaded rows, stays open.
+    public func moveOnIfNoteLeft(currentNoteId: String?) {
+        let ids = orderedIds
+        guard let currentNoteId else { return }
+        if ids.contains(currentNoteId) {
+            idsWithOpenNote = ids
+            return
+        }
+        guard let meta = frame.noteMeta[currentNoteId], meta.inTrash || meta.archived,
+              idsWithOpenNote.contains(currentNoteId) else { return }
+        let next = EonColumnsLogic.noteAfterLeaving(
+            leavingId: currentNoteId,
+            orderedIds: idsWithOpenNote.filter { $0 == currentNoteId || ids.contains($0) }
+        )
+        idsWithOpenNote = []
+        if let next {
+            openNote(next)
+        } else {
+            frame.open(kind.route, .replace, fromPage: false)
+        }
     }
 
     public func openNote(_ id: String) {
@@ -677,6 +712,12 @@ public struct EonNoteColumnView: View {
 
     private var currentNoteId: String? { frame.route.noteId }
 
+    /// Whether the open note is in Trash or Archive now (its details can arrive after the list's change).
+    private var openNoteLeft: Bool {
+        guard let id = frame.route.noteId, let meta = frame.noteMeta[id] else { return false }
+        return meta.inTrash || meta.archived
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             columnHeader
@@ -709,7 +750,13 @@ public struct EonNoteColumnView: View {
         }
         .onChange(of: column.notesModel?.slotIdentity ?? 0) { _, _ in
             if column.filterQuery.isEmpty {
+                column.moveOnIfNoteLeft(currentNoteId: frame.route.noteId)
                 column.ensureValidOpenNote(currentNoteId: frame.route.noteId)
+            }
+        }
+        .onChange(of: openNoteLeft) { _, left in
+            if left, column.filterQuery.isEmpty {
+                column.moveOnIfNoteLeft(currentNoteId: frame.route.noteId)
             }
         }
         .onChange(of: column.sharedStore?.value?.rows.count ?? 0) { _, _ in
@@ -717,8 +764,9 @@ public struct EonNoteColumnView: View {
                 column.ensureValidOpenNote(currentNoteId: frame.route.noteId)
             }
         }
-        .onChange(of: frame.route.noteId) { _, id in
+        .onChange(of: frame.route.noteId, initial: true) { _, id in
             if let id, column.orderedIds.contains(id) {
+                column.moveOnIfNoteLeft(currentNoteId: id)
                 EonColumnsPreferences.rememberNote(id, for: column.kind)
             }
         }
@@ -990,11 +1038,13 @@ public struct EonNoteColumnView: View {
         removeKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             // Only intercept plain Up/Down arrow when a note list column itself holds keyboard focus (not inside Filter/Editor).
-            guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+            // Only in the column's own window: Settings, floating notes and sheets keep their arrow keys.
+            guard let window = (frame.host as? FrameController)?.window, event.window === window, window.attachedSheet == nil,
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
                   event.keyCode == 125 || event.keyCode == 126 else {
                 return event
             }
-            if let responder = NSApp.keyWindow?.firstResponder {
+            if let responder = window.firstResponder {
                 if responder is NSTextView { return event }
                 let cls = NSStringFromClass(type(of: responder))
                 if cls.contains("WK") { return event }

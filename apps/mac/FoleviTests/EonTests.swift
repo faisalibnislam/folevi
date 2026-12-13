@@ -808,6 +808,28 @@ final class EonTests: XCTestCase {
         XCTAssertEqual(map.count, EonColumnsLogic.maxRememberedLists)
     }
 
+    @MainActor
+    func testColumnsKeepTheOpenNoteWhenItsRowIsntLoaded() {
+        XCTAssertEqual(EonColumnsLogic.noteToShow(openId: "older", orderedIds: ["n1", "n2"], rememberedId: "n2"), "older")
+        XCTAssertEqual(EonColumnsLogic.noteToShow(openId: nil, orderedIds: ["n1", "n2"], rememberedId: "n2"), "n2")
+        XCTAssertEqual(EonColumnsLogic.noteToShow(openId: nil, orderedIds: ["n1", "n2"], rememberedId: nil), "n1")
+
+        let defaults = UserDefaults(suiteName: "folevi.columns.tests")!
+        defaults.removePersistentDomain(forName: "folevi.columns.tests")
+        let frame = FrameModel(client: DemoEngine().client())
+        defer { frame.stop() }
+        let column = EonNoteColumnModel(kind: .all, frame: frame, defaults: defaults)
+        defer { column.tearDown() }
+        var selected: [String] = []
+        var emptied = 0
+        column.onSelectNote = { selected.append($0) }
+        column.onEmptyColumn = { emptied += 1 }
+        XCTAssertEqual(column.ensureValidOpenNote(currentNoteId: "not-in-this-list"), "not-in-this-list")
+        column.moveOnIfNoteLeft(currentNoteId: "not-in-this-list")
+        XCTAssertEqual(selected, [], "a note outside the column's rows is never swapped for another")
+        XCTAssertEqual(emptied, 0)
+    }
+
     func testColumnsLayoutGeometryAndClamp() {
         XCTAssertEqual(EonColumnsLogic.clampColumnWidth(180, availableWidth: 1000), 240)
         XCTAssertEqual(EonColumnsLogic.clampColumnWidth(600, availableWidth: 1000), 480)

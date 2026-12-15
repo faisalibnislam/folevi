@@ -700,21 +700,15 @@ public struct HomeDnaMap: View {
         }
     }
 
-    /// The card's dots, 16 pt apart, one path filled once.
+    /// The card's dots, 16 pt apart: one 16 pt tile with a dot at its centre, repeated. (A path of every dot,
+    /// about a thousand ellipses on a wide card, was where a Mac hung while drawing Home: FOLEVI-MAC-2.)
     private var dots: some View {
         Canvas { ctx, size in
             let dot = C.ink.resolve(scheme).color.opacity(0.14)
-            var dots = Path()
-            var y: CGFloat = 8
-            while y < size.height {
-                var x: CGFloat = 8
-                while x < size.width {
-                    dots.addEllipse(in: CGRect(x: x - 1, y: y - 1, width: 2, height: 2))
-                    x += 16
-                }
-                y += 16
+            let tile = Image(size: CGSize(width: 16, height: 16)) { t in
+                t.fill(Path(ellipseIn: CGRect(x: 7, y: 7, width: 2, height: 2)), with: .color(dot))
             }
-            ctx.fill(dots, with: .color(dot))
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .tiledImage(tile))
         }
     }
 }

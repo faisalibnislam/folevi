@@ -2409,6 +2409,23 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         Name
       >;
     };
+    rateLimit: {
+      consume: FunctionReference<
+        "mutation",
+        "internal",
+        { key: string; max: number; pruneAfterSeconds: number; window: number },
+        any,
+        Name
+      >;
+      get: FunctionReference<"query", "internal", { key: string }, any, Name>;
+      set: FunctionReference<
+        "mutation",
+        "internal",
+        { count: number; key: string; lastRequest: number },
+        any,
+        Name
+      >;
+    };
     refreshTokens: {
       markRevoked: FunctionReference<
         "mutation",

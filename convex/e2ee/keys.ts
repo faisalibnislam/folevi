@@ -179,10 +179,15 @@ async function storeWrap(ctx: MutationCtx, profileId: Id<"profiles">, epoch: num
 
 const vWrapInputWithId = v.object({ ...vWrapInput.fields, wrapId: v.optional(v.string()) });
 
-/** This person's encryption status: whether it's set up, the public keys, which recovery methods exist. */
+/**
+ * This person's encryption status: whether it's set up, the public keys, which recovery methods exist. Null
+ * when nobody is signed in: the web app watches this from the first page load, before the sign-in token
+ * reaches Convex, and a thrown "Sign in to continue." there was only noise in the error reports.
+ */
 export const status = query({
   args: {},
   handler: async (ctx) => {
+    if (!(await ctx.auth.getUserIdentity())) return null;
     const profile = await requireProfile(ctx);
     const account = await activeAccount(ctx, profile._id);
     const devices = await trustedDevices(ctx, profile._id);

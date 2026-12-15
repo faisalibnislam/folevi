@@ -32,6 +32,15 @@ export const withoutMarker = (parts: Part[]): Part[] => parts.map((p) => ("text"
 
 export const emptyMessage = (filtered: boolean) => (filtered ? "The AI couldn't help with that request." : "The AI returned nothing. Try rephrasing.");
 
+/**
+ * Whether `e` is the error a provider throws for an empty reply (emptyMessage). For callers where "nothing" is
+ * a valid answer, such as the editor's ghost text (aiComplete.ts), whose prompt allows replying with nothing.
+ */
+export function isEmptyReply(e: unknown): boolean {
+  const data = (e as { data?: { code?: unknown; message?: unknown } } | null)?.data;
+  return data?.code === "invalid_argument" && (data.message === emptyMessage(false) || data.message === emptyMessage(true));
+}
+
 /** A file sent inline, as characters' worth of its tokens (lib/ai/attachments.ts estimates them). */
 function inlineChars(d: { mimeType: string; data: string }): number {
   const kind = d.mimeType.startsWith("image/") ? "image" : d.mimeType.startsWith("audio/") ? "audio" : "pdf";

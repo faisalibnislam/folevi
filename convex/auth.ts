@@ -138,6 +138,32 @@ function rateLimitRules() {
 }
 
 /**
+ * Better Auth's rate-limit storage: the component's rateLimit table through convex/betterAuth/rateLimit.ts, whose
+ * `consume` counts a request in one mutation (Better Auth's own database storage reads and inserts separately, so
+ * simultaneous requests raced on the insert). Rate limits are checked only while serving a request, from an HTTP
+ * action, which can run mutations.
+ */
+function rateLimitStorage(ctx: GenericCtx<DataModel>) {
+  type Runner = (fn: unknown, args: unknown) => Promise<unknown>;
+  const run = (kind: "runQuery" | "runMutation"): Runner => {
+    const f = (ctx as unknown as Partial<Record<typeof kind, Runner>>)[kind];
+    if (!f) throw new Error(`Rate limits need ${kind}, which this context doesn't have.`);
+    return f.bind(ctx);
+  };
+  const rules = Object.values(rateLimitRules());
+  const pruneAfterSeconds = Math.max(60, ...rules.map((r) => r.window));
+  const rl = components.betterAuth.rateLimit;
+  return {
+    get: async (key: string) => (await run("runQuery")(rl.get, { key })) as { key: string; count: number; lastRequest: number } | null,
+    set: async (key: string, value: { count: number; lastRequest: number }) => {
+      await run("runMutation")(rl.set, { key, count: value.count, lastRequest: value.lastRequest });
+    },
+    consume: async (key: string, rule: { window: number; max: number }) =>
+      (await run("runMutation")(rl.consume, { key, window: rule.window, max: rule.max, pruneAfterSeconds })) as { allowed: boolean; retryAfter: number | null },
+  };
+}
+
+/**
  * Sign in with Google, when both its keys are set (Google Cloud project "folevi", OAuth client "Folevi web";
  * its redirect URI is ${SITE_URL}/api/auth/callback/google). Without them there's no Google button.
  */
@@ -332,6 +358,7 @@ export function createAuthOptions(ctx: GenericCtx<DataModel>) {
     rateLimit: {
       enabled: true,
       storage: "database",
+      customStorage: rateLimitStorage(ctx),
       window: 60,
       max: isProduction() ? 100 : 5000,
       customRules: rateLimitRules(),

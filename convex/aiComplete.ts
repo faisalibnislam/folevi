@@ -11,6 +11,7 @@ import { fail } from "./lib/errors";
 import type { PlannedCall } from "./lib/credits";
 import { vScopeArg } from "./lib/scope";
 import { gemini, metered, beginRequest } from "./ai";
+import { isEmptyReply } from "./lib/ai/common";
 
 /** Text before the caret sent, at most (the end of it). */
 export const COMPLETE_BEFORE = 1500;
@@ -59,7 +60,15 @@ export const complete = action({
     const plan: PlannedCall[] = [{ fast: true, inputChars: COMPLETE_SYSTEM.length + prompt.length, maxOutputTokens: 48 }];
     const { holdId } = await beginRequest(ctx, { scope: args.scope, documentId: args.documentId, noteOnly: true, plan, feature: "writing" }, args.ownKey);
     return await metered(ctx, holdId, async (meter) => {
-      const raw = await gemini({ system: COMPLETE_SYSTEM, prompt, fast: true, temperature: 0.2, maxOutputTokens: 48 }, meter);
+      // The prompt allows replying with nothing; the providers report that as an error, which here means
+      // "no suggestion" (it filled Sentry as FOLEVI-CONVEX-4). The tokens used are still in `meter`.
+      let raw: string;
+      try {
+        raw = await gemini({ system: COMPLETE_SYSTEM, prompt, fast: true, temperature: 0.2, maxOutputTokens: 48 }, meter);
+      } catch (e) {
+        if (!isEmptyReply(e)) throw e;
+        raw = "";
+      }
       return { text: cleanCompletion(raw, before) };
     });
   },

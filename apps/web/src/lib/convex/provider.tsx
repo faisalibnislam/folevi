@@ -289,14 +289,15 @@ export function useAccountClient(raw: ConvexReactClient, make: (raw: ConvexReact
   useEffect(() => {
     const w = (raw.watchQuery as unknown as (r: unknown, a: unknown) => StatusWatch)(api.e2ee.keys.status, {});
     const read = () => {
-      let s: { setUp?: boolean } | undefined;
+      let s: { setUp?: boolean } | null | undefined;
       try {
-        s = w.localQueryResult() as { setUp?: boolean } | undefined;
+        s = w.localQueryResult() as { setUp?: boolean } | null | undefined;
       } catch {
         // Not signed in yet, or no answer: nothing changes.
         return;
       }
-      if (s === undefined) return;
+      // Undefined: no answer yet. Null: not signed in yet (the query answers null rather than failing).
+      if (s === undefined || s === null) return;
       writeHint(s.setUp === true);
       setWanted(s.setUp === true);
     };

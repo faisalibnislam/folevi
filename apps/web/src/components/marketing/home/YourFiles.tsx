@@ -1,4 +1,4 @@
-import { FileText, Folder, HardDrive, Server, Sparkles, WifiOff, ArrowLeftRight } from "lucide-react";
+import { FileText, Folder, HardDrive, Sparkles, WifiOff, ArrowLeftRight } from "lucide-react";
 import { SyncMark } from "../SyncMarks";
 import type { ReactNode } from "react";
 import { SectionHeading, box, container, cx } from "../ui";
@@ -15,7 +15,6 @@ const PLACES: Array<{ icon: ReactNode; title: string; body: string }> = [
   { icon: <SyncMark name="dropbox" size={20} />, title: "Dropbox", body: "Folevi uses only its own folder." },
   { icon: <SyncMark name="gdrive" size={20} />, title: "Google Drive", body: "Folevi sees only the files it makes." },
   { icon: <Folder size={18} strokeWidth={1.25} />, title: "Any folder", body: "Such as one OneDrive keeps in sync." },
-  { icon: <Server size={18} strokeWidth={1.25} />, title: "Your own Folevi Server", body: "On your NAS or Linux server. Early Beta." },
   { icon: <HardDrive size={18} strokeWidth={1.25} />, title: "This device only", body: "Turn on sync later in Settings." },
 ];
 

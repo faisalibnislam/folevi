@@ -189,7 +189,7 @@ export const FEATURES: Feature[] = [
         title: "On the web, and with an account",
         body: (
           <p>
-            The web app needs an account: Folevi Cloud, which has a free plan, or <Link href="/features/self-hosting">your own Folevi Server</Link>. Sharing, workspaces and email-in need an account.
+            The web app needs an account: Folevi Cloud, which has a free plan. Sharing, workspaces and email-in need an account.
           </p>
         ),
       },
@@ -199,7 +199,7 @@ export const FEATURES: Feature[] = [
       { q: "Which clouds can sync my notes?", a: "iCloud Drive, Dropbox and Google Drive, or any folder your own sync service keeps up to date. You can also keep a library on one device only." },
       { q: "Can I move to an account later?", a: "Yes. Sign in and upload your library, or export an account back into a folder." },
     ],
-    related: ["offline-notes", "self-hosting", "iphone-and-ipad"],
+    related: ["offline-notes", "iphone-and-ipad"],
   },
   {
     slug: "offline-notes",
@@ -235,48 +235,7 @@ export const FEATURES: Feature[] = [
       { q: "Does Folevi work offline in the browser?", a: "Yes. Edits are saved in the browser first and sync when you reconnect. After one visit online, Folevi also opens with no connection." },
       { q: "What happens if I edit one note on two devices?", a: "Different blocks merge on their own. If the same block changed in both places, you choose which version to keep, or keep both." },
     ],
-    related: ["notes-on-your-devices", "version-history", "self-hosting"],
-  },
-  {
-    // The server edition and every app's Your own server sign-in (docs/SELF_HOSTING_PLAN.md, handoff/state/server.md).
-    slug: "self-hosting",
-    name: "Folevi Server",
-    summary: "Your own Linux or Synology server. Beta.",
-    title: "Self-hosted notes with Folevi Server",
-    description: "Folevi Server (Early Beta) runs your workspace on your own Linux server or Synology NAS. The apps sign in by address, QR code or on your home network.",
-    h1: "Folevi on your own server",
-    intro: "Folevi Server puts your workspace on hardware you run. The usual Folevi apps sign in to it instead of Folevi Cloud. It is in Early Beta.",
-    plans: "Folevi Server is in Early Beta; pricing comes with its first release.",
-    updated: TODAY,
-    art: "art-11",
-    visual: "server",
-    docs: { label: "Sign in to your own server", href: "/help-center/your-own-server" },
-    sections: [
-      {
-        id: "where",
-        title: "Where it runs",
-        body: (
-          <p>
-            Linux .deb and .rpm packages for amd64 and arm64, and a Synology .spk. QNAP, Unraid and Docker are coming soon. Downloads are on the <Link href="/server">Folevi Server page</Link>.
-          </p>
-        ),
-      },
-      {
-        id: "apps",
-        title: "The apps you already use",
-        body: <p>The web app and the Mac, iPhone and iPad apps sign in by address, by QR code, or by finding the server on your home network. Offline editing works as it does with Folevi Cloud.</p>,
-      },
-      {
-        id: "away",
-        title: "Reach it away from home",
-        body: <p>Link the server to your Folevi account and Folevi Connect gives it an address your apps can reach from anywhere, with no router port to open.</p>,
-      },
-    ],
-    faq: [
-      { q: "Can I self-host Folevi?", a: "Yes. Folevi Server, in Early Beta, runs on Linux (amd64 and arm64) and Synology. QNAP, Unraid and Docker are coming soon." },
-      { q: "Which apps work with my own server?", a: "The web app and the Folevi apps for Mac, iPhone and iPad. Choose Your own server on the sign-in screen." },
-    ],
-    related: ["notes-on-your-devices", "security-and-privacy", "offline-notes"],
+    related: ["notes-on-your-devices", "version-history"],
   },
   {
     // components/app/NotePanes.tsx, MAX_PANES in lib/app/tabs.tsx, TabStrip.tsx, TabOverview.tsx, FloatNote.tsx.

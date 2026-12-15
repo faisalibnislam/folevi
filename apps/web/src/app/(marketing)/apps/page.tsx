@@ -291,14 +291,9 @@ export default function AppsPage() {
                     Or run Folevi on your own <Mark>NAS.</Mark>
                   </>
                 }
-                lede="Run Folevi Server on a Synology NAS or a Linux server, and sign in to it from every Folevi app."
+                lede="Running Folevi on a Synology NAS or a Linux server of your own isn’t available yet."
               />
-              <BetaNote badge className="mt-5" />
-            </div>
-            <div className="flex flex-wrap gap-2.5">
-              <ButtonLink href="/server" variant="secondary" icon="arrow-right">
-                Get Folevi Server
-              </ButtonLink>
+              <ComingSoonBadge className="mt-5" />
             </div>
           </div>
         </Card>

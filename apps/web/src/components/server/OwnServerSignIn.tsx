@@ -14,6 +14,7 @@ import { appVersion, lookUpServer, openServer } from "@/lib/server-edition/hando
 import { compareVersions, type ServerInfo } from "@/lib/server-edition/info";
 import { connectRefs, type LinkedServer } from "@/lib/server-edition/refs";
 import { Alert, Field } from "@/components/auth/fields";
+import { SELF_HOSTING_AVAILABLE, SERVER_COMING_SOON_NOTE } from "@/lib/platforms";
 
 function Found({ origin, info, onBack }: { origin: string; info: ServerInfo; onBack: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -362,6 +363,9 @@ function LinkedServers() {
 /** Below Folevi Cloud's sign-in form. `signedIn`: someone already signed in here (adding an account). */
 export function OwnServerSignIn({ signedIn }: { signedIn: boolean }) {
   const [open, setOpen] = useState(false);
+  // Folevi Server is paused (lib/platforms.ts): no way to sign in to or add a server, only the note.
+  if (!SELF_HOSTING_AVAILABLE)
+    return <p className="mt-6 border-t border-line pt-5 text-center text-subheadline text-muted">{SERVER_COMING_SOON_NOTE}</p>;
   return (
     <>
       {signedIn ? (

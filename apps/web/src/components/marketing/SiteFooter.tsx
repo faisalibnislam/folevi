@@ -4,7 +4,7 @@ import { OPERATOR, SECURITY_EMAIL, SUPPORT_EMAIL } from "./site";
 import { Wordmark, container, cx } from "./ui";
 
 // Feature pages listed in the footer (the full list is on /features).
-const FOOTER_FEATURES = ["notes-on-your-devices", "split-view-and-tabs", "vault", "ai-notes", "databases", "tasks", "calendar", "publish-to-the-web", "live-collaboration", "self-hosting"];
+const FOOTER_FEATURES = ["notes-on-your-devices", "split-view-and-tabs", "vault", "ai-notes", "databases", "tasks", "calendar", "publish-to-the-web", "live-collaboration"];
 
 const columns: Array<{ title: string; links: Array<{ label: string; href: string }> }> = [
   {
@@ -14,7 +14,6 @@ const columns: Array<{ title: string; links: Array<{ label: string; href: string
       { label: "Template gallery", href: "/template-gallery" },
       { label: "Apps", href: "/apps" },
       { label: "Mac app", href: "/mac" },
-      { label: "Folevi Server", href: "/server" },
       { label: "Pricing", href: "/pricing" },
       { label: "Changelog", href: "/changelog" },
       { label: "Blog", href: "/blog" },

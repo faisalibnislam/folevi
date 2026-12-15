@@ -3,18 +3,14 @@ import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
 import { DownloadsBar } from "@/components/marketing/DownloadsBar";
 import { PlatformMark, type PlatformMarkName } from "@/components/marketing/PlatformMark";
 import { pageMetadata } from "@/components/marketing/seo";
-import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, WEB_APP_URL } from "@/components/marketing/site";
-import { fetchServerManifest, formatSize, serverFile, SERVER_ARCHES, type ServerArch, type ServerManifest, type ServerPlatform } from "@/components/marketing/server/manifest";
+import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, SERVER_COMING_SOON_NOTE, WEB_APP_URL } from "@/components/marketing/site";
 import { Eyebrow, cx } from "@/components/marketing/ui";
 
 export const metadata = pageMetadata({
   title: "Download Folevi for Mac, iPhone, iPad and the web",
-  description: "Download the free Folevi apps for Mac, iPhone and iPad, open the web app, or get Folevi Server (Early Beta) for Linux and Synology to host your own notes.",
+  description: "Download the free Folevi apps for Mac, iPhone and iPad, or open the web app in any browser.",
   path: "/downloads",
 });
-
-// Folevi Server's rows come from its release manifest, read again about every ten minutes (as /server does).
-export const revalidate = 600;
 
 const CRUMBS = [
   { name: "Home", path: "/" },
@@ -35,7 +31,7 @@ function comingSoon(id: string, mark: PlatformMarkName, title: string, detail: s
 }
 
 /** Every download Folevi offers, one row each, then the paused apps. Links come from components/marketing/site.ts. */
-function platforms(manifest: ServerManifest | null): Platform[] {
+function platforms(): Platform[] {
   return [
   {
     id: "mac",
@@ -62,11 +58,9 @@ function platforms(manifest: ServerManifest | null): Platform[] {
     id: "server",
     mark: "server",
     title: "Folevi Server",
-    beta: true,
-    note: manifest
-      ? `Version ${manifest.version}. Checksums and setup steps are on the Folevi Server page.`
-      : "The Early Beta packages appear here as soon as they’re out.",
-    items: serverItems(manifest),
+    // Paused (owner, 2026-12-15): no packages are offered. serverItems() stays for when it comes back.
+    note: SERVER_COMING_SOON_NOTE,
+    items: [{ name: "Folevi Server", detail: "Linux and Synology NAS", action: "Coming soon" }],
   },
   comingSoon("windows", "windows", "Windows", "Arm, Intel and AMD PCs"),
   comingSoon("linux", "linux", "Linux", "AppImage, .deb and .rpm"),
@@ -74,51 +68,14 @@ function platforms(manifest: ServerManifest | null): Platform[] {
   ];
 }
 
-const SERVER_NAMES: Array<{ platform: ServerPlatform; name: string; detail: string }> = [
-  { platform: "synology", name: "Synology", detail: "DSM 7.2 or later" },
-  { platform: "qnap", name: "QNAP", detail: "QTS and QuTS hero" },
-  { platform: "asustor", name: "ASUSTOR", detail: "ADM" },
-  { platform: "terramaster", name: "TerraMaster", detail: "TOS" },
-  { platform: "ugreen", name: "UGREEN", detail: "UGOS Pro" },
-  { platform: "unraid", name: "Unraid", detail: "Plugin package" },
-  { platform: "deb", name: ".deb", detail: "Debian and Ubuntu servers" },
-  { platform: "rpm", name: ".rpm", detail: "Fedora, RHEL and openSUSE servers" },
-];
-const ARCH_LABEL: Record<ServerArch, string> = { x86_64: "Intel and AMD", aarch64: "ARM" };
-
-/** One row per package the manifest has, each with a button per kind of PC; "Coming soon" with no release. */
-function serverItems(manifest: ServerManifest | null): Item[] {
-  const rows: Item[] = [];
-  for (const { platform, name, detail } of SERVER_NAMES) {
-    const files = SERVER_ARCHES.map((arch) => serverFile(manifest, platform, arch)).filter((file) => file !== null);
-    if (files.length === 0) continue;
-    rows.push({
-      name,
-      detail: `${detail} (${files.map((file) => formatSize(file.sizeBytes)).join(", ")})`,
-      action: "Download",
-      links: files.map((file) => ({ label: ARCH_LABEL[file.arch], href: file.url, describe: `Folevi Server for ${name}, ${ARCH_LABEL[file.arch]}` })),
-    });
-  }
-  if (rows.length === 0) return [{ name: "Folevi Server", detail: "Linux .deb and .rpm, Synology", action: "Coming soon" }];
-  if (manifest?.installScript || manifest?.dockerImage) rows.push({ name: "Install command and container image", detail: "For Linux servers and Docker", href: "/server#linux", action: "Get it" });
-  // What's still on the way: shown as one muted row until the manifest has it.
-  const later = [
-    !serverFile(manifest, "qnap", "x86_64") && !serverFile(manifest, "qnap", "aarch64") && "QNAP",
-    !manifest?.unraidPluginUrl && "Unraid",
-    !manifest?.dockerImage && "Docker",
-  ].filter((name): name is string => Boolean(name));
-  if (later.length) rows.push({ name: later.join(", ").replace(/, ([^,]*)$/, " and $1"), detail: "Folevi Server packages on the way", action: "Coming soon" });
-  return rows;
-}
-
-export default async function DownloadsPage() {
-  const PLATFORMS = platforms(await fetchServerManifest());
+export default function DownloadsPage() {
+  const PLATFORMS = platforms();
   return (
     <PageFrame>
       <HeaderCard crumbs={CRUMBS}>
         <Eyebrow>Downloads</Eyebrow>
         <h1 className="mk-text-h1 mt-5">Download Folevi.</h1>
-        <p className="mk-text-lead mt-5 max-w-[52ch]">The apps are free, with no account. Folevi Server is free to run yourself.</p>
+        <p className="mk-text-lead mt-5 max-w-[52ch]">The apps are free, with no account.</p>
       </HeaderCard>
 
       {PLATFORMS.map((p) => (

@@ -8,7 +8,6 @@ export const HELP_SECTIONS: ReadonlyArray<{ id: HelpSectionId; title: string; bl
   { id: "data", title: "Databases, tasks and calendar", blurb: "Collections with views, tasks with dates, and the Calendar." },
   { id: "sync", title: "Sync and the free apps", blurb: "Keep a library in iCloud Drive, Dropbox, Google Drive or a folder." },
   { id: "cloud", title: "Folevi Cloud and plans", blurb: "How an account syncs, works offline, and what each plan includes." },
-  { id: "server", title: "Folevi Server", blurb: "Run Folevi on Linux or a Synology NAS and connect the apps." },
   { id: "sharing", title: "Sharing and publishing", blurb: "Share with people, work together, and publish a page to the web." },
   { id: "security", title: "Vault and security", blurb: "The Vault, encryption, passkeys, app lock and crash reports." },
   { id: "ai", title: "Foli AI", blurb: "Ask your notes, edit with AI, credits, your own key and turning it off." },

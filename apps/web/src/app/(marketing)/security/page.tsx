@@ -26,7 +26,7 @@ import {
 export const metadata = pageMetadata({
   title: "Folevi security: encryption, Vault and privacy",
   description:
-    "How Folevi protects your notes: end-to-end encryption, an encrypted Vault, passkeys, Face ID and Touch ID app lock, private crash reports and self-hosting.",
+    "How Folevi protects your notes: end-to-end encryption, an encrypted Vault, passkeys, Face ID and Touch ID app lock, and private crash reports.",
   path: "/security",
 });
 
@@ -302,10 +302,11 @@ export default function SecurityPage() {
             title="Host it yourself"
             lead={
               <>
+                Folevi Server, for keeping your notes on a Linux machine or Synology NAS you own, is{" "}
                 <Link href="/server" className="mk-link">
-                  Folevi Server
-                </Link>{" "}
-                (Early Beta) keeps your notes on a Linux machine or Synology NAS you own.
+                  coming soon
+                </Link>
+                .
               </>
             }
           >

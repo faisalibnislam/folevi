@@ -4,7 +4,6 @@ import { ArrowRight } from "lucide-react";
 import { BetaBadge } from "../Beta";
 import { artById, artThumb } from "../product/Replica";
 import { DatabasePicture, PublishPicture, SplitPicture, SyncPlacesPicture, VaultPicture } from "../features/NewPictures";
-import { OwnServerPicture } from "../features/WritingPictures";
 import { SectionHeading, box, container, cx } from "../ui";
 
 /*
@@ -13,7 +12,7 @@ import { SectionHeading, box, container, cx } from "../ui";
  * feature pages' own (features/NewPictures.tsx, WritingPictures.tsx), so a change to the app is drawn once.
  * Facts: split view is up to MAX_PANES (3) notes (lib/app/tabs.tsx); the free apps keep a library in iCloud Drive,
  * Dropbox, Google Drive, a folder or the device (app/LibrarySetup.tsx); the Vault is end-to-end encrypted
- * (docs/VAULT_PLAN.md); Folevi Server is in Early Beta (lib/beta.ts).
+ * (docs/VAULT_PLAN.md). Folevi Server had a card here until it was paused (owner, 2026-12-15).
  */
 
 type Highlight = {
@@ -49,14 +48,6 @@ const HIGHLIGHTS: Highlight[] = [
     href: "/features/vault",
     art: "art-03",
     picture: <VaultPicture />,
-  },
-  {
-    title: "Folevi Server",
-    line: "Run Folevi on your own NAS or Linux server.",
-    href: "/server",
-    art: "art-12",
-    picture: <OwnServerPicture />,
-    beta: true,
   },
   {
     title: "Publish to the web",

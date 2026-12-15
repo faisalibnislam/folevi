@@ -4,3 +4,12 @@
 
 /** The one line a list of apps shows about the paused ones. */
 export const COMING_SOON_APPS_NOTE = "Android, Windows and Linux are coming soon.";
+
+// Folevi Server (self-hosted) is paused (owner, 2026-12-15): only the web, Mac and iPhone and iPad apps are offered.
+// The server's code stays, but no app lets a person sign in to or add their own server, and every place that used to
+// offer it shows the note below. Set this back to true to resume. The server edition itself (isServerEdition()) is
+// never gated by it.
+export const SELF_HOSTING_AVAILABLE = false;
+
+/** The one line shown where the "Your own server" entry used to be. */
+export const SERVER_COMING_SOON_NOTE = "Folevi Server is coming soon.";

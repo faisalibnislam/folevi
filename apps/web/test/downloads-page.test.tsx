@@ -1,7 +1,6 @@
 // /downloads: every platform has its real mark and a place in the bottom bar, the Mac row links to the real file,
-// and Folevi Server's rows come from its release manifest ("Coming soon" without one, never a dead link). The
-// paused Android, Windows and Linux apps (owner, 2026-11-28) come last, each "Coming soon" with no download.
-// Folevi Server keeps its Early Beta badge (lib/beta.ts); the Linux app has none now.
+// and the paused products come last, each "Coming soon" with no download: Folevi Server (owner, 2026-12-15) and the
+// Android, Windows and Linux apps (owner, 2026-11-28).
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import DownloadsPage from "@/app/(marketing)/downloads/page";
@@ -76,30 +75,18 @@ describe("/downloads", () => {
     expect(server).not.toContain("/download/server/");
   });
 
-  test("with a server release, each package gets a button per kind of PC", async () => {
+  test("even with a server release, the paused Folevi Server links to no package and has no Early Beta badge", async () => {
     serve({
       version: "0.1.0",
       releasedAt: "2026-11-27T10:00:00Z",
-      files: [
-        { platform: "synology", arch: "x86_64", name: "folevi-x86_64.spk", url: "https://folevi.com/download/server/folevi-x86_64.spk", sha256: "a".repeat(64), sizeBytes: 80 * 1024 ** 2 },
-        { platform: "synology", arch: "aarch64", name: "folevi-aarch64.spk", url: "https://folevi.com/download/server/folevi-aarch64.spk", sha256: "b".repeat(64), sizeBytes: 78 * 1024 ** 2 },
-        { platform: "deb", arch: "x86_64", name: "folevi-server_amd64.deb", url: "https://folevi.com/download/server/folevi-server_amd64.deb", sha256: "c".repeat(64), sizeBytes: 70 * 1024 ** 2 },
-      ],
+      files: [{ platform: "synology", arch: "x86_64", name: "folevi-x86_64.spk", url: "https://folevi.com/download/server/folevi-x86_64.spk", sha256: "a".repeat(64), sizeBytes: 80 * 1024 ** 2 }],
     });
     const html = await render();
-    expect(html).toContain('href="https://folevi.com/download/server/folevi-x86_64.spk"');
-    expect(html).toContain('href="https://folevi.com/download/server/folevi-aarch64.spk"');
-    expect(html).toContain('href="https://folevi.com/download/server/folevi-server_amd64.deb"');
-    expect(html).toContain("Version 0.1.0");
-    expect(html).not.toContain("The first beta is almost ready");
-  });
-
-  test("Folevi Server keeps its Early Beta badge; the paused Linux app has none", async () => {
-    serve(null, false);
-    const html = await render();
-    const heading = (id: string) => html.slice(html.indexOf(`id="${id}-title"`), html.indexOf("</h2>", html.indexOf(`id="${id}-title"`)));
-    expect(heading("server")).toContain("Early Beta");
-    expect(heading("linux")).not.toContain("Beta");
+    const part = section(html, "server");
+    expect(part).toContain("Coming soon");
+    expect(part).toContain("Folevi Server is coming soon.");
+    expect(part).not.toContain("Early Beta");
+    expect(html).not.toContain("/download/server/");
   });
 
   test("the bar says Early Beta to screen readers and marks nothing current before scrolling", () => {

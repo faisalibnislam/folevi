@@ -10,7 +10,9 @@ Notes app: web (Next.js 16, `apps/web`), Convex backend (`convex/`), native Mac 
 app (`apps/ios`), Folevi Server (`services/`), shared packages in `packages/`. **Paused since 2026-11-28 (owner):** the
 Android app (Capacitor, PR 69; the native Compose app in `apps/android`) and the Windows and Linux app (`apps/desktop`,
 Tauri, `docs/DESKTOP_APP.md`). Their code stays, but the site and apps show them as "Coming soon", and nothing new ships
-for them until the owner resumes them (`docs/claude-context/memory/platforms-paused-2026-11-28.md`).
+for them until the owner resumes them (`docs/claude-context/memory/platforms-paused-2026-11-28.md`). **Folevi Server
+(self-hosted) is paused too since 2026-12-15 (owner):** only the web, Mac and iOS apps are offered; the site and apps say
+Folevi Server is coming soon (`docs/claude-context/memory/server-paused-2026-12-15.md`).
 
 Start here when resuming work:
 1. `handoff/guide.md`, then `node scripts/handoff.mjs show`: setup, build, release, rules; each area's current state and next steps; the newest changes. (`docs/HANDOFF.md` is the October handoff, history only.)

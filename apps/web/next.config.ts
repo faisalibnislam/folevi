@@ -144,6 +144,9 @@ async function redirects() {
     // The Foli page became the Foli AI page.
     { source: "/foli", destination: "/foli-ai", permanent: true },
     // Docs became the Help Center (owner, 2026-12-02); every old link lands on the same article.
+    // Folevi Server is paused (owner, 2026-12-15): its feature page and Help Center articles point to the Coming soon page.
+    { source: "/features/self-hosting", destination: "/server", permanent: false },
+    { source: "/help-center/:slug(install-server-on-linux|install-server-on-synology|your-own-server)", destination: "/server", permanent: false },
     { source: "/docs", destination: "/help-center", permanent: true },
     { source: "/docs/:slug", destination: "/help-center/:slug", permanent: true },
     // The Bear, Evernote, Craft and Apple Notes comparisons are back (owner, 2026-12-02), so their old redirects to

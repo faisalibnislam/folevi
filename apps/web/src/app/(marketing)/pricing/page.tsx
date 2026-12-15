@@ -51,11 +51,11 @@ const faqs: FaqItem[] = [
   },
   {
     q: "What about the web app?",
-    a: "It’s free too, with a Folevi Cloud account on the Free plan, or with your own Folevi Server.",
+    a: "It’s free too, with a Folevi Cloud account on the Free plan.",
   },
   {
     q: "Can I host Folevi myself?",
-    a: "Yes, for free. Folevi Server (Early Beta) runs on your own Linux machine or Synology NAS, and every Folevi app can sync with it.",
+    a: "Not yet. Folevi Server, for running Folevi on your own Linux machine or Synology NAS, is coming soon.",
   },
   {
     q: "Can I use Foli AI without paying?",
@@ -131,7 +131,6 @@ export default function PricingPage() {
                 <>Mac, iPhone and iPad</>,
                 <>Notes in iCloud Drive, Dropbox, Google Drive or any folder</>,
                 <>Foli AI with your own key or Apple’s on-device model</>,
-                <>Free Folevi Server (Early Beta) if you’d rather self-host</>,
               ]}
             />
             <p className="mt-6 mk-text-small text-muted">

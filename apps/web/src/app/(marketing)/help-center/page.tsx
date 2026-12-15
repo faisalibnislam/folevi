@@ -15,13 +15,13 @@ import { Eyebrow } from "@/components/marketing/ui";
 export const metadata = pageMetadata({
   title: "Folevi Help Center: guides for the apps and sync",
   description:
-    "Step-by-step Folevi guides: the free Mac, iPhone and iPad apps, sync with iCloud Drive, Dropbox or Google Drive, Folevi Server, the Vault, Foli AI and more.",
+    "Step-by-step Folevi guides: the free Mac, iPhone and iPad apps, sync with iCloud Drive, Dropbox or Google Drive, the Vault, Foli AI and more.",
   path: "/help-center",
   ogImage: "segment",
 });
 
 /** Where a new reader usually starts. */
-const START_WITH = ["getting-started", "apps-and-local-notes", "sync-with-icloud-drive", "your-own-server"];
+const START_WITH = ["getting-started", "apps-and-local-notes", "sync-with-icloud-drive"];
 
 function collectionLd(): Record<string, unknown> {
   return {

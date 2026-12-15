@@ -89,9 +89,9 @@ export const FOLEVI_ROWS: Record<FoleviRowKey, { label: string; value: string }>
   account: { label: "No account needed", value: "Yes, in the Mac, iPhone and iPad apps. The web app needs a Folevi account." },
   files: {
     label: "Where notes sync",
-    value: "The free apps sync through your own iCloud Drive, Dropbox or Google Drive, any folder, or your own Folevi Server (Early Beta), or stay on one device. Folevi Cloud syncs every app, the web included.",
+    value: "The free apps sync through your own iCloud Drive, Dropbox or Google Drive, or any folder, or stay on one device. Folevi Cloud syncs every app, the web included.",
   },
-  selfhost: { label: "Self-hosting", value: "Folevi Server, free to run on Linux or a Synology NAS (Early Beta)" },
+  selfhost: { label: "Self-hosting", value: "Not yet: Folevi Server, for Linux or a Synology NAS, is coming soon" },
   paid: {
     label: "Paid plans",
     value: `Folevi Cloud: Core ${p(PRICES.core.month)}, Pro ${p(PRICES.pro.month)} or Pro AI ${p(PRICES.pro_ai.month)} a month, or ${p(PRICES.core.year)}, ${p(PRICES.pro.year)} or ${p(PRICES.pro_ai.year)} a year`,
@@ -101,7 +101,7 @@ export const FOLEVI_ROWS: Record<FoleviRowKey, { label: string; value: string }>
     value: "Foli AI, with monthly credits or free with your own OpenAI, Anthropic or Google key. Apple's on-device model on Mac, iPhone and iPad. You can turn it off.",
   },
   offline: { label: "Offline", value: "Yes, in every app, the web app included" },
-  platforms: { label: "Apps", value: `Native apps for Mac (${MAC_REQUIREMENT}), iPhone and iPad (${IOS_REQUIREMENT}), and the web app. Every app can sign in to a Folevi Server you run (Early Beta). ${COMING_SOON_NOTE}` },
+  platforms: { label: "Apps", value: `Native apps for Mac (${MAC_REQUIREMENT}), iPhone and iPad (${IOS_REQUIREMENT}), and the web app. ${COMING_SOON_NOTE}` },
   collaboration: { label: "Working together", value: "Workspaces with roles, folder sharing, comments and live presence. Guests are free." },
   publish: { label: "Publish to the web", value: "Four page themes, an optional password and expiry date, and view counts" },
   databases: { label: "Databases", value: "Table, board, gallery and calendar views, with formulas and charts" },
@@ -146,7 +146,6 @@ export const COMPETITORS: Competitor[] = [
       "You want free Mac, iPhone and iPad apps with no account, synced through your own iCloud Drive, Dropbox or Google Drive.",
       "You want to work offline in the browser as well as in the apps.",
       "You want end-to-end encryption and a password Vault next to your notes.",
-      "You want to host your notes yourself on Folevi Server.",
     ],
     pickThem: [
       "Your team works from databases with timeline and chart views.",
@@ -203,7 +202,6 @@ export const COMPETITORS: Competitor[] = [
       "You want tasks, a calendar, databases and Foli AI ready the moment you open the app.",
       "You want free sync through Dropbox or Google Drive on iPhone and iPad, as well as iCloud Drive.",
       "You want a password Vault next to your notes.",
-      "You want to run your own sync server with Folevi Server.",
     ],
     pickThem: [
       "You want plain Markdown files that any editor can open.",
@@ -352,7 +350,7 @@ export const COMPETITORS: Competitor[] = [
       { key: "import", them: "Markdown, text, RTF, HTML, Evernote .enex and more", sources: ["import"] },
     ],
     pickFolevi: [
-      "You want sync at no cost, through iCloud Drive, Dropbox, Google Drive or your own Folevi Server.",
+      "You want sync at no cost, through iCloud Drive, Dropbox or Google Drive.",
       "You want databases, tasks with dates and a calendar, and Foli AI built in.",
       "You want to share pages, comment with others and publish to the web.",
     ],
@@ -405,7 +403,7 @@ export const COMPETITORS: Competitor[] = [
     pickFolevi: [
       "You want every feature free in the Mac, iPhone and iPad apps, with no block limit.",
       "You want end-to-end encryption and a password Vault.",
-      "You want to sync through Dropbox or Google Drive, or host your notes on Folevi Server.",
+      "You want to sync through Dropbox or Google Drive.",
     ],
     pickThem: [
       "You need Windows or Android apps today.",
@@ -435,7 +433,7 @@ export const COMPETITORS: Competitor[] = [
     title: "Folevi vs Anytype: an Anytype alternative",
     description: "An Anytype alternative with a web app, Foli AI and a password Vault. Folevi's free Mac, iPhone and iPad apps sync through iCloud Drive, Dropbox or Google Drive.",
     h1: "Folevi vs Anytype",
-    intro: "Anytype is a local-first, open-source workspace with end-to-end encryption on by default and a self-hosting option. Folevi can be self-hosted too, and adds a web app and Foli AI.",
+    intro: "Anytype is a local-first, open-source workspace with end-to-end encryption on by default and a self-hosting option. Folevi adds a web app and Foli AI, and Folevi Server for self-hosting is coming soon.",
     summary: "Open source and encrypted by default, or native apps, a web app and AI.",
     updated: COMPARE_CHECKED,
     rows: [
@@ -466,8 +464,8 @@ export const COMPETITORS: Competitor[] = [
     ],
     switching: <p>In Anytype’s desktop app, export your objects as Markdown. {importHere}</p>,
     faq: [
-      { q: "Is Folevi an Anytype alternative?", a: "Yes. Both are workspaces with databases that you can self-host. Folevi adds a web app, Foli AI and a password Vault." },
-      { q: "Can I host Folevi myself?", a: "Yes. Folevi Server is free to run on Linux or a Synology NAS, in Early Beta, and every Folevi app can sign in to it." },
+      { q: "Is Folevi an Anytype alternative?", a: "Yes. Both are workspaces with databases. Folevi adds a web app, Foli AI and a password Vault." },
+      { q: "Can I host Folevi myself?", a: "Not yet. Folevi Server, for running Folevi on Linux or a Synology NAS, is coming soon." },
       { q: "Can I move from Anytype to Folevi?", a: "Yes. Export your objects from Anytype as Markdown and import them in Settings → Import & export." },
     ],
     sources: [

@@ -4,7 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
-- **PAUSED since 2026-12-15 (owner).** Folevi Server is no longer offered: the website says it's coming soon with no downloads, and the apps don't offer "Your own server" sign-in (`SELF_HOSTING_AVAILABLE`). The code, packages and Connect stay; no server releases until the owner resumes it (`docs/claude-context/memory/server-paused-2026-12-15.md`). The lines below describe where it stood.
+- **PAUSED since 2026-12-15 (owner).** Folevi Server is no longer offered: the website says it's coming soon with no downloads, and the apps don't offer "Your own server" sign-in (`SELF_HOSTING_AVAILABLE`). The code, packages and Connect stay; no server releases until the owner resumes it (`docs/claude-context/memory/server-paused-2026-12-15.md`). The Folevi Connect relay's Fly machine is stopped too (owner, 2026-12-15); volume and IPs kept, `fly machine start 48ed5d20a73658 -a folevi-connect` resumes it. The lines below describe where it stood.
 - The server edition, the supervisor (`server/folevid`), Connect and the NAS and Linux packaging are in `main`; every app has "Your own server" sign-in. A server only accepts apps at 1.6.0 or later (`minAppVersion`).
 - Folevi Connect is live (`connect.folevi.com`, `<id>.folevi.app` names, relay); the owner's Synology DS223 test server registered and is reachable through it.
 - Accounts survive a server's address change (PR 130, merged 2026-11-26).

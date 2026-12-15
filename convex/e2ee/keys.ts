@@ -276,6 +276,9 @@ export const removeWrap = mutation({
 export const listWraps = query({
   args: {},
   handler: async (ctx) => {
+    // Empty when nobody is signed in: watched from the first page load, before the sign-in token reaches
+    // Convex (a thrown "Sign in to continue." there was only noise in the error reports, FOLEVI-CONVEX-1).
+    if (!(await ctx.auth.getUserIdentity())) return [];
     const profile = await requireProfile(ctx);
     const account = await activeAccount(ctx, profile._id);
     if (!account) return [];

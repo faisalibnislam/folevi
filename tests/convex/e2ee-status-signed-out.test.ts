@@ -12,3 +12,9 @@ test("e2ee status is null when nobody is signed in, and the status when someone 
   const s = await p.as.query(api.e2ee.keys.status, {});
   expect(s).toMatchObject({ setUp: false });
 });
+
+test("listWraps and spaces.mine are empty when nobody is signed in", async () => {
+  const t = setup();
+  expect(await t.query(api.e2ee.keys.listWraps, {})).toEqual([]);
+  expect(await t.query(api.e2ee.spaces.mine, {})).toEqual([]);
+});

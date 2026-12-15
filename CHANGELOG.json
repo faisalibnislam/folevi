@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "1.11.94",
+      "build": 127,
+      "released": "2026-12-15T15:07:35+06:00",
+      "type": "patch",
+      "summary": "A smoother Home screen on Mac, and Folevi Server marked Coming soon.",
+      "improved": [
+        "Home on Mac draws its background dots faster, which fixes a hang some people saw when opening Home.",
+        "Folevi Server is paused for now, so the sign-in screen shows it as Coming soon."
+      ],
+      "fixed": [
+        "Fewer background errors while signing in on the web, and sign-in limits now count correctly when several requests arrive at once."
+      ],
+      "tag": "v1.11.94"
+    },
+    {
       "version": "1.11.93",
       "build": 126,
       "released": "2026-12-12T14:45:32+06:00",

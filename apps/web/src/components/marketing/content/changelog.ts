@@ -14,6 +14,29 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.11.94",
+    name: "A smoother Home on the Mac",
+    date: "2026-12-15",
+    label: "December 15, 2026",
+    intro: "Home on the Mac opens without the pause some people saw, and Folevi Server is marked Coming soon while it's paused.",
+    groups: [
+      {
+        title: "Mac",
+        items: [
+          "Home draws the dots behind its map as one repeated pattern, which fixes a hang when opening Home",
+          "Folevi Server shows as Coming soon on the sign-in screen",
+        ],
+      },
+      {
+        title: "Sign-in",
+        items: [
+          "Sign-in limits count correctly when several requests arrive at once",
+          "Fewer background errors while a page signs you in",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.11.93",
     name: "Columns on the Mac",
     date: "2026-12-13",

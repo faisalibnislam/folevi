@@ -12,7 +12,7 @@ import { KeysPiece, SyncPiece } from "@/components/marketing/pieces";
 
 export const metadata = pageMetadata({
   title: "Folevi for Mac: a free notes app with iCloud sync",
-  description: `Folevi for Mac is a free native workspace for notes, docs and tasks. Sync through iCloud Drive, Dropbox or Google Drive, no account. ${MAC_REQUIREMENT}.`,
+  description: `Folevi for Mac is a free native workspace for notes, docs and tasks. Sync through iCloud Drive, Dropbox or Google Drive without an account. ${MAC_REQUIREMENT}.`,
   path: "/mac",
 });
 
@@ -42,7 +42,7 @@ export default function MacPage() {
                 Folevi, in a window of <Mark>its own</Mark>.
               </h1>
               <p className="mk-text-lead mt-6 max-w-[50ch]">
-                Docs, tasks and databases in a native Mac app. Free, with no account, synced through your own drive.
+                Docs, tasks and databases in a native Mac app. It’s free, needs no account and syncs through your own drive.
               </p>
             </div>
             <div className="mk-card relative p-6 pt-12 sm:p-7 sm:pt-14">

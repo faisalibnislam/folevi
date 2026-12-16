@@ -99,7 +99,7 @@ export default function PricingPage() {
           The apps are <Mark kind="circle">free.</Mark>
         </h1>
         <p className="mk-text-lead mt-5 max-w-[52ch]">
-          Folevi for Mac, iPhone and iPad costs nothing and syncs through your own cloud. No account.
+          Folevi for Mac, iPhone and iPad costs nothing, needs no account and syncs through your own cloud.
         </p>
         <SyncPlacesRow className="mt-6" />
         <div className="mt-8 flex flex-wrap gap-2.5">
@@ -146,7 +146,7 @@ export default function PricingPage() {
           Folevi <Mark>Cloud</Mark>
         </h2>
         <p className="mk-text-lead mt-3 mb-8 max-w-[60ch]">
-          Our sync, storage and AI credits. Try {trialName} free for {TRIAL_DAYS} days, no card.
+          Our sync, storage and AI credits. Try {trialName} free for {TRIAL_DAYS} days without a card.
         </p>
         <PlanPicker headingLevel="h3" />
         <p className="mt-5 mk-text-caption text-muted">Prices in US dollars. Any sales tax or VAT is added at checkout.</p>

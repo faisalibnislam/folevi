@@ -74,7 +74,7 @@ export function HeroApps() {
           <br />
           Synced through <Mark kind="circle">your</Mark> cloud.
         </h2>
-        <p className="mk-text-lead mt-4 max-w-[54ch]">Every feature, no account. Your notes sync through a drive you already use.</p>
+        <p className="mk-text-lead mt-4 max-w-[54ch]">The apps have every feature and need no account. Your notes sync through a drive you already use.</p>
         <FreeSyncPlaces className="mt-6" />
       </div>
       <div className="mt-8 flex flex-wrap items-center gap-2.5">

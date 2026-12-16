@@ -18,7 +18,7 @@ export const PRIVACY_POSTS: BlogPost[] = [
     keyword: "app crash reports privacy",
     title: "What Folevi’s crash reports collect (and never do)",
     description: "Folevi sends crash reports from the web, Mac, iPhone and iPad. They never include note text, titles, file names or searches, and you can turn them off.",
-    excerpt: "Since 1.9.91, Folevi reports crashes so we can fix them. Here is exactly what a report holds, what is stripped first, and the switch that stops it.",
+    excerpt: "Since 1.9.91, Folevi reports crashes so we can fix them. This post lists what a report holds, what is stripped first, and the switch that stops it.",
     published: "2026-12-01",
     updated: "2026-12-01",
     author: BLOG_AUTHOR,

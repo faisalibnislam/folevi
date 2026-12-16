@@ -88,7 +88,7 @@ export const APP_POSTS: BlogPost[] = [
     slug: "menu-bar-quick-note-on-mac",
     keyword: "mac menu bar notes app",
     title: "A quick note in the Mac menu bar, with screenshots",
-    description: "Folevi for Mac has a quick note in the menu bar: press Option-Space in any app, write, add a screenshot, and save it to Drafts or a folder. Free, no account.",
+    description: "Folevi for Mac has a quick note in the menu bar: press Option-Space in any app, write, add a screenshot, and save it to Drafts or a folder. The app is free and needs no account.",
     excerpt: "Press ⌥Space in any app, write a few lines, add a screenshot if you like, and save. The note lands in Drafts or the folder you pick.",
     published: "2026-11-30",
     updated: "2026-11-30",

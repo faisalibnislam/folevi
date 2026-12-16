@@ -55,7 +55,7 @@ export default function BlogIndexPage() {
           <h1 className="mk-text-h1 mt-5 max-w-[14ch]">
             Notes from the Folevi <Mark>team.</Mark>
           </h1>
-          <p className="mk-text-lead mt-6 max-w-[60ch]">How Folevi works, and why. Newest first.</p>
+          <p className="mk-text-lead mt-6 max-w-[60ch]">How Folevi works and why, newest first.</p>
           <p className="mk-text-small mt-5 text-muted">
             <a href="/blog/rss.xml" className="mk-link inline-flex min-h-11 items-center gap-1.5">
               Follow with RSS <Icon name="arrow-right" size={14} />
@@ -104,7 +104,7 @@ export default function BlogIndexPage() {
           </ol>
         </div>
         <SignUpPanel
-          body={`Free has no time limit. Try ${TIER_NAMES[TRIAL_TIER]} free for ${TRIAL_DAYS} days, no card.`}
+          body={`Free has no time limit. Try ${TIER_NAMES[TRIAL_TIER]} free for ${TRIAL_DAYS} days, with no card.`}
           secondary={{ label: "Visit the Help Center", href: "/help-center" }}
         />
       </PageFrame>

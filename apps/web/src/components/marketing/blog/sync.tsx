@@ -137,7 +137,7 @@ export const SYNC_POSTS: BlogPost[] = [
     slug: "sync-notes-with-google-drive",
     keyword: "notes app google drive sync",
     title: "Keep your notes in Google Drive and sync them",
-    description: "Folevi for Mac, iPhone and iPad syncs notes through your Google Drive, seeing only the files it makes. No Folevi account, with optional passphrase encryption.",
+    description: "Folevi for Mac, iPhone and iPad syncs notes through your Google Drive, seeing only the files it makes. It needs no Folevi account, and passphrase encryption is optional.",
     excerpt: "Sign in to Google once and Folevi stores your library in your Drive. It only sees the files it creates.",
     published: "2026-11-21",
     updated: "2026-11-21",

@@ -12,8 +12,8 @@ import { TIER_NAMES, TRIAL_DAYS, TRIAL_TIER } from "@/lib/plans";
 import { ThumbCover } from "@/components/marketing/blog/pictures";
 
 const base = pageMetadata({
-  title: "Folevi blog: free notes apps, sync and self-hosting",
-  description: "The Folevi blog: free notes apps for Mac, iPhone and iPad, syncing through iCloud Drive, Dropbox or Google Drive, self-hosting, the Vault, Foli AI and releases.",
+  title: "Folevi blog: free notes apps, sync and privacy",
+  description: "The Folevi blog: free notes apps for Mac, iPhone and iPad, syncing through iCloud Drive, Dropbox or Google Drive, the Vault, Foli AI and releases.",
   path: "/blog",
   ogImage: "segment",
 });

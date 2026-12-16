@@ -204,7 +204,7 @@ export const APP_POSTS: BlogPost[] = [
 
         <h2 id="account">When an account helps</h2>
         <p>
-          A Folevi account adds things that need a server: the web app, sharing and public pages, comments with other people, team workspaces, email to Folevi and the web clipper. {TIER_NAMES.free} costs nothing and includes {gb(STORAGE_BYTES.free)} and {MONTHLY_CREDITS.free} AI credits a month. Paid plans are on the <Link href="/pricing">pricing page</Link>. You can also run your own <Link href="/server">Folevi Server</Link> instead.
+          A Folevi account adds things that need a server: the web app, sharing and public pages, comments with other people, team workspaces, email to Folevi and the web clipper. {TIER_NAMES.free} costs nothing and includes {gb(STORAGE_BYTES.free)} and {MONTHLY_CREDITS.free} AI credits a month. Paid plans are on the <Link href="/pricing">pricing page</Link>.
         </p>
 
         <h2 id="get">Download</h2>

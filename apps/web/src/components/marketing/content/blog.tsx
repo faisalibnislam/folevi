@@ -6,7 +6,6 @@ import { BLOG_AUTHOR, Table, gb, n, p, type BlogPost } from "../blog/shared";
 import { AI_POSTS } from "../blog/ai";
 import { APP_POSTS } from "../blog/apps";
 import { PRIVACY_POSTS } from "../blog/privacy";
-import { SERVER_POSTS } from "../blog/server";
 import { SYNC_POSTS } from "../blog/sync";
 import { WORK_POSTS } from "../blog/work";
 import { AiCreditsPicture, FeaturePiece, FoliAiCard, ImportPicture, Shot, WhereNotesLive, thumb } from "../blog/pictures";
@@ -584,7 +583,7 @@ const FIRST_POSTS: BlogPost[] = [
 ];
 
 /** Newest first; posts from the same day keep the order above. */
-const POSTS: BlogPost[] = [...APP_POSTS, ...PRIVACY_POSTS, ...AI_POSTS, ...SERVER_POSTS, ...SYNC_POSTS, ...WORK_POSTS, ...FIRST_POSTS];
+const POSTS: BlogPost[] = [...APP_POSTS, ...PRIVACY_POSTS, ...AI_POSTS, ...SYNC_POSTS, ...WORK_POSTS, ...FIRST_POSTS];
 
 export const BLOG_POSTS: BlogPost[] = [...POSTS].sort((a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0));
 

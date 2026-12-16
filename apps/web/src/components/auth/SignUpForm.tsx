@@ -78,7 +78,7 @@ export function SignUpForm({ template, social = { google: false, apple: false },
           setError(null);
           const trimmedEmail = email.trim();
           const problems: typeof fieldError = {};
-          if (!name.trim()) problems.name = "Tell us what to call you.";
+          if (!name.trim()) problems.name = "Enter your name.";
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) problems.email = "Enter a valid email address.";
           const pw = passwordProblem(password, trimmedEmail);
           if (pw) problems.password = pw;

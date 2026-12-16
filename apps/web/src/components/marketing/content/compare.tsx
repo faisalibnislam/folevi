@@ -254,7 +254,7 @@ export const COMPETITORS: Competitor[] = [
     ],
     pickFolevi: [
       "You want databases, tasks with dates and reminders, and a calendar.",
-      "You want to sync through Dropbox or Google Drive as well as iCloud Drive, or host your notes yourself.",
+      "You want to sync through Dropbox or Google Drive as well as iCloud Drive.",
       "You want to publish a page to the web, with a password and an expiry date.",
       "You want Foli AI with your own OpenAI, Anthropic or Google key, or Apple’s on-device model.",
     ],
@@ -304,7 +304,7 @@ export const COMPETITORS: Competitor[] = [
     pickFolevi: [
       "You want free apps with no limit on notes, synced through your own iCloud Drive, Dropbox or Google Drive.",
       "You want databases with table, board, gallery and calendar views.",
-      "You want end-to-end encryption, a password Vault, or to host your notes yourself.",
+      "You want end-to-end encryption or a password Vault.",
     ],
     pickThem: [
       "You need Windows or Android apps today.",

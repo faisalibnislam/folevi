@@ -212,7 +212,8 @@ test("the blog lists posts newest first, each post is a BlogPosting, and the RSS
   }, xml);
   expect(feed).not.toBeNull();
   expect(feed!.version).toBe("2.0");
-  expect(feed!.items.length).toBeGreaterThanOrEqual(26);
+  // 24 since the two Folevi Server posts left the list while it's paused (owner, 2026-12-15).
+  expect(feed!.items.length).toBeGreaterThanOrEqual(24);
   for (const item of feed!.items) {
     expect(item.link).toMatch(/^https?:\/\/[^/]+\/blog\/[a-z0-9-]+$/);
     expect(item.guid).toBe(item.link);

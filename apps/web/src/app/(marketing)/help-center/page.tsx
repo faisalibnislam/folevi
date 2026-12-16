@@ -61,7 +61,7 @@ export default function HelpCenterPage() {
           <h1 className="mk-text-h1 mt-5 max-w-[16ch]">
             How can we <Mark kind="circle">help?</Mark>
           </h1>
-          <p className="mk-text-lead mt-4 max-w-[56ch]">{DOC_ARTICLES.length} short guides, steps first.</p>
+          <p className="mk-text-lead mt-4 max-w-[56ch]">{DOC_ARTICLES.length} short guides. Each one starts with the steps.</p>
           <div className="mt-8">
             <HelpSearch items={searchItems} />
           </div>

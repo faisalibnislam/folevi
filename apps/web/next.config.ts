@@ -146,6 +146,7 @@ async function redirects() {
     // Docs became the Help Center (owner, 2026-12-02); every old link lands on the same article.
     // Folevi Server is paused (owner, 2026-12-15): its feature page and Help Center articles point to the Coming soon page.
     { source: "/features/self-hosting", destination: "/server", permanent: false },
+    { source: "/blog/:slug(self-hosted-notes-app-on-synology-nas|self-host-notes-on-linux)", destination: "/server", permanent: false },
     { source: "/help-center/:slug(install-server-on-linux|install-server-on-synology|your-own-server)", destination: "/server", permanent: false },
     { source: "/docs", destination: "/help-center", permanent: true },
     { source: "/docs/:slug", destination: "/help-center/:slug", permanent: true },

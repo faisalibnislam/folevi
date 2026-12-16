@@ -438,7 +438,7 @@ extension ShellAuth {
         if status == 429 || code == "TOO_MANY_REQUESTS" { return "Too many attempts. Wait \(wait), then try again." }
         switch code {
         case "INVALID_EMAIL_OR_PASSWORD", "INVALID_PASSWORD", "USER_NOT_FOUND", "INVALID_EMAIL", "CREDENTIAL_ACCOUNT_NOT_FOUND": return "The email or password is incorrect."
-        case "EMAIL_NOT_VERIFIED": return "Verify your email address first. We've sent you a new link."
+        case "EMAIL_NOT_VERIFIED": return "Verify your email address first. A new link was sent to your email."
         case "PASSWORD_TOO_SHORT": return "Use at least 10 characters for your password."
         case "PASSWORD_TOO_LONG": return "Use at most 128 characters for your password."
         case "PASSWORD_COMPROMISED": return "This password has appeared in a data breach. Choose a different one."

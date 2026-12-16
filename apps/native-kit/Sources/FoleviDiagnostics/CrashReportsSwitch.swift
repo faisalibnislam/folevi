@@ -10,7 +10,7 @@ public final class CrashReportsSwitch {
     public nonisolated static let defaultsKey = "folevi.crashReports"
     /// What Settings says.
     public nonisolated static let title = "Send crash reports"
-    public nonisolated static let subtitle = "Helps us find and fix bugs. Never includes your notes."
+    public nonisolated static let subtitle = "Crash reports help fix bugs. They never include your notes."
 
     public static let shared = CrashReportsSwitch()
 

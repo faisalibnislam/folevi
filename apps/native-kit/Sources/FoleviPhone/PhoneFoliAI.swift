@@ -261,7 +261,7 @@ struct PhoneAiPageIntro: View {
             : "Ask Foli AI about your notes, or for a summary or a first draft. Answers link to the notes they come from. Ask it to tidy up or edit notes, and it shows the changes for you to approve first."
         VStack(alignment: .leading, spacing: 0) {
             AiMarkGlyph(size: 28)
-            Text("Meet Foli AI").webText(title.text).lineLimit(1).foregroundStyle(title.color.color).padding(.top, title.margin.top).accessibilityAddTraits(.isHeader)
+            Text("Foli AI").webText(title.text).lineLimit(1).foregroundStyle(title.color.color).padding(.top, title.margin.top).accessibilityAddTraits(.isHeader)
             PhonePrettyText(text: leadText, style: lead.text).foregroundStyle(lead.color.color).padding(.top, lead.margin.top)
             VStack(alignment: .leading, spacing: li.margin.bottom) {
                 bullet("Foli AI never changes a note without showing you the change first.", li)

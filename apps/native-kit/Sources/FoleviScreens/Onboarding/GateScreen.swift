@@ -410,12 +410,12 @@ struct OnboardingBlock: View {
     let step: String
 
     static let steps: [(key: String, name: String, title: String, text: String)] = [
-        ("workspace", "Welcome", "Welcome to Folevi", "Folevi is a notes app for documents, tasks and linked pages. Let’s set up your Personal space. It takes about a minute."),
-        ("uses", "Your pages", "What will you use Folevi for?", "Pick any that fit. Each one adds two starter pages made from Folevi’s templates, next to the pages we already made for you."),
-        ("style", "Note theme", "Pick a theme for your first page", "A note theme gives a page its cover, paper and text colours. This one is for “Welcome to Folevi”. New pages start Plain."),
-        ("appearance", "Appearance", "Light or dark?", "The app around your notes stays white, or near-black in dark mode, so your notes carry the colour. You can change this in Settings."),
-        ("ai", "Foli AI", "Meet Foli AI", "It answers questions from your notes and links the notes it used, so you can check the answer."),
-        ("welcome", "Ready", "Your Folevi is ready.", "Here’s what we set up. Your Welcome page has a short tour and a few things to try."),
+        ("workspace", "Welcome", "Welcome to Folevi", "Folevi is a digital workspace for documents, tasks and linked pages. Set up your Personal space in about a minute."),
+        ("uses", "Your pages", "What will you use Folevi for?", "Pick any that fit. Each one adds two starter pages made from Folevi’s templates, next to the pages Folevi already made for you."),
+        ("style", "Note theme", "Pick a theme for your first page", "A note theme gives a page its cover, paper and text colors. This one is for “Welcome to Folevi”. New pages start Plain."),
+        ("appearance", "Appearance", "Light or dark?", "The app around your notes stays white, or near-black in dark mode, so your notes carry the color. You can change this in Settings."),
+        ("ai", "Foli AI", "Foli AI", "It answers questions from your notes and links the notes it used, so you can check the answer."),
+        ("welcome", "Ready", "Your Folevi is ready.", "Here’s what’s set up. Your Welcome page has a short tour and a few things to try."),
     ]
 
     static func index(_ step: String) -> Int {

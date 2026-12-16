@@ -298,7 +298,7 @@ struct SignInModelTests {
         model.email = "nope"
         model.password = "short"
         await model.submitSignUp()
-        #expect(model.fieldErrors["name"] == "Tell us what to call you.")
+        #expect(model.fieldErrors["name"] == "Enter your name.")
         #expect(model.fieldErrors["email"] == "Enter a valid email address.")
         #expect(model.fieldErrors["password"] == "Use at least 10 characters.")
         #expect(auth.calls.isEmpty)
@@ -311,7 +311,7 @@ struct SignInModelTests {
         await model.submitSignUp()
         #expect(auth.calls == ["signUp:samwise@example.com"])
         #expect(model.step == .checkInbox("samwise@example.com"))
-        #expect(model.lede.contains("We sent a confirmation link to samwise@example.com"))
+        #expect(model.lede.contains("A confirmation link was sent to samwise@example.com"))
         await model.resend()
         #expect(model.notice?.hasPrefix("If that address has an account") == true)
         auth.reply = .fieldError(field: "password", message: "That password has appeared in a data breach.")

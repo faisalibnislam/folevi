@@ -45,7 +45,7 @@ public enum EngineFailure: Error, Equatable, Sendable, CustomStringConvertible {
         case .pageGone: "Folevi is reloading."
         case .protocolMismatch: "This build of Folevi doesn't match its notes engine. Rebuild the app."
         case .decoding, .transport: "Something went wrong. Try again."
-        case .cancelled: "Cancelled."
+        case .cancelled: "Canceled."
         }
     }
 

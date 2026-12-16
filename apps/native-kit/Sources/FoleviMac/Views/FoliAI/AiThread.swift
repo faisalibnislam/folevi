@@ -272,7 +272,7 @@ struct AiPageIntro: View {
         let intro = look.s("ai.intro")
         VStack(alignment: .leading, spacing: 0) {
             AiMarkGlyph(size: 28)
-            Text("Meet Foli AI").webText(look.text("ai.intro.title")).lineLimit(1).foregroundStyle(look.heading).padding(.top, look.s("ai.intro.title").margin.top)
+            Text("Foli AI").webText(look.text("ai.intro.title")).lineLimit(1).foregroundStyle(look.heading).padding(.top, look.s("ai.intro.title").margin.top)
             AiIntroBody(model: model, host: host, lead: "ai.intro.lead", list: "ai.intro.list", item: "ai.intro.item")
             if model.effectiveMode == .research {
                 Text("Research searches the web and your notes, then writes a report with sources. It takes a few minutes.").webText(.role(.body)).foregroundStyle(look.muted).padding(.top, 12)
@@ -301,7 +301,7 @@ struct AiFloatingIntro: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: look.s("ai.panel.intro.title").gap) {
                 AiMarkGlyph(size: 16)
-                Text("Meet Foli AI").webText(look.text("ai.panel.intro.title")).lineLimit(1).foregroundStyle(look.heading)
+                Text("Foli AI").webText(look.text("ai.panel.intro.title")).lineLimit(1).foregroundStyle(look.heading)
             }
             AiIntroBody(model: model, host: host, lead: "ai.panel.intro.lead", list: "ai.panel.intro.list", item: "ai.panel.intro.item")
             AiTryAsking(style: "ai.panel.try")

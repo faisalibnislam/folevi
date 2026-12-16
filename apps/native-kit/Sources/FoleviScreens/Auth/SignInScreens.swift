@@ -99,7 +99,7 @@ public struct SignInFlow: View {
     @ViewBuilder private var emailForm: some View {
         if let error = model.error { InlineAlert(text: error, tone: .danger) }
         if model.unverified {
-            InlineAlert(text: "Verify your email address first. We've sent a fresh link to \(model.email.trimmingCharacters(in: .whitespaces)). Open it on this device to continue.", tone: .info)
+            InlineAlert(text: "Verify your email address first. A new link was sent to \(model.email.trimmingCharacters(in: .whitespaces)). Open it on this device to continue.", tone: .info)
         }
         LabeledField("Email", text: $model.email, kind: .email, identifier: "sign-in-field-email")
         LabeledField("Password", text: $model.password, kind: .password, identifier: "sign-in-field-password") { Task { await model.submitEmail() } }

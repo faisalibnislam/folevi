@@ -153,7 +153,7 @@ export const MORE_COMMANDS = {
     async run(deps, args) {
       only(args, ["id", "color"]);
       const folderId = id(args, "id");
-      if (args.color === undefined) throw new BridgeError("invalid_args", "color must be a colour key or null.");
+      if (args.color === undefined) throw new BridgeError("invalid_args", "color must be a color key or null.");
       const color = args.color === null ? null : (text(args, "color", { max: 32 }) as string);
       requireOutbox(deps.app.outbox).enqueue("organization.setFolderColor", { folderId, color }, { keys: [`folder:${folderId}`], label: "Folder color" });
       await deps.app.outbox!.persisted();

@@ -222,7 +222,7 @@ test("approving a device: both show the same code; They don't match cancels", as
   await unlockCard(another.page).getByRole("button", { name: "Approve from another device" }).click({ timeout: 30_000 });
   await expect(ask.getByLabel(/^Code /)).toBeVisible({ timeout: 60_000 });
   await ask.getByRole("button", { name: "They don't match" }).click();
-  await expect(ask.getByRole("alert")).toHaveText(/Approval cancelled\. If you weren't setting up a device, someone may have your password/);
+  await expect(ask.getByRole("alert")).toHaveText(/Approval canceled\. If you weren't setting up a device, someone may have your password/);
   await expect(another.page.getByRole("dialog", { name: "Waiting for approval" }).getByRole("alert")).toBeVisible({ timeout: 60_000 });
   await Promise.all([old.context.close(), another.context.close()]);
 });

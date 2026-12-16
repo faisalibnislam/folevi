@@ -64,7 +64,7 @@ export function ContainerBar({ kind, rows = true, canBack, canForward, color, on
       {onColor ? (
         <>
           <span className="fc-sep" aria-hidden />
-          <span role="group" aria-label="Colour" className="fc-group">
+          <span role="group" aria-label="Color" className="fc-group">
             {FLOWCHART_COLORS.map((c) => (
               <button key={c} type="button" className="fc-swatch" data-color={c} aria-pressed={color === c} aria-label={FLOWCHART_COLOR_LABEL[c]} title={FLOWCHART_COLOR_LABEL[c]} onClick={() => onColor(c)} />
             ))}

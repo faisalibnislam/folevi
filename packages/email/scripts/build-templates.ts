@@ -77,7 +77,7 @@ export const SUPPORT_FOOTER =
   "You received this because you contacted Folevi support. Folevi support will never ask for your password or your two-step verification codes.";
 const SUPPORT_THREAD_NOTE =
   "To add details, reply to this email. Keep the request number in the subject so your reply joins this request.";
-export const SIGN_OFF = "Folevi · A quieter place for ideas that keep growing.";
+export const SIGN_OFF = "Folevi · A digital workspace for notes, docs and tasks.";
 const NO_CONTENT_NOTE = "Open the page to read it. Folevi never puts your notes or comments in email.";
 
 export const CONTENT: Record<TemplateKey, Content> = {

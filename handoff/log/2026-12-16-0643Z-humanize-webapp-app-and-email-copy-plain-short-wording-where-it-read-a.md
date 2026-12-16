@@ -31,3 +31,10 @@ were updated to the new text but not run here.
 Left: the Swift copies of these strings (Meet Foli AI, the dark mode line, "starts quietly", the onboarding ledes)
 live in apps/native-kit and apps/mac and need the same change from the native session. British spellings in visible
 web strings ("colour", "centre", "Grey") were left: not an AI tell and widespread.
+
+Follow-up the same day (owner: "yes, switch to US spelling and replace the tagline"): visible text in the web app,
+admin screens and Convex error messages now uses US spelling (color, center, gray, canceled, summarize, labeled,
+license, fulfillment). Identifiers, status values like "cancelled", data keys like "licence", comments, AI prompts
+and the engine fixture descriptions' code keys were left as they were; the two engine fixtures were regenerated. The
+email sign-off is now "Folevi · A digital workspace for notes, docs and tasks." (templates regenerated, email
+package typecheck and 238 tests pass). Web vitest 2572 passed, convex 1308 passed, tsc for web and convex clean.

@@ -17,7 +17,7 @@ export const CUSTOM_COLORS = [
   "#ffffff", "#e4e4e7", "#71717a", "#18181b",
 ] as const;
 
-const TEXT_LABEL: Record<TextColor, string> = { muted: "Grey", accent: "Accent", moss: "Green", marigold: "Orange", plum: "Purple", coral: "Red" };
+const TEXT_LABEL: Record<TextColor, string> = { muted: "Gray", accent: "Accent", moss: "Green", marigold: "Orange", plum: "Purple", coral: "Red" };
 const WIDTHS = [1, 1.5, 2, 3, 4] as const;
 const STYLES = [
   { value: "solid", label: "Solid", dash: undefined },
@@ -70,8 +70,8 @@ function CustomSwatches({ value, onPick, label }: { value: string | null; onPick
 export function ColorPanel({ state, onPaint, onTextColor, onClose }: { state: PaintState; onPaint: (p: Paint) => void; onTextColor: (c: TextColor | null) => void; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("fill");
   return (
-    <FlowPanel title="Colours" onClose={onClose} className="fc-panel-colors">
-      <div className="fc-seg" role="radiogroup" aria-label="What to colour">
+    <FlowPanel title="Colors" onClose={onClose} className="fc-panel-colors">
+      <div className="fc-seg" role="radiogroup" aria-label="What to color">
         {(["fill", "outline", "text"] as const).map((t) => (
           <button key={t} type="button" role="radio" aria-checked={tab === t} className="fc-seg-btn" onClick={() => setTab(t)}>
             {t === "fill" ? "Fill" : t === "outline" ? "Outline" : "Text"}
@@ -92,20 +92,20 @@ export function ColorPanel({ state, onPaint, onTextColor, onClose }: { state: Pa
             </div>
             <h4 className="fc-panel-heading">Custom</h4>
             <CustomSwatches label="Custom fills" value={state.fill} onPick={(fill) => onPaint({ fill })} />
-            <HexField label="Custom fill colour" onApply={(fill) => onPaint({ fill })} />
+            <HexField label="Custom fill color" onApply={(fill) => onPaint({ fill })} />
           </>
         ) : null}
         {tab === "outline" ? (
           <>
-            <h4 className="fc-panel-heading">Colour</h4>
-            <div className="fc-swatch-grid" role="group" aria-label="Outline colours">
+            <h4 className="fc-panel-heading">Color</h4>
+            <div className="fc-swatch-grid" role="group" aria-label="Outline colors">
               <button type="button" className="fc-swatch" data-color={state.color ?? "neutral"} aria-pressed={!state.stroke} aria-label="Default outline" title="Default" onClick={() => onPaint({ stroke: null })} />
               <button type="button" className="fc-swatch fc-swatch-none" aria-pressed={state.stroke === "none"} aria-label="No outline" title="No outline" onClick={() => onPaint({ stroke: "none" })}>
                 <Ban size={14} aria-hidden />
               </button>
             </div>
             <CustomSwatches label="Custom outlines" value={state.stroke} onPick={(stroke) => onPaint({ stroke })} />
-            <HexField label="Custom outline colour" onApply={(stroke) => onPaint({ stroke })} />
+            <HexField label="Custom outline color" onApply={(stroke) => onPaint({ stroke })} />
             <h4 className="fc-panel-heading">Width</h4>
             <div className="fc-seg" role="radiogroup" aria-label="Outline width">
               {WIDTHS.map((w) => (
@@ -130,9 +130,9 @@ export function ColorPanel({ state, onPaint, onTextColor, onClose }: { state: Pa
         ) : null}
         {tab === "text" ? (
           <>
-            <h4 className="fc-panel-heading">Text colour</h4>
-            <div className="fc-swatch-grid fc-text-swatches" role="group" aria-label="Text colours">
-              <button type="button" className="fc-swatch fc-text-swatch" aria-pressed={state.textColor === null} aria-label="Default text colour" title="Default" onClick={() => onTextColor(null)}>
+            <h4 className="fc-panel-heading">Text color</h4>
+            <div className="fc-swatch-grid fc-text-swatches" role="group" aria-label="Text colors">
+              <button type="button" className="fc-swatch fc-text-swatch" aria-pressed={state.textColor === null} aria-label="Default text color" title="Default" onClick={() => onTextColor(null)}>
                 <span aria-hidden>A</span>
               </button>
               {TextColorValues.map((c) => (
@@ -143,7 +143,7 @@ export function ColorPanel({ state, onPaint, onTextColor, onClose }: { state: Pa
                 </button>
               ))}
             </div>
-            <p className="fc-panel-note">Colours the whole label. To colour some words, select them while writing.</p>
+            <p className="fc-panel-note">Colors the whole label. To color some words, select them while writing.</p>
           </>
         ) : null}
       </div>

@@ -71,7 +71,7 @@ export function authErrorMessage(error: AuthErrorLike, fallback = "Something wen
     case "ERROR_CEREMONY_ABORTED":
     case "REGISTRATION_CANCELLED":
     case "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY":
-      return "The passkey request was cancelled or timed out.";
+      return "The passkey request was canceled or timed out.";
     case "PASSKEY_NOT_FOUND":
     case "CHALLENGE_NOT_FOUND":
     case "AUTHENTICATION_FAILED":

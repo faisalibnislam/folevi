@@ -1062,7 +1062,7 @@ export class SyncEngine {
     if (cover.kind === "art" && cover.value && !(current?.kind === "art" && current.value === cover.value)) await checkThemePick(this.ctx, scope, cover.value);
     // A colour or gradient names a page accent, nothing else: the value ends up in a style attribute (also on
     // public pages), so free text there could restyle the page it is shown on.
-    if ((cover.kind === "color" || cover.kind === "gradient") && cover.value !== undefined && !isCoverAccent(cover.value)) fail("invalid_argument", "That cover colour isn't available.");
+    if ((cover.kind === "color" || cover.kind === "gradient") && cover.value !== undefined && !isCoverAccent(cover.value)) fail("invalid_argument", "That cover color isn't available.");
     if (cover.kind !== "image") return cover;
     const fileId = cover.value;
     const file = fileId

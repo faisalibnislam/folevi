@@ -401,7 +401,7 @@ export const setFolderColor = mutation({
   handler: async (ctx, args) => {
     const { profile, folder } = await folderFor(ctx, args.folderId);
     await assertWritable(ctx, profile);
-    if (args.color !== null && !isFolderColor(args.color)) fail("invalid_argument", "Unknown folder colour.");
+    if (args.color !== null && !isFolderColor(args.color)) fail("invalid_argument", "Unknown folder color.");
     await ctx.db.patch(folder._id, { color: args.color ?? undefined, updatedAt: Date.now(), seq: await nextSeq(ctx, scopeOfRow(folder)) });
     return null;
   },

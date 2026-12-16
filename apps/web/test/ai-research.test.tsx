@@ -157,6 +157,6 @@ describe("deep research", () => {
     await act(async () => button("Open note")!.click());
     expect(onOpen).toHaveBeenCalledWith("/d/N9");
     await rerender(<ResearchFooter research={handlers(job({ status: "cancelled" }))} onOpen={onOpen} />);
-    expect(host.textContent).toBe("Research cancelled");
+    expect(host.textContent).toBe("Research canceled");
   });
 });

@@ -84,7 +84,7 @@ export interface ToolsProps {
   onMulti: () => void;
 }
 
-const STYLE_TITLE: Record<WireframeStyle, string> = { clean: "Clean greyscale lines", sketch: "Hand-drawn lines and handwriting" };
+const STYLE_TITLE: Record<WireframeStyle, string> = { clean: "Clean grayscale lines", sketch: "Hand-drawn lines and handwriting" };
 
 /** The block's toolbar tools (CanvasCard folds the ones that don't fit into More, least used first). */
 export function wireTools({ style, onStyle, onAddScreen, libraryOpen, onLibrary, onAi, aiOpen, onUndo, onRedo, canUndo, canRedo, multi, onMulti }: ToolsProps): FoldTool[] {
@@ -426,7 +426,7 @@ export function SelectionBar(p: SelectionBarProps) {
   const screen = p.screens.length === 1 && !p.items.length ? p.screens[0]! : null;
   const alignItems: MenuEntry[] = [
     { label: one ? "Align left in screen" : "Align left edges", icon: <AlignStartVertical size={14} aria-hidden />, onSelect: () => p.onAlign("left") },
-    { label: one ? "Centre in screen" : "Align centres", icon: <AlignCenterVertical size={14} aria-hidden />, onSelect: () => p.onAlign("center") },
+    { label: one ? "Center in screen" : "Align centers", icon: <AlignCenterVertical size={14} aria-hidden />, onSelect: () => p.onAlign("center") },
     { label: one ? "Align right in screen" : "Align right edges", icon: <AlignEndVertical size={14} aria-hidden />, onSelect: () => p.onAlign("right") },
     "separator",
     { label: one ? "Align top in screen" : "Align top edges", icon: <AlignStartHorizontal size={14} aria-hidden />, onSelect: () => p.onAlign("top") },

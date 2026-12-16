@@ -81,7 +81,7 @@ export function BulkAddPanel({ onAdd, onClose, room }: { onAdd: (text: string) =
           aria-label="Ideas, one per line"
           placeholder={"One idea per line\nPaste a list or spreadsheet rows too"}
         />
-        <p className="st-hint">Each line becomes a note. Start a line with [pink] for a colour and end it with #tags.</p>
+        <p className="st-hint">Each line becomes a note. Start a line with [pink] for a color and end it with #tags.</p>
         <div className="st-panel-actions">
           <button type="button" className="st-btn st-btn-text" onClick={onClose}>
             Cancel
@@ -189,13 +189,13 @@ export function SelectionBar({
         key: "color",
         priority: 3,
         node: (
-          <span role="group" aria-label="Colour" className="st-group-btns">
+          <span role="group" aria-label="Color" className="st-group-btns">
             {STICKY_COLORS.map((c) => (
               <button key={c} type="button" className="st-swatch" data-color={c} aria-label={STICKY_COLOR_NAMES[c]} title={STICKY_COLOR_NAMES[c]} aria-pressed={color === c} onClick={() => onColor(c)} />
             ))}
           </span>
         ),
-        menu: [{ heading: "Colour" }, ...STICKY_COLORS.map((c) => ({ label: STICKY_COLOR_NAMES[c], checked: color === c, onSelect: () => onColor(c) }))],
+        menu: [{ heading: "Color" }, ...STICKY_COLORS.map((c) => ({ label: STICKY_COLOR_NAMES[c], checked: color === c, onSelect: () => onColor(c) }))],
       },
       {
         key: "tags",

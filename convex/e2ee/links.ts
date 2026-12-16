@@ -176,7 +176,7 @@ async function checkCopy(ctx: QueryCtx, doc: Doc<"documents">, copy: PlainCopyIn
   // The page's cover and its collections' option colours are names from fixed lists: both end up in style
   // attributes on the public page, where free text could restyle it.
   if (copy.cover && (copy.cover.kind === "color" || copy.cover.kind === "gradient") && copy.cover.value !== undefined && !isCoverAccent(copy.cover.value)) {
-    fail("invalid_argument", "The published copy has a cover colour that isn't available.");
+    fail("invalid_argument", "The published copy has a cover color that isn't available.");
   }
   for (const collection of Object.values(copy.collections ?? {})) {
     for (const property of collection.properties) {
@@ -184,7 +184,7 @@ async function checkCopy(ctx: QueryCtx, doc: Doc<"documents">, copy: PlainCopyIn
       for (const option of property.options as unknown[]) {
         const color = (option as { color?: unknown } | null)?.color;
         if (color !== undefined && color !== null && !(COLLECTION_OPTION_COLORS as readonly unknown[]).includes(color)) {
-          fail("invalid_argument", "The published copy has an option colour that isn't available.");
+          fail("invalid_argument", "The published copy has an option color that isn't available.");
         }
       }
     }

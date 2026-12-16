@@ -116,7 +116,7 @@ export const createFolder = mutation({
     // The same nesting limit as organization.createFolder (packages/editor-schema folders.ts).
     const links = all.filter((f) => !f.deletedAt).map((f) => ({ id: f._id as string, parentFolderId: (f.parentFolderId as string | undefined) ?? null }));
     if (parentFolderId && !canNestFolderIn(links, parentFolderId)) fail("invalid_argument", `Folders can be nested up to ${MAX_FOLDER_DEPTH} levels deep.`);
-    if (args.color !== undefined && !isFolderColor(args.color)) fail("invalid_argument", "Unknown folder colour.");
+    if (args.color !== undefined && !isFolderColor(args.color)) fail("invalid_argument", "Unknown folder color.");
     if (args.rank !== undefined && (args.rank.length < 1 || args.rank.length > 200)) fail("invalid_argument", "Invalid rank.");
     const sealedName = await spaceSealed(ctx, scope, args.sealedName, "The folder name");
     const now = Date.now();

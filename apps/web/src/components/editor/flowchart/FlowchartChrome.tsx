@@ -155,7 +155,7 @@ export function ZoomBar({ zoom, onZoomIn, onZoomOut, onFit, full, onFull }: { zo
 
 function Swatches({ value, onPick }: { value: FlowColor | null; onPick: (c: FlowColor) => void }) {
   return (
-    <span role="group" aria-label="Colour" className="fc-group">
+    <span role="group" aria-label="Color" className="fc-group">
       {FLOWCHART_COLORS.map((c) => (
         <button key={c} type="button" className="fc-swatch" data-color={c} aria-pressed={value === c} aria-label={FLOWCHART_COLOR_LABEL[c]} title={FLOWCHART_COLOR_LABEL[c]} onClick={() => onPick(c)} />
       ))}

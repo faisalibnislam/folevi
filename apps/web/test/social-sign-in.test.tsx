@@ -113,9 +113,9 @@ describe("the sign-in buttons", () => {
   test("the pages name what's offered", async () => {
     expect(socialLede({ google: true, apple: true })).toBe("Apple or Google, or with ");
     expect(socialLede({ google: false, apple: false })).toBe("");
-    const signIn = await render(createElement(SignInForm, { social: { google: false, apple: true }, socialProblem: "Apple sign-in was cancelled." }));
+    const signIn = await render(createElement(SignInForm, { social: { google: false, apple: true }, socialProblem: "Apple sign-in was canceled." }));
     expect(signIn.textContent).toContain("Sign in with Apple, or with your email and password.");
-    expect(signIn.textContent).toContain("Apple sign-in was cancelled.");
+    expect(signIn.textContent).toContain("Apple sign-in was canceled.");
     expect(buttons(signIn)).toContain("Continue with Apple");
     act(() => root?.unmount());
     const signUp = await render(createElement(SignUpForm, { social: { google: true, apple: true } }));

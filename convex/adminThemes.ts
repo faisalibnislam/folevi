@@ -29,10 +29,10 @@ function checkPalette(p: Palette) {
   if (!p) return;
   const colours = [p.paper, p.ink, p.paperDark, p.inkDark, p.accent, p.accentDark, ...p.text, ...p.textDark, ...p.highlight, ...p.highlightDark];
   if (p.text.length !== 5 || p.textDark.length !== 5 || p.names.length !== 5 || p.highlight.length !== 4 || p.highlightDark.length !== 4) {
-    fail("invalid_argument", "A theme needs five text colours and four highlights, for light and dark.");
+    fail("invalid_argument", "A theme needs five text colors and four highlights, for light and dark.");
   }
-  if (!colours.every((c) => HEX.test(c))) fail("invalid_argument", "Colours are written as #rrggbb.");
-  if (p.names.some((n) => !n.trim() || n.length > 24)) fail("invalid_argument", "Give each text colour a short name.");
+  if (!colours.every((c) => HEX.test(c))) fail("invalid_argument", "Colors are written as #rrggbb.");
+  if (p.names.some((n) => !n.trim() || n.length > 24)) fail("invalid_argument", "Give each text color a short name.");
 }
 
 function checkFonts(f: Fonts) {
@@ -170,7 +170,7 @@ export const update = mutation({
     const before = summary(row);
     // An added theme has no shipped version to fall back to.
     if (custom && (args.name === null || args.image === null || args.palette === null || args.defaults === null || args.fonts === null)) {
-      fail("invalid_argument", "An added theme keeps its name, image, colours, defaults and typefaces.");
+      fail("invalid_argument", "An added theme keeps its name, image, colors, defaults and typefaces.");
     }
     if (args.name) checkName(args.name);
     if (args.palette) checkPalette(args.palette);
@@ -205,7 +205,7 @@ export const setStatus = mutation({
     const admin = await requirePlatformRole(ctx, EDITORS);
     const row = await rowFor(ctx, args.key);
     if (args.status === "published" && isCustomThemeKey(args.key) && !(row.image && row.palette && row.defaults && row.fonts && row.name)) {
-      fail("invalid_argument", "Finish the theme (name, image, colours, defaults and typefaces) before publishing it.");
+      fail("invalid_argument", "Finish the theme (name, image, colors, defaults and typefaces) before publishing it.");
     }
     await ctx.db.patch(row._id, { status: args.status, updatedAt: Date.now(), updatedBy: admin._id });
     await audit(ctx, admin, "theme.set_status", args.key, { before: { status: row.status }, after: { status: args.status }, requestId: args.requestId, clientHash: args.clientHash });

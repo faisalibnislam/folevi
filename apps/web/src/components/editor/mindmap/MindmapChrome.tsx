@@ -169,7 +169,7 @@ export function ZoomBar({ zoom, onZoomIn, onZoomOut, onFit }: { zoom: number; on
 /** Colour entries for an idea's menu: automatic (its branch's turn, or inherited), then each colour. */
 export function colorEntries(current: MindmapColor | undefined, onPick: (c: MindmapColor | undefined) => void): MenuEntry[] {
   return [
-    { heading: "Colour" },
+    { heading: "Color" },
     { label: "Automatic", icon: <Swatch color={null} />, checked: current === undefined, onSelect: () => onPick(undefined) },
     ...[...MINDMAP_AUTO_COLORS, ...MINDMAP_COLORS.filter((c) => !MINDMAP_AUTO_COLORS.includes(c))].map((c): MenuItem => ({ label: MINDMAP_COLOR_LABEL[c], icon: <Swatch color={c} />, checked: current === c, onSelect: () => onPick(c) })),
   ];
@@ -235,7 +235,7 @@ export function IdeaBar({ ref, style, where, a, onMore }: { ref?: React.Ref<HTML
           <Plus size={14} aria-hidden />
         </button>
       ) : null}
-      <MenuButton label="Colour" align="start" triggerClassName="fb-vc-btn" trigger={<Swatch color={a.shown} />} items={colorEntries(a.color, a.onColor)} />
+      <MenuButton label="Color" align="start" triggerClassName="fb-vc-btn" trigger={<Swatch color={a.shown} />} items={colorEntries(a.color, a.onColor)} />
       {a.hasChildren && !a.isRoot ? (
         <button type="button" className="fb-vc-btn" aria-label={a.collapsed ? "Expand branch" : "Collapse branch"} title={`${a.collapsed ? "Expand" : "Collapse"} (Space)`} onClick={a.onToggle}>
           {a.collapsed ? <ChevronsUpDown size={14} aria-hidden /> : <ChevronsDownUp size={14} aria-hidden />}

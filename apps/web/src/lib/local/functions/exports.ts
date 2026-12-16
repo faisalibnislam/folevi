@@ -225,7 +225,7 @@ defineLocal(api.exports.exportScope, "action", async (ctx, args) => {
   const { bytes, ...built } = await buildZip(collected, ctx.now(), place);
   const files = shell()?.files;
   if (files) {
-    if (!(await files.save(built.filename, bytes))) throw new ConvexError({ code: "cancelled", message: "Export cancelled." });
+    if (!(await files.save(built.filename, bytes))) throw new ConvexError({ code: "cancelled", message: "Export canceled." });
     return { url: "", ...built };
   }
   return { url: downloadUrl(bytes), ...built };

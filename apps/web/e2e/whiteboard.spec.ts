@@ -118,7 +118,7 @@ test.describe("Whiteboard", () => {
     const picked = canvas.locator("[data-wb-stroke][data-picked]");
     await expect(picked.locator("path:not(.fb-wb-halo)")).not.toHaveAttribute("stroke", /--wb-blue/);
     // The toolbar offers the picked stroke's colour, Duplicate and Delete.
-    await expect(tools.getByRole("group", { name: "Colour of the selected strokes" })).toBeVisible();
+    await expect(tools.getByRole("group", { name: "Color of the selected strokes" })).toBeVisible();
     // Drag it down 100 pixels.
     await page.mouse.move(box.x + 200, box.y + 60);
     await page.mouse.down();

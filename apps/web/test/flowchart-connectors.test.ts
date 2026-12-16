@@ -350,6 +350,6 @@ describe("connectors from the keyboard", () => {
     expect(C.describeEdgeStyle({ route: "curved" }, 1)).toBe("Route curved.");
     expect(C.describeEdgeStyle({ end: "open" }, 3)).toBe("End open arrow, 3 connectors.");
     expect(C.describeEdgeStyle({ width: 4 }, 1)).toBe("Thick line.");
-    expect(C.describeEdgeStyle({ color: "neutral" }, 1)).toBe("Colour grey.");
+    expect(C.describeEdgeStyle({ color: "neutral" }, 1)).toBe("Color gray.");
   });
 });

@@ -255,7 +255,7 @@ export const copy = {
     doTheyMatch: "Do these numbers match the ones on your new device?",
     match: "They match",
     noMatch: "They don't match",
-    cancelled: "Approval cancelled. If you weren't setting up a device, someone may have your password: change it in Settings > Security.",
+    cancelled: "Approval canceled. If you weren't setting up a device, someone may have your password: change it in Settings > Security.",
     done: "Device approved",
     codeLabel: (code: string) => `Code ${code.split("").join(" ")}`,
   },

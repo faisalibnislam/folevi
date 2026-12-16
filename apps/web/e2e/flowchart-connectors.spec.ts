@@ -254,7 +254,7 @@ test.describe("Flowchart connectors", () => {
     await pickIn(/^Start:/, "Circle");
     await pickIn(/^Line:/, "Dotted");
     await pickIn(/^Line:/, "Thick");
-    await pickIn(/^Colour:/, "Blue");
+    await pickIn(/^Color:/, "Blue");
     await expect.poll(async () => (await edges(page)).map((e) => [e.start, e.end, e.style, e.width, e.color])).toEqual([
       ["circle", "diamond", "dotted", 4, "blue"],
       ["circle", "diamond", "dotted", 4, "blue"],

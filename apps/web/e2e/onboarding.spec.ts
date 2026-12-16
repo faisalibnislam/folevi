@@ -81,7 +81,7 @@ test("onboarding: choices are saved, a reload resumes, and the Welcome page open
   await page.getByRole("button", { name: "Continue" }).click();
 
   // 5. AI Assistant: on by default, switched off here.
-  await expect(heading(page, "Meet Foli AI")).toBeFocused();
+  await expect(heading(page, "Foli AI")).toBeFocused();
   const ai = page.getByRole("switch", { name: "Foli AI", exact: true });
   await expect(ai).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText(/Included in your 7-day Pro AI trial, with 100 AI credits/)).toBeVisible();
@@ -128,7 +128,7 @@ test("onboarding: every step can be skipped, and passes axe in dark mode", async
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await scan(page, "welcome (dark)");
   await page.getByRole("button", { name: "Get started" }).click();
-  for (const name of ["What will you use Folevi for?", "Pick a theme for your first page", "Light or dark?", "Meet Foli AI"]) {
+  for (const name of ["What will you use Folevi for?", "Pick a theme for your first page", "Light or dark?", "Foli AI"]) {
     await expect(heading(page, name)).toBeFocused();
     await scan(page, `${name} (dark)`);
     await page.getByRole("button", { name: "Skip", exact: true }).click();

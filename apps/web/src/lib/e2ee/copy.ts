@@ -61,28 +61,28 @@ export const copy = {
   switches: {
     foliAi: {
       label: "Foli AI",
-      body: "When you use Foli AI, the notes it needs are sent to it in a readable form for that request. Nothing is kept on our servers afterwards.",
+      body: "When you use Foli AI, the notes it needs are sent to it in a readable form for that request. Nothing is kept on Folevi's servers afterwards.",
       options: { off: "Off", ask: "Ask me each time", auto: "Automatically" },
     },
     backgroundAi: {
       label: "Foli AI in the background",
-      body: "Catch me up, related notes, suggestions, routines and search by meaning. To work while you're away, they need a readable copy of your notes on our servers.",
+      body: "Catch me up, related notes, suggestions, routines and search by meaning. To work while you're away, they need a readable copy of your notes on Folevi's servers.",
     },
     searchEverywhere: {
       label: "Search everywhere",
-      body: "Keeps a readable copy of titles, note text and text found in files on our servers, so search works instantly on any device. Off: search runs on each device.",
+      body: "Keeps a readable copy of titles, note text and text found in files on Folevi's servers, so search works instantly on any device. Off: search runs on each device.",
     },
     apps: {
       label: "Apps and integrations",
-      body: "Lets connected apps (MCP), the REST API, webhooks and calendar feeds read your notes. Keeps a readable copy on our servers for them.",
+      body: "Lets connected apps (MCP), the REST API, webhooks and calendar feeds read your notes. Keeps a readable copy on Folevi's servers for them.",
     },
     emailToNote: {
       label: "Email to note",
-      body: "Mail you send to your Folevi address is readable by our servers while it arrives, then encrypted until one of your devices files it.",
+      body: "Mail you send to your Folevi address is readable by Folevi's servers while it arrives, then encrypted until one of your devices files it.",
     },
     webClipper: {
       label: "Web clipper",
-      body: "Clips are readable by our servers while they arrive, then encrypted until one of your devices files them.",
+      body: "Clips are readable by Folevi's servers while they arrive, then encrypted until one of your devices files them.",
     },
     notificationPreviews: {
       label: "Notification previews",
@@ -98,7 +98,7 @@ export const copy = {
     off: "Off",
     rows: [
       { label: "Your notes, titles, folder and tag names, icons, covers, comments, attachments and history", cells: ["canRead", "encrypted", "encrypted"] },
-      { label: "Search on our servers", cells: ["canRead", "ifOn", "off"] },
+      { label: "Search on Folevi's servers", cells: ["canRead", "ifOn", "off"] },
       { label: "Foli AI", cells: ["canRead", "ifOn", "off"] },
       { label: "Foli AI in the background", cells: ["canRead", "ifOn", "off"] },
       { label: "Apps and integrations", cells: ["canRead", "ifOn", "off"] },
@@ -112,11 +112,11 @@ export const copy = {
     /** §14 Q4: the owner confirms the number from Convex's backup retention. */
     backupDays: 30,
     things: (days: number) => [
-      "The website's code comes from our servers. If they were taken over, that code could read your notes in your browser. The Mac app's built-in interface only runs code that came with the app.",
-      `Notes are encrypted from the moment you turn this on. Copies made before then can stay in our backups for up to ${days} days.`,
+      "The website's code comes from Folevi's servers. If they were taken over, that code could read your notes in your browser. The Mac app's built-in interface only runs code that came with the app.",
+      `Notes are encrypted from the moment you turn this on. Copies made before then can stay in Folevi's backups for up to ${days} days.`,
       "Your devices keep a readable copy so Folevi works offline.",
       "People you share with can copy what they see.",
-      "If you lose every way to unlock, nobody can read your encrypted notes again. Not even Folevi.",
+      "If you lose every way to unlock, nobody can read your encrypted notes again, not even Folevi.",
     ],
     close: "Close",
   },
@@ -298,8 +298,8 @@ export const copy = {
   lock: {
     menuItem: "Always fully encrypted",
     title: (name: string) => `Always fully encrypt ${name}?`,
-    body: "Its notes are encrypted on your devices and never shared in a readable form, even with features you've turned on for this space. Foli AI, search on our servers and apps can't use them.",
-    noteBody: "It's encrypted on your devices and never shared in a readable form, even with features you've turned on for this space. Foli AI, search on our servers and apps can't use it.",
+    body: "Its notes are encrypted on your devices and never shared in a readable form, even with features you've turned on for this space. Foli AI, search on Folevi's servers and apps can't use them.",
+    noteBody: "It's encrypted on your devices and never shared in a readable form, even with features you've turned on for this space. Foli AI, search on Folevi's servers and apps can't use it.",
     button: "Encrypt",
     busy: "Encrypting…",
     done: (name: string) => `${name} is always fully encrypted`,

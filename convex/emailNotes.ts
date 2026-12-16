@@ -219,7 +219,7 @@ const vAuthCheck = v.union(v.literal("pass"), v.literal("fail"), v.literal("gray
 type Outcome = "saved" | "queued" | "unknown" | "duplicate" | "inactive" | "rejected_sender" | "rejected_unverified" | "rejected_e2ee" | "rate_limited";
 
 /** The notice when mail reaches an encrypted space that doesn't take email (docs/E2EE_DESIGN.md §5.7). */
-export const E2EE_NO_EMAIL = "We ignored an email to your Folevi address: this Folevi space is end-to-end encrypted and doesn't accept email. Turn on Email to note in Settings > Privacy to receive it.";
+export const E2EE_NO_EMAIL = "An email to your Folevi address was ignored: this Folevi space is end-to-end encrypted and doesn't accept email. Turn on Email to note in Settings > Privacy to receive it.";
 
 /** A notice in the person's bell, at most once a day for each kind. */
 async function notice(ctx: MutationCtx, row: Doc<"emailNoteAddresses">, field: "lastRejectNoticeAt" | "lastLimitNoticeAt", title: string): Promise<void> {
@@ -276,8 +276,8 @@ export const receive = internalMutation({
         row,
         "lastRejectNoticeAt",
         allowed
-          ? `We ignored an email to your Folevi address from ${shown} because we couldn't confirm it really came from that address.`
-          : `We ignored an email to your Folevi address from ${shown}. Only your own address can add notes.`,
+          ? `An email to your Folevi address from ${shown} was ignored because Folevi couldn't confirm it really came from that address.`
+          : `An email to your Folevi address from ${shown} was ignored. Only your own address can add notes.`,
       );
       return { outcome: allowed ? "rejected_unverified" : "rejected_sender" };
     }

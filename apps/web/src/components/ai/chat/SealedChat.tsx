@@ -287,7 +287,7 @@ export function SealedChatThread({
             </button>
           </div>
         </div>
-        <p className="mt-2 px-1 text-footnote text-faint">Foli AI can make mistakes. This space is end-to-end encrypted: the chat is kept encrypted, and nothing about it stays on our servers.</p>
+        <p className="mt-2 px-1 text-footnote text-faint">Foli AI can make mistakes. This space is end-to-end encrypted: the chat is kept encrypted, and nothing about it stays on Folevi's servers.</p>
       </div>
     </div>
   );

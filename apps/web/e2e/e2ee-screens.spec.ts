@@ -120,7 +120,7 @@ test("Standard: Settings > Privacy is the only new thing, and nothing else chang
   await page.getByRole("button", { name: "What each choice means" }).click();
   const meaning = page.getByRole("dialog", { name: "What each choice means" });
   await expect(meaning.getByRole("rowheader", { name: "Search on our servers" })).toBeVisible();
-  await expect(meaning.getByText(/Not even Folevi\./)).toBeVisible();
+  await expect(meaning.getByText(/not even Folevi\./)).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto(`${APP}/settings/devices`);
   await expect(page.getByText("This device")).toBeVisible({ timeout: 30_000 });

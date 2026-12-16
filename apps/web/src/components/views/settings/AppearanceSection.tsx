@@ -29,7 +29,7 @@ export function AppearanceSection() {
     const closest = ZOOMS.reduce((a, b) => (Math.abs(b - zoom) < Math.abs(a - zoom) ? b : a), 1);
     return (
       <>
-        <IosSection footer="Dark mode is designed, not inverted: note colours are softened and code stays readable.">
+        <IosSection footer="Dark mode has its own colors: note colors are softened and code stays readable.">
           <ChoiceRow
             screen="theme"
             label="Theme"
@@ -62,7 +62,7 @@ export function AppearanceSection() {
   }
   return (
     <>
-      <Card title="Theme" description="Dark mode is designed, not inverted: document colors are softened and code stays readable.">
+      <Card title="Theme" description="Dark mode has its own colors: document colors are softened and code stays readable.">
         <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-3">
           {(
             [

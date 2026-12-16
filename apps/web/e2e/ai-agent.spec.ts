@@ -8,7 +8,7 @@ test("a request to change notes in Chat goes to the agent, which says plainly wh
   test.setTimeout(120_000);
   const { page, context } = await newPerson(browser, "Agent Person");
   await page.goto(`${APP}/ai`);
-  await expect(page.getByRole("heading", { name: "Meet Foli AI", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Foli AI", exact: true, level: 2 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Agent", exact: true })).toHaveCount(0);
   const box = page.getByPlaceholder("Ask anything, or ask Foli AI to tidy or organize…");
   await expect(box).toBeVisible();

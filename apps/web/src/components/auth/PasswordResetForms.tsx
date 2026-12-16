@@ -11,7 +11,7 @@ export function ForgotPasswordForm() {
   const [error, setError] = useState<string | null>(null);
   return (
     <>
-      <AuthHeading title="Reset your password" lede="Enter the email address on your account. We'll send a link to choose a new password." />
+      <AuthHeading title="Reset your password" lede="Enter the email address on your account to get a link for choosing a new password." />
       {done ? (
         <Alert tone="success">
           If an account exists for <strong>{email.trim()}</strong>, a reset link is on its way. It expires in one hour and works once.

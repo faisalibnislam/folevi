@@ -269,7 +269,7 @@ export function AccountGate() {
       return (
         <FullPageMessage
           title="Confirm your email to continue"
-          body="Open the confirmation link we emailed you. It expires in 24 hours and works once."
+          body="Open the confirmation link in your email. It expires in 24 hours and works once."
           gate="emailUnverified"
           actions={[
             { id: "resend", label: "Send a new link", style: "primary", run: () => void window.open(websitePage("/verify-email"), "_blank") },
@@ -302,7 +302,7 @@ export function AccountGate() {
       return <DeviceLimitScreen limit={me.limit} />;
     case "needs_bootstrap":
       return bootError ? (
-        <FullPageMessage title="We couldn't finish setting up" body={bootError} gate="setupFailed" actions={[{ id: "retry", label: "Try again", style: "primary", run: () => location.reload() }]}>
+        <FullPageMessage title="Couldn't finish setting up" body={bootError} gate="setupFailed" actions={[{ id: "retry", label: "Try again", style: "primary", run: () => location.reload() }]}>
           <Button variant="primary" onClick={() => location.reload()}>
             Try again
           </Button>

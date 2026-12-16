@@ -11,7 +11,7 @@ test("the AI page and the floating chat open on Meet Foli AI: what it does, wher
   const { page, context } = await newPerson(browser, "Intro Person");
   await page.goto(`${APP}/ai`);
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Meet Foli AI", level: 2 })).toBeVisible({ timeout: 30_000 });
+  await expect(main.getByRole("heading", { name: "Foli AI", exact: true, level: 2 })).toBeVisible({ timeout: 30_000 });
   await expect(main).toContainText("never changes a note without showing you the change first");
   await expect(main).toContainText("go to Google");
   await expect(main).toContainText("AI credits");
@@ -20,12 +20,12 @@ test("the AI page and the floating chat open on Meet Foli AI: what it does, wher
   await expect(page.getByText("Your conversations will show up here.")).toBeVisible();
   // Still there after a reload (it's the welcome of an empty chat, not a one-time card).
   await page.reload();
-  await expect(main.getByRole("heading", { name: "Meet Foli AI", level: 2 })).toBeVisible({ timeout: 30_000 });
+  await expect(main.getByRole("heading", { name: "Foli AI", exact: true, level: 2 })).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`${APP}/documents`);
   await page.getByRole("button", { name: "Ask Foli AI" }).click();
   const chat = page.getByRole("dialog", { name: "Foli AI" });
-  await expect(chat.getByRole("heading", { name: "Meet Foli AI" })).toBeVisible();
+  await expect(chat.getByRole("heading", { name: "Foli AI", exact: true })).toBeVisible();
   await expect(chat).toContainText("Foli AI can make mistakes.");
   await page.keyboard.press("Escape");
   await context.close();
@@ -56,7 +56,7 @@ test("a note's Foli AI panel has no introduction card, just its empty states; th
 
   // Opening the note panel doesn't count as having seen the introduction.
   await page.goto(`${APP}/ai`);
-  await expect(page.getByRole("heading", { name: "Meet Foli AI", level: 2 })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Foli AI", exact: true, level: 2 })).toBeVisible({ timeout: 30_000 });
   await context.close();
 });
 
@@ -70,13 +70,13 @@ test("with AI off there's no card, and the AI page and the note's panel say how 
   await page.goto(`${APP}/ai`);
   await expect(page.getByRole("heading", { name: "Foli AI is turned off" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("link", { name: "Open Foli AI settings" })).toHaveAttribute("href", /\/settings\/ai$/);
-  await expect(page.getByRole("heading", { name: "Meet Foli AI", level: 2 })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Foli AI", exact: true, level: 2 })).toHaveCount(0);
 
   // On again: Foli AI introduces itself.
   await page.goto(`${APP}/settings/ai`);
   await page.getByRole("switch", { name: "Foli AI", exact: true }).click();
   await expect(page.getByText("Foli AI turned on")).toBeVisible();
   await page.goto(`${APP}/ai`);
-  await expect(page.getByRole("heading", { name: "Meet Foli AI", level: 2 })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Foli AI", exact: true, level: 2 })).toBeVisible({ timeout: 30_000 });
   await context.close();
 });

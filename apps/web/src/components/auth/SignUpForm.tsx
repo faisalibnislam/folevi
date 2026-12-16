@@ -60,10 +60,10 @@ export function SignUpForm({ template, social = { google: false, apple: false },
   if (sentTo) return <CheckInbox email={sentTo} callbackURL={callbackURL} />;
   const where = server?.serverName ? ` on ${server.serverName}` : "";
   const lede = server
-    ? `Create your Folevi account${where}${offered ? ` with ${offered}, or with your email` : ""}.${server.confirmByEmail ? " We'll email you a link to confirm your address." : ""}`
+    ? `Create your Folevi account${where}${offered ? ` with ${offered}, or with your email` : ""}.${server.confirmByEmail ? " You'll get an email with a link to confirm your address." : ""}`
     : offered
-      ? `Create your Folevi account with ${offered}, or with your email (we'll email you a link to confirm it).`
-      : "Create your Folevi account. We'll email you a link to confirm your address.";
+      ? `Create your Folevi account with ${offered}, or with your email (you'll get an email to confirm it).`
+      : "Create your Folevi account. You'll get an email with a link to confirm your address.";
 
   return (
     <>

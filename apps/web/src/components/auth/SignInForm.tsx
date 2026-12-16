@@ -124,7 +124,7 @@ export function SignInForm({
         {error ? <Alert>{error}</Alert> : null}
         {unverified ? (
           <Alert tone="info">
-            Verify your email address first. We&apos;ve sent a fresh link to <strong>{email.trim()}</strong>. Open it on this device to continue.
+            Verify your email address first. A new link was sent to <strong>{email.trim()}</strong>. Open it on this device to continue.
           </Alert>
         ) : null}
         <Field label="Email" type="email" name="email" autoComplete="username webauthn" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />

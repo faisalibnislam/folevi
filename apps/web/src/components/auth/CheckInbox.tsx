@@ -21,11 +21,11 @@ export function CheckInbox({ email: initialEmail, callbackURL = "/documents" }: 
         lede={
           initialEmail ? (
             <>
-              We sent a confirmation link to <strong className="text-ink">{initialEmail}</strong>. Open it on this device to continue. It expires in 24 hours
+              A confirmation link was sent to <strong className="text-ink">{initialEmail}</strong>. Open it on this device to continue. It expires in 24 hours
               and works once.
             </>
           ) : (
-            "Open the confirmation link we emailed you to continue. It expires in 24 hours and works once."
+            "Open the confirmation link in your email to continue. It expires in 24 hours and works once."
           )
         }
       />

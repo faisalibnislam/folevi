@@ -44,7 +44,7 @@ export function authErrorMessage(error: AuthErrorLike, fallback = "Something wen
     case "CREDENTIAL_ACCOUNT_NOT_FOUND":
       return "The email or password is incorrect.";
     case "EMAIL_NOT_VERIFIED":
-      return "Verify your email address first. We've sent you a new link.";
+      return "Verify your email address first. A new link was sent to your email.";
     case "PASSWORD_TOO_SHORT":
       return "Use at least 10 characters for your password.";
     case "PASSWORD_TOO_LONG":

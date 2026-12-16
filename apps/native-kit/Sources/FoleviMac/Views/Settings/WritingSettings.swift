@@ -14,7 +14,7 @@ struct WritingSettings: View {
 
     /// The languages spell check knows (the web's LANGS in WritingSection.tsx).
     static let languages = "English (American or British), Spanish, French, German, Portuguese, Indonesian, Hindi, Bengali and Arabic; Chinese gets prediction only"
-    static let predictHint = "Gray words after the caret, learnt on this \(ThisDevice.noun) from what you write. Press Tab to take one, Esc to dismiss. With Foli AI on, longer suggestions come after a pause (never for encrypted notes)."
+    static let predictHint = "Gray words after the caret, learned on this \(ThisDevice.noun) from what you write. Press Tab to take one, Esc to dismiss. With Foli AI on, longer suggestions come after a pause (never for encrypted notes)."
 
     /// American or British until the person picks (the web's `defaultEnglish`: British wherever it's the custom).
     static var englishDefault: String {
@@ -38,7 +38,7 @@ struct WritingSettings: View {
                     SettingsDivided(Row.all, gap: 12, line: "row") { row in
                         switch row {
                         case .spellcheck:
-                            SettingsSwitchRow(label: "Check spelling", hint: "Red underlines under misspelt words, with suggestions. \(Self.languages). Each note can turn it off in its right-click menu.", isOn: s["spellcheck"].bool ?? true) { on in
+                            SettingsSwitchRow(label: "Check spelling", hint: "Red underlines under misspelled words, with suggestions. \(Self.languages). Each note can turn it off in its right-click menu.", isOn: s["spellcheck"].bool ?? true) { on in
                                 await save(["spellcheck": .bool(on)])
                             }
                         case .english:

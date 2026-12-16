@@ -738,7 +738,7 @@ struct PhoneAppearanceSettings: View {
             if PhoneNotesListScreen.nativeSearch {
                 // The native look (the owner, 2026-11-19): a choice of look is shown, not named, as iOS's Display &
                 // Brightness shows Light and Dark: three pictures of the iPhone, the chosen one checked.
-                PhoneSettingsGroup("Theme", footer: "Dark mode is designed, not inverted: note colours are softened and code stays readable.") {
+                PhoneSettingsGroup("Theme", footer: "Dark mode has its own colors: note colors are softened and code stays readable.") {
                     PhoneThemeTiles(selected: theme) { v in
                         guard v != theme else { return }
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -746,7 +746,7 @@ struct PhoneAppearanceSettings: View {
                     }
                 }
             } else {
-                PhoneSettingsGroup(footer: "Dark mode is designed, not inverted: note colours are softened and code stays readable.") {
+                PhoneSettingsGroup(footer: "Dark mode has its own colors: note colors are softened and code stays readable.") {
                     PhoneSettingsRow("Theme", value: themes.first { $0.value == theme }?.label ?? "System", chevron: true, action: { model.open("/settings/appearance?screen=theme") }) {
                         PhoneRowIcon(theme == "dark" ? .moon : theme == "light" ? .sun : .monitor)
                     }
@@ -865,7 +865,7 @@ struct PhoneDataSettings: View {
 
     private var whereName: String { workspace?.name ?? "Personal" }
 
-    static let importHelp = "Markdown and text files, a folder or a ZIP (an Obsidian vault works), a Notion export (Export, Markdown & CSV, as a ZIP), an Evernote export (.enex), Word documents (.docx), HTML and CSV files. Pages keep their headings, lists, to-dos, links, code, quotes, tables and images; Notion pages stay nested and linked, a folder or ZIP keeps its subfolders, and Evernote notes go into a folder named after the notebook. Anything we can't convert is kept as text and listed in the results."
+    static let importHelp = "Markdown and text files, a folder or a ZIP (an Obsidian vault works), a Notion export (Export, Markdown & CSV, as a ZIP), an Evernote export (.enex), Word documents (.docx), HTML and CSV files. Pages keep their headings, lists, to-dos, links, code, quotes, tables and images; Notion pages stay nested and linked, a folder or ZIP keeps its subfolders, and Evernote notes go into a folder named after the notebook. Anything Folevi can't convert is kept as text and listed in the results."
 
     var body: some View {
         if screen == "import-results" {

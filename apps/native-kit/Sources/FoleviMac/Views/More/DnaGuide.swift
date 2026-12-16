@@ -294,7 +294,7 @@ enum DnaAround {
 
 enum DnaTour {
     static let steps: [(title: String, body: String)] = [
-        ("This is Foli DNA", "A map of your notes. Each dot is a note, and a line joins two notes that link to each other. Bigger dots have more connections. The Key in the corner explains every colour and line."),
+        ("This is Foli DNA", "A map of your notes. Each dot is a note, and a line joins two notes that link to each other. Bigger dots have more connections. The Key in the corner explains every color and line."),
         ("Move around and open notes", "Drag to move, scroll or pinch to zoom. Click a note to see, in words, why it’s connected. Double-click it to open it."),
         ("Focus on one note", "To see only what one note is connected to, choose Foli DNA in a note’s ••• menu, or Map around this note in its panel here. Whole map brings everything back."),
     ]

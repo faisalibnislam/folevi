@@ -405,7 +405,7 @@ public struct AiAssistantMessage: View {
             if last { AiRowButton(icon: .rotateCcw, title: "Regenerate") { model.regenerate() }.disabled(busy) }
             if let job {
                 if job.status == "cancelled" {
-                    Text("Research cancelled").webText(.role(.footnote)).foregroundStyle(look.faint).padding(.horizontal, 6)
+                    Text("Research canceled").webText(.role(.footnote)).foregroundStyle(look.faint).padding(.horizontal, 6)
                 } else if job.status == "done" {
                     AiRowButton(icon: .fileText, title: job.noteId == nil ? "Save as note" : "Open note") { model.saveResearch(job) }
                         .disabled(model.busy.contains(job.id))

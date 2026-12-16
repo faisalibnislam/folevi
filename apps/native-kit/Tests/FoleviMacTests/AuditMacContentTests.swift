@@ -151,7 +151,7 @@ struct AuditMacContentPictures {
         }
         await draw("settings-controls", size: CGSize(width: 620, height: 520)) {
             VStack(alignment: .leading, spacing: 18) {
-                SettingsSwitchRow(label: "Open at login", hint: "Folevi starts quietly when you log in, so Quick Add is always ready.", isOn: true) { _ in true }
+                SettingsSwitchRow(label: "Open at login", hint: "Folevi starts when you log in, so Quick Add is always ready.", isOn: true) { _ in true }
                 SettingsSwitchRow(label: "Menu bar icon", hint: "Quick Add, a new note, recent notes and the save state from the menu bar.", isOn: false) { _ in true }
                 SettingsPrefRow(label: "Memory", body_: "Let Foli AI remember things you approve, like the tone you like or words you use.", isOn: true) { _ in true }
                 SettingsField(placeholder: "Your name", text: .constant("Sam"))

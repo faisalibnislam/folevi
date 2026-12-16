@@ -30,13 +30,13 @@ public struct DesignGalleryContent: View {
             GallerySection("Type") {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(FoleviTextStyle.allCases, id: \.self) { style in
-                        Text(style == .mono ? "let note = \"Kyoto\"" : "\(style.rawValue): Notes carry the colour")
+                        Text(style == .mono ? "let note = \"Kyoto\"" : "\(style.rawValue): Notes carry the color")
                             .foleviFont(style)
                             .foregroundStyle(Folevi.color.ink)
                     }
                 }
             }
-            GallerySection("Colour") {
+            GallerySection("Color") {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
                     ForEach(GallerySwatch.all, id: \.name) { s in
                         VStack(spacing: 3) {
@@ -194,7 +194,7 @@ public enum GallerySamples {
             preview: [
                 CardPreviewLine(type: "bulleted", text: "Ship the folder cards"),
                 CardPreviewLine(type: "bulleted", text: "Native Home"),
-                CardPreviewLine(type: "paragraph", text: "Notes carry the colour; the chrome stays neutral."),
+                CardPreviewLine(type: "paragraph", text: "Notes carry the color; the chrome stays neutral."),
             ],
             createdText: "Sep 10", timeText: "Yesterday"
         ),

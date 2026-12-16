@@ -871,7 +871,7 @@ struct GraphScreen: View {
         let tagId = f.tags?.first ?? ""
         let base = DnaMath.filter(v.nodes, v.edges, DnaFilter(folders: f.folders, tags: f.tags, editedSince: f.editedSince, linksOnly: f.linksOnly))
         let orphanCount = DnaMath.orphans(base.nodes, base.edges).count
-        let colorTitles = ["kind": "Colour by kind", "folder": "Colour by folder", "tag": "Colour by tag"]
+        let colorTitles = ["kind": "Color by kind", "folder": "Color by folder", "tag": "Color by tag"]
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 18) {
                 // On a phone the row scrolls: Show comes first so it's never off the end.
@@ -886,7 +886,7 @@ struct GraphScreen: View {
                 }
                 .dnaHover(radius: 6, outset: 6)
                 }
-                WebBareSelect(label: colorTitles[model.settings.colorBy] ?? "Colour by kind", options: [("kind", "Colour by kind"), ("folder", "Colour by folder"), ("tag", "Colour by tag")], selected: model.settings.colorBy) { model.settings.colorBy = $0 }.dnaHover(radius: 6, outset: 6)
+                WebBareSelect(label: colorTitles[model.settings.colorBy] ?? "Color by kind", options: [("kind", "Color by kind"), ("folder", "Color by folder"), ("tag", "Color by tag")], selected: model.settings.colorBy) { model.settings.colorBy = $0 }.dnaHover(radius: 6, outset: 6)
                 if !compact { showMenu(v, orphanCount: orphanCount) }
             }
             .padding(.horizontal, 6)

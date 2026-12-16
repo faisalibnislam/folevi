@@ -326,7 +326,7 @@ struct AppearanceSettingsSection: View {
         } header: {
             Text("Theme").foleviFont(.caps)
         } footer: {
-            footnote("Dark mode is designed, not inverted: document colors are softened and code stays readable.")
+            footnote("Dark mode has its own colors: document colors are softened and code stays readable.")
         }
     }
 }

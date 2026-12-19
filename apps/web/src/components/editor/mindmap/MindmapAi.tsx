@@ -259,11 +259,11 @@ export function MindmapAi({
           />
           <Action
             icon={<ScrollText size={15} aria-hidden />}
-            label="Summarise into the note"
+            label="Summarize into the note"
             detail="A short write-up below the map."
             disabled={Boolean(busy)}
             onClick={() =>
-              run("Summarising…", async () => {
+              run("Summarizing…", async () => {
                 const r = await ai.summarize(current());
                 onInsert(r.markdown, "summary");
                 setDone("The summary is in the note, below the map.");

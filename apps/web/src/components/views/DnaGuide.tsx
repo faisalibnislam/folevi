@@ -116,7 +116,7 @@ export function DnaLegend({ shows, open, onToggle }: { shows: LegendShows; open:
 export const TOUR_STEPS: { title: string; body: string }[] = [
   {
     title: "This is Foli DNA",
-    body: "A map of your notes. Each dot is a note, and a line joins two notes that link to each other. Bigger dots have more connections. The Key in the corner explains every colour and line.",
+    body: "A map of your notes. Each dot is a note, and a line joins two notes that link to each other. Bigger dots have more connections. The Key in the corner explains every color and line.",
   },
   {
     title: "Move around and open notes",

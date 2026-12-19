@@ -276,16 +276,16 @@ export function Onboarding() {
     "What will you use Folevi for?",
     "Pick a theme for your first page",
     "Light or dark?",
-    "Meet Foli AI",
+    "Foli AI",
     "Your Folevi is ready.",
   ][step]!;
   const lede = [
-    "Folevi is a notes app for documents, tasks and linked pages. Let’s set up your Personal space. It takes about a minute.",
-    "Pick any that fit. Each one adds two starter pages made from Folevi’s templates, next to the pages we already made for you.",
-    `A note theme gives a page its cover, paper and text colours. This one is for “${WELCOME}”. New pages start Plain.`,
-    "The app around your notes stays white, or near-black in dark mode, so your notes carry the colour. You can change this in Settings.",
+    "Folevi is a digital workspace for documents, tasks and linked pages. Set up your Personal space in about a minute.",
+    "Pick any that fit. Each one adds two starter pages made from Folevi’s templates, next to the pages already made for you.",
+    `A note theme gives a page its cover, paper and text colors. This one is for “${WELCOME}”. New pages start Plain.`,
+    "The app around your notes stays white, or near-black in dark mode, so your notes carry the color. You can change this in Settings.",
     "It answers questions from your notes and links the notes it used, so you can check the answer.",
-    "Here’s what we set up. Your Welcome page has a short tour and a few things to try.",
+    "Here’s what’s set up. Your Welcome page has a short tour and a few things to try.",
   ][step]!;
 
   return (

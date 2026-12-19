@@ -28,7 +28,7 @@ type Busy = "cluster" | "summary" | "ideas" | "photo" | "tasks" | "writeUp" | nu
 
 const BUSY_TEXT: Record<Exclude<Busy, null>, string> = {
   cluster: "Grouping the notes by theme…",
-  summary: "Summarising the board…",
+  summary: "Summarizing the board…",
   ideas: "Thinking of ideas…",
   photo: "Reading the photo…",
   tasks: "Turning notes into to-dos…",
@@ -105,14 +105,14 @@ export function StickiesAi({
     {
       key: "cluster",
       label: "Group by theme",
-      detail: "Sorts the notes into labelled groups",
+      detail: "Sorts the notes into labeled groups",
       icon: <LayoutGrid size={15} aria-hidden />,
       disabled: noteCount < 2,
       onClick: () => void run("cluster", async () => onApply({ kind: "cluster", groups: (await cluster({ ...where, board: board() })).groups })),
     },
     {
       key: "summary",
-      label: "Summarise the board",
+      label: "Summarize the board",
       detail: "The main themes and what got the most votes",
       icon: <ScrollText size={15} aria-hidden />,
       disabled: !noteCount,
@@ -211,7 +211,7 @@ export function StickiesAi({
                   <ImageUp size={15} aria-hidden />
                   <span>
                     <span className="st-ai-action-label">Paper notes from a photo</span>
-                    <span className="st-ai-action-detail">One note per sticky note, in its colour</span>
+                    <span className="st-ai-action-detail">One note per sticky note, in its color</span>
                     <span className="st-ai-photo-btns">
                       {ios ? (
                         <button type="button" className="st-btn st-btn-text" disabled={Boolean(busy)} onClick={() => cameraRef.current?.click()}>

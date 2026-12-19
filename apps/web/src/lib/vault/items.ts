@@ -80,10 +80,10 @@ export const ITEM_KINDS: Record<ItemKind, { label: string; fields: FieldDef[] }>
     ],
   },
   licence: {
-    label: "Software licence",
+    label: "Software license",
     fields: [
       { key: "product", label: "Product", type: "text", summary: true },
-      { key: "licenceKey", label: "Licence key", type: "secret" },
+      { key: "licenceKey", label: "License key", type: "secret" },
       { key: "email", label: "Registered email", type: "text" },
       { key: "expires", label: "Expires", type: "date", summary: true },
     ],

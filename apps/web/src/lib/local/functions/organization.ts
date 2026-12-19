@@ -235,7 +235,7 @@ defineLocal(api.organization.renameFolder, "mutation", async (ctx, args) => {
 /** One of FOLDER_COLORS, or back to the default with null. */
 defineLocal(api.organization.setFolderColor, "mutation", async (ctx, args) => {
   const folder = await folderFor(ctx, args.folderId);
-  if (args.color !== null && !isFolderColor(args.color)) fail("invalid_argument", "Unknown folder colour.");
+  if (args.color !== null && !isFolderColor(args.color)) fail("invalid_argument", "Unknown folder color.");
   await ctx.nextSeq();
   ctx.db.put("folders", folder.id, { ...folder, color: args.color, updatedAt: ctx.now() });
   return null;

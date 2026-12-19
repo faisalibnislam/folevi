@@ -30,7 +30,7 @@ const LabelLimit = Extension.create({
 });
 
 const IMAGE_TYPES = /^image\/(png|jpe?g|gif|webp)$/i;
-const TEXT_COLOR_LABEL: Record<(typeof TextColorValues)[number], string> = { muted: "Grey", accent: "Accent", moss: "Green", marigold: "Orange", plum: "Purple", coral: "Red" };
+const TEXT_COLOR_LABEL: Record<(typeof TextColorValues)[number], string> = { muted: "Gray", accent: "Accent", moss: "Green", marigold: "Orange", plum: "Purple", coral: "Red" };
 
 /**
  * Makes the editor take in a selection the browser has just changed (Shift+arrows, a drag) before a
@@ -343,13 +343,13 @@ export function ShapeTextEditor({
         onBlur={() => blurred()}
       >
         {colors ? (
-          <span role="group" aria-label="Text colour" className="fc-group">
-            {btn("Default colour", "", !editor?.isActive("textColor"), run((ed) => ed.chain().focus().unsetMark("textColor").run()), <span className="fc-rt-swatch">A</span>)}
+          <span role="group" aria-label="Text color" className="fc-group">
+            {btn("Default color", "", !editor?.isActive("textColor"), run((ed) => ed.chain().focus().unsetMark("textColor").run()), <span className="fc-rt-swatch">A</span>)}
             {TextColorValues.map((c) => (
               <Fragment key={c}>{btn(`${TEXT_COLOR_LABEL[c]} text`, "", !!editor?.isActive("textColor", { value: c }), run((ed) => ed.chain().focus().setMark("textColor", { value: c }).run()), <span className={`fc-rt-swatch fb-color-${c}`}>A</span>)}</Fragment>
             ))}
             <span className="fc-sep" aria-hidden />
-            {btn("Done with colours", "Esc", false, () => setColors(false), <Check size={14} aria-hidden />)}
+            {btn("Done with colors", "Esc", false, () => setColors(false), <Check size={14} aria-hidden />)}
           </span>
         ) : link ? (
           <form
@@ -414,11 +414,11 @@ export function ShapeTextEditor({
             </span>
             <span className="fc-sep" aria-hidden />
             {btn("Link", "⌘K", active("link"), () => linkRef.current(), <Link2 size={15} aria-hidden />)}
-            {btn("Text colour", "", active("textColor"), () => setColors(true), <Baseline size={15} aria-hidden />)}
+            {btn("Text color", "", active("textColor"), () => setColors(true), <Baseline size={15} aria-hidden />)}
             <span className="fc-sep" aria-hidden />
             <span role="group" aria-label="Alignment" className="fc-group">
               {btn("Align left", "⇧⌘L", align === "left", () => onAlign("left"), <AlignLeft size={15} aria-hidden />)}
-              {btn("Align centre", "⇧⌘E", align === "center", () => onAlign("center"), <AlignCenter size={15} aria-hidden />)}
+              {btn("Align center", "⇧⌘E", align === "center", () => onAlign("center"), <AlignCenter size={15} aria-hidden />)}
               {btn("Align right", "⇧⌘R", align === "right", () => onAlign("right"), <AlignRight size={15} aria-hidden />)}
             </span>
           </>

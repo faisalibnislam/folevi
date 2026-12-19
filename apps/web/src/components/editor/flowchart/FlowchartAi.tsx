@@ -9,7 +9,7 @@ import type { FlowNode } from "./schema";
 import type { FlowAi } from "./controller/useFlowAi";
 import "./flowchart-ai.css";
 
-const CREATE_IDEAS = ["Customer refund process", "Hiring pipeline from application to offer", "Order fulfilment with swimlanes for sales, warehouse and delivery"];
+const CREATE_IDEAS = ["Customer refund process", "Hiring pipeline from application to offer", "Order fulfillment with swimlanes for sales, warehouse and delivery"];
 const UPDATE_IDEAS = ["Add an approval step after review", "Add error handling to every step", "Group the steps into stages"];
 const DECISIONS = new Set(["decision", "diamond"]);
 

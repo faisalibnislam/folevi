@@ -31,7 +31,7 @@ function CrashReportsCard() {
         <div>
           <p className="text-body text-ink">Send crash reports</p>
           <p id={hint} className="text-subheadline text-muted">
-            When something goes wrong, Folevi sends what broke and where, so we can fix it. Never your notes, titles or file names.
+            When something goes wrong, Folevi sends what broke and where so it can be fixed. Your notes, titles and file names are never sent.
           </p>
         </div>
         <Switch

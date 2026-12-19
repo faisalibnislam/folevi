@@ -457,7 +457,7 @@ export function describeEdgeStyle(patch: EdgeStylePatch, count: number): string 
   if (patch.end) parts.push(`end ${FLOWCHART_HEAD_LABEL[patch.end].toLowerCase()}`);
   if (patch.style) parts.push(`${patch.style} line`);
   if (patch.width !== undefined) parts.push(`${(EDGE_WIDTHS.find((w) => w.value === patch.width)?.label ?? `${patch.width} point`).toLowerCase()} line`);
-  if (patch.color !== undefined) parts.push(`colour ${patch.color === "neutral" || !patch.color ? "grey" : (FLOWCHART_COLOR_LABEL[patch.color as keyof typeof FLOWCHART_COLOR_LABEL] ?? "custom").toLowerCase()}`);
+  if (patch.color !== undefined) parts.push(`color ${patch.color === "neutral" || !patch.color ? "gray" : (FLOWCHART_COLOR_LABEL[patch.color as keyof typeof FLOWCHART_COLOR_LABEL] ?? "custom").toLowerCase()}`);
   const what = parts.join(", ") || "unchanged";
   return `${what.charAt(0).toUpperCase()}${what.slice(1)}${count > 1 ? `, ${count} connectors` : ""}.`;
 }

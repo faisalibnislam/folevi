@@ -18,7 +18,7 @@ import type { FlowController } from "../controller/types";
 
 const ALIGN: { how: FlowAlign; label: string; said: string; Icon: typeof AlignStartVertical }[] = [
   { how: "left", label: "Align left", said: "to the left", Icon: AlignStartVertical },
-  { how: "center", label: "Align centres", said: "on their centres", Icon: AlignCenterVertical },
+  { how: "center", label: "Align centers", said: "on their centers", Icon: AlignCenterVertical },
   { how: "right", label: "Align right", said: "to the right", Icon: AlignEndVertical },
   { how: "top", label: "Align top", said: "to the top", Icon: AlignStartHorizontal },
   { how: "middle", label: "Align middles", said: "on their middles", Icon: AlignCenterHorizontal },

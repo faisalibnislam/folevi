@@ -46,9 +46,9 @@ const HEX = /^#[0-9a-f]{6}$/i;
 function checkedPalette(p: Palette): Record<string, unknown> {
   const bad = (message: string) => new ConvexError({ code: "invalid_argument", message });
   const colours = [p.paper, p.ink, p.paperDark, p.inkDark, p.accent, p.accentDark, ...(p.text ?? []), ...(p.textDark ?? []), ...(p.highlight ?? []), ...(p.highlightDark ?? [])].filter((c): c is string => c !== undefined);
-  if (!colours.every((c) => HEX.test(c))) throw bad("Colours must be #rrggbb.");
+  if (!colours.every((c) => HEX.test(c))) throw bad("Colors must be #rrggbb.");
   if ((p.text && p.text.length !== 5) || (p.textDark && p.textDark.length !== 5) || (p.highlight && p.highlight.length !== 4) || (p.highlightDark && p.highlightDark.length !== 4)) throw bad("Unexpected palette size.");
-  if (p.names && (p.names.length !== 5 || !p.names.every((n) => /^[A-Za-z ]{1,20}$/.test(n)))) throw bad("Unexpected colour names.");
+  if (p.names && (p.names.length !== 5 || !p.names.every((n) => /^[A-Za-z ]{1,20}$/.test(n)))) throw bad("Unexpected color names.");
   const lower = (list: string[] | undefined) => list?.map((c) => c.toLowerCase());
   return Object.fromEntries(
     Object.entries({

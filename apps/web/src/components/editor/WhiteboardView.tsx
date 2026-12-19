@@ -799,7 +799,7 @@ export function WhiteboardView({ node, selected, updateAttributes, editor, getPo
               {tool !== "eraser" && (tool !== "select" || picking) ? (
                 <>
                   <span className="fb-wb-sep" aria-hidden />
-                  <span role="group" aria-label={picking ? "Colour of the selected strokes" : tool === "highlighter" ? "Highlighter colour" : "Pen colour"} className="fb-wb-group">
+                  <span role="group" aria-label={picking ? "Color of the selected strokes" : tool === "highlighter" ? "Highlighter color" : "Pen color"} className="fb-wb-group">
                     {colors.map((c) => (
                       <button
                         key={c}

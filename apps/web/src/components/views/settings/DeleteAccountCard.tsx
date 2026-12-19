@@ -59,7 +59,7 @@ export function DeleteAccountCard() {
               <IosSection footer={explain}>
                 <TextRow stacked label={`Type ${profile.email} to confirm`} type="email" autoComplete="off" value={confirmEmail} onChange={setConfirmEmail} />
               </IosSection>
-              <IosSection footer="You can cancel within 7 days by signing in. After that, deletion is permanent and cannot be undone. We'll email you a confirmation.">
+              <IosSection footer="You can cancel within 7 days by signing in. After that, deletion is permanent and cannot be undone. You'll get a confirmation email.">
                 <DestructiveRow label="Schedule deletion" message="Your account and everything in it will be deleted in 7 days." confirm="Delete my account" disabled={confirmEmail.trim().toLowerCase() !== profile.email} onConfirm={() => void schedule().then(() => history.back())} />
               </IosSection>
             </>
@@ -97,7 +97,7 @@ export function DeleteAccountCard() {
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
         title="Delete your account?"
-        description="You can cancel within 7 days by signing in. After that, deletion is permanent and cannot be undone. We'll email you a confirmation."
+        description="You can cancel within 7 days by signing in. After that, deletion is permanent and cannot be undone. You'll get a confirmation email."
         size="sm"
         footer={
           <>

@@ -203,7 +203,7 @@ export type ArrangeKey = "tidy" | "color" | "tag" | "author" | "votes";
 
 export const ARRANGE_LABEL: Record<ArrangeKey, string> = {
   tidy: "Tidy up",
-  color: "By colour",
+  color: "By color",
   tag: "By tag",
   author: "By author",
   votes: "By votes",

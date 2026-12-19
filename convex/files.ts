@@ -489,7 +489,7 @@ export const setPalette = mutation({
       ...(p.highlight ?? []),
       ...(p.highlightDark ?? []),
     ].filter((c): c is string => c !== undefined);
-    if (!colours.every((c) => HEX.test(c))) fail("invalid_argument", "Colours must be #rrggbb.");
+    if (!colours.every((c) => HEX.test(c))) fail("invalid_argument", "Colors must be #rrggbb.");
     if (
       (p.text && p.text.length !== 5) ||
       (p.textDark && p.textDark.length !== 5) ||
@@ -498,7 +498,7 @@ export const setPalette = mutation({
     )
       fail("invalid_argument", "Unexpected palette size.");
     if (p.names && (p.names.length !== 5 || !p.names.every((n) => /^[A-Za-z ]{1,20}$/.test(n))))
-      fail("invalid_argument", "Unexpected colour names.");
+      fail("invalid_argument", "Unexpected color names.");
     // Convex values can't hold undefined: drop the fields this palette doesn't have.
     const palette = Object.fromEntries(
       Object.entries({

@@ -119,8 +119,8 @@ test("Standard: Settings > Privacy is the only new thing, and nothing else chang
   await expect(page.getByText("Ways to unlock")).toHaveCount(0);
   await page.getByRole("button", { name: "What each choice means" }).click();
   const meaning = page.getByRole("dialog", { name: "What each choice means" });
-  await expect(meaning.getByRole("rowheader", { name: "Search on our servers" })).toBeVisible();
-  await expect(meaning.getByText(/Not even Folevi\./)).toBeVisible();
+  await expect(meaning.getByRole("rowheader", { name: "Search on Folevi's servers" })).toBeVisible();
+  await expect(meaning.getByText(/not even Folevi\./)).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto(`${APP}/settings/devices`);
   await expect(page.getByText("This device")).toBeVisible({ timeout: 30_000 });
@@ -222,7 +222,7 @@ test("approving a device: both show the same code; They don't match cancels", as
   await unlockCard(another.page).getByRole("button", { name: "Approve from another device" }).click({ timeout: 30_000 });
   await expect(ask.getByLabel(/^Code /)).toBeVisible({ timeout: 60_000 });
   await ask.getByRole("button", { name: "They don't match" }).click();
-  await expect(ask.getByRole("alert")).toHaveText(/Approval cancelled\. If you weren't setting up a device, someone may have your password/);
+  await expect(ask.getByRole("alert")).toHaveText(/Approval canceled\. If you weren't setting up a device, someone may have your password/);
   await expect(another.page.getByRole("dialog", { name: "Waiting for approval" }).getByRole("alert")).toBeVisible({ timeout: 60_000 });
   await Promise.all([old.context.close(), another.context.close()]);
 });
@@ -266,7 +266,7 @@ test("Always fully encrypted: the folder menu item, its question and the lock in
   await nav.getByRole("button", { name: "Folder options for Diary" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Always fully encrypted" }).click();
   const dialog = page.getByRole("dialog", { name: "Always fully encrypt Diary?" });
-  await expect(dialog.getByText("Foli AI, search on our servers and apps can't use them.", { exact: false })).toBeVisible();
+  await expect(dialog.getByText("Foli AI, search on Folevi's servers and apps can't use them.", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Encrypt" }).click();
   await expect(page.getByText("Diary is always fully encrypted")).toBeVisible({ timeout: 30_000 });
   await expect(nav.getByRole("link", { name: "Diary Always fully encrypted" })).toBeVisible({ timeout: 30_000 });

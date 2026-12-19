@@ -84,7 +84,7 @@ export function ThemePreview({ theme, dark }: { theme: PreviewTheme; dark: boole
           <p className="mt-3 flex flex-wrap gap-x-2 gap-y-1 text-subheadline">
             {text.map((c, i) => (
               <span key={i} className="font-semibold" style={{ color: c }}>
-                {p.names[i] ?? "Colour"}
+                {p.names[i] ?? "Color"}
               </span>
             ))}
           </p>

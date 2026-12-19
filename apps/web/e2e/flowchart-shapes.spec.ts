@@ -163,9 +163,9 @@ test.describe("Flowchart shapes and content", () => {
 
     // Colours: a custom dark fill gets a light label and icon, in light and in dark mode.
     await hex.click();
-    await bar(page).getByRole("button", { name: "Colours" }).click();
-    const colours = canvas.getByRole("dialog", { name: "Colours" });
-    await colours.getByRole("textbox", { name: "Custom fill colour" }).fill("#1e3a8a");
+    await bar(page).getByRole("button", { name: "Colors" }).click();
+    const colours = canvas.getByRole("dialog", { name: "Colors" });
+    await colours.getByRole("textbox", { name: "Custom fill color" }).fill("#1e3a8a");
     await colours.getByRole("button", { name: "Apply" }).click();
     const outline = hex.locator("path.fc-shape").last();
     await expect(outline).toHaveCSS("fill", "rgb(30, 58, 138)");
@@ -186,7 +186,7 @@ test.describe("Flowchart shapes and content", () => {
     await colours.getByRole("radio", { name: "Dashed outline" }).click();
     await expect(outline).toHaveCSS("stroke-dasharray", /\d/);
     await colours.getByRole("radio", { name: "Fill" }).click();
-    await colours.getByRole("button", { name: "Close colours" }).click();
+    await colours.getByRole("button", { name: "Close colors" }).click();
 
     // Everything is kept.
     const after = await reload(page);

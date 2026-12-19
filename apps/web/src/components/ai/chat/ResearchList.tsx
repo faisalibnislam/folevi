@@ -9,7 +9,7 @@ import { AppLink } from "@/lib/app/router";
 import { formatRelative } from "@/lib/format";
 import { useAiAccess } from "../useAi";
 
-const STATUS: Record<string, string> = { running: "Running", done: "Ready", failed: "Didn't finish", cancelled: "Cancelled" };
+const STATUS: Record<string, string> = { running: "Running", done: "Ready", failed: "Didn't finish", cancelled: "Canceled" };
 
 /**
  * Your research jobs here (the AI page's sidebar), latest first: each opens the conversation holding its

@@ -85,7 +85,7 @@ function Ratio({ a, b, min }: { a: string; b: string; min: number }) {
   const r = contrastRatio(a, b);
   const tone = r >= min ? "neutral" : r >= 3 ? "warning" : "danger";
   return (
-    <Badge tone={tone} title={r >= min ? "Reads well" : `Below ${min}:1. Text in this colour may be hard to read.`}>
+    <Badge tone={tone} title={r >= min ? "Reads well" : `Below ${min}:1. Text in this color may be hard to read.`}>
       {r.toFixed(1)}:1{r < min ? " low" : ""}
     </Badge>
   );
@@ -300,7 +300,7 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-4">
-          <Panel title="Image and name" description="The image is the note's cover and page background. Its colours are picked from it.">
+          <Panel title="Image and name" description="The image is the note's cover and page background. Its colors are picked from it.">
             <div className="flex flex-wrap items-start gap-4">
               <span aria-hidden className="block aspect-[16/10] w-48 flex-none rounded-control bg-sunken" style={imageCss ? { background: `${imageCss} center / cover no-repeat` } : undefined} />
               <div className="min-w-0 flex-1 space-y-3">
@@ -326,19 +326,19 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
                     {busy === "image" ? "Preparing…" : imageCss ? "Replace image…" : "Choose image…"}
                   </Button>
                 </div>
-                <p className="text-footnote text-muted">{THEME_IMAGE_HINT} A new image brings its own colours.</p>
+                <p className="text-footnote text-muted">{THEME_IMAGE_HINT} A new image brings its own colors.</p>
               </div>
             </div>
           </Panel>
 
           {p ? (
             <Panel
-              title="Colours"
-              description="Picked from the image. Change any of them; text colours need 4.5:1 against the page to read well."
+              title="Colors"
+              description="Picked from the image. Change any of them; text colors need 4.5:1 against the page to read well."
               actions={
                 form.autoPalette && JSON.stringify(p) !== JSON.stringify(form.autoPalette) ? (
                   <Button variant="ghost" disabled={disabled} onClick={() => set({ palette: form.autoPalette })}>
-                    <RotateCcw size={13} className="mr-1.5" aria-hidden /> Use the image's colours
+                    <RotateCcw size={13} className="mr-1.5" aria-hidden /> Use the image's colors
                   </Button>
                 ) : null
               }
@@ -353,9 +353,9 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
                       <HexField label="Page" value={paper} disabled={disabled} onChange={(v) => setPalette(d ? { paperDark: v } : { paper: v })} />
                       <HexField label="Text" value={d ? p.inkDark : p.ink} disabled={disabled} onChange={(v) => setPalette(d ? { inkDark: v } : { ink: v })} note={<Ratio a={d ? p.inkDark : p.ink} b={paper} min={7} />} />
                       <HexField label="Accent" value={d ? p.accentDark : p.accent} disabled={disabled} onChange={(v) => setPalette(d ? { accentDark: v } : { accent: v })} note={<Ratio a={d ? p.accentDark : p.accent} b={paper} min={4.5} />} />
-                      <p className="pt-2 text-footnote font-semibold text-heading">Text colours</p>
+                      <p className="pt-2 text-footnote font-semibold text-heading">Text colors</p>
                       {(d ? p.textDark : p.text).map((c, i) => (
-                        <HexField key={`t${i}`} label={p.names[i] ?? `Colour ${i + 1}`} value={c} disabled={disabled} onChange={(v) => setAt(d ? "textDark" : "text", i, v)} note={<Ratio a={c} b={paper} min={4.5} />} />
+                        <HexField key={`t${i}`} label={p.names[i] ?? `Color ${i + 1}`} value={c} disabled={disabled} onChange={(v) => setAt(d ? "textDark" : "text", i, v)} note={<Ratio a={c} b={paper} min={4.5} />} />
                       ))}
                       <p className="pt-2 text-footnote font-semibold text-heading">Highlights</p>
                       {(d ? p.highlightDark : p.highlight).map((c, i) => (
@@ -366,15 +366,15 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
                 })}
               </div>
               <div className="mt-5 space-y-2">
-                <p className="text-footnote font-semibold text-heading">Colour names (shown in the text colour menu)</p>
+                <p className="text-footnote font-semibold text-heading">Color names (shown in the text color menu)</p>
                 <div className="grid gap-2 sm:grid-cols-5">
                   {p.names.map((n, i) => (
-                    <input key={i} value={n} maxLength={24} disabled={disabled} aria-label={`Name of text colour ${i + 1}`} onChange={(e) => setAt("names", i, e.target.value)} className={inputCls} />
+                    <input key={i} value={n} maxLength={24} disabled={disabled} aria-label={`Name of text color ${i + 1}`} onChange={(e) => setAt("names", i, e.target.value)} className={inputCls} />
                   ))}
                 </div>
                 <div className="flex items-center gap-2 pt-2">
                   <span className="text-subheadline text-muted">Title on the cover</span>
-                  <Seg label="Title on the cover" value={p.tone} disabled={disabled} options={[{ id: "deep", name: "White" }, { id: "light", name: "Text colour" }]} onChange={(tone) => setPalette({ tone })} />
+                  <Seg label="Title on the cover" value={p.tone} disabled={disabled} options={[{ id: "deep", name: "White" }, { id: "light", name: "Text color" }]} onChange={(tone) => setPalette({ tone })} />
                 </div>
               </div>
             </Panel>
@@ -382,8 +382,8 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
 
           <Panel title="What a note starts with" description="Picking the theme sets these on the note. People can change them afterwards.">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Document colour" hint="Auto uses the page colour above.">
-                <Select value={form.defaults.sheet ?? "auto"} disabled={disabled} aria-label="Document colour" onChange={(e) => set({ defaults: { ...form.defaults, sheet: e.target.value === "auto" ? undefined : (e.target.value as ThemeDefaults["sheet"]) } })}>
+              <Field label="Document color" hint="Auto uses the page color above.">
+                <Select value={form.defaults.sheet ?? "auto"} disabled={disabled} aria-label="Document color" onChange={(e) => set({ defaults: { ...form.defaults, sheet: e.target.value === "auto" ? undefined : (e.target.value as ThemeDefaults["sheet"]) } })}>
                   <option value="auto">Auto (from the image)</option>
                   {SHEETS.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -392,8 +392,8 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
                   ))}
                 </Select>
               </Field>
-              <Field label="Text colour" hint="Auto uses the text colour above.">
-                <Select value={form.defaults.text ?? "auto"} disabled={disabled} aria-label="Text colour" onChange={(e) => set({ defaults: { ...form.defaults, text: e.target.value === "auto" ? undefined : (e.target.value as ThemeDefaults["text"]) } })}>
+              <Field label="Text color" hint="Auto uses the text color above.">
+                <Select value={form.defaults.text ?? "auto"} disabled={disabled} aria-label="Text color" onChange={(e) => set({ defaults: { ...form.defaults, text: e.target.value === "auto" ? undefined : (e.target.value as ThemeDefaults["text"]) } })}>
                   <option value="auto">Auto (from the image)</option>
                   {TEXTS.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -440,7 +440,7 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
           </Panel>
 
           {!isNew && canEdit ? (
-            <Panel title={custom ? "Delete" : "Back to how it shipped"} description={custom ? "Deletes the theme and its image. Notes that use it move to a theme you pick." : "Undoes every change to this built-in theme: name, image, colours, defaults, typefaces, plan, status and position."}>
+            <Panel title={custom ? "Delete" : "Back to how it shipped"} description={custom ? "Deletes the theme and its image. Notes that use it move to a theme you pick." : "Undoes every change to this built-in theme: name, image, colors, defaults, typefaces, plan, status and position."}>
               {custom ? (
                 <Button variant="danger" disabled={disabled} onClick={() => setConfirm("delete")}>
                   Delete theme…
@@ -471,7 +471,7 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
         open={confirm === "delete"}
         onClose={() => setConfirm(null)}
         title={`Delete “${form.name || "this theme"}”?`}
-        description="It leaves the picker now. Notes that use it move to the theme you pick (with its colours, separator and font), then the theme and its image are deleted. This can't be undone."
+        description="It leaves the picker now. Notes that use it move to the theme you pick (with its colors, separator and font), then the theme and its image are deleted. This can't be undone."
         confirmLabel="Delete theme"
         tone="danger"
         fields={[{ name: "replacement", label: "Move its notes to", type: "select", initial: published[0]?.id ?? "", options: published.map((t) => ({ value: t.id, label: t.name })) }]}
@@ -485,7 +485,7 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
         open={confirm === "reset"}
         onClose={() => setConfirm(null)}
         title={`Reset “${shipped?.name ?? form.name}”?`}
-        description="It goes back to exactly how it shipped. Notes that use it redraw with the shipped colours and typefaces; their own settings stay."
+        description="It goes back to exactly how it shipped. Notes that use it redraw with the shipped colors and typefaces; their own settings stay."
         confirmLabel="Reset to shipped"
         onSubmit={async ({ reason, meta }) => {
           await resetBuiltIn({ key: themeKey, reason, ...meta });

@@ -236,9 +236,9 @@ describe("POST /webhooks/resend (mail to an n- address)", () => {
     expect((await deliver(t, received("x2", [address]))).status).toBe(200);
     expect(await emailNotes(t, p)).toHaveLength(0);
     expect((await p.as.query(api.emailNotes.status, {}))!).toMatchObject({ count: 0, rejectedCount: 2 });
-    const told = (await notificationsOf(t, p)).filter((n) => /ignored an email/.test(n.title));
+    const told = (await notificationsOf(t, p)).filter((n) => /was ignored/.test(n.title));
     expect(told).toHaveLength(1);
-    expect(told[0]!.title).toBe("We ignored an email to your Folevi address from mallory@example.net. Only your own address can add notes.");
+    expect(told[0]!.title).toBe("An email to your Folevi address from mallory@example.net was ignored. Only your own address can add notes.");
   });
 
   test("the own address without a DMARC pass is ignored as unverified; an added sender is accepted", async () => {

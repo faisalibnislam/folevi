@@ -145,7 +145,7 @@ export function CheckPanel({
           </ul>
         ) : (
           <p className="fc-check-ok">
-            <CircleCheck size={15} aria-hidden /> Every path has an end, every decision is labelled and every shape can be reached.
+            <CircleCheck size={15} aria-hidden /> Every path has an end, every decision is labeled and every shape can be reached.
           </p>
         )}
 

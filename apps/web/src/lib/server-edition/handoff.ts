@@ -17,7 +17,7 @@ export async function lookUpServer(origin: string): Promise<LookupResult> {
   try {
     res = await fetch(`${origin}/.well-known/folevi.json`, { mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
-    return { ok: false, reason: "We couldn't reach that address. Check it, and that the server is on." };
+    return { ok: false, reason: "Couldn't reach that address. Check it, and that the server is on." };
   }
   if (!res.ok) return { ok: false, reason: "That address answered, but it isn't a Folevi server." };
   let info: ServerInfo | null;

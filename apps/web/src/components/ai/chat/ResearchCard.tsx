@@ -68,7 +68,7 @@ export function ResearchProgress({ research }: { research: ResearchHandlers }) {
 /** Under a finished report: Save as note (or Open note once saved). Cancelled jobs say so. */
 export function ResearchFooter({ research, onOpen }: { research: ResearchHandlers; onOpen: (href: string) => void }) {
   const { job, saving } = research;
-  if (job.status === "cancelled") return <span className="px-1.5 text-footnote text-faint">Research cancelled</span>;
+  if (job.status === "cancelled") return <span className="px-1.5 text-footnote text-faint">Research canceled</span>;
   if (job.status !== "done") return null;
   return (
     <>

@@ -66,7 +66,7 @@ export const COPY = {
   locked: "This note is always fully encrypted, so Foli AI, apps and server search can't use it.",
   declined: "Nothing was sent to Foli AI.",
   opening: "This encrypted space is still opening on this device. Try again in a moment.",
-  chat: "Ask Foli AI about this space from the chat on this device: the chat here keeps nothing on our servers.",
+  chat: "Ask Foli AI about this space from the chat on this device: the chat here keeps nothing on Folevi's servers.",
 };
 
 /** A note (and its found text) as Markdown, the way convex/ai.ts noteText reads it. */

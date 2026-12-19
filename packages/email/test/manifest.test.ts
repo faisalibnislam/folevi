@@ -137,8 +137,8 @@ describe("manifest contract", () => {
     const def = emailManifest[key];
     const { html, text } = GENERATED_TEMPLATES[key];
     expect(def.sender.name).toBe(def.category === "support" && def.replyTo ? "Folevi Support" : "Folevi");
-    expect(text).toContain("Folevi · A quieter place for ideas that keep growing.");
-    expect(html).toContain("Folevi · A quieter place for ideas that keep growing.");
+    expect(text).toContain("Folevi · A digital workspace for notes, docs and tasks.");
+    expect(html).toContain("Folevi · A digital workspace for notes, docs and tasks.");
     if (def.category === "product") {
       expect(def.unsubscribable).toBe(true);
       expect(def.preferenceKey).toBeDefined();

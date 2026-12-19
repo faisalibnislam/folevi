@@ -20,7 +20,7 @@ test("a file attached in the chat shows as a chip and stays on the message; an E
   test.setTimeout(120_000);
   const { page, context } = await newPerson(browser, "Attach Person");
   await page.goto(`${APP}/ai`);
-  await expect(page.getByRole("heading", { name: "Meet Foli AI", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Foli AI", exact: true, level: 2 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Attach files", exact: true })).toBeVisible();
   const picker = page.locator('input[type="file"]');
 

@@ -269,7 +269,7 @@ export function useShapeContent(ctrl: FlowController, { actions }: { actions: Fl
     const items: (MenuItem | "separator")[] = [
       { label: "Change shape…", icon: <Shapes size={14} />, onSelect: () => setPanel({ kind: "shapes", mode: "change" }) },
       { label: n.icon ? "Change icon…" : "Add icon…", icon: <Smile size={14} />, onSelect: () => setPanel({ kind: "icons" }) },
-      { label: "Colours…", icon: <Palette size={14} />, onSelect: () => setPanel({ kind: "colors" }) },
+      { label: "Colors…", icon: <Palette size={14} />, onSelect: () => setPanel({ kind: "colors" }) },
       "separator",
       { label: n.image ? "Replace image…" : "Add image…", icon: n.image ? <Replace size={14} /> : <ImageIcon size={14} />, onSelect: () => pickImage(ids) },
     ];

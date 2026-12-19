@@ -6,7 +6,7 @@
 //   Pointer   click select · shift-click add · drag move (a group's label moves the group and its notes)
 //             drag empty space to select an area · space-drag, middle-drag or scroll to pan · ⌘-scroll or
 //             pinch to zoom · double-click to write on a note, or to add one · the corner handle resizes
-//             · the vote dot votes (⌥-click takes a vote back) · Group area: drag out a labelled area
+//             · the vote dot votes (⌥-click takes a vote back) · Group area: drag out a labeled area
 //   Touch     tap select · hold to add to the selection · drag to move · drag the board to pan · pinch to
 //             zoom · double-tap to write or add a note (44 pt controls; panels are the app's sheets)
 //   Keyboard  Tab through notes and groups · Enter write · Tab while writing adds the next note · arrows
@@ -996,7 +996,7 @@ function StickiesEditor(props: ReactNodeViewProps & { me: string; people: People
       key: "group",
       priority: 1,
       node: (
-        <button type="button" className="fb-vc-btn" aria-label="Group area" title="Group area: drag out a labelled area" aria-pressed={tool === "group"} onClick={() => setTool((t) => (t === "group" ? "select" : "group"))}>
+        <button type="button" className="fb-vc-btn" aria-label="Group area" title="Group area: drag out a labeled area" aria-pressed={tool === "group"} onClick={() => setTool((t) => (t === "group" ? "select" : "group"))}>
           <SquareDashed size={14} aria-hidden />
         </button>
       ),
@@ -1011,7 +1011,7 @@ function StickiesEditor(props: ReactNodeViewProps & { me: string; people: People
             key: "ai",
             priority: 3,
             node: (
-              <button type="button" className="fb-vc-btn st-ai-btn" aria-label="Foli AI" title="Foli AI: group, summarise, ideas, photos, to-dos" aria-pressed={panel === "ai"} onClick={() => togglePanel("ai")}>
+              <button type="button" className="fb-vc-btn st-ai-btn" aria-label="Foli AI" title="Foli AI: group, summarize, ideas, photos, to-dos" aria-pressed={panel === "ai"} onClick={() => togglePanel("ai")}>
                 <AiIcon size={14} className="st-ai-mark" />
               </button>
             ),

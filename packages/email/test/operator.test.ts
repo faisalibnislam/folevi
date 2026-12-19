@@ -28,6 +28,6 @@ describe("the operator in the email footer", () => {
     expect(email.text).not.toContain("Space Cherries");
     expect(email.html).not.toContain("fv-operator");
     expect(email.text).not.toContain("fv-operator");
-    expect(email.text).toMatch(/A quieter place for ideas that keep growing\.\n$/);
+    expect(email.text).toMatch(/A digital workspace for notes, docs and tasks\.\n$/);
   });
 });

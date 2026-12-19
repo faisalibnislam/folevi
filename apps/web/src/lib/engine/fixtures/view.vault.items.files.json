@@ -226,7 +226,7 @@
       },
       {
         "kind": "licence",
-        "label": "Software licence",
+        "label": "Software license",
         "fields": [
           {
             "key": "product",
@@ -235,7 +235,7 @@
           },
           {
             "key": "licenceKey",
-            "label": "Licence key",
+            "label": "License key",
             "type": "secret"
           },
           {

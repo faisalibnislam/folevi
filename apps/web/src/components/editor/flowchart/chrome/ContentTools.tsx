@@ -31,7 +31,7 @@ export function ContentTools({ bar, compact }: { bar: ShapeContent["bar"]; compa
     ];
     return (
       <span role="group" aria-label="Content" className="fc-group">
-        <button type="button" className="fc-btn" aria-label="Colours" aria-expanded={bar.colorsOpen} title="Fill, outline and text colours" onClick={bar.onColors}>
+        <button type="button" className="fc-btn" aria-label="Colors" aria-expanded={bar.colorsOpen} title="Fill, outline and text colors" onClick={bar.onColors}>
           <Palette size={15} aria-hidden />
         </button>
         <MenuButton label="More for this shape" align="end" triggerClassName="fc-btn" trigger={<MoreHorizontal size={15} aria-hidden />} items={more} />
@@ -41,7 +41,7 @@ export function ContentTools({ bar, compact }: { bar: ShapeContent["bar"]; compa
 
   return (
     <span role="group" aria-label="Content" className="fc-group">
-      <button type="button" className="fc-btn" aria-label="Colours" aria-expanded={bar.colorsOpen} title="Fill, outline and text colours" onClick={bar.onColors}>
+      <button type="button" className="fc-btn" aria-label="Colors" aria-expanded={bar.colorsOpen} title="Fill, outline and text colors" onClick={bar.onColors}>
         <Palette size={15} aria-hidden />
       </button>
       <button type="button" className="fc-btn" aria-label="Icon" aria-expanded={bar.iconOpen} title="Add an icon" onClick={bar.onIcon}>

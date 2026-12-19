@@ -34,7 +34,7 @@ test("approve a new browser from a trusted one, and refuse one", async ({ browse
   // answered the request by then, so the refusal can't race its answer.
   await expect(ask.getByLabel(/^Code /)).toBeVisible({ timeout: 60_000 });
   await ask.getByRole("button", { name: "They don't match" }).click();
-  await expect(ask.getByRole("alert")).toContainText("Approval cancelled.");
+  await expect(ask.getByRole("alert")).toContainText("Approval canceled.");
   await expect(second.getByRole("dialog", { name: "Waiting for approval" }).getByRole("alert")).toBeVisible({ timeout: 30_000 });
 
   await Promise.all([trusted.context.close(), fresh.close(), other.close()]);

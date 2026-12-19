@@ -187,11 +187,11 @@ export function ConnectorBar({ ctrl, actions, style }: { ctrl: FlowController; a
         ]}
       />
       <MenuButton
-        label={`Colour: ${FLOWCHART_COLOR_LABEL[(color ?? first.color ?? "neutral") as keyof typeof FLOWCHART_COLOR_LABEL] ?? "Custom"}`}
+        label={`Color: ${FLOWCHART_COLOR_LABEL[(color ?? first.color ?? "neutral") as keyof typeof FLOWCHART_COLOR_LABEL] ?? "Custom"}`}
         align="start"
         triggerClassName="fc-btn fc-btn-menu"
         trigger={<ColorDot color={color ?? first.color ?? "neutral"} />}
-        items={[{ heading: "Colour" }, ...FLOWCHART_COLORS.map((c) => ({ label: c === "neutral" ? "Grey" : FLOWCHART_COLOR_LABEL[c], icon: <ColorDot color={c} />, checked: color === c, onSelect: () => apply({ color: c }) }))]}
+        items={[{ heading: "Color" }, ...FLOWCHART_COLORS.map((c) => ({ label: c === "neutral" ? "Gray" : FLOWCHART_COLOR_LABEL[c], icon: <ColorDot color={c} />, checked: color === c, onSelect: () => apply({ color: c }) }))]}
       />
       {!many ? (
         <>

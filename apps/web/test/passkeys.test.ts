@@ -52,8 +52,8 @@ describe("defaultPasskeyName", () => {
 
 describe("passkey error messages", () => {
   test("say what happened in plain words", () => {
-    expect(authErrorMessage({ code: "AUTH_CANCELLED" })).toBe("The passkey request was cancelled or timed out.");
-    expect(authErrorMessage({ code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY", message: "The operation either timed out or was not allowed." })).toBe("The passkey request was cancelled or timed out.");
+    expect(authErrorMessage({ code: "AUTH_CANCELLED" })).toBe("The passkey request was canceled or timed out.");
+    expect(authErrorMessage({ code: "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY", message: "The operation either timed out or was not allowed." })).toBe("The passkey request was canceled or timed out.");
     expect(authErrorMessage({ code: "PASSKEY_NOT_FOUND" })).toMatch(/didn't work/);
     expect(authErrorMessage({ code: "SESSION_NOT_FRESH" })).toMatch(/sign in again/);
     expect(authErrorMessage({ code: "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED" })).toBe("This device already has a passkey for your account.");

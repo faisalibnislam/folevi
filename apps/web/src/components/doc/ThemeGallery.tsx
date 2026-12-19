@@ -131,7 +131,7 @@ export function ThemeGallery({
       onClose={onClose}
       size="xl"
       title="Note theme"
-      description="A theme sets the cover and background, the colours, the separator and the font. You can change any of them afterwards."
+      description="A theme sets the cover and background, the colors, the separator and the font. You can change any of them afterwards."
       footer={
         <div className="flex w-full flex-wrap items-center gap-3">
           {onUpload ? (

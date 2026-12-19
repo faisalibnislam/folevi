@@ -531,10 +531,10 @@ export function GraphView() {
             </Select>
             </>
             ) : null}
-            <Select aria-label="Colour by" value={settings.colorBy} onChange={(e) => set({ colorBy: e.target.value as DnaSettings["colorBy"] })} className={FILTER_TRIGGER}>
-              <option value="kind">Colour by kind</option>
-              <option value="folder">Colour by folder</option>
-              <option value="tag">Colour by tag</option>
+            <Select aria-label="Color by" value={settings.colorBy} onChange={(e) => set({ colorBy: e.target.value as DnaSettings["colorBy"] })} className={FILTER_TRIGGER}>
+              <option value="kind">Color by kind</option>
+              <option value="folder">Color by folder</option>
+              <option value="tag">Color by tag</option>
             </Select>
             <MenuButton
               label={changedShows ? `Show, ${changedShows} changed` : "Show"}

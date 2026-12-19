@@ -56,7 +56,7 @@ test("the Theme manager adds a theme, gates it by plan, reorders, retires and de
   await admin.goto(`${APP}/admin/themes/new`);
   await expect(admin.getByRole("navigation", { name: "Admin" })).toBeVisible({ timeout: 30_000 });
   await admin.locator('input[type="file"]').setInputFiles(IMAGE);
-  await expect(admin.getByRole("heading", { name: "Colours" })).toBeVisible({ timeout: 60_000 });
+  await expect(admin.getByRole("heading", { name: "Colors" })).toBeVisible({ timeout: 60_000 });
   await admin.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await pick(admin.getByRole("combobox", { name: "Serif typeface" }), "Fraunces");
   await admin.getByRole("group", { name: "Font" }).getByRole("button", { name: "Serif" }).click();

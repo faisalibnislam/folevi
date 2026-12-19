@@ -479,7 +479,7 @@ export function ChatThread({
       // Meet Foli AI: what it does, that it shows changes first, where requests go and what they cost.
       <div className="mx-auto max-w-2xl pt-[8vh]">
         <AiIcon size={28} aria-hidden />
-        <h2 className="ui-display mt-4 text-title-1 leading-tight text-heading">Meet Foli AI</h2>
+        <h2 className="ui-display mt-4 text-title-1 leading-tight text-heading">Foli AI</h2>
         <AiIntroBody place={introPlace} credits={introCredits?.aiIncluded ? introCredits.available : null} size="md" />
         {mode === "research" ? <p className="mt-3 text-body text-muted">{modeLine}</p> : null}
         <p className="mb-2.5 mt-6 flex items-center gap-2 text-subheadline font-medium text-muted">
@@ -514,7 +514,7 @@ export function ChatThread({
           // Meet Foli AI: what it does here, that it shows changes first, where requests go and what they cost.
           <>
             <h3 className="flex items-center gap-2 text-body font-semibold text-heading">
-              <AiIcon size={16} aria-hidden /> Meet Foli AI
+              <AiIcon size={16} aria-hidden /> Foli AI
             </h3>
             <AiIntroBody place={introPlace} credits={introCredits?.aiIncluded ? introCredits.available : null} size="md" />
             {mode === "research" ? <p className="mt-3 text-body text-muted">{modeLine}</p> : null}

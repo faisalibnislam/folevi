@@ -41,17 +41,17 @@ export function DesktopSection() {
         <div className="max-w-xl divide-y divide-line/70">
           {linux ? (
             <>
-              <Row label="Open at login" hint="Folevi starts quietly in the tray when you log in, so Quick Add is always ready." checked={settings.openAtLogin} onChange={(openAtLogin) => save({ openAtLogin })} />
+              <Row label="Open at login" hint="Folevi starts in the tray when you log in, so Quick Add is always ready." checked={settings.openAtLogin} onChange={(openAtLogin) => save({ openAtLogin })} />
               <Row label="Tray icon" hint="Quick Add, a new note, recent notes and the save state from Folevi's icon in your panel. With it on, closing the window keeps Folevi running there." checked={settings.menuBarIcon} onChange={(menuBarIcon) => save({ menuBarIcon })} />
             </>
           ) : windows ? (
             <>
-              <Row label="Open when you sign in" hint="Folevi starts quietly in the notification area when you sign in to Windows, so Quick Add is always ready." checked={settings.openAtLogin} onChange={(openAtLogin) => save({ openAtLogin })} />
+              <Row label="Open when you sign in" hint="Folevi starts in the notification area when you sign in to Windows, so Quick Add is always ready." checked={settings.openAtLogin} onChange={(openAtLogin) => save({ openAtLogin })} />
               <Row label="Notification area icon" hint="Quick Add, a new note, recent notes and the save state from the icon by the clock. With it on, closing the window keeps Folevi running there." checked={settings.menuBarIcon} onChange={(menuBarIcon) => save({ menuBarIcon })} />
             </>
           ) : (
             <>
-              <Row label="Open at login" hint="Folevi starts quietly when you log in, so your menu bar note is always ready." checked={settings.openAtLogin} onChange={(openAtLogin) => save({ openAtLogin })} />
+              <Row label="Open at login" hint="Folevi starts when you log in, so your menu bar note is always ready." checked={settings.openAtLogin} onChange={(openAtLogin) => save({ openAtLogin })} />
               <Row label="Menu bar icon" hint="A note from the menu bar, with New Note, Quick Add Task, Search and recent notes in its menu." checked={settings.menuBarIcon} onChange={(menuBarIcon) => save({ menuBarIcon })} />
             </>
           )}

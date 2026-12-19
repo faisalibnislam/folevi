@@ -153,7 +153,7 @@ export default function AppsPage() {
           <h1 className="mk-text-h1 mt-5 max-w-[15ch]">
             Folevi on your Mac, iPhone and <Mark>iPad.</Mark>
           </h1>
-          <p className="mk-text-lead mt-6 max-w-[56ch]">Every feature, free, with no account. Your notes sync through a drive you already use.</p>
+          <p className="mk-text-lead mt-6 max-w-[56ch]">Every feature is free, and you don’t need an account. Your notes sync through a drive you already use.</p>
           <FreeSyncPlaces className="mt-6" />
           <div className="mt-8 flex flex-wrap gap-2.5">
             <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac" size="lg">
@@ -291,14 +291,9 @@ export default function AppsPage() {
                     Or run Folevi on your own <Mark>NAS.</Mark>
                   </>
                 }
-                lede="Run Folevi Server on a Synology NAS or a Linux server, and sign in to it from every Folevi app."
+                lede="Running Folevi on a Synology NAS or a Linux server of your own isn’t available yet."
               />
-              <BetaNote badge className="mt-5" />
-            </div>
-            <div className="flex flex-wrap gap-2.5">
-              <ButtonLink href="/server" variant="secondary" icon="arrow-right">
-                Get Folevi Server
-              </ButtonLink>
+              <ComingSoonBadge className="mt-5" />
             </div>
           </div>
         </Card>

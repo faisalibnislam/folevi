@@ -65,7 +65,7 @@ const GROUPS: Group[] = [
     lede: "Work with people, or put a page on the web.",
     slugs: ["sharing", "publish-to-the-web", "live-collaboration", "comments", "team-workspaces"],
   },
-  { id: "sync", name: "Sync and the free apps", lede: "Free apps, synced by the cloud you already use.", slugs: ["notes-on-your-devices", "offline-notes", "self-hosting", "import-and-export"] },
+  { id: "sync", name: "Sync and the free apps", lede: "Free apps, synced by the cloud you already use.", slugs: ["notes-on-your-devices", "offline-notes", "import-and-export"] },
   { id: "privacy", name: "Privacy and Vault", lede: "Encrypted secrets and notes only you can open.", slugs: ["vault", "security-and-privacy", "app-lock"] },
   { id: "foli-ai", name: "Foli AI", lede: "Answers from your notes, and edits you approve.", slugs: ["ai-notes", "study-mode", "audio-transcription"] },
   { id: "connected", name: "Connected apps", lede: "Get notes in, and let other apps work with them.", slugs: ["connected-apps", "email-and-web-clipper"] },

@@ -6,7 +6,6 @@ import { BLOG_AUTHOR, Table, gb, n, p, type BlogPost } from "../blog/shared";
 import { AI_POSTS } from "../blog/ai";
 import { APP_POSTS } from "../blog/apps";
 import { PRIVACY_POSTS } from "../blog/privacy";
-import { SERVER_POSTS } from "../blog/server";
 import { SYNC_POSTS } from "../blog/sync";
 import { WORK_POSTS } from "../blog/work";
 import { AiCreditsPicture, FeaturePiece, FoliAiCard, ImportPicture, Shot, WhereNotesLive, thumb } from "../blog/pictures";
@@ -44,7 +43,7 @@ const FIRST_POSTS: BlogPost[] = [
     body: () => (
       <>
         <p>
-          Folevi is a workspace for notes, docs, tasks and databases, and it now has an app for iPhone and iPad, on the App Store today. It joins the Mac app, and both work the same way: open the app, choose <strong>Keep notes on my devices</strong>, and start writing. There’s no account to make. It’s free forever.
+          Folevi is a workspace for notes, docs, tasks and databases, and it now has an app for iPhone and iPad, on the App Store today. It joins the Mac app, and both work the same way: open the app, choose <strong>Keep notes on my devices</strong>, and start writing. There’s no account to make, and it’s free forever.
         </p>
         <p>
           We built it this way because a notes app shouldn’t need our permission. Your notes are yours, so they should live somewhere you choose, and keep working if we ever disappear.
@@ -272,7 +271,7 @@ const FIRST_POSTS: BlogPost[] = [
 
         <h2 id="why">Why we built it</h2>
         <p>
-          AI costs us money every time it runs, so plans with AI cost more. Some people don’t want it, and a plan without it lets them pay $1.99 instead of $4.99. It also gives teams a short answer to a question their security review will ask: does this tool send our notes to an AI model? On Core, no.
+          AI costs us money every time it runs, so plans with AI cost more. Some people don’t want it, and a plan without it lets them pay $1.99 instead of $4.99. It also gives teams a short answer to a question their security review will ask: does this tool send our notes to an AI model? On Core, the answer is no.
         </p>
         <p>
           You can change plans in Settings → Plan & billing. If you do want AI, <Link href="/blog/what-an-ai-credit-is">what an AI credit is</Link> explains how Folevi counts it, and <Link href="/pricing">Pricing</Link> has every plan side by side.
@@ -393,7 +392,7 @@ const FIRST_POSTS: BlogPost[] = [
     body: () => (
       <>
         <p>
-          The useful part of a meeting is what happens after it. In Folevi, the follow-ups you write in your meeting notes are tasks. Give them a date and they appear in Today when they’re due. Here is how to set that up with the Meeting Notes template.
+          The useful part of a meeting is what happens after it. In Folevi, the follow-ups you write in your meeting notes are tasks. Give them a date and they appear in Today when they’re due. The steps below use the Meeting Notes template.
         </p>
 
         <h2 id="template">Start from the template</h2>
@@ -584,7 +583,7 @@ const FIRST_POSTS: BlogPost[] = [
 ];
 
 /** Newest first; posts from the same day keep the order above. */
-const POSTS: BlogPost[] = [...APP_POSTS, ...PRIVACY_POSTS, ...AI_POSTS, ...SERVER_POSTS, ...SYNC_POSTS, ...WORK_POSTS, ...FIRST_POSTS];
+const POSTS: BlogPost[] = [...APP_POSTS, ...PRIVACY_POSTS, ...AI_POSTS, ...SYNC_POSTS, ...WORK_POSTS, ...FIRST_POSTS];
 
 export const BLOG_POSTS: BlogPost[] = [...POSTS].sort((a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0));
 

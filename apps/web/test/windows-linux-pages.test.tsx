@@ -28,8 +28,9 @@ describe("the Windows and Linux pages", () => {
     expect(text(linux)).not.toMatch(/AppImage|apt|Snap Store/);
   });
 
-  test("Linux points Linux servers to Folevi Server", () => {
-    expect(linux).toContain('href="/server#linux"');
+  test("Linux no longer sends Linux servers to Folevi Server, which is paused too (owner, 2026-12-15)", () => {
+    expect(linux).not.toContain('href="/server');
+    expect(linux).not.toContain("Early Beta");
   });
 
   test("no Beta tag on either app page", () => {

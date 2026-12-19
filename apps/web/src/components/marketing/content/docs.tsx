@@ -2,7 +2,6 @@ import { appsArticles } from "../help/articles/apps";
 import { basicsArticles } from "../help/articles/basics";
 import { connectArticles } from "../help/articles/connect";
 import { peopleArticles } from "../help/articles/people";
-import { serverArticles } from "../help/articles/server";
 import { syncArticles } from "../help/articles/sync";
 import { HELP_SECTIONS } from "../help/sections";
 import type { DocArticle, HelpSectionId } from "../help/types";
@@ -16,7 +15,7 @@ import type { DocArticle, HelpSectionId } from "../help/types";
 
 export type { DocArticle, HelpSectionId };
 
-const all: DocArticle[] = [...basicsArticles, ...syncArticles, ...serverArticles, ...peopleArticles, ...appsArticles, ...connectArticles];
+const all: DocArticle[] = [...basicsArticles, ...syncArticles, ...peopleArticles, ...appsArticles, ...connectArticles];
 
 export const DOC_ARTICLES: DocArticle[] = HELP_SECTIONS.flatMap((s) => all.filter((a) => a.section === s.id));
 

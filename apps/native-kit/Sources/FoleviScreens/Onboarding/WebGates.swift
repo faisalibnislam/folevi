@@ -933,9 +933,18 @@ struct SignInChoices: View {
             ForEach(actions, id: \.id) { a in
                 if a.id == "local", offersServer, let ownServer {
                     // As today's app (ShellSignIn.tsx): under Sign in with email, before Keep notes on my devices.
-                    GateFullButton(title: "Sign in to your own server", id: "gates.signin.local", leading: AnyView(WebIconView(.server, size: 16).padding(.trailing, 8))) { ownServer() }
-                        .disabled(model.pending != nil)
-                        .accessibilityIdentifier("gate-action-server")
+                    if FoleviProduct.selfHostingAvailable {
+                        GateFullButton(title: "Sign in to your own server", id: "gates.signin.local", leading: AnyView(WebIconView(.server, size: 16).padding(.trailing, 8))) { ownServer() }
+                            .disabled(model.pending != nil)
+                            .accessibilityIdentifier("gate-action-server")
+                    } else {
+                        // Folevi Server is paused (FoleviProduct): the note where the button was, as the web's.
+                        Text(FoleviProduct.serverComingSoonNote).webText(.role(.subheadline))
+                            .foregroundStyle(gs("gates.card.body", scheme).color.color)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("gate-server-coming-soon")
+                    }
                 }
                 Group {
                     switch a.id {

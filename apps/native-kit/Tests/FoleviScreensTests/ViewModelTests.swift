@@ -325,7 +325,7 @@ struct NotesListModelTests {
         await eventually { model.store.status == .live }
         #expect(model.slots.isEmpty)
         #expect(model.empty.title == "No drafts")
-        #expect(model.empty.message == "Everything has a folder. Nicely done.")
+        #expect(model.empty.message == "Every note is in a folder.")
         let all = NotesListModel(client: engine.client(), kind: NotesListKind(.all), defaults: defaults())
         #expect(all.emptyOffersNewNote)
     }

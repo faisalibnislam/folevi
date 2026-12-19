@@ -215,6 +215,8 @@ export class KeySessionImpl implements KeySession {
   }
 
   private applyStatus(s: AccountStatus): void {
+    // Null: signed out (the session is about to stop). Keep the current state rather than act on no answer.
+    if (!s) return;
     const before = this.status;
     this.status = s;
     this.expected = expectedOf(s);
@@ -464,6 +466,7 @@ export class KeySessionImpl implements KeySession {
   async refreshStatus(): Promise<AccountStatus | null> {
     const b = this.bound();
     const s = await b.server.keys.status({});
+    if (!s) return null;
     this.status = s;
     if (this.st === "none" && s.setUp) this.set("locked");
     if (s.setUp) this.watchWraps();

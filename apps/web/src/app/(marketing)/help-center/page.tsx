@@ -15,13 +15,13 @@ import { Eyebrow } from "@/components/marketing/ui";
 export const metadata = pageMetadata({
   title: "Folevi Help Center: guides for the apps and sync",
   description:
-    "Step-by-step Folevi guides: the free Mac, iPhone and iPad apps, sync with iCloud Drive, Dropbox or Google Drive, Folevi Server, the Vault, Foli AI and more.",
+    "Step-by-step Folevi guides: the free Mac, iPhone and iPad apps, sync with iCloud Drive, Dropbox or Google Drive, the Vault, Foli AI and more.",
   path: "/help-center",
   ogImage: "segment",
 });
 
 /** Where a new reader usually starts. */
-const START_WITH = ["getting-started", "apps-and-local-notes", "sync-with-icloud-drive", "your-own-server"];
+const START_WITH = ["getting-started", "apps-and-local-notes", "sync-with-icloud-drive"];
 
 function collectionLd(): Record<string, unknown> {
   return {
@@ -61,7 +61,7 @@ export default function HelpCenterPage() {
           <h1 className="mk-text-h1 mt-5 max-w-[16ch]">
             How can we <Mark kind="circle">help?</Mark>
           </h1>
-          <p className="mk-text-lead mt-4 max-w-[56ch]">{DOC_ARTICLES.length} short guides, steps first.</p>
+          <p className="mk-text-lead mt-4 max-w-[56ch]">{DOC_ARTICLES.length} short guides. Each one starts with the steps.</p>
           <div className="mt-8">
             <HelpSearch items={searchItems} />
           </div>

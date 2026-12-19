@@ -62,7 +62,7 @@ const ROWS: Row[] = [
   },
   {
     label: "Self-host",
-    folevi: { mark: "yes", text: "Folevi Server, free (Early Beta)" },
+    folevi: { mark: "none", text: "Folevi Server is coming soon" },
     them: {
       anytype: { mark: "yes", text: "any-sync" },
       joplin: { mark: "some", text: "Server Business, paid" },

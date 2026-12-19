@@ -51,11 +51,11 @@ const faqs: FaqItem[] = [
   },
   {
     q: "What about the web app?",
-    a: "It’s free too, with a Folevi Cloud account on the Free plan, or with your own Folevi Server.",
+    a: "It’s free too, with a Folevi Cloud account on the Free plan.",
   },
   {
     q: "Can I host Folevi myself?",
-    a: "Yes, for free. Folevi Server (Early Beta) runs on your own Linux machine or Synology NAS, and every Folevi app can sync with it.",
+    a: "Not yet. Folevi Server, for running Folevi on your own Linux machine or Synology NAS, is coming soon.",
   },
   {
     q: "Can I use Foli AI without paying?",
@@ -99,7 +99,7 @@ export default function PricingPage() {
           The apps are <Mark kind="circle">free.</Mark>
         </h1>
         <p className="mk-text-lead mt-5 max-w-[52ch]">
-          Folevi for Mac, iPhone and iPad costs nothing and syncs through your own cloud. No account.
+          Folevi for Mac, iPhone and iPad costs nothing, needs no account and syncs through your own cloud.
         </p>
         <SyncPlacesRow className="mt-6" />
         <div className="mt-8 flex flex-wrap gap-2.5">
@@ -131,7 +131,6 @@ export default function PricingPage() {
                 <>Mac, iPhone and iPad</>,
                 <>Notes in iCloud Drive, Dropbox, Google Drive or any folder</>,
                 <>Foli AI with your own key or Apple’s on-device model</>,
-                <>Free Folevi Server (Early Beta) if you’d rather self-host</>,
               ]}
             />
             <p className="mt-6 mk-text-small text-muted">
@@ -147,7 +146,7 @@ export default function PricingPage() {
           Folevi <Mark>Cloud</Mark>
         </h2>
         <p className="mk-text-lead mt-3 mb-8 max-w-[60ch]">
-          Our sync, storage and AI credits. Try {trialName} free for {TRIAL_DAYS} days, no card.
+          Our sync, storage and AI credits. Try {trialName} free for {TRIAL_DAYS} days without a card.
         </p>
         <PlanPicker headingLevel="h3" />
         <p className="mt-5 mk-text-caption text-muted">Prices in US dollars. Any sales tax or VAT is added at checkout.</p>

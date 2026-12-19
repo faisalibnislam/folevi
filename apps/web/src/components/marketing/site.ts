@@ -1,5 +1,5 @@
 import { appUrl, marketingUrl } from "@/lib/env";
-import { COMING_SOON_APPS_NOTE } from "@/lib/platforms";
+import { COMING_SOON_APPS_NOTE, SERVER_COMING_SOON_NOTE as SERVER_NOTE } from "@/lib/platforms";
 
 export const SIGN_IN_URL = `${appUrl()}/signin`;
 export const SIGN_UP_URL = `${appUrl()}/signup`;
@@ -39,6 +39,8 @@ export const WINDOWS_SMARTSCREEN_NOTE = "This early build isn’t signed yet, so
 export const COMING_SOON_PLATFORMS = ["Android", "Windows", "Linux"] as const;
 /** "Android, Windows and Linux are coming soon.": the same line the apps' own lists show (lib/platforms.ts). */
 export const COMING_SOON_NOTE = COMING_SOON_APPS_NOTE;
+/** Folevi Server (self-hosted) is paused too (owner, 2026-12-15): "Folevi Server is coming soon." (lib/platforms.ts). */
+export const SERVER_COMING_SOON_NOTE = SERVER_NOTE;
 export const SECURITY_EMAIL = "security@folevi.com";
 export const SUPPORT_EMAIL = "support@folevi.com";
 
@@ -59,7 +61,6 @@ export const MARKETING_ROUTES = [
   { path: "/foli-ai", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/features", priority: 0.9, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/mac", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
-  { path: "/server", priority: 0.7, changeFrequency: "weekly", updated: "2026-12-02" },
   { path: "/security", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/pricing", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/template-gallery", priority: 0.7, changeFrequency: "monthly", updated: "2026-12-02" },

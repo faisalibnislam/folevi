@@ -26,7 +26,7 @@ import {
 export const metadata = pageMetadata({
   title: "Folevi security: encryption, Vault and privacy",
   description:
-    "How Folevi protects your notes: end-to-end encryption, an encrypted Vault, passkeys, Face ID and Touch ID app lock, private crash reports and self-hosting.",
+    "How Folevi protects your notes: end-to-end encryption, an encrypted Vault, passkeys, Face ID and Touch ID app lock, and private crash reports.",
   path: "/security",
 });
 
@@ -211,7 +211,7 @@ export default function SecurityPage() {
         <div className={cx(container, "grid grid-cols-1 gap-(--mk-stack-gap) lg:grid-cols-2")}>
           <Section
             id="free-apps"
-            title="Free apps, none of our servers"
+            title="The free apps don’t use our servers"
             lead="With no account, the Mac, iPhone and iPad apps keep your notes in your own cloud or folder. Folevi never sees them."
             items={[<>Add a passphrase to encrypt a library on your devices</>]}
           >
@@ -302,10 +302,11 @@ export default function SecurityPage() {
             title="Host it yourself"
             lead={
               <>
+                Folevi Server, for keeping your notes on a Linux machine or Synology NAS you own, is{" "}
                 <Link href="/server" className="mk-link">
-                  Folevi Server
-                </Link>{" "}
-                (Early Beta) keeps your notes on a Linux machine or Synology NAS you own.
+                  coming soon
+                </Link>
+                .
               </>
             }
           >

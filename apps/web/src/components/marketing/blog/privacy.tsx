@@ -18,7 +18,7 @@ export const PRIVACY_POSTS: BlogPost[] = [
     keyword: "app crash reports privacy",
     title: "What Folevi’s crash reports collect (and never do)",
     description: "Folevi sends crash reports from the web, Mac, iPhone and iPad. They never include note text, titles, file names or searches, and you can turn them off.",
-    excerpt: "Since 1.9.91, Folevi reports crashes so we can fix them. Here is exactly what a report holds, what is stripped first, and the switch that stops it.",
+    excerpt: "Since 1.9.91, Folevi reports crashes so we can fix them. This post lists what a report holds, what is stripped first, and the switch that stops it.",
     published: "2026-12-01",
     updated: "2026-12-01",
     author: BLOG_AUTHOR,
@@ -54,7 +54,6 @@ export const PRIVACY_POSTS: BlogPost[] = [
         <p>
           Reports are handled by Sentry, which is listed with our other providers on the <Link href="/security">Security</Link> page. On the web, the browser sends them to folevi.com first, which passes them on, so the page never loads anything from another domain.
         </p>
-        <p>A self-hosted <Link href="/server">Folevi Server</Link> doesn’t send reports to us.</p>
 
         <h2 id="off">Turning them off</h2>
         <Table
@@ -152,7 +151,7 @@ export const PRIVACY_POSTS: BlogPost[] = [
     updated: "2026-11-19",
     author: BLOG_AUTHOR,
     tags: ["Privacy", "Security"],
-    related: ["password-manager-in-your-notes-app", "self-host-notes-on-linux"],
+    related: ["password-manager-in-your-notes-app", "what-folevi-crash-reports-collect"],
     thumbnail: thumb("art-01", 560, () => <PrivacyLevelsCard />),
     body: () => (
       <>
@@ -190,7 +189,6 @@ export const PRIVACY_POSTS: BlogPost[] = [
         <h2 id="other">Other ways to keep notes private</h2>
         <ul>
           <li>In the Mac, iPhone and iPad apps with no account, your notes never reach Folevi at all. A passphrase encrypts the copy in iCloud Drive, Dropbox or Google Drive (<Link href="/blog/sync-notes-with-icloud-drive">how that works</Link>).</li>
-          <li>On your own <Link href="/server">Folevi Server</Link>, the notes stay on your hardware.</li>
           <li>For passwords and secrets, the <Link href="/blog/password-manager-in-your-notes-app">Vault</Link> is end-to-end encrypted with its own passcode.</li>
         </ul>
         <p>

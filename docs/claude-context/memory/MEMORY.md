@@ -60,3 +60,4 @@
 - [Control scale](control-scale-2026-11-26.md): 2026-11-26, one control height (36, 44 on touch), corner, edge, weight and icon for every field, button, dropdown and switch on every platform; All notes is the reference
 - [Consistent type sizes](consistent-type-sizes-2026-11-28.md): 2026-11-28, the same role is the same size everywhere; a card's time is one size (--type-card-time) on note and folder cards, no "Edited" word
 - [Platforms paused 2026-11-28](platforms-paused-2026-11-28.md): Android, Windows and Linux apps paused and shown as Coming soon; Mac, iOS (iPhone, iPad, Duo), Folevi Server and web stay; desktop parity on hold
+- [Folevi Server paused 2026-12-15](server-paused-2026-12-15.md): self-hosting paused and shown as Coming soon; only web, Mac and iOS are offered

@@ -94,7 +94,7 @@ export const basicsArticles: DocArticle[] = [
     updated: HELP_REWRITE,
     faq: [
       { q: "Are the Folevi apps free?", a: "Yes. The Mac, iPhone and iPad apps are free with every feature, and need no account when you keep your notes on your devices." },
-      { q: "Can I use the web app without an account?", a: "No. The web app needs an account: Folevi Cloud, which has a free plan, or your own Folevi Server." },
+      { q: "Can I use the web app without an account?", a: "No. The web app needs an account: Folevi Cloud, which has a free plan." },
       { q: "Can I move from a free library to an account later?", a: "Yes. Sign in from the app and upload your library. Your notes then sync through Folevi." },
     ],
     body: () => (
@@ -127,7 +127,7 @@ export const basicsArticles: DocArticle[] = [
           <li><HelpLink slug="sync-with-a-folder">Any folder</HelpLink>, such as one OneDrive syncs.</li>
           <li><HelpLink slug="this-device-only">This device only</HelpLink>, with no sync.</li>
         </ul>
-        <p>The web app needs an account: <HelpLink slug="sync-and-offline">Folevi Cloud</HelpLink>, which has a free plan, or <HelpLink slug="your-own-server">your own Folevi Server</HelpLink>.</p>
+        <p>The web app needs an account: <HelpLink slug="sync-and-offline">Folevi Cloud</HelpLink>, which has a free plan.</p>
         <h2 id="account">What needs an account</h2>
         <p>
           Sharing and public pages, comments with other people, workspaces, email-in, the <HelpLink slug="web-clipper">web clipper</HelpLink>, the <HelpLink slug="connected-apps">MCP server</HelpLink>, the <HelpLink slug="rest-api">REST API</HelpLink> and AI credits all go through Folevi’s servers. See <Link href="/pricing">Pricing</Link>.

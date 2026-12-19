@@ -4,6 +4,21 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.11.94: Small update
+
+Released 2026-12-15 15:07:35+06:00 (build 127, tag v1.11.94)
+
+A smoother Home screen on Mac, and Folevi Server marked Coming soon.
+
+### Improved
+
+- Home on Mac draws its background dots faster, which fixes a hang some people saw when opening Home.
+- Folevi Server is paused for now, so the sign-in screen shows it as Coming soon.
+
+### Fixed
+
+- Fewer background errors while signing in on the web, and sign-in limits now count correctly when several requests arrive at once.
+
 ## Version 1.11.93: Big update
 
 Released 2026-12-12 14:45:32+06:00 (build 126, tag v1.11.93)

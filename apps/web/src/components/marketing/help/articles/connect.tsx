@@ -324,7 +324,7 @@ curl https://app.folevi.com/api/v1/tasks \\
           <li><strong>Conflict</strong>: choose <strong>Keep mine</strong>, <strong>Keep theirs</strong> or <strong>Keep both</strong>.</li>
         </ul>
         <p>
-          Still stuck? Write to support with the status text. See also <HelpLink slug="sync-and-offline">Sync and offline</HelpLink>.
+          If it still doesn’t sync, write to support with the status text. See also <HelpLink slug="sync-and-offline">Sync and offline</HelpLink>.
         </p>
       </>
     ),
@@ -368,7 +368,7 @@ curl https://app.folevi.com/api/v1/tasks \\
           <li>A free library needs no sign-in. If it asks for a passphrase, see <HelpLink slug="move-a-library" hash="passphrase">library passphrases</HelpLink>.</li>
         </ul>
         <p>
-          Still locked out? <Link href="/support">Contact support</Link> from the email on your account.
+          If you still can’t sign in, <Link href="/support">contact support</Link> from the email on your account.
         </p>
       </>
     ),

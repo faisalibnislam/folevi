@@ -123,14 +123,14 @@ public final class SignInModel {
         case .twoFactor:
             return useBackup ? "Enter one of the backup codes you saved when you set up two-step verification." : "Enter the 6-digit code from your authenticator app."
         case .forgot, .forgotSent:
-            return "Enter the email address on your account. We'll send a link to choose a new password."
+            return "Enter the email address on your account to get a link for choosing a new password."
         case .signUp:
             let offered = providerNames(or: true)
-            return offered.isEmpty ? "Create your Folevi account. We'll email you a link to confirm your address." : "Create your Folevi account with \(offered), or with your email (we'll email you a link to confirm it)."
+            return offered.isEmpty ? "Create your Folevi account. You'll get an email with a link to confirm your address." : "Create your Folevi account with \(offered), or with your email (you'll get an email to confirm it)."
         case .checkInbox(let address):
             return address.isEmpty
-                ? "Open the confirmation link we emailed you to continue. It expires in 24 hours and works once."
-                : "We sent a confirmation link to \(address). Open it on this device to continue. It expires in 24 hours and works once."
+                ? "Open the confirmation link in your email to continue. It expires in 24 hours and works once."
+                : "A confirmation link was sent to \(address). Open it on this device to continue. It expires in 24 hours and works once."
         }
     }
 
@@ -236,7 +236,7 @@ public final class SignInModel {
         clearMessages()
         let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
         var problems: [String: String] = [:]
-        if name.trimmingCharacters(in: .whitespaces).isEmpty { problems["name"] = "Tell us what to call you." }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { problems["name"] = "Enter your name." }
         if !Self.validEmail(address) { problems["email"] = "Enter a valid email address." }
         if let p = Self.passwordProblem(password, email: address) { problems["password"] = p }
         fieldErrors = problems

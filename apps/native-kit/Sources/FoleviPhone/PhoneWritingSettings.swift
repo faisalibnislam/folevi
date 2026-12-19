@@ -14,7 +14,7 @@ struct PhoneWritingSettings: View {
     let screen: String?
 
     static let languages = "English (American or British), Spanish, French, German, Portuguese, Indonesian, Hindi, Bengali and Arabic; Chinese gets prediction only"
-    static let predictHint = "Gray words after the caret, learnt on this iPhone from what you write. Tap the word over the keyboard to take it. With Foli AI on, longer suggestions come after a pause (never for encrypted notes)."
+    static let predictHint = "Gray words after the caret, learned on this iPhone from what you write. Tap the word over the keyboard to take it. With Foli AI on, longer suggestions come after a pause (never for encrypted notes)."
 
     /// American or British until the person picks (the web's `defaultEnglish`: British wherever it's the custom).
     static var englishDefault: String {
@@ -36,7 +36,7 @@ struct PhoneWritingSettings: View {
                 Task { await save(["english": .string(v)]) }
             }
         default:
-            PhoneSettingsGroup(footer: "Red underlines under misspelt words, with suggestions over the keyboard. \(Self.languages). Each note can turn it off in its menu.") {
+            PhoneSettingsGroup(footer: "Red underlines under misspelled words, with suggestions over the keyboard. \(Self.languages). Each note can turn it off in its menu.") {
                 PhoneSettingsSwitchRow("Check spelling", on: s["spellcheck"].bool ?? true, change: { on in Task { await save(["spellcheck": .bool(on)]) } }) { PhoneRowIcon(.spellCheck2) }
                 PhoneSettingsRow("English", value: Self.englishChoices.first { $0.value == english }?.label ?? "American English", chevron: true, action: { model.open("/settings/writing?screen=spelling-english") }) { PhoneRowIcon(.bookA) }
             }

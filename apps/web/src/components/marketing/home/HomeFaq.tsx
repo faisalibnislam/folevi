@@ -22,7 +22,7 @@ export const HOME_FAQS: FaqItem[] = [
   },
   {
     q: "Can I host Folevi myself?",
-    a: "Yes, for free. Folevi Server (Early Beta) runs on a Linux server or a Synology NAS, and every Folevi app can sign in to it.",
+    a: "Not yet. Folevi Server, for running Folevi on a Linux server or a Synology NAS, is coming soon.",
   },
   {
     q: "Is there an app for Windows, Linux or Android?",

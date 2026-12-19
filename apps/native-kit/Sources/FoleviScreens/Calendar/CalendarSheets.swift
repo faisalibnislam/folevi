@@ -132,7 +132,7 @@ struct CalendarsSheet: View {
                             if c.id == cal.color { Label(c.label, systemImage: "checkmark") } else { Text(c.label) }
                         }
                     }
-                } label: { Label("Colour", systemImage: "paintpalette") }
+                } label: { Label("Color", systemImage: "paintpalette") }
                 Button { Task { await model.refreshCalendar(cal.id) } } label: { Label("Refresh now", systemImage: "arrow.clockwise") }
                 Divider()
                 Button(role: .destructive) { removing = cal } label: { Label("Remove", systemImage: "trash") }

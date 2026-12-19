@@ -33,7 +33,6 @@ describe("the website's copy matches what shipped", () => {
 
   test.each([
     ["spell-check", "/help-center/writing-settings"],
-    ["self-hosting", "/help-center/your-own-server"],
   ])("the %s feature page exists and its docs article too", (slug, docsHref) => {
     const feature = FEATURES.find((f) => f.slug === slug);
     expect(feature).toBeDefined();
@@ -42,11 +41,11 @@ describe("the website's copy matches what shipped", () => {
     expect(read("app/(marketing)/features/page.tsx")).toContain(`"${slug}"`);
   });
 
-  test("self-hosting is marked as beta wherever it is described", () => {
-    const feature = FEATURES.find((f) => f.slug === "self-hosting");
-    for (const text of [feature?.summary, feature?.intro, feature?.description, FOLEVI_ROWS.platforms.value, FOLEVI_ROWS.files.value]) {
-      expect(text?.toLowerCase()).toContain("beta");
-    }
+  test("Folevi Server is paused (owner, 2026-12-15): no self-hosting feature page, and the comparisons don't offer it", () => {
+    expect(FEATURES.some((f) => f.slug === "self-hosting")).toBe(false);
+    expect(DOC_ARTICLES.some((a) => a.section === "server")).toBe(false);
+    for (const text of [FOLEVI_ROWS.platforms.value, FOLEVI_ROWS.files.value]) expect(text).not.toMatch(/Folevi Server|Early Beta/);
+    expect(FOLEVI_ROWS.selfhost.value).toContain("coming soon");
   });
 
   test("Apple Notes import is on the import page, the docs, the comparison and the Mac page", () => {

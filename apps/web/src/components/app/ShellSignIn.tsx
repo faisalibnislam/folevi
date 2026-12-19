@@ -22,6 +22,7 @@ import { MOBILE_TEXT_BUTTON } from "./LibrarySetup";
 import { NativeGate, type NativeGateAction } from "@/lib/engine/NativeGate";
 import { OwnServerAddress } from "@/components/server/OwnServerSignIn";
 import { canAddServerPlace, pendingServer } from "@/lib/server-edition/handoff";
+import { SELF_HOSTING_AVAILABLE, SERVER_COMING_SOON_NOTE } from "@/lib/platforms";
 
 /** The phone and tablet apps' sign-in buttons: full width, 50 tall, 17 pt (12 apart, from the grid). */
 const MOBILE_BUTTON = "!h-[50px] w-full !rounded-control !text-headline font-semibold";
@@ -115,10 +116,13 @@ export function ShellSignIn() {
           <Button variant="secondary" className={buttonClass} disabled={apple === "busy"} onClick={() => void start("email")}>
             Sign in with email
           </Button>
-          {canAddServerPlace() ? (
+          {/* Folevi Server is paused (lib/platforms.ts): the apps say so where "your own server" used to be. */}
+          {canAddServerPlace() && SELF_HOSTING_AVAILABLE ? (
             <Button variant="ghost" className={buttonClass} disabled={apple === "busy"} onClick={() => setState("server")}>
               Sign in to your own server
             </Button>
+          ) : canAddServerPlace() ? (
+            <p className={mobile ? "text-center text-subheadline leading-[20px] text-muted" : "text-center text-body text-muted"}>{SERVER_COMING_SOON_NOTE}</p>
           ) : null}
         </>
       )}
@@ -174,7 +178,7 @@ export function ShellSignIn() {
         />
       </div>
     );
-  if (state === "server")
+  if (state === "server" && SELF_HOSTING_AVAILABLE)
     return (
       <FullPageMessage title="Your own server" body="Enter the address of a Folevi server. It's added beside your other places.">
         <div className="grid gap-3 text-left">

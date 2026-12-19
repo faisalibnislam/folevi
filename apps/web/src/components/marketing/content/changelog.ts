@@ -70,6 +70,39 @@ export const RELEASES: Release[] = [
     ],
   },
   {
+    version: "1.10.93",
+    name: "A native Mac app",
+    date: "2026-12-06",
+    label: "December 6, 2026",
+    intro: "Folevi for Mac is rebuilt as a native app in the macOS 26 style, with a Liquid Glass title bar. Your notes and the editor are the same.",
+    groups: [
+      {
+        title: "Tabs and search",
+        items: [
+          "Tabs sit in the title bar. Drag them to reorder, or hover over one for a preview",
+          "The Home tab stays pinned, and Show All Tabs shows everything you have open",
+          "⌘K opens a search window with a live preview of each note",
+        ],
+      },
+      {
+        title: "Notes",
+        items: [
+          "An inspector beside the note holds its style, format, inserts, Foli AI and outline. On narrow windows it floats over the note",
+          "A note can float in its own window",
+        ],
+      },
+      {
+        title: "The rest of the app",
+        items: [
+          "The sidebar and Settings are native too, and you can drag the sidebar’s edge to resize it",
+          "Folevi uses less memory in the background or when its window is hidden",
+          "Dialogs stay open when the window switches between the phone and desktop layouts",
+          "Switches that are off look off in dark mode",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.9.93",
     name: "A tidier iPad",
     date: "2026-12-03",

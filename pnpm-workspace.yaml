@@ -15,7 +15,8 @@ overrides:
   zod: ">=4.6.6"
   undici: ">=8.12.2"
   source-map-js: ">=1.2.2"
-  vite: "8.3.5"
+  # GHSA-p4f5-76q4-ffq7 (critical, 2026-12-19): fixed in 8.3.7; vite comes in through vitest. Exact, to stay on 8.3.x.
+  vite: "8.3.7"
   katex: ">=0.18.2"
   # GHSA-37g9-w4hg-h9qr (high, 2026-12-02): memory exhaustion through automatic pong replies; ws comes in through convex.
   ws: ">=8.23.0 <9"

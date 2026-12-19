@@ -9,7 +9,7 @@ import { mutation } from "../lib/functions";
 import { legacyPersonalInbox } from "../tasks";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { assertWritable, requireProfile, resolveScope, type ScopeAccess } from "../lib/auth";
+import { assertWritable, profileOnceCreated, requireProfile, resolveScope, type ScopeAccess } from "../lib/auth";
 import { fail } from "../lib/errors";
 import { requireFreshSession } from "../lib/freshSession";
 import { MANAGER_ONLY } from "../lib/permissions";
@@ -158,7 +158,8 @@ export const mine = query({
     // Empty when nobody is signed in: watched from the first page load, before the sign-in token reaches
     // Convex (a thrown "Sign in to continue." there was only noise in the error reports, FOLEVI-CONVEX-1).
     if (!(await ctx.auth.getUserIdentity())) return [];
-    const profile = await requireProfile(ctx);
+    const profile = await profileOnceCreated(ctx);
+    if (!profile) return [];
     const account = await activeAccount(ctx, profile._id);
     const scopes: Scope[] = [personalScope(profile._id)];
     const memberships = await ctx.db

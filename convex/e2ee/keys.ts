@@ -7,7 +7,7 @@ import { query } from "../_generated/server";
 import { internalMutation, mutation } from "../lib/functions";
 import type { Doc, Id } from "../_generated/dataModel";
 import { ulid } from "@folevi/editor-schema";
-import { assertWritable, requireIdentity, requireProfile, sessionIdOf } from "../lib/auth";
+import { assertWritable, profileOnceCreated, requireIdentity, requireProfile, sessionIdOf } from "../lib/auth";
 import { keyedHash } from "../lib/crypto";
 import { fail } from "../lib/errors";
 import { requireFreshSession } from "../lib/freshSession";
@@ -188,7 +188,8 @@ export const status = query({
   args: {},
   handler: async (ctx) => {
     if (!(await ctx.auth.getUserIdentity())) return null;
-    const profile = await requireProfile(ctx);
+    const profile = await profileOnceCreated(ctx);
+    if (!profile) return null;
     const account = await activeAccount(ctx, profile._id);
     const devices = await trustedDevices(ctx, profile._id);
     if (!account) {
@@ -279,7 +280,8 @@ export const listWraps = query({
     // Empty when nobody is signed in: watched from the first page load, before the sign-in token reaches
     // Convex (a thrown "Sign in to continue." there was only noise in the error reports, FOLEVI-CONVEX-1).
     if (!(await ctx.auth.getUserIdentity())) return [];
-    const profile = await requireProfile(ctx);
+    const profile = await profileOnceCreated(ctx);
+    if (!profile) return [];
     const account = await activeAccount(ctx, profile._id);
     if (!account) return [];
     const wraps = await wrapsOf(ctx, profile._id, account.epoch);

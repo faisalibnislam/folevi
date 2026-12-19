@@ -13,6 +13,9 @@ import { commitUpload, prepareUpload } from "./functions/files";
 import { LocalSearchIndex } from "./search";
 import { subscribeVolatile } from "./volatile";
 
+const LIBRARY_CLOSED = "The local library is closed.";
+
+
 export interface LocalBackendOptions {
   /** This device's id in the library (the sync engine sends its own with each push). */
   deviceId: string;
@@ -186,9 +189,12 @@ export class LocalBackend implements LocalExecutor {
     return detached(await (fn.handler as (ctx: LocalActionCtx, args: unknown) => unknown)(ctx, detached(args)));
   }
 
-  /** One mutation at a time, in call order (Convex's guarantee for one client). */
+  /**
+   * One mutation at a time, in call order (Convex's guarantee for one client). A closed library rejects, like any
+   * failed mutation, rather than throwing here: callers handle the promise (FOLEVI-WEB-2 in Sentry).
+   */
   private serial<T>(run: () => Promise<T>): Promise<T> {
-    this.assertOpen();
+    if (this.closed) return Promise.reject(new Error(LIBRARY_CLOSED));
     const p = this.queue.then(run, run);
     this.queue = p.catch(() => undefined);
     return p;
@@ -272,7 +278,7 @@ export class LocalBackend implements LocalExecutor {
   }
 
   private assertOpen() {
-    if (this.closed) throw new Error("The local library is closed.");
+    if (this.closed) throw new Error(LIBRARY_CLOSED);
   }
 
   async close(): Promise<void> {

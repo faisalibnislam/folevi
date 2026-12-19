@@ -11,6 +11,7 @@ import { useKeySession } from "@/lib/e2ee/keys/useKeys";
 import { setup } from "@/lib/e2ee/keys/setup";
 import { libraryVaultActor, vaultSessions, type VaultClient } from "@/lib/vault/keys";
 import { useBackendMode } from "@/lib/mode";
+import { errorMessage } from "@/components/ui/Toast";
 import { DEVICE_EVENTS_FOR_UI, type VaultDeviceEvent } from "./events";
 
 /** The place's Vault as the server describes it (null: none to see here). */
@@ -68,6 +69,44 @@ export async function ensureEncryptionAccount(convex: unknown, profileId: string
     await creating;
   }
   bindNow(convex, profileId);
+}
+
+export type VaultWork = { busy: boolean; error: string | null };
+const IDLE: VaultWork = { busy: false, error: null };
+const work = new Map<string, VaultWork>();
+const workListeners = new Set<() => void>();
+function setWork(key: string, next: VaultWork) {
+  if (next.busy || next.error) work.set(key, next);
+  else work.delete(key);
+  for (const cb of workListeners) cb();
+}
+
+/**
+ * Runs a Vault's first opening. Making the account's encryption keys redraws the whole page (the encryption router
+ * arrives, lib/convex/provider.tsx), so what it's doing and what went wrong live here, not in the form that asked.
+ * One at a time for each `key`: asking again while it runs does nothing.
+ */
+export async function runVaultWork(key: string, fn: () => Promise<string | null>): Promise<void> {
+  if (work.get(key)?.busy) return;
+  setWork(key, { busy: true, error: null });
+  try {
+    setWork(key, { busy: false, error: await fn() });
+  } catch (e) {
+    setWork(key, { busy: false, error: errorMessage(e) });
+  }
+}
+
+/** Forgets what went wrong (the person is trying again). */
+export function clearVaultWorkError(key: string) {
+  if (work.get(key)?.error) setWork(key, IDLE);
+}
+
+export function useVaultWork(key: string): VaultWork {
+  return useSyncExternalStore(
+    (cb) => (workListeners.add(cb), () => void workListeners.delete(cb)),
+    () => work.get(key) ?? IDLE,
+    () => IDLE,
+  );
 }
 
 /** The recovery key a Vault still has to show (it survives page redraws until saved). */

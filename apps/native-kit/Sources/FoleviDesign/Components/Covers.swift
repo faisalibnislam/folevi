@@ -69,13 +69,7 @@ public struct CoverArtProvider: Sendable {
         let dirs = ["web/covers", "covers", "public/covers", "Resources/web/covers"]
         for dir in dirs {
             guard let url = Bundle.main.url(forResource: name, withExtension: "webp", subdirectory: dir) else { continue }
-            #if canImport(UIKit)
-            guard let ui = UIImage(contentsOfFile: url.path) else { continue }
-            let image = Image(uiImage: ui)
-            #else
-            guard let ns = NSImage(contentsOf: url) else { continue }
-            let image = Image(nsImage: ns)
-            #endif
+            guard let image = decoded(url) else { continue }
             CoverArtCache.shared.set(key, image)
             return image
         }
@@ -84,6 +78,33 @@ public struct CoverArtProvider: Sendable {
     }
 
     public static let none = CoverArtProvider { _ in nil }
+
+    /// The thumbnail with its pixels ready, so drawing it again never decodes the file again. (An image straight from
+    /// the file keeps its pixels in memory the system may take back; the next draw then decodes it on the main thread.
+    /// FOLEVI-MAC-1 in Sentry: macOS switching to light at sunrise redraws every card at once.)
+    static func decoded(_ url: URL) -> Image? {
+        #if canImport(UIKit)
+        guard let ui = UIImage(contentsOfFile: url.path) else { return nil }
+        return Image(uiImage: ui.preparingForDisplay() ?? ui)
+        #else
+        guard let cg = decodedPixels(url) else { return NSImage(contentsOf: url).map { Image(nsImage: $0) } }
+        return Image(nsImage: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))
+        #endif
+    }
+
+    #if !canImport(UIKit)
+    static func decodedPixels(_ url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            // (A thumbnail is 640 px; never larger than its file.)
+            kCGImageSourceThumbnailMaxPixelSize: 640,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+    #endif
 }
 
 final class CoverArtCache: @unchecked Sendable {

@@ -149,6 +149,8 @@ export class KeySessionImpl implements KeySession {
   private publicMode = false;
   private lastWrapId: string | null = null;
   private generation = 0;
+  /** Keys being made for this account now (setup.createAccount). */
+  private making = 0;
   private offs: (() => void)[] = [];
   private approvalsOff: (() => void) | null = null;
   private touchTimer: ReturnType<typeof setInterval> | null = null;
@@ -164,6 +166,12 @@ export class KeySessionImpl implements KeySession {
   // ---------------------------------------------------------------- lifecycle
 
   async start(binding: KeysBinding): Promise<void> {
+    // The same person's page was redrawn (the encryption router arriving remounts the app, lib/convex/provider.tsx):
+    // keep the open session, and never pull it from under keys being made (the first Vault set-up).
+    if (this.binding?.profileId === binding.profileId && (this.st === "unlocked" || this.making > 0)) {
+      if (binding.email) this.binding = { ...this.binding, email: binding.email };
+      return;
+    }
     this.stop();
     const gen = ++this.generation;
     this.binding = binding;
@@ -182,6 +190,16 @@ export class KeySessionImpl implements KeySession {
     // A Standard account watches only its status (one small query), to notice encryption set up elsewhere.
     this.offs.push(binding.server.watchStatus((s) => gen === this.generation && this.applyStatus(s)));
     if (this.st === "locked") await this.unlockWithDevice().catch(() => false);
+  }
+
+  /** Runs `fn` with the session kept as it is: a page redraw meanwhile doesn't restart it. */
+  async keepWhile<T>(fn: () => Promise<T>): Promise<T> {
+    this.making++;
+    try {
+      return await fn();
+    } finally {
+      this.making--;
+    }
   }
 
   /** Signed out (or switched account): forgets everything this tab holds. */

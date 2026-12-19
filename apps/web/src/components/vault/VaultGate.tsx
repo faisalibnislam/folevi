@@ -4,7 +4,7 @@
 // recovery key, or unlocking encryption on this device first (in place, then straight on to the passcode). Nothing
 // of the Vault is drawn before this.
 import { useConvex, useMutation } from "convex/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/convex/api";
 import { useAppState } from "@/lib/app/state";
@@ -13,7 +13,7 @@ import { useToast, errorMessage } from "@/components/ui/Toast";
 import { copy } from "@/lib/e2ee/copy";
 import { vaultDevice, VaultEncryptionStep, VaultTouchIdOffer } from "./VaultEncryptionStep";
 import { vaultSessions, type UnlockResult } from "@/lib/vault/keys";
-import { ensureEncryptionAccount, useVaultBinding, useVaultInfo } from "./useVault";
+import { clearVaultWorkError, ensureEncryptionAccount, runVaultWork, useVaultBinding, useVaultInfo, useVaultWork } from "./useVault";
 import { NewPasscode, NOT_A_LOGIN, PasscodeField } from "./PasscodeFields";
 import { useBackendMode } from "@/lib/mode";
 
@@ -60,6 +60,18 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
   const [mode, setMode] = useState<"passcode" | "recovery">("passcode");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Setting the Vault up, or choosing a passcode for it the first time: kept outside this form, which a redraw of the
+  // page can replace halfway through.
+  const workKey = `${profile.id} ${JSON.stringify(scope)}`;
+  const opening = useVaultWork(workKey);
+  // (The same function every render: NewPasscode starts over when it changes.)
+  const choose = useCallback(
+    (passcode: string | null) => {
+      if (passcode) clearVaultWorkError(workKey);
+      setNext(passcode);
+    },
+    [workKey],
+  );
   // Unlocking encryption here: started (the step stays up through the trust choice), then done (Touch ID is offered).
   const [encryptionStep, setEncryptionStep] = useState<"idle" | "started" | "done">("idle");
   // Someone added and waiting: their account's encryption keys must exist for a custodian to share the Vault's key.
@@ -83,6 +95,15 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
     }
   };
 
+  // This form replaced the one that asked: say what's happening instead of an empty form.
+  if (opening.busy && !next) {
+    return (
+      <Card icon={<ShieldCheck size={20} />} title={info.exists && info.needsPasscode ? "Opening the Vault" : info.personal ? "Setting up your Vault" : "Setting up your team's Vault"}>
+        <p role="status">This takes a few seconds. Keep this page open.</p>
+      </Card>
+    );
+  }
+
   // Encryption on this device comes first (the Vault's keys are sealed to the account's), in this same card.
   if (encryption === "locked" || encryption === "unlocking" || encryptionStep === "started") {
     const device = vaultDevice();
@@ -103,17 +124,18 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
           onSubmit={(e) => {
             e.preventDefault();
             if (!next) return;
-            void run(async () => {
+            void runVaultWork(workKey, async () => {
               if (!local) await ensureEncryptionAccount(convex, profile.id);
               const id = info.exists ? info.id : (await create({ scope, client: vaultSessions().info() })).id;
               await vaultSessions().setUp(id, next);
+              return null;
             });
           }}
         >
-          <NewPasscode onChange={setNext} autoFocus />
-          {error ? <p role="alert" className="text-footnote text-danger">{error}</p> : null}
-          <Button type="submit" variant="primary" disabled={busy || !next}>
-            {busy ? "Setting up…" : "Set up the Vault"}
+          <NewPasscode onChange={choose} autoFocus />
+          {opening.error ? <p role="alert" className="text-footnote text-danger">{opening.error}</p> : null}
+          <Button type="submit" variant="primary" disabled={opening.busy || !next}>
+            {opening.busy ? "Setting up…" : "Set up the Vault"}
           </Button>
         </form>
       </Card>
@@ -137,16 +159,16 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
           onSubmit={(e) => {
             e.preventDefault();
             if (!next) return;
-            void run(async () => {
+            void runVaultWork(workKey, async () => {
               await ensureEncryptionAccount(convex, profile.id);
-              return await vaultSessions().finishWithPasscode(info.id, next);
+              return resultMessage(await vaultSessions().finishWithPasscode(info.id, next));
             });
           }}
         >
-          <NewPasscode onChange={setNext} autoFocus />
-          {error ? <p role="alert" className="text-footnote text-danger">{error}</p> : null}
-          <Button type="submit" variant="primary" disabled={busy || !next}>
-            {busy ? "Opening…" : "Set passcode and open"}
+          <NewPasscode onChange={choose} autoFocus />
+          {opening.error ? <p role="alert" className="text-footnote text-danger">{opening.error}</p> : null}
+          <Button type="submit" variant="primary" disabled={opening.busy || !next}>
+            {opening.busy ? "Opening…" : "Set passcode and open"}
           </Button>
         </form>
       </Card>

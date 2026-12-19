@@ -107,41 +107,46 @@ async function rewrapNoteKeys(scope: WireScope, scopeId: string, newVersion: num
   return out;
 }
 
+/** Makes the account key and trusts this device with it (setup.createAccount). */
+async function makeAccount(): Promise<void> {
+  const s = sessionImpl();
+  const b = s.bound();
+  const status = await s.refreshStatus();
+  if (status?.setUp) return;
+  const now = (b.now ?? Date.now)();
+  const { amk, keys, reg } = await newAccount(b.profileId, 1, now);
+  try {
+    const dev = await s.deviceToTrust();
+    const deviceWrap = await sealTo(dev.x25519Pub, ctx.amkDevice(b.profileId, dev.deviceId), amk);
+    await b.server.keys.createAccount({
+      x25519Pub: reg.x25519Pub,
+      ed25519Pub: reg.ed25519Pub,
+      amkCheck: reg.amkCheck,
+      statement: reg.statement,
+      device: {
+        deviceId: dev.deviceId,
+        kind: dev.kind,
+        label: s.label(dev.kind),
+        platform: s.platform(),
+        x25519Pub: wire(dev.x25519Pub),
+        ed25519Pub: wire(dev.ed25519Pub),
+        statement: await deviceStatement(keys, s, b.profileId, dev, now),
+      },
+      deviceWrap: wire(deviceWrap),
+    });
+    await s.markTrusted(dev);
+    await s.adopt(amk, 1, keys, dev);
+    await s.cacheWrap(dev, 1, deviceWrap);
+    await s.refreshStatus();
+  } finally {
+    amk.fill(0);
+  }
+}
+
 export const setup = {
   /** Sets encryption up for this account: the account master key, its keys, and this device as the first trusted one. */
-  async createAccount(): Promise<void> {
-    const s = sessionImpl();
-    const b = s.bound();
-    const status = await s.refreshStatus();
-    if (status?.setUp) return;
-    const now = (b.now ?? Date.now)();
-    const { amk, keys, reg } = await newAccount(b.profileId, 1, now);
-    try {
-      const dev = await s.deviceToTrust();
-      const deviceWrap = await sealTo(dev.x25519Pub, ctx.amkDevice(b.profileId, dev.deviceId), amk);
-      await b.server.keys.createAccount({
-        x25519Pub: reg.x25519Pub,
-        ed25519Pub: reg.ed25519Pub,
-        amkCheck: reg.amkCheck,
-        statement: reg.statement,
-        device: {
-          deviceId: dev.deviceId,
-          kind: dev.kind,
-          label: s.label(dev.kind),
-          platform: s.platform(),
-          x25519Pub: wire(dev.x25519Pub),
-          ed25519Pub: wire(dev.ed25519Pub),
-          statement: await deviceStatement(keys, s, b.profileId, dev, now),
-        },
-        deviceWrap: wire(deviceWrap),
-      });
-      await s.markTrusted(dev);
-      await s.adopt(amk, 1, keys, dev);
-      await s.cacheWrap(dev, 1, deviceWrap);
-      await s.refreshStatus();
-    } finally {
-      amk.fill(0);
-    }
+  createAccount(): Promise<void> {
+    return sessionImpl().keepWhile(makeAccount);
   },
 
   /**

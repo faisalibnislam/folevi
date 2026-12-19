@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 
 export default defineConfig({
   test: {
+    // Tests print straight to stdout instead of through vitest's worker channel. With every test passing, CI still failed
+    // now and then with "Closing rpc while "onUserConsoleLog" was pending" when a worker closed mid-log.
+    disableConsoleIntercept: true,
     projects: [
       {
         test: {

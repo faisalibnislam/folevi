@@ -211,7 +211,7 @@ export default function SecurityPage() {
         <div className={cx(container, "grid grid-cols-1 gap-(--mk-stack-gap) lg:grid-cols-2")}>
           <Section
             id="free-apps"
-            title="Free apps, none of our servers"
+            title="The free apps don’t use our servers"
             lead="With no account, the Mac, iPhone and iPad apps keep your notes in your own cloud or folder. Folevi never sees them."
             items={[<>Add a passphrase to encrypt a library on your devices</>]}
           >

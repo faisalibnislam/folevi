@@ -116,7 +116,7 @@ extension FrameDialogs {
         let title = locked ? "Stop encrypting \(folder.name)?" : "Always fully encrypt \(folder.name)?"
         let description = locked
             ? (standard ? "Its notes will be readable by Folevi again." : "Its notes stay encrypted. Features you've turned on for this space can use them again.")
-            : "Its notes are encrypted on your devices and never shared in a readable form, even with features you've turned on for this space. Foli AI, search on our servers and apps can't use them."
+            : "Its notes are encrypted on your devices and never shared in a readable form, even with features you've turned on for this space. Foli AI, search on Folevi's servers and apps can't use them."
         confirm(frame, title: title, description: description, action: locked ? "Stop encrypting" : "Encrypt", danger: locked && standard) {
             frame.perform {
                 _ = try await frame.client.command(.folderLock(id: folder.id, locked: !locked))

@@ -80,7 +80,7 @@ export const AI_POSTS: BlogPost[] = [
     keyword: "on-device ai notes app",
     title: "On-device AI for your notes on Mac, iPhone and iPad",
     description: "Foli AI can run on Apple’s on-device model in Folevi for Mac, iPhone and iPad, so your notes stay on the device. What it can do and where it stops.",
-    excerpt: "On Apple Intelligence devices, Foli AI can use Apple’s model on the device itself. No key, no credits, and the note never leaves.",
+    excerpt: "On Apple Intelligence devices, Foli AI can use Apple’s model on the device itself. It needs no key and no credits, and the note never leaves the device.",
     published: "2026-11-24",
     updated: "2026-11-24",
     author: BLOG_AUTHOR,

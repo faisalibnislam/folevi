@@ -18,7 +18,7 @@ export const HERO_SEED: SeedBlock[] = [
     type: "paragraph",
     text: [
       {
-        text: "A calm place for notes, tasks and linked pages. Your notes are files in a folder you pick, in iCloud Drive, Dropbox, Google Drive or just on your device, so they stay yours.",
+        text: "A calm place for notes, tasks and linked pages. Your notes are files in a folder you pick, in iCloud Drive, Dropbox, Google Drive or only on your device, so they stay yours.",
       },
     ],
   },

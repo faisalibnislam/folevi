@@ -17,7 +17,7 @@ export const WORK_POSTS: BlogPost[] = [
     keyword: "notion alternative import",
     title: "Switch from Notion, Evernote, Apple Notes or Obsidian",
     description: "How to move your notes into Folevi from Notion, Evernote, Apple Notes or Obsidian: what to export, what comes across, and what to check after the import.",
-    excerpt: "Folevi imports a Notion export, Evernote .enex files, an Obsidian vault and, on the Mac, your whole Apple Notes library. Here’s each one, step by step.",
+    excerpt: "Folevi imports a Notion export, Evernote .enex files, an Obsidian vault and, on the Mac, your whole Apple Notes library. The steps for each one are below.",
     published: "2026-11-29",
     updated: "2026-11-29",
     author: BLOG_AUTHOR,
@@ -90,7 +90,7 @@ export const WORK_POSTS: BlogPost[] = [
     body: () => (
       <>
         <p>
-          Any Folevi note can become a public web page. Open the note’s Share menu, turn on <strong>Public link</strong>, and copy the address: anyone with it can read the page, no account needed.
+          Any Folevi note can become a public web page. Open the note’s Share menu, turn on <strong>Public link</strong>, and copy the address: anyone with it can read the page without an account.
         </p>
         <p>Publishing needs a Folevi account and works on every plan, Free included.</p>
 
@@ -146,7 +146,7 @@ export const WORK_POSTS: BlogPost[] = [
     keyword: "personal planning database",
     title: "Databases for personal planning, from books to trips",
     description: "Use Folevi databases to plan your own life: a reading list, a trip, a budget or a job search, as a table, board, gallery or calendar, with formulas and charts.",
-    excerpt: "A Folevi database is a set of pages with properties. Here’s how to use one for a reading list, a trip and a monthly budget.",
+    excerpt: "A Folevi database is a set of pages with properties. The examples here are a reading list, a trip and a monthly budget.",
     published: "2026-11-14",
     updated: "2026-11-14",
     author: BLOG_AUTHOR,

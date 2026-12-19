@@ -74,7 +74,7 @@ export const SYNC_POSTS: BlogPost[] = [
 
         <h2 id="web">What about the web?</h2>
         <p>
-          A library in iCloud is for the Mac, iPhone and iPad apps. The web app needs a Folevi account (or your own <Link href="/server">Folevi Server</Link>), with Folevi Cloud Free at no cost. You can sign in later and upload the library if you want the web app.
+          A library in iCloud is for the Mac, iPhone and iPad apps. The web app needs a Folevi account, and Folevi Cloud Free costs nothing. You can sign in later and upload the library if you want the web app.
         </p>
         <GetTheApps />
       </>
@@ -127,7 +127,7 @@ export const SYNC_POSTS: BlogPost[] = [
 
         <h2 id="web">The web app</h2>
         <p>
-          Dropbox sync is in the Mac, iPhone and iPad apps. The web app uses Folevi Cloud or your own <Link href="/server">Folevi Server</Link>; plans are on the <Link href="/pricing">pricing page</Link>.
+          Dropbox sync is in the Mac, iPhone and iPad apps. The web app uses Folevi Cloud; plans are on the <Link href="/pricing">pricing page</Link>.
         </p>
         <GetTheApps />
       </>
@@ -137,7 +137,7 @@ export const SYNC_POSTS: BlogPost[] = [
     slug: "sync-notes-with-google-drive",
     keyword: "notes app google drive sync",
     title: "Keep your notes in Google Drive and sync them",
-    description: "Folevi for Mac, iPhone and iPad syncs notes through your Google Drive, seeing only the files it makes. No Folevi account, with optional passphrase encryption.",
+    description: "Folevi for Mac, iPhone and iPad syncs notes through your Google Drive, seeing only the files it makes. It needs no Folevi account, and passphrase encryption is optional.",
     excerpt: "Sign in to Google once and Folevi stores your library in your Drive. It only sees the files it creates.",
     published: "2026-11-21",
     updated: "2026-11-21",
@@ -178,7 +178,7 @@ export const SYNC_POSTS: BlogPost[] = [
 
         <h2 id="limits">Things to know</h2>
         <ul>
-          <li>Google Drive sync is in the Mac, iPhone and iPad apps. The web app uses a Folevi account or your own <Link href="/server">Folevi Server</Link>.</li>
+          <li>Google Drive sync is in the Mac, iPhone and iPad apps. The web app uses a Folevi account.</li>
           <li>The library uses your Google storage, so its size counts toward your Drive quota.</li>
           <li>Move library copies everything to another place, such as iCloud Drive, if you change your mind.</li>
         </ul>

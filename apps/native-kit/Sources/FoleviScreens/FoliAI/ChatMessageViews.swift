@@ -546,7 +546,7 @@ struct ResearchFoot: View {
     var body: some View {
         HStack(spacing: 8) {
             if job.status == "cancelled" {
-                Text("Research cancelled").foleviFont(.footnote).foregroundStyle(Folevi.color.inkFaint)
+                Text("Research canceled").foleviFont(.footnote).foregroundStyle(Folevi.color.inkFaint)
             } else if job.status == "done" {
                 Button { model.saveResearch(job) } label: {
                     Label(job.noteId == nil ? "Save as note" : "Open note", systemImage: job.noteId == nil ? "square.and.arrow.down" : "doc.text")

@@ -392,7 +392,7 @@ struct FolderDialogsModifier: ViewModifier {
             let standard = level == "standard"
             return ("Stop encrypting \(f.name)?", standard ? "Its notes will be readable by Folevi again." : "Its notes stay encrypted. Features you've turned on for this space can use them again.", "Stop encrypting", standard)
         }
-        return ("Always fully encrypt \(f.name)?", "Its notes are encrypted on your devices and never shared in a readable form, even with features you've turned on for this space. Foli AI, search on our servers and apps can't use them.", "Encrypt", false)
+        return ("Always fully encrypt \(f.name)?", "Its notes are encrypted on your devices and never shared in a readable form, even with features you've turned on for this space. Foli AI, search on Folevi's servers and apps can't use them.", "Encrypt", false)
     }
 }
 

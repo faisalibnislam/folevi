@@ -75,7 +75,7 @@ export default function DownloadsPage() {
       <HeaderCard crumbs={CRUMBS}>
         <Eyebrow>Downloads</Eyebrow>
         <h1 className="mk-text-h1 mt-5">Download Folevi.</h1>
-        <p className="mk-text-lead mt-5 max-w-[52ch]">The apps are free, with no account.</p>
+        <p className="mk-text-lead mt-5 max-w-[52ch]">The apps are free and need no account.</p>
       </HeaderCard>
 
       {PLATFORMS.map((p) => (

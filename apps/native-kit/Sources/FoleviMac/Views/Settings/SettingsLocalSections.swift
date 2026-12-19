@@ -749,7 +749,7 @@ struct AppearanceSettingsView: View {
         let stored = a?.appearance.rawValue ?? model.session?.appearance.rawValue ?? "system"
         let storedZoom = a?.editorZoom ?? 1
         VStack(alignment: .leading, spacing: MacSettingsLook.groupGap) {
-            SettingsCard("Theme", description: "Dark mode is designed, not inverted: document colors are softened and code stays readable.") {
+            SettingsCard("Theme", description: "Dark mode has its own colors: document colors are softened and code stays readable.") {
                 // Three pictures of the window across the card (ThemeTiles), not a small segmented control.
                 ThemeTiles(selected: theme.shown(stored)) { chooseTheme($0) }
             }
@@ -807,7 +807,7 @@ struct AppearanceSettingsView: View {
         let current = theme.shown(stored)
         let storedZoom = a?.editorZoom ?? 1
         VStack(alignment: .leading, spacing: SettingsStyle.pair("card").light.margin.bottom) {
-            SettingsCard("Theme", description: "Dark mode is designed, not inverted: document colors are softened and code stays readable.") {
+            SettingsCard("Theme", description: "Dark mode has its own colors: document colors are softened and code stays readable.") {
                 HStack(spacing: SettingsStyle.pair("theme.grid").light.gap) {
                     tile("light", "Light", .sun, current)
                     tile("dark", "Dark", .moon, current)
@@ -918,7 +918,7 @@ struct DesktopSettingsView: View {
 
     private func rows(_ s: DesktopData.Settings) -> [Row] {
         [
-            Row(id: "openAtLogin", label: "Open at login", hint: "Folevi starts quietly when you log in, so your menu bar note is always ready.", on: s.openAtLogin),
+            Row(id: "openAtLogin", label: "Open at login", hint: "Folevi starts when you log in, so your menu bar note is always ready.", on: s.openAtLogin),
             Row(id: "menuBarIcon", label: "Menu bar icon", hint: "A note from the menu bar, with New Note, Quick Add Task, Search and recent notes in its menu.", on: s.menuBarIcon),
             Row(id: "notifications", label: "Mac notifications", hint: "Comments, mentions and reminders appear as Mac notifications while Folevi isn't the app in front. The Dock icon shows how many are unread.", on: s.notifications),
         ] + (s.spotlight.map { [Row(id: "spotlight", label: "Show notes in Spotlight", hint: "Find any note by its words from Spotlight, archived ones too. Locked and encrypted notes are never added.", on: $0)] } ?? [])

@@ -665,7 +665,7 @@ private struct EonStyleInspector: View {
                         blurRow(v)
                     }
                     colorSwatchesSection(
-                        title: "Document colour",
+                        title: "Document color",
                         selectedId: v.sheet,
                         autoColor: v.autoPaper,
                         choices: v.sheets,
@@ -674,7 +674,7 @@ private struct EonStyleInspector: View {
                         updateStyle { $0.sheet = id.map { .set($0) } ?? .clear }
                     }
                     colorSwatchesSection(
-                        title: "Text colour",
+                        title: "Text color",
                         selectedId: v.text,
                         autoColor: v.autoInk,
                         choices: v.texts,
@@ -1288,7 +1288,7 @@ private struct EonFormatInspector: View {
         let name = Self.textColors.first(where: { $0.id == current })?.name ?? "Default"
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                InspectorSectionLabel("Text colour")
+                InspectorSectionLabel("Text color")
                 Text(name).font(EonFonts.small).foregroundStyle(MacLook.Colors.tertiary)
                 Spacer(minLength: 0)
             }
@@ -2282,7 +2282,7 @@ private struct EonAIWelcomeView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) {
                         AiMarkGlyph(size: 16)
-                        Text("Meet Foli AI")
+                        Text("Foli AI")
                             .font(EonFonts.display(size: 18, weight: 600))
                             .foregroundStyle(MacLook.Colors.label)
                     }

@@ -283,7 +283,7 @@ struct FoliIntroView: View {
             } else {
                 HStack(spacing: 8) {
                     FoliSpark(size: 18)
-                    Text("Meet Foli AI").font(FoleviFonts.font(.display, size: 22, weight: .semibold, relativeTo: .title2)).foregroundStyle(Folevi.color.heading)
+                    Text("Foli AI").font(FoleviFonts.font(.display, size: 22, weight: .semibold, relativeTo: .title2)).foregroundStyle(Folevi.color.heading)
                 }
                 Text(model.effectiveMode == .research
                      ? "Research searches the web and your notes, then writes a report with sources. It takes a few minutes."

@@ -88,7 +88,7 @@ export const APP_POSTS: BlogPost[] = [
     slug: "menu-bar-quick-note-on-mac",
     keyword: "mac menu bar notes app",
     title: "A quick note in the Mac menu bar, with screenshots",
-    description: "Folevi for Mac has a quick note in the menu bar: press Option-Space in any app, write, add a screenshot, and save it to Drafts or a folder. Free, no account.",
+    description: "Folevi for Mac has a quick note in the menu bar: press Option-Space in any app, write, add a screenshot, and save it to Drafts or a folder. The app is free and needs no account.",
     excerpt: "Press ⌥Space in any app, write a few lines, add a screenshot if you like, and save. The note lands in Drafts or the folder you pick.",
     published: "2026-11-30",
     updated: "2026-11-30",
@@ -204,7 +204,7 @@ export const APP_POSTS: BlogPost[] = [
 
         <h2 id="account">When an account helps</h2>
         <p>
-          A Folevi account adds things that need a server: the web app, sharing and public pages, comments with other people, team workspaces, email to Folevi and the web clipper. {TIER_NAMES.free} costs nothing and includes {gb(STORAGE_BYTES.free)} and {MONTHLY_CREDITS.free} AI credits a month. Paid plans are on the <Link href="/pricing">pricing page</Link>. You can also run your own <Link href="/server">Folevi Server</Link> instead.
+          A Folevi account adds things that need a server: the web app, sharing and public pages, comments with other people, team workspaces, email to Folevi and the web clipper. {TIER_NAMES.free} costs nothing and includes {gb(STORAGE_BYTES.free)} and {MONTHLY_CREDITS.free} AI credits a month. Paid plans are on the <Link href="/pricing">pricing page</Link>.
         </p>
 
         <h2 id="get">Download</h2>

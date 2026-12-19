@@ -893,10 +893,10 @@ public final class NotesListModel {
         switch kind.view {
         case .all: ("doc.on.doc", "Nothing here yet", "Starting a document takes one keystroke.")
         case .starred: (FoleviGlyph.name(.bookmark), "No bookmarks yet", "Bookmark a note to keep it close at hand.")
-        case .archive: ("archivebox", "Archive is empty", "Archived notes rest here, out of your lists but never lost.")
+        case .archive: ("archivebox", "Archive is empty", "Archived notes stay here, out of your lists.")
         case .trash: ("trash", "Trash is empty", "Deleted notes stay here for 30 days.")
         case .templates: ("rectangle.on.rectangle", "No templates of your own yet", (builtIns?.value?.templates.isEmpty == false) ? "Save any note as a template from its menu, or start from a built-in one above." : "Save any document as a template from its menu.")
-        case .unsorted: ("tray", "No drafts", "Everything has a folder. Nicely done.")
+        case .unsorted: ("tray", "No drafts", "Every note is in a folder.")
         case .folder:
             subfolders.isEmpty
                 ? ("folder", "This folder is empty", "Start a document here, or move one in with Move to folder.")

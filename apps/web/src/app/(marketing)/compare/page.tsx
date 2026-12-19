@@ -56,7 +56,7 @@ export default function CompareIndexPage() {
           <h1 className="mk-text-h1 mt-5 max-w-[14ch]">
             How Folevi <Mark>compares.</Mark>
           </h1>
-          <p className="mk-text-lead mt-6 max-w-[54ch]">Folevi’s Mac, iPhone and iPad apps are free and sync through your own cloud, with no account.</p>
+          <p className="mk-text-lead mt-6 max-w-[54ch]">Folevi’s Mac, iPhone and iPad apps are free, need no account and sync through your own cloud.</p>
           <SyncPlacesRow className="mt-6" />
         </HeaderCard>
         <Card as="div">

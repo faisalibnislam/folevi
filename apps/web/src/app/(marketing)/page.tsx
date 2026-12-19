@@ -17,7 +17,7 @@ export const metadata = pageMetadata({
   title: "Folevi: a free workspace for Mac, iPhone and iPad",
   absoluteTitle: true,
   description:
-    "Folevi is a free digital workspace for notes, docs and tasks on Mac, iPhone and iPad. Sync through iCloud Drive, Dropbox or Google Drive, no account needed.",
+    "Folevi is a free digital workspace for notes, docs and tasks on Mac, iPhone and iPad. Sync through iCloud Drive, Dropbox or Google Drive without an account.",
   path: "/",
 });
 

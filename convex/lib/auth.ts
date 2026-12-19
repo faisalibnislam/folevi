@@ -211,6 +211,18 @@ export async function requireProfile(ctx: Ctx, opts: { allowOverDeviceLimit?: bo
   return profile;
 }
 
+/**
+ * requireProfile for the queries the apps watch from the first page load: null in the moment after a new account
+ * signs in and before its profile exists, instead of a "profile_missing" error (FOLEVI-CONVEX-5 in Sentry). The
+ * query runs again by itself once the profile is created. Everything else requireProfile refuses still throws.
+ */
+export async function profileOnceCreated(ctx: Ctx): Promise<Doc<"profiles"> | null> {
+  const identity = await requireIdentity(ctx);
+  assertIdentityClaims(identity);
+  await requireActiveSession(ctx, identity);
+  return (await findProfile(ctx, identity)) ? await requireProfile(ctx) : null;
+}
+
 /** Like requireProfile, but returns null instead of throwing when signed out (for optional UI). */
 export async function optionalProfile(ctx: Ctx): Promise<Doc<"profiles"> | null> {
   const identity = await ctx.auth.getUserIdentity();

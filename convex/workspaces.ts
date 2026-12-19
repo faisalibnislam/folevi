@@ -6,7 +6,7 @@ import type { MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { ulid } from "@folevi/editor-schema";
-import { accessAtLeast, assertWritable, isScheduledForDeletion, membership, memberLevel, normalizeMembership, requestedRole, requireProfile, requireWorkspace, roleToAccess, type MemberAccess, type ShareRole, MAX_PAGE_DEPTH } from "./lib/auth";
+import { accessAtLeast, assertWritable, isScheduledForDeletion, membership, memberLevel, normalizeMembership, profileOnceCreated, requestedRole, requireProfile, requireWorkspace, roleToAccess, type MemberAccess, type ShareRole, MAX_PAGE_DEPTH } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { consume } from "./lib/rateLimit";
 import { randomToken, sha256Hex } from "./lib/crypto";
@@ -39,7 +39,8 @@ const EMAIL_RE = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[a-z]{2,}$/i;
 export const mine = query({
   args: {},
   handler: async (ctx) => {
-    const profile = await requireProfile(ctx);
+    const profile = await profileOnceCreated(ctx);
+    if (!profile) return [];
     const memberships = await ctx.db
       .query("workspaceMembers")
       .withIndex("by_profile", (q) => q.eq("profileId", profile._id))

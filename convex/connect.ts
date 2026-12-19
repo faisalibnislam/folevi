@@ -5,7 +5,7 @@
 import { v } from "convex/values";
 import { action, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { requireIdentity, requireProfile } from "./lib/auth";
+import { profileOnceCreated, requireIdentity } from "./lib/auth";
 import { connectUrl, isServerEdition } from "./lib/edition";
 
 const TIMEOUT_MS = 10_000;
@@ -47,10 +47,10 @@ export function linkedServerOf(raw: unknown): LinkedServer | null {
   };
 }
 
-/** The signed-in person's profile id: their identity at Connect (X-Folevi-User). */
+/** The signed-in person's profile id: their identity at Connect (X-Folevi-User). Null while a new account's profile isn't created yet. */
 export const me = internalQuery({
   args: {},
-  handler: async (ctx) => (await requireProfile(ctx))._id as string,
+  handler: async (ctx): Promise<string | null> => (await profileOnceCreated(ctx))?._id ?? null,
 });
 
 async function call(path: string, init: RequestInit, key: string, userId: string): Promise<Response | null> {
@@ -76,7 +76,8 @@ export const myServers = action({
     await requireIdentity(ctx);
     const key = serviceKey();
     if (!key) return [];
-    const userId: string = await ctx.runQuery(internal.connect.me, {});
+    const userId: string | null = await ctx.runQuery(internal.connect.me, {});
+    if (!userId) return [];
     const res = await call(`/v1/accounts/${encodeURIComponent(userId)}/servers`, { method: "GET" }, key, userId);
     if (!res || !res.ok) return [];
     const body: unknown = await res.json().catch(() => null);
@@ -101,7 +102,8 @@ export const approveLink = action({
     if (!key) return { ok: false, error: "not_available" };
     const code = args.code.trim();
     if (!/^[A-Za-z0-9_-]{4,64}$/.test(code)) return { ok: false, error: "invalid_code" };
-    const userId: string = await ctx.runQuery(internal.connect.me, {});
+    const userId: string | null = await ctx.runQuery(internal.connect.me, {});
+    if (!userId) return { ok: false, error: "failed" };
     const res = await call(`/v1/link-codes/${encodeURIComponent(code)}/approve`, { method: "POST", body: "{}" }, key, userId);
     if (!res) return { ok: false, error: "failed" };
     if (res.ok) {

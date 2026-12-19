@@ -25,7 +25,7 @@ test("the AI page and the floating chat open on Meet Foli AI: what it does, wher
   await page.goto(`${APP}/documents`);
   await page.getByRole("button", { name: "Ask Foli AI" }).click();
   const chat = page.getByRole("dialog", { name: "Foli AI" });
-  await expect(chat.getByRole("heading", { name: "Foli AI", exact: true })).toBeVisible();
+  await expect(chat.getByRole("heading", { name: "Foli AI", exact: true, level: 3 })).toBeVisible();
   await expect(chat).toContainText("Foli AI can make mistakes.");
   await page.keyboard.press("Escape");
   await context.close();

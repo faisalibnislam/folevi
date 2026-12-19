@@ -119,7 +119,7 @@ test("Standard: Settings > Privacy is the only new thing, and nothing else chang
   await expect(page.getByText("Ways to unlock")).toHaveCount(0);
   await page.getByRole("button", { name: "What each choice means" }).click();
   const meaning = page.getByRole("dialog", { name: "What each choice means" });
-  await expect(meaning.getByRole("rowheader", { name: "Search on our servers" })).toBeVisible();
+  await expect(meaning.getByRole("rowheader", { name: "Search on Folevi's servers" })).toBeVisible();
   await expect(meaning.getByText(/not even Folevi\./)).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto(`${APP}/settings/devices`);
@@ -266,7 +266,7 @@ test("Always fully encrypted: the folder menu item, its question and the lock in
   await nav.getByRole("button", { name: "Folder options for Diary" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Always fully encrypted" }).click();
   const dialog = page.getByRole("dialog", { name: "Always fully encrypt Diary?" });
-  await expect(dialog.getByText("Foli AI, search on our servers and apps can't use them.", { exact: false })).toBeVisible();
+  await expect(dialog.getByText("Foli AI, search on Folevi's servers and apps can't use them.", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Encrypt" }).click();
   await expect(page.getByText("Diary is always fully encrypted")).toBeVisible({ timeout: 30_000 });
   await expect(nav.getByRole("link", { name: "Diary Always fully encrypted" })).toBeVisible({ timeout: 30_000 });

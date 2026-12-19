@@ -25,7 +25,7 @@ describe("backend invariants", () => {
     }
   });
 
-  test("every public function authenticates (requireProfile/requirePlatformRole/optionalProfile) or is explicitly public", () => {
+  test("every public function authenticates (requireProfile/profileOnceCreated/requirePlatformRole/optionalProfile) or is explicitly public", () => {
     const allowPublic = new Set(["users.ts:me", "settings.ts:status", "settings.ts:ping", "sharing.ts:openPublicLink", "vaultShares.ts:openLink", "authEmails.ts:devMailbox", "users.ts:bootstrap", "users.ts:registerSession", "users.ts:heartbeat", "users.ts:listSessions", "users.ts:revokeOtherSessions", "themes.ts:list", "server.ts:info", "serverInvites.ts:preview", "signInOptions.ts:options", "unsplash.ts:available"]);
     for (const { p, s } of sources) {
       // The Better Auth component's functions are only reachable from Folevi's own functions, never the internet.
@@ -34,7 +34,7 @@ describe("backend invariants", () => {
       const re = /export const (\w+) = (query|mutation|action)\(\{[\s\S]*?handler: async \([^)]*\)[^{]*\{([\s\S]*?)\n {2}\},\n\}\);/g;
       for (const m of s.matchAll(re)) {
         const [, fn, , body] = m;
-        const guarded = /requireProfile|requirePlatformRole|requireServerAdmin|optionalProfile|requireIdentity|collectionFor|threadFor|commentFor|folderFor|tagFor|writableDoc|historyDocument|versionByPublicId|checkServer|taskBlock|currentProfileId|internal\.exports\.prepare|internal\.aiConfig\.assertKeyEditor/.test(body!);
+        const guarded = /requireProfile|profileOnceCreated|requirePlatformRole|requireServerAdmin|optionalProfile|requireIdentity|collectionFor|threadFor|commentFor|folderFor|tagFor|writableDoc|historyDocument|versionByPublicId|checkServer|taskBlock|currentProfileId|internal\.exports\.prepare|internal\.aiConfig\.assertKeyEditor/.test(body!);
         if (!guarded && !allowPublic.has(`${name}:${fn}`)) throw new Error(`${name}:${fn} has no authorization check`);
       }
     }

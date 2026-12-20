@@ -448,7 +448,7 @@ private struct EonFloatingNoteBar: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                    .help("Open in Main Window")
+                    .foleviTooltip("Open in Main Window")
                     .accessibilityLabel("Open in main window")
                     .transition(.opacity.combined(with: .scale(scale: 0.88)))
                 }
@@ -462,7 +462,7 @@ private struct EonFloatingNoteBar: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                .help(hint)
+                .foleviTooltip(hint)
                 .accessibilityLabel(hint)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

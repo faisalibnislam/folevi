@@ -806,7 +806,8 @@ public struct EonNoteColumnView: View {
                         .padding(.vertical, 4)
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
-                .help("Empty Trash")
+                .foleviTooltip("Empty Trash")
+                .accessibilityLabel("Empty Trash")
             } else if column.canCreateNote {
                 Button {
                     EonHaptics.tap()
@@ -818,7 +819,8 @@ public struct EonNoteColumnView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                .help("New Note in \(column.title)")
+                .foleviTooltip("New Note in \(column.title)")
+                .accessibilityLabel("New Note in \(column.title)")
             }
         }
         .padding(.horizontal, 12)
@@ -876,7 +878,7 @@ public struct EonNoteColumnView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Sort notes")
+                .foleviTooltip("Sort notes")
                 .accessibilityLabel("Sort notes")
             }
         }
@@ -1209,7 +1211,8 @@ private struct EonColumnSelectionBar: View {
                         .frame(width: 26, height: 26)
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                .help(action.title)
+                .foleviTooltip(action.title)
+                .accessibilityLabel(action.title)
             }
             Button {
                 list.selection.removeAll()
@@ -1219,7 +1222,8 @@ private struct EonColumnSelectionBar: View {
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-            .help("Clear selection")
+            .foleviTooltip("Clear selection")
+            .accessibilityLabel("Clear selection")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)

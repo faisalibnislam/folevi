@@ -739,7 +739,8 @@ private struct EonPaletteSearchHeader: View {
                         .foregroundStyle(MacLook.Colors.tertiary)
                 }
                 .buttonStyle(.plain)
-                .help("Clear search")
+                .foleviTooltip("Clear search")
+                .accessibilityLabel("Clear search")
             }
 
             Text(search.spaceName)

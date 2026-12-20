@@ -564,7 +564,8 @@ private struct EonFoldersSection: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .frame(width: 24, height: 24)
-                    .help("Sort Folders")
+                    .foleviTooltip("Sort Folders")
+                    .accessibilityLabel("Sort Folders")
 
                     if canEdit {
                         Button { EonDialogs.newFolder(model) } label: {
@@ -574,7 +575,8 @@ private struct EonFoldersSection: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: MacLook.rowRadius - 2, style: .continuous))))
-                        .help("New Folder (⌃⌘N)")
+                        .foleviTooltip("New Folder (⌃⌘N)")
+                        .accessibilityLabel("New Folder")
                     }
 
                     EonSidebarDisclosureButton(open: foldersOpen, label: "Folders") {
@@ -1393,7 +1395,8 @@ private struct EonToolsTabTrack: View {
                         .offset(x: -5, y: 1)
                 }
             }
-            .help(item.label)
+            .foleviTooltip(item.label)
+            .accessibilityLabel(item.label)
         }
         .padding(.horizontal, MacLook.sidebarInset)
         .padding(.bottom, MacLook.Space.s)
@@ -2033,7 +2036,7 @@ private struct EonSidebarSearchBar: View {
         }
         .buttonStyle(.plain)
         .onHover { inside in if hovered != inside { hovered = inside } }
-        .help("Search or Jump To (⌘K)")
+        .foleviTooltip("Search or Jump To (⌘K)")
         .accessibilityLabel("Search or jump to, Command K")
     }
 }

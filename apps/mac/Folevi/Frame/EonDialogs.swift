@@ -429,7 +429,7 @@ private struct EonDialogHeader: View {
                     .contentShape(Circle())
             }
             .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-            .help("Close (⎋)")
+            .foleviTooltip("Close (Esc)")
             .accessibilityLabel("Close")
         }
         .padding(.horizontal, 20)
@@ -597,7 +597,7 @@ private struct EonNewFolderDialogView: View {
                                 )
                             }
                             .buttonStyle(.plain)
-                            .help(swatch.name)
+                            .foleviTooltip(swatch.name)
                             .accessibilityLabel(swatch.name)
                         }
                     }
@@ -1264,7 +1264,8 @@ private struct EonEditTagDialogView: View {
                                 )
                             }
                             .buttonStyle(.plain)
-                            .help(choice.name)
+                            .foleviTooltip(choice.name)
+                            .accessibilityLabel(choice.name)
                         }
                         Spacer(minLength: 0)
                     }

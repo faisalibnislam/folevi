@@ -432,7 +432,7 @@ struct EonNoteInspectorView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                .help("Hide Inspector (⌥⌘I)")
+                .foleviTooltip("Hide Inspector (⌥⌘I)")
                 .accessibilityLabel("Hide Inspector")
             }
             .frame(height: 30)
@@ -441,7 +441,7 @@ struct EonNoteInspectorView: View {
                 WebIconView(item.icon, size: 14)
                     .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
                     .frame(maxWidth: .infinity)
-                    .help(item.title)
+                    .foleviTooltip(item.title)
                     .accessibilityLabel(item.title)
             }
         }
@@ -609,7 +609,7 @@ private struct EonAIHeaderActions: View {
                     .contentShape(Circle())
             }
             .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-            .help(chat.historyOpen ? "Back to Chat" : "Chat History")
+            .foleviTooltip(chat.historyOpen ? "Back to Chat" : "Chat History")
             .accessibilityLabel(chat.historyOpen ? "Back to chat" : "Chat history")
 
             Button {
@@ -624,7 +624,7 @@ private struct EonAIHeaderActions: View {
             .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
             .disabled(chat.isNew && !chat.historyOpen && chat.draft.isEmpty)
             .opacity((chat.isNew && !chat.historyOpen && chat.draft.isEmpty) ? 0.35 : 1)
-            .help("New Chat")
+            .foleviTooltip("New Chat")
             .accessibilityLabel("New chat")
         }
     }
@@ -1269,7 +1269,8 @@ private struct EonFormatInspector: View {
                 WebIconView(icon(for: align), size: 14)
                     .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
                     .frame(maxWidth: .infinity)
-                    .help(align.rawValue.capitalized)
+                    .foleviTooltip(align.rawValue.capitalized)
+                    .accessibilityLabel(align.rawValue.capitalized)
             }
         }
     }
@@ -1374,19 +1375,22 @@ private struct EonFormatInspector: View {
                     WebIconView(.arrowUp, size: 13).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(EonCapsuleButtonStyle())
-                .help("Move Block Up")
+                .foleviTooltip("Move Block Up")
+                .accessibilityLabel("Move Block Up")
 
                 Button { model.editor(.blockMove(dir: .down)) } label: {
                     WebIconView(.arrowDown, size: 13).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(EonCapsuleButtonStyle())
-                .help("Move Block Down")
+                .foleviTooltip("Move Block Down")
+                .accessibilityLabel("Move Block Down")
 
                 Button { model.editor(.blockDuplicate) } label: {
                     WebIconView(.copy, size: 13).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(EonCapsuleButtonStyle())
-                .help("Duplicate Block")
+                .foleviTooltip("Duplicate Block")
+                .accessibilityLabel("Duplicate Block")
             }
             Button {
                 applyFormat { $0.clear = true }
@@ -1594,7 +1598,8 @@ private struct EonInsertTileButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(tile.name ?? tile.label)
+        .foleviTooltip(tile.name ?? tile.label)
+        .accessibilityLabel(tile.name ?? tile.label)
     }
 
     @ViewBuilder
@@ -2444,7 +2449,8 @@ private struct EonAIComposer: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(chat.isWorking)
-                    .help("Add a note for Foli AI to read")
+                    .foleviTooltip("Add a note for Foli AI to read")
+                    .accessibilityHint("Add a note for Foli AI to read")
                 }
 
                 if chat.webAvailable, chat.effectiveMode == .chat {
@@ -2453,7 +2459,8 @@ private struct EonAIComposer: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(chat.isWorking)
-                    .help("Search the web")
+                    .foleviTooltip("Search the web")
+                    .accessibilityHint("Search the web")
                 }
             }
         }
@@ -2480,7 +2487,8 @@ private struct EonAIComposer: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help("Remove \(title)")
+                .foleviTooltip("Remove \(title)")
+                .accessibilityLabel("Remove \(title)")
             }
         }
         .padding(.leading, 8)
@@ -2531,7 +2539,8 @@ private struct EonAIComposer: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help("Stop (⌘.)")
+                .foleviTooltip("Stop (⌘.)")
+                .accessibilityLabel("Stop")
                 .keyboardShortcut(".", modifiers: .command)
                 .accessibilityIdentifier("foli-stop")
             } else {
@@ -2545,7 +2554,8 @@ private struct EonAIComposer: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!chat.canSend)
-                .help("Send")
+                .foleviTooltip("Send")
+                .accessibilityLabel("Send")
                 .accessibilityIdentifier("foli-send")
             }
         }
@@ -3286,7 +3296,7 @@ private struct ColorDotButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(label)
+        .foleviTooltip(label)
         .accessibilityLabel(label)
     }
 }
@@ -3363,7 +3373,7 @@ private struct FormatIconToggle: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(label)
+        .foleviTooltip(label)
         .accessibilityLabel(label)
     }
 }

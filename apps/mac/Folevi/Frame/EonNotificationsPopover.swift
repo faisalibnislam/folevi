@@ -318,7 +318,7 @@ private struct EonNotificationsContent: View {
                     .contentShape(Circle())
             }
             .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-            .help("Notification Settings")
+            .foleviTooltip("Notification Settings")
             .accessibilityLabel("Notification settings")
         }
         .padding(.horizontal, 14)

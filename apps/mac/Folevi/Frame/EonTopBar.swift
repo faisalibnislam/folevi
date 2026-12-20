@@ -129,7 +129,7 @@ private struct EonOverviewButton: View {
         .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle()), active: !on))
         .background(on ? MacLook.Colors.hover : MacLook.Colors.track, in: Circle())
         .foregroundStyle(on ? MacLook.Colors.label : MacLook.Colors.secondary)
-        .help("Show All Tabs (⌘⇧\\)")
+        .foleviTooltip("Show All Tabs (⌘⇧\\)")
         .accessibilityLabel("Show all tabs")
     }
 }
@@ -275,7 +275,7 @@ private struct EonTabStripView: View {
         .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
-        .help(label)
+        .foleviTooltip(label)
         .accessibilityLabel(label)
     }
 
@@ -511,7 +511,7 @@ private struct EonTopBarLead: View {
             }
             .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
             .foregroundStyle(MacLook.Colors.secondary)
-            .help("Sidebar & Layout")
+            .foleviTooltip("Sidebar & Layout")
             .accessibilityLabel("Sidebar and layout")
             .padding(.trailing, 8)
         }
@@ -549,7 +549,7 @@ private func eonStripIconButton(symbol: String, label: String, help: String, act
     }
     .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
     .foregroundStyle(MacLook.Colors.secondary)
-    .help(help)
+    .foleviTooltip(help)
     .accessibilityLabel(label)
 }
 
@@ -631,7 +631,8 @@ private struct EonTabCellView: View {
                         }
                         .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
                         .foregroundStyle(MacLook.Colors.secondary)
-                        .help("Floating in Its Own Window")
+                        .foleviTooltip("Floating in Its Own Window")
+                        .accessibilityLabel("Floating in Its Own Window")
                     }
                 }
                 .padding(.horizontal, width >= 132 ? closeClear : 10)
@@ -715,7 +716,8 @@ private struct EonTabCellView: View {
                 preview.leaveTab(tab.id)
             }
         }
-        .help(compact ? (tab.isHome ? "Home" : label) : label)
+        // (The other tabs show their preview under the pointer instead.)
+        .foleviTooltip(active ? (tab.isHome ? "Home" : label) : nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tab.isHome ? "Home" : label)
     }
@@ -773,7 +775,7 @@ private struct EonTabCellView: View {
         .opacity(visible ? 1 : 0)
         .onHover { if $0 { preview.hide() } }
         .allowsHitTesting(visible)
-        .help("Close Tab (⌘W)")
+        .foleviTooltip(visible ? "Close Tab (⌘W)" : nil)
         .accessibilityLabel("Close \(label)")
     }
 }
@@ -823,7 +825,7 @@ private struct EonNewNoteButton: View {
         .glassEffect(.regular.tint(tint).interactive(), in: Capsule())
         .animation(EonMotion.subtle(reduceMotion: reduceMotion), value: windowActive)
         .fixedSize()
-        .help("New Note (⌘N)")
+        .foleviTooltip("New Note (⌘N)")
         .accessibilityLabel("New note")
         .accessibilityIdentifier("strip.newNote")
     }
@@ -858,7 +860,7 @@ private struct EonSyncButton: View {
             .background(EonViewAnchor { v in if anchor !== v { anchor = v } })
         }
         .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
-        .help(headline)
+        .foleviTooltip(headline)
         .accessibilityLabel("Sync status: \(headline)")
     }
 
@@ -903,7 +905,7 @@ private struct EonBellButton: View {
             .background(EonViewAnchor { v in if anchor !== v { anchor = v } })
         }
         .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
-        .help("Notifications")
+        .foleviTooltip("Notifications")
         .accessibilityLabel(unread > 0 ? "Notifications, \(unread) unread" : "Notifications")
     }
 }

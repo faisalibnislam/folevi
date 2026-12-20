@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "1.11.95",
+      "build": 128,
+      "released": "2026-12-21T04:35:46+06:00",
+      "type": "patch",
+      "summary": "Folevi's own tooltips on Mac, and covers that redraw faster.",
+      "improved": [
+        "Every button in the Mac window now shows Folevi's own tooltip.",
+        "Built-in covers stay ready in memory, so the Mac redraws faster when it switches between light and dark.",
+        "Shorter, plainer wording across the app."
+      ],
+      "fixed": [
+        "Setting up the Vault for the first time no longer empties the form partway through."
+      ],
+      "tag": "v1.11.95"
+    },
+    {
       "version": "1.11.94",
       "build": 127,
       "released": "2026-12-15T15:07:35+06:00",

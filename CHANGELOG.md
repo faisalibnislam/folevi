@@ -4,6 +4,22 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.11.95: Small update
+
+Released 2026-12-21 04:35:46+06:00 (build 128, tag v1.11.95)
+
+Folevi's own tooltips on Mac, and covers that redraw faster.
+
+### Improved
+
+- Every button in the Mac window now shows Folevi's own tooltip.
+- Built-in covers stay ready in memory, so the Mac redraws faster when it switches between light and dark.
+- Shorter, plainer wording across the app.
+
+### Fixed
+
+- Setting up the Vault for the first time no longer empties the form partway through.
+
 ## Version 1.11.94: Small update
 
 Released 2026-12-15 15:07:35+06:00 (build 127, tag v1.11.94)

@@ -14,6 +14,29 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.11.95",
+    name: "Folevi's own tooltips on the Mac",
+    date: "2026-12-21",
+    label: "December 21, 2026",
+    intro: "Buttons in the Mac window show Folevi's tooltip, and covers redraw faster when the Mac switches between light and dark.",
+    groups: [
+      {
+        title: "Mac",
+        items: [
+          "Every button in the window shows Folevi's own tooltip, including the top bar and the tabs",
+          "Built-in covers stay ready in memory, so they don't load again each time the window redraws",
+          "Shorter, plainer wording in menus, dialogs and settings",
+        ],
+      },
+      {
+        title: "Web",
+        items: [
+          "Setting up the Vault for the first time no longer empties the form partway through",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.11.94",
     name: "A smoother Home on the Mac",
     date: "2026-12-15",

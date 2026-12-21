@@ -96,7 +96,7 @@ import { NoteFrame } from "@/components/editor/notices/ChangedElsewhere";
 import { LiveCarets } from "./LiveCarets";
 import { AwayBanner, awayMarks } from "./AwayBanner";
 import { MoveNoteDialog } from "./MoveNoteDialog";
-import { CopyToDialog, useCanCopyElsewhere } from "@/components/views/CopyToDialog";
+import { MOVE_OR_COPY_LABEL, MoveOrCopyDialog, useCanCopyElsewhere } from "@/components/views/MoveOrCopyDialog";
 import { ExportDialog } from "./ExportDialog";
 import { FindBar } from "./FindBar";
 import { useNoteActions } from "@/components/views/noteActions";
@@ -1610,7 +1610,7 @@ export function DocumentView({ documentId }: { documentId: string }) {
           onPickFolder={(folder) => void notes.moveTo([documentId], folder)}
         />
       ) : null}
-      {copyOpen && meta ? <CopyToDialog open onClose={() => setCopyOpen(false)} documentIds={[documentId]} noteTitle={summary?.title ?? ""} from={meta.isMember ? documentScope(meta.document) : null} /> : null}
+      {copyOpen && meta ? <MoveOrCopyDialog open onClose={() => setCopyOpen(false)} documentIds={[documentId]} noteTitle={summary?.title ?? ""} from={meta.isMember ? documentScope(meta.document) : null} canMove={canEditPage} follow /> : null}
       {presenting ? (
         <Suspense fallback={null}>
           <NotePresentation title={look?.title ?? localTitle ?? ""} blocks={presenting} style={style} cover={look?.cover ?? DEFAULT_COVER} coverPalette={coverPalette} onClose={() => setPresenting(null)} />
@@ -2321,7 +2321,7 @@ function useDocumentActions({
   onMove: () => void;
   /** Opens "Move to the Vault?" (absent where there's no Vault, or for people who can't manage the note). */
   onMoveToVault?: () => void;
-  /** Opens Copy to (absent when there's nowhere else to copy it). */
+  /** Opens Move or copy to workspace (absent when there's nowhere else to take it). */
   onCopyTo?: () => void;
   /** Opens the find & replace bar (absent until the editor is ready). */
   onFind?: () => void;
@@ -2387,7 +2387,7 @@ function useDocumentActions({
     ],
     moveCopy: [
       { label: "Move…", icon: <FolderInput size={14} />, disabled: !canMove, onSelect: onMove },
-      ...item(onCopyTo, { label: "Copy to…", icon: <CopyPlus size={14} />, onSelect: () => onCopyTo?.() }),
+      ...item(onCopyTo, { label: MOVE_OR_COPY_LABEL, icon: <CopyPlus size={14} />, onSelect: () => onCopyTo?.() }),
       { label: "Duplicate", icon: <Copy size={14} />, onSelect: () => void duplicate({ documentId }).then((d) => navigate(`/d/${d.id}`), (e) => toast.show(errorMessage(e), { tone: "error" })) },
       ...item(elsewhere, { label: "Move to another place…", icon: <ArrowRightLeft size={14} />, onSelect: () => openMovePlaces({ folders: [], notes: [documentId] }) }),
       ...item(onMoveToVault, { label: "Move to the Vault…", icon: <Lock size={14} />, onSelect: () => onMoveToVault?.() }),

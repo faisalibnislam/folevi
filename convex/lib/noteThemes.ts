@@ -1,6 +1,7 @@
 // Server side of note themes (lib/themes.ts has the shared rules): what a theme key means right now (the
 // built-in setup with an admin's changes on top, or an admin's own theme), and who may pick it.
 import type { Doc } from "../_generated/dataModel";
+import { DEFAULT_COVER } from "@folevi/editor-schema";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { personalEntitlements, workspaceEntitlements } from "./entitlements";
 import { fail } from "./errors";
@@ -60,4 +61,13 @@ export async function checkThemePick(ctx: Ctx, scope: Scope, key: string): Promi
     fail("forbidden", "That note theme comes with a higher plan.");
   }
   return theme;
+}
+
+/** The note theme a note copied or moved into `scope` can keep: an artwork that place's plan includes, else Plain. */
+export async function coverFor(ctx: Ctx, scope: Scope, cover: Doc<"documents">["cover"]): Promise<Doc<"documents">["cover"]> {
+  if (cover.kind !== "art" || !cover.value) return cover;
+  const theme = await effectiveTheme(ctx, cover.value);
+  if (!theme || theme.status !== "published") return DEFAULT_COVER;
+  if (theme.plan !== "free" && !planAllows(await scopePlan(ctx, scope), theme.plan)) return DEFAULT_COVER;
+  return cover;
 }

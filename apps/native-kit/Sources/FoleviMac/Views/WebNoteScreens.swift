@@ -304,7 +304,7 @@ func noteMenuEntries(_ row: NoteRow, list: NotesListModel, frame: FrameModel, re
     out.append(WebMenuEntry(.item(starred ? "Remove bookmark" : "Bookmark", icon: starred ? .bookmarkOff : .bookmark)) { run(starred ? .unstar : .star) })
     out.append(WebMenuEntry(.item("Duplicate", icon: .copy)) { run(.duplicate) })
     if !template { out.append(WebMenuEntry(.item("Move to folder…", icon: .folderInput)) { run(.move) }) }
-    if !list.copyTargets.isEmpty { out.append(WebMenuEntry(.item("Copy to…", icon: .copyPlus)) { run(.copyTo) }) }
+    if !list.copyTargets.isEmpty { out.append(WebMenuEntry(.item(PlaceItems.label, icon: .copyPlus)) { run(.copyTo) }) }
     out.append(WebMenuEntry(.item(row.archived ? "Unarchive" : "Archive", icon: row.archived ? .archiveRestore : .archive)) { run(row.archived ? .unarchive : .archive) })
     if recent { out.append(WebMenuEntry(.item("Remove from recent", icon: .eyeOff)) { Task { await list.actions.removeFromRecent([row.id]) } }) }
     if canSelect && list.selectable { out.append(WebMenuEntry(.item(selected ? "Deselect" : "Select", icon: .squareCheckBig)) { list.toggle(row.id) }) }
@@ -585,7 +585,7 @@ func bulkTitle(_ a: BulkAction) -> String {
     switch a {
     case .openTabs: "Open in new tabs"
     case .move: "Move to folder…"
-    case .copy: "Copy to…"
+    case .copy: PlaceItems.label
     case .color: "Change color…"
     case .trash: "Move to Trash"
     case .deleteForever: "Delete permanently…"
@@ -2196,7 +2196,7 @@ struct WebFoldersIndex: View {
     private func picked(_ shown: [FolderCard]) -> [FolderCard] { shown.filter { selection.contains($0.id) } }
 
     private func actions(_ shown: [FolderCard]) -> [BulkAction] {
-        ListSelection.actions(picked(shown).map { _ in SelectedItem.folder }, canEdit: home.canEdit, tabs: true)
+        ListSelection.actions(picked(shown).map { _ in SelectedItem.folder }, canEdit: home.canEdit, canCopy: !(home.session.value?.otherSpaces ?? []).isEmpty, tabs: true)
     }
 
     private func select(_ id: String, range: Bool, shown: [FolderCard]) {
@@ -2215,6 +2215,9 @@ struct WebFoldersIndex: View {
                 selection.clear()
                 Task { await home.moveFolders(ids, to: FoleviScreens.FolderTarget(id: target.id, name: target.name)) }
             }
+        case .copy:
+            let items = PlaceItems(folders: folders.map { .init(id: $0.id, name: $0.name) }, canMove: home.canEdit)
+            FrameDialogs.moveOrCopy(frame, items, spaces: home.session.value?.otherSpaces ?? []) { selection.clear() }
         case .color:
             let ids = Set(folders.map(\.id))
             FrameDialogs.folderColors(frame, (home.tree.value?.folders ?? []).filter { ids.contains($0.id) })

@@ -79,11 +79,11 @@ describe("multi-select: mixed selections offer what every item can take", () => 
   test("notes: tabs, move, copy, bookmark, tags, archive, trash", () => {
     expect(bulkActions([note(), note()], ctx)).toEqual(["openTabs", "move", "copy", "bookmark", "tags", "archive", "trash"]);
   });
-  test("folders: tabs, move, colour, delete", () => {
-    expect(bulkActions([folder, folder], ctx)).toEqual(["openTabs", "move", "color", "deleteFolders"]);
+  test("folders: tabs, move, to another workspace, colour, delete", () => {
+    expect(bulkActions([folder, folder], ctx)).toEqual(["openTabs", "move", "copy", "color", "deleteFolders"]);
   });
-  test("folders and notes together: only tabs and move", () => {
-    expect(bulkActions([folder, note()], ctx)).toEqual(["openTabs", "move"]);
+  test("folders and notes together: only tabs and moves", () => {
+    expect(bulkActions([folder, note()], ctx)).toEqual(["openTabs", "move", "copy"]);
   });
   test("bookmark and archive flip when every note already has them", () => {
     expect(bulkActions([note({ starred: true, archived: true }), note({ starred: true, archived: true })], ctx)).toEqual(["openTabs", "move", "copy", "unbookmark", "tags", "unarchive", "trash"]);

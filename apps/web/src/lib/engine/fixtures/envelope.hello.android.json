@@ -11,7 +11,7 @@
         "version": "1.1.00",
         "build": "1100",
         "protocol": 1,
-        "schemaHash": "3f67f4dc"
+        "schemaHash": "2d65a19b"
       }
     }
   ],
@@ -22,9 +22,9 @@
       "ok": true,
       "value": {
         "protocol": 1,
-        "revision": 38,
+        "revision": 39,
         "build": "dev",
-        "schemaHash": "3f67f4dc",
+        "schemaHash": "2d65a19b",
         "ready": true,
         "place": "acct:user_1",
         "features": [
@@ -259,7 +259,10 @@
           "inbox.open",
           "ai.settingsSearch",
           "home.setLayout",
-          "home.setPinnedNote"
+          "home.setPinnedNote",
+          "note.moveTo",
+          "folder.moveTo",
+          "folder.copyTo"
         ],
         "editorCommands": [
           "note.prepare",

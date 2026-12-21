@@ -27,17 +27,17 @@ async function legacySeq(ctx: QueryCtx, scope: Scope): Promise<number | null> {
   return ws ? ws.changeSeq : null;
 }
 
-/** Advances the counter; null (and nothing written) when the scope's profile or workspace is gone. */
-async function advance(ctx: MutationCtx, scope: Scope): Promise<number | null> {
+/** Advances the counter by `by`, from `atLeast` when it's behind that; null (and nothing written) when the scope's profile or workspace is gone. */
+async function advance(ctx: MutationCtx, scope: Scope, by = 1, atLeast = 0): Promise<number | null> {
   const row = await counterRow(ctx, scope);
   if (row) {
-    const seq = row.seq + 1;
+    const seq = Math.max(row.seq, atLeast) + by;
     await ctx.db.patch(row._id, { seq });
     return seq;
   }
   const legacy = await legacySeq(ctx, scope);
   if (legacy === null) return null;
-  const seq = legacy + 1;
+  const seq = Math.max(legacy, atLeast) + by;
   await ctx.db.insert("scopeCounters", { key: scopeKey(scope), seq });
   return seq;
 }
@@ -52,6 +52,16 @@ export async function nextSeq(ctx: MutationCtx, scope: Scope): Promise<number> {
   const seq = await advance(ctx, scope);
   if (seq === null) fail("not_found", scope.kind === "personal" ? "Not found." : "Workspace not found.");
   return seq;
+}
+
+/**
+ * Allocates `count` sequence numbers in a row (a note moved here keeps the order of its blocks' changes,
+ * lib/moveScope.ts), all above `after`. Returns the first; the last is `first + count - 1`.
+ */
+export async function nextSeqs(ctx: MutationCtx, scope: Scope, count: number, after = 0): Promise<number> {
+  const last = await advance(ctx, scope, count, after);
+  if (last === null) fail("not_found", scope.kind === "personal" ? "Not found." : "Workspace not found.");
+  return last - count + 1;
 }
 
 /** Advances a scope's change counter so clients re-pull; a scope already gone is left alone. */

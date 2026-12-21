@@ -594,7 +594,7 @@ marks) don't run, and the surface isn't rendered. Account mode is unchanged (eve
   menu (Settings, Help, "Contact support…" as `mailto:`, appearance) with no workspaces, plan, account or sign out.
   `personalPlanLabel` is null in local mode (the local profile's entitlements are only a shape).
 - **A note:** no sharing, presence (carets, avatars, heartbeats), comments (margin, threads, the block menu's
-  Comment, ⌘⌥M opens the Comments tab's note), "Since you were away", note notifications, Copy to, Unsplash (slash
+  Comment, ⌘⌥M opens the Comments tab's note), "Since you were away", note notifications, Move or copy to workspace, Unsplash (slash
   menu and Insert panel), or people in the @ menu (dates and pages stay).
 - **Settings:** Account, AI, Plan & billing, Security, Devices, Connected apps, Notifications, Offline & sync and
   every workspace section are left out; `/settings` (and an account section's address) opens Appearance. Import &

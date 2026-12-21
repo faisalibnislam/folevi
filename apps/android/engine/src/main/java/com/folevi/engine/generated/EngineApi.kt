@@ -20,9 +20,9 @@ object EngineContract {
     /** The envelope's major version (`v` on every message to the engine). */
     const val PROTOCOL_VERSION = 1
     /** Bumps with every added view, command, editor command, event or field. */
-    const val REVISION = 38
+    const val REVISION = 39
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "3f67f4dc"
+    const val SCHEMA_HASH = "2d65a19b"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -283,6 +283,9 @@ enum class CommandName(val value: String) {
     @SerialName("ai.settingsSearch") AI_SETTINGS_SEARCH("ai.settingsSearch"),
     @SerialName("home.setLayout") HOME_SET_LAYOUT("home.setLayout"),
     @SerialName("home.setPinnedNote") HOME_SET_PINNED_NOTE("home.setPinnedNote"),
+    @SerialName("note.moveTo") NOTE_MOVE_TO("note.moveTo"),
+    @SerialName("folder.moveTo") FOLDER_MOVE_TO("folder.moveTo"),
+    @SerialName("folder.copyTo") FOLDER_COPY_TO("folder.copyTo"),
     ;
 
     companion object {
@@ -474,6 +477,9 @@ object Commands {
     fun folderSetColor(id: String, color: String? = null): CommandSpec<FolderSetColorArgs, OkResult> = CommandSpec("folder.setColor", FolderSetColorArgs(id = id, color = color), FolderSetColorArgs.serializer(), OkResult.serializer())
     fun folderMove(id: String, parentId: String? = null, afterId: String? = null, space: SpaceRef? = null): CommandSpec<FolderMoveArgs, OkResult> = CommandSpec("folder.move", FolderMoveArgs(id = id, parentId = parentId, afterId = afterId, space = space), FolderMoveArgs.serializer(), OkResult.serializer())
     fun folderSetSidebarOrder(ids: List<String>? = null, space: SpaceRef? = null): CommandSpec<FolderSidebarOrderArgs, OkResult> = CommandSpec("folder.setSidebarOrder", FolderSidebarOrderArgs(ids = ids, space = space), FolderSidebarOrderArgs.serializer(), OkResult.serializer())
+    fun noteMoveTo(ids: List<String>, space: SpaceRef, folderId: Patch<String> = Patch.Keep): CommandSpec<NoteMoveToArgs, BulkResult> = CommandSpec("note.moveTo", NoteMoveToArgs(ids = ids, space = space, folderId = folderId), NoteMoveToArgs.serializer(), BulkResult.serializer())
+    fun folderMoveTo(id: String, space: SpaceRef, parentId: Patch<String> = Patch.Keep): CommandSpec<FolderToArgs, FolderToResult> = CommandSpec("folder.moveTo", FolderToArgs(id = id, space = space, parentId = parentId), FolderToArgs.serializer(), FolderToResult.serializer())
+    fun folderCopyTo(id: String, space: SpaceRef, parentId: Patch<String> = Patch.Keep): CommandSpec<FolderToArgs, FolderToResult> = CommandSpec("folder.copyTo", FolderToArgs(id = id, space = space, parentId = parentId), FolderToArgs.serializer(), FolderToResult.serializer())
     fun folderDelete(id: String): CommandSpec<FolderIdArgs, OkResult> = CommandSpec("folder.delete", FolderIdArgs(id = id), FolderIdArgs.serializer(), OkResult.serializer())
     fun tagUpdate(id: String, name: String? = null, color: String? = null): CommandSpec<TagUpdateArgs, OkResult> = CommandSpec("tag.update", TagUpdateArgs(id = id, name = name, color = color), TagUpdateArgs.serializer(), OkResult.serializer())
     fun tagDelete(id: String): CommandSpec<TagIdArgs, OkResult> = CommandSpec("tag.delete", TagIdArgs(id = id), TagIdArgs.serializer(), OkResult.serializer())
@@ -807,6 +813,9 @@ object EngineCatalog {
         "folder.setColor" to FolderSetColorArgs.serializer(),
         "folder.move" to FolderMoveArgs.serializer(),
         "folder.setSidebarOrder" to FolderSidebarOrderArgs.serializer(),
+        "note.moveTo" to NoteMoveToArgs.serializer(),
+        "folder.moveTo" to FolderToArgs.serializer(),
+        "folder.copyTo" to FolderToArgs.serializer(),
         "folder.delete" to FolderIdArgs.serializer(),
         "tag.update" to TagUpdateArgs.serializer(),
         "tag.delete" to TagIdArgs.serializer(),
@@ -965,6 +974,9 @@ object EngineCatalog {
         "folder.setColor" to OkResult.serializer(),
         "folder.move" to OkResult.serializer(),
         "folder.setSidebarOrder" to OkResult.serializer(),
+        "note.moveTo" to BulkResult.serializer(),
+        "folder.moveTo" to FolderToResult.serializer(),
+        "folder.copyTo" to FolderToResult.serializer(),
         "folder.delete" to OkResult.serializer(),
         "tag.update" to OkResult.serializer(),
         "tag.delete" to OkResult.serializer(),

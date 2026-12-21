@@ -1,6 +1,6 @@
 // A folder's menu, one for every place that offers it (the sidebar's rows, folder cards, the Folders page), as the
 // web's app/FolderMenu.tsx builds it: New note in folder and New folder inside…; then Rename…, Change color…,
-// Move folder…, Move to another place…, Move to top level, Ask Foli AI about this folder…, Always fully
+// Move folder…, Move to another place…, Move to top level, Move or copy to workspace…, Ask Foli AI about this folder…, Always fully
 // encrypted, Share…, Copy link and Invite people…; then Delete folder…. Its dialogs are the web's (Dialog,
 // PromptDialog, FolderColorDialog, MoveFolderDialog, LockDialog), shown by the frame (system sheets on the Mac).
 #if os(macOS) || os(iOS)
@@ -43,6 +43,9 @@ enum WebFolderMenu {
                     }
                 })
             }
+        }
+        if !context.spaces.isEmpty {
+            out.append(WebMenuEntry(.item(PlaceItems.label, icon: .copyPlus)) { FrameDialogs.moveOrCopy(frame, context.placeItems(folder), spaces: context.spaces) })
         }
         if context.aiOn {
             out.append(WebMenuEntry(.ai("Ask Foli AI about this folder…")) { frame.askAI(aboutFolder: folder.id, name: folder.name) })

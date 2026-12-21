@@ -63,7 +63,7 @@ export function MoveToFolderDialog({
 
 /**
  * The folder search and list (also the Folder side of a note's Move dialog, the Move folder dialog and the
- * Copy to dialog). Folders show as a tree; while searching each match says where it is. The last row makes a
+ * Move or copy to workspace dialog). Folders show as a tree; while searching each match says where it is. The last row makes a
  * new folder at the top level and picks it: "New folder “<search>”" while searching for a name no folder has,
  * else "New folder…", which turns the field into the new folder's name (Enter makes it).
  */

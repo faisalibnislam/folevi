@@ -771,6 +771,11 @@ private struct EonFoldersSection: View {
                     Button("Move to Another Place…") { model.host?.frameMoveOrCopy() }
                 }
             }
+            if !folderContext.spaces.isEmpty {
+                Button("Move or Copy to Workspace…") {
+                    FrameDialogs.moveOrCopy(model, folderContext.placeItems(MenuFolder(f)), spaces: folderContext.spaces)
+                }
+            }
             if folderContext.canLock {
                 Button(locked ? "Always Fully Encrypted (On)" : "Always Fully Encrypted") {
                     FrameDialogs.lockFolder(model, MenuFolder(f), locked: locked, level: folderContext.level)

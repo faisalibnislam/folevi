@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AiIcon } from "@/components/ai/AiIcon";
-import { AppWindow, ArrowRightLeft, FilePlus2, FolderInput, FolderPlus, Link2, MoreHorizontal, Palette, PencilLine, Share2, Trash2, Undo2, UserPlus } from "lucide-react";
+import { AppWindow, ArrowRightLeft, CopyPlus, FilePlus2, FolderInput, FolderPlus, Link2, MoreHorizontal, Palette, PencilLine, Share2, Trash2, Undo2, UserPlus } from "lucide-react";
 import { useCapabilities } from "@/lib/mode";
 import { useOpenedOnce } from "@/lib/hooks/useOpenedOnce";
 import { FolderShareDialog } from "./FolderShareDialog";
@@ -18,6 +18,7 @@ import { PromptDialog } from "@/components/ui/PromptDialog";
 import { useToast, errorMessage } from "@/components/ui/Toast";
 import { MoveFolderDialog } from "@/components/views/MoveToFolderDialog";
 import { useFolderActions, useMoveFolder, useOpenFolders, useFolderTree } from "@/lib/app/folders";
+import { MOVE_OR_COPY_LABEL, MoveOrCopyDialog, useCanCopyElsewhere } from "@/components/views/MoveOrCopyDialog";
 import { FolderColorDialog } from "./FolderColorDialog";
 import { useCreateDocument } from "./useCreateDocument";
 import { InviteDialog } from "./InviteDialog";
@@ -37,7 +38,7 @@ export interface MenuFolder {
 
 /**
  * The "…" menu for a folder (sidebar rows and folder cards): new note or folder in it, rename, change
- * colour, move it (into another folder or to the top level), share it with people, copy link, invite people
+ * colour, move it (into another folder or to the top level), move or copy it to another workspace, share it with people, copy link, invite people
  * to the team workspace (a modal), and delete.
  */
 export function FolderMenu({
@@ -75,6 +76,8 @@ export function FolderMenu({
   const [renaming, setRenaming] = useState(false);
   const [addingInside, setAddingInside] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [taking, setTaking] = useState(false);
+  const canTake = useCanCopyElsewhere();
   const [inviting, setInviting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const caps = useCapabilities();
@@ -114,6 +117,8 @@ export function FolderMenu({
             : []),
         ]
       : []),
+    // Reading a folder is enough to copy it (moving takes edit rights: the dialog offers what you can do).
+    ...(canTake ? [{ label: MOVE_OR_COPY_LABEL, icon: <CopyPlus size={14} />, onSelect: () => setTaking(true) }] : []),
     ...(aiOn ? [{ label: "Ask Foli AI about this folder…", icon: <AiIcon size={14} className="text-[#7c6cf0]" />, onSelect: () => openAsk(undefined, { id: folder.id, name: folder.name }) }] : []),
     ...(lockItem ? [lockItem] : []),
     // Everyone in the place sees who has access; the dialog lets its managers change it (docs/SHARING.md).
@@ -161,6 +166,7 @@ export function FolderMenu({
           }}
         />
       ) : null}
+      {taking ? <MoveOrCopyDialog open onClose={() => setTaking(false)} folders={[{ id: folder.id, name: folder.name }]} canMove={canEdit} follow={typeof window !== "undefined" && window.location.pathname === `/folders/${folder.id}`} /> : null}
       {inviting && workspace ? <InviteDialog workspace={workspace} open onClose={() => setInviting(false)} /> : null}
       {sharing ? <FolderShareDialog open onClose={() => setSharing(false)} folderId={folder.id} name={folder.name} /> : null}
       {deleteDrawn ? (

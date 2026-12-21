@@ -37,7 +37,7 @@ import { pendingByDocument, type PendingDocument } from "@/lib/hooks/usePendingD
 import { useNotesWithLocal } from "@/lib/hooks/useLocalNotes";
 import { Select } from "@/components/ui/Select";
 import { MoveToFolderDialog } from "./MoveToFolderDialog";
-import { CopyToDialog, useCanCopyElsewhere } from "./CopyToDialog";
+import { MOVE_OR_COPY_LABEL, MoveOrCopyDialog, useCanCopyElsewhere } from "./MoveOrCopyDialog";
 import { SelectedCheck, SelectionBar, SelectionMarquee } from "./SelectionBar";
 import { useCardSelection } from "./useCardSelection";
 import { useSelectionActions, type SelectionEntry } from "./useSelectionActions";
@@ -1046,6 +1046,7 @@ function useDocMenu({ doc, view, arrange, select, recent, floatable, columns }: 
   const [copyOpen, setCopyOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const canCopy = useCanCopyElsewhere();
+  const { canEdit: canEditHere } = useAppState();
   // In the phone layout there are no tabs to open a note in, and a tap already opens it (docs/IOS_POLISH_PLAN.md
   // §3 Lists): the menu leads with what you'd do to the note.
   const phone = useIphoneApp();
@@ -1074,7 +1075,7 @@ function useDocMenu({ doc, view, arrange, select, recent, floatable, columns }: 
           ...(phone && doc.kind !== "template" ? [{ label: "Move to folder…", icon: <FolderInput size={14} />, onSelect: () => setMoveOpen(true) }] : []),
           { label: "Duplicate", icon: <Copy size={14} />, onSelect: () => void duplicate({ documentId: doc.id }).then(() => toast.show("Duplicated"), (e) => toast.show(errorMessage(e), { tone: "error" })) },
           ...(!phone && doc.kind !== "template" ? [{ label: "Move to folder…", icon: <FolderInput size={14} />, onSelect: () => setMoveOpen(true) }] : []),
-          ...(canCopy ? [{ label: "Copy to…", icon: <CopyPlus size={14} />, onSelect: () => setCopyOpen(true) }] : []),
+          ...(canCopy ? [{ label: MOVE_OR_COPY_LABEL, icon: <CopyPlus size={14} />, onSelect: () => setCopyOpen(true) }] : []),
           doc.archivedAt
             ? { label: "Unarchive", icon: <ArchiveRestore size={14} />, onSelect: () => void notes.archive(ids, false) }
             : { label: "Archive", icon: <Archive size={14} />, onSelect: () => void notes.archive(ids, true) },
@@ -1093,7 +1094,7 @@ function useDocMenu({ doc, view, arrange, select, recent, floatable, columns }: 
   const dialogs = (
     <>
       {moveDrawn ? <MoveToFolderDialog open={moveOpen} onClose={() => setMoveOpen(false)} noteTitle={doc.title} currentFolderId={doc.folderId} onPick={(folder) => void notes.moveTo(ids, folder)} /> : null}
-      {copyOpen ? <CopyToDialog open onClose={() => setCopyOpen(false)} documentIds={ids} noteTitle={doc.title} /> : null}
+      {copyOpen ? <MoveOrCopyDialog open onClose={() => setCopyOpen(false)} documentIds={ids} noteTitle={doc.title} canMove={canEditHere} /> : null}
       {deleteDrawn ? <PermanentDeleteDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} documentId={doc.id} title={doc.title} /> : null}
     </>
   );

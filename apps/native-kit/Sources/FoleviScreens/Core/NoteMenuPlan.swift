@@ -45,7 +45,7 @@ public enum NoteMenuItem: Hashable, Sendable {
         case .history: "Version history…"
         case .showEditors(let on): on ? "Hide editors" : "Show editors"
         case .move: "Move…"
-        case .copyTo: "Copy to…"
+        case .copyTo: PlaceItems.label
         case .duplicate: "Duplicate"
         case .moveToVault: "Move to the Vault…"
         case .export: "Export…"

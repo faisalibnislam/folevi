@@ -348,7 +348,8 @@ export class DeviceCopy {
       const key = scopeIdKey(scope);
       if (!this.dirty.has(key)) continue;
       const st = await this.state(key);
-      if (!st.cursor) {
+      // Not listed yet: that comes below. (A listed place with nothing in it yet has no cursor either.)
+      if (!st.cursor && st.phase === "listing") {
         this.dirty.delete(key);
         continue;
       }
@@ -586,7 +587,8 @@ export class DeviceCopy {
         await blocks.put({ ...entry, blocks: mergeBlocks(entry.blocks, changes), cachedAt: now });
       }
     }
-    for (const r of page.removed) if (r.kind === "document") await drop(r.id);
+    // Gone from this scope. A note moved to another place may already be kept there, heard of from that side.
+    for (const r of page.removed) if (r.kind === "document" && (await docs.get(r.id))?.scopeKey === scopeKey) await drop(r.id);
     if (page.folders.length || page.tags.length || page.removed.some((r) => r.kind !== "document")) {
       const orgKey = `${COPY_ORG_PREFIX}${scopeKey}`;
       const org = ((await tx.objectStore("meta").get(orgKey)) as { folders: Record<string, unknown>; tags: Record<string, unknown> } | undefined) ?? { folders: {}, tags: {} };

@@ -35,7 +35,7 @@
 export const PROTOCOL_VERSION = 1 as const;
 
 /** Bumps with every added view, command, editor command, event or field. */
-export const CONTRACT_REVISION = 38;
+export const CONTRACT_REVISION = 39;
 
 /** The `WKScriptMessageHandler` name the engine posts to. */
 export const MESSAGE_HANDLER = "foleviEngine";
@@ -1269,6 +1269,35 @@ export interface NoteCopyToArgs {
   space: SpaceRef;
   /** A folder there; null or left out: Drafts. */
   folderId?: string | null;
+}
+
+/** `note.moveTo` (revision 39): moves the notes themselves; those you may not move are skipped. */
+export interface NoteMoveToArgs {
+  ids: string[];
+  /** Where the notes go: Personal or a workspace of this place, other than where they are. */
+  space: SpaceRef;
+  /** A folder there; null or left out: Drafts. */
+  folderId?: string | null;
+}
+
+/** `folder.moveTo` and `folder.copyTo` (revision 39): a folder with everything in it, to another space. */
+export interface FolderToArgs {
+  id: string;
+  space: SpaceRef;
+  /** A folder there to put it in; null or left out: the top level. */
+  parentId?: string | null;
+}
+
+export interface FolderToResult {
+  /** The folder in its new place. */
+  id: string;
+  /** Notes moved so far, or to be copied. */
+  notes: number;
+  /** Notes that stayed where they were (a move only), and the first one's reason. */
+  left: number;
+  problem: string | null;
+  /** The rest follows in the background. */
+  continuing: boolean;
 }
 
 export interface TemplateCreateArgs {
@@ -4235,6 +4264,9 @@ export interface CommandMap {
   "folder.setColor": { args: FolderSetColorArgs; result: OkResult };
   "folder.move": { args: FolderMoveArgs; result: OkResult };
   "folder.setSidebarOrder": { args: FolderSidebarOrderArgs; result: OkResult };
+  "note.moveTo": { args: NoteMoveToArgs; result: BulkResult };
+  "folder.moveTo": { args: FolderToArgs; result: FolderToResult };
+  "folder.copyTo": { args: FolderToArgs; result: FolderToResult };
   "folder.delete": { args: FolderIdArgs; result: OkResult };
   "tag.update": { args: TagUpdateArgs; result: OkResult };
   "tag.delete": { args: TagIdArgs; result: OkResult };
@@ -4595,6 +4627,9 @@ const commandNames = [
   "ai.settingsSearch",
   "home.setLayout",
   "home.setPinnedNote",
+  "note.moveTo",
+  "folder.moveTo",
+  "folder.copyTo",
 ] as const;
 const editorCommandNames = [
   "note.prepare",

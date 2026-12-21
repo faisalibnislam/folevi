@@ -27,3 +27,9 @@ export type ErrorCode =
 export function fail(code: ErrorCode, message?: string, extra?: Record<string, string | number | boolean>): never {
   throw new ConvexError({ code, message: message ?? code, ...extra });
 }
+
+/** What a refusal (`fail`) says, or null for any other error. */
+export function refusalMessage(e: unknown): string | null {
+  const message = e instanceof ConvexError ? (e.data as { message?: unknown } | undefined)?.message : undefined;
+  return typeof message === "string" ? message : null;
+}

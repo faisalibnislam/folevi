@@ -191,7 +191,7 @@ export class LocalClient /* satisfies FoleviClient */ {
 - `sharing.*`, `workspaces.*` (except `mine`), `workspaceBilling.*`, `billing.*`
 - `apiTokens.*`, `webhooks.*`, `mcp.*`, `emailNotes.*`, `comments.*`, `presence.*`, `push.*`, `proposals.*`, `changes.*`, `calendarFeeds.*`
 - `routines.*`, `aiDigest.*`, `aiResearch.*`, `aiSharing.*`, `aiSuggestions.*`, `aiAttachments.*` (later replaced by on-device speech), `search.byMeaning`, `fileText.readImage`
-- `unsplash.*`, `copies.copyTo` (there's only one place)
+- `unsplash.*`, `copies.copyTo`, `copies.copyFolder`, `moves.*` (there's only one place)
 - `users.listSessions`, `revokeSession`, `revokeOtherSessions`, `registerSession`, `heartbeat`, `bootstrap`, `deletionBlockers`, `requestAccountDeletion`, `cancelAccountDeletion`
 - `support.*` (becomes `mailto:`), `signInOptions`, `passkeyUsage`, `authEmails`
 - `notifications.*`: the bell is hidden, and reminders become OS notifications (WP14).

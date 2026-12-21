@@ -92,7 +92,7 @@ public enum BulkAction: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .openTabs: "Open in new tabs"
         case .move: "Move"
-        case .copy: "Copy to"
+        case .copy: "Move or copy"
         case .tags: "Add tag"
         case .color: "Change color"
         case .deleteFolders: "Delete folders"
@@ -223,14 +223,14 @@ public final class NotesListModel {
     public var coloring: [String]?
     /// Notes the move sheet is open for.
     public var moving: [String]?
-    /// Notes the Copy to sheet is open for.
-    public var copying: [String]?
+    /// What the Move or copy to workspace sheet is open for.
+    public var copying: PlaceItems?
     /// Notes the Add tag picker is open for, with the tags each has now (the selection's Add tag).
     public var tagging: [TagTarget]?
     /// A host that draws its own Move and Copy dialogs (the Mac's, matched to the web's): set, `moving` and
     /// `copying` go to it instead of the sheets (NotesListSheets).
     public var presentMove: (@MainActor ([String]) -> Void)?
-    public var presentCopy: (@MainActor ([String]) -> Void)?
+    public var presentCopy: (@MainActor (PlaceItems) -> Void)?
     /// The Generate with Foli AI sheet (Templates).
     public var generating: GenerateModel?
 
@@ -310,11 +310,8 @@ public final class NotesListModel {
     }
 
     public var canEdit: Bool { currentSpace?.canEdit ?? true }
-    /// Other spaces notes can be copied to ("Copy to…").
-    public var copyTargets: [SpaceInfo] {
-        guard let s = session.value else { return [] }
-        return s.spaces.filter { $0.id != s.space && $0.canEdit && !$0.locked }
-    }
+    /// Other spaces notes and folders can go to ("Move or copy to workspace…").
+    public var copyTargets: [SpaceInfo] { session.value?.otherSpaces ?? [] }
 
     /// Manual order is offered where the web offers it, and rows move by drag only in it.
     public var canArrange: Bool { sort == .manual && canEdit && [.all, .unsorted, .folder].contains(kind.view) }
@@ -567,7 +564,7 @@ public final class NotesListModel {
         case .unstar: "Remove bookmark"
         case .move: "Move to folder…"
         case .duplicate: "Duplicate"
-        case .copyTo: "Copy to…"
+        case .copyTo: PlaceItems.label
         case .archive: "Archive"
         case .unarchive: "Unarchive"
         case .select: "Select"
@@ -613,7 +610,7 @@ public final class NotesListModel {
         case .unstar: await actions.star(ids, false)
         case .move: moving = ids
         case .duplicate: await actions.duplicate(row.id)
-        case .copyTo: copying = ids
+        case .copyTo: copying = PlaceItems(notes: ids, noteTitle: row.title, canMove: canEdit)
         case .archive: await actions.archive(ids, true)
         case .unarchive: await actions.archive(ids, false, leavesList: kind.view == .archive)
         case .select:
@@ -752,7 +749,8 @@ public final class NotesListModel {
             moving = ids
             return
         case .copy:
-            copying = ids
+            let named = Dictionary(subfolders.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+            copying = PlaceItems(notes: ids, folders: folders.map { .init(id: $0, name: named[$0] ?? "Folder") }, noteTitle: loadedRows.first { $0.id == ids.first }?.title, canMove: canEdit)
             return
         case .tags:
             // (Notes picked but not loaded yet have no tags known: they're tagged as having none.)

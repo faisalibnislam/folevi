@@ -130,15 +130,57 @@ public final class NoteActions {
         }
     }
 
-    /// Copies notes to another space, into one of its folders (nil: its Drafts).
-    public func copy(_ ids: [String], to space: SpaceInfo, folder: FolderTarget = .drafts) async {
-        guard !ids.isEmpty else { return }
+    /// Moves or copies notes, and folders with everything in them, to another space: into one of its folders, or
+    /// none. Moved notes leave the screen at once. Returns the first folder's id there.
+    @discardableResult
+    public func take(_ items: PlaceItems, _ mode: PlaceMode, to space: SpaceInfo, folder: FolderTarget = .drafts) async -> String? {
+        guard items.count > 0 else { return nil }
         let place = folder.id == nil ? space.name : "\(space.name) / \(folder.name)"
-        await perform(ids, undoable: false, rollback: {}, settle: {}) {
-            try await self.client.command(.noteCopyTo(ids: ids, space: space.id, folderId: folder.id))
-        } message: { n in
-            n == 1 ? "Copied to \(place)" : "Copied \(notesText(n)) to \(place)"
-        } undo: { _ in }
+        let moving = mode == .move
+        let verb = moving ? "Moved" : "Copied"
+        var notes = 0, folders = 0, left = 0
+        var problem: String?, first: String?
+        var continuing = false
+        if moving { hide(items.notes, true) }
+        do {
+            for f in items.folders {
+                let r = moving
+                    ? try await client.command(.folderMoveTo(id: f.id, space: space.id, parentId: folder.id))
+                    : try await client.command(.folderCopyTo(id: f.id, space: space.id, parentId: folder.id))
+                first = first ?? r.id
+                left += r.left
+                problem = problem ?? r.problem
+                continuing = continuing || r.continuing
+                folders += 1
+            }
+            // The engine takes 50 notes at a time.
+            for start in stride(from: 0, to: items.notes.count, by: 50) {
+                let ids = Array(items.notes[start..<min(start + 50, items.notes.count)])
+                let r = moving
+                    ? try await client.command(.noteMoveTo(ids: ids, space: space.id, folderId: folder.id))
+                    : try await client.command(.noteCopyTo(ids: ids, space: space.id, folderId: folder.id))
+                notes += r.done.count
+                if moving { unhide(ids.filter { !r.done.contains($0) }) }
+            }
+        } catch {
+            unhide(items.notes)
+            feedback.haptic(.error)
+            let done = notes + folders
+            let message = ScreenErrors.message(error)
+            feedback.toast(ScreenToast(done > 0 ? "\(verb) \(done) of \(items.count). \(message)" : message, tone: .error))
+            return first
+        }
+        if notes + folders < items.count {
+            feedback.toast(ScreenToast("\(verb) \(notes + folders) of \(items.count) to \(place). You may not have permission for the rest.", tone: .error))
+        } else if left > 0 {
+            feedback.toast(ScreenToast("Moved to \(place). \(notesText(left)) stayed here.\(problem.map { " \($0)" } ?? "")"))
+        } else if continuing {
+            feedback.toast(ScreenToast("\(moving ? "Moving" : "Copying") to \(place). The rest follows in the background."))
+        } else {
+            feedback.toast(ScreenToast(items.count == 1 ? "\(verb) to \(place)" : "\(verb) \(items.noun) to \(place)", tone: .success))
+        }
+        if moving { scheduleSettle { self.unhide(items.notes) } }
+        return first
     }
 
     @discardableResult

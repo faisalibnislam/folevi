@@ -513,7 +513,7 @@ tests on both sides.
   Toasts rise above it.
 - **Actions** (the bar and a right-click on a selected item show the same ones; a right-click on an item outside
   the selection acts on that item alone): only those every selected item can take. Notes: Open in new tabs, Move
-  to folder, Copy to (with somewhere to copy), Bookmark or Remove bookmark, Add tag, Archive or Unarchive, Move to
+  to folder, Move or copy to workspace (with another workspace to go to), Bookmark or Remove bookmark, Add tag, Archive or Unarchive, Move to
   Trash (Trash: Restore and Delete permanently). Folders: Open in new tabs, Move to folder, Change color, Delete
   folders (their notes go to Drafts). Folders and notes together: Open in new tabs and Move to folder (no Drafts or
   top level to pick then). Move, Trash and Archive show one toast with Undo for the whole selection.

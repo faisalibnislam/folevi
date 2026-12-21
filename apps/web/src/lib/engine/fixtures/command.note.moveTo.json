@@ -1,0 +1,20 @@
+{
+  "kind": "command",
+  "name": "note.moveTo",
+  "description": "Move notes into a workspace's folder; one stayed.",
+  "args": {
+    "ids": [
+      "doc_00001",
+      "doc_00002"
+    ],
+    "space": "ws_studio",
+    "folderId": "fld_work"
+  },
+  "result": {
+    "done": [
+      "doc_00001"
+    ],
+    "skipped": 1,
+    "queued": false
+  }
+}

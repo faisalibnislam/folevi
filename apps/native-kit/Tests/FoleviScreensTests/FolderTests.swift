@@ -1,5 +1,5 @@
 // N9 and the N7 follow-ups: the folder tree's rows and "+N more", spring loading, All folders, the lock item and
-// its dialog, dragging a selection, Copy to with a folder, Generate with Foli AI, and a note's changes.
+// its dialog, dragging a selection, Move or copy to workspace, Generate with Foli AI, and a note's changes.
 import Foundation
 import Testing
 @testable import FoleviDesign
@@ -125,15 +125,62 @@ struct FolderFeatureTests {
 
     @Test func copyToSendsTheChosenFolder() async {
         let engine = FakeEngine()
+        engine.onCommand = { _, args in .object(["done": args["ids"] ?? .array([]), "skipped": .number(0), "queued": .bool(false)]) }
         let model = NotesListModel(client: engine.client(), kind: NotesListKind(.all), defaults: defaults())
         await eventually { model.total == 25 && model.session.value != nil }
         await model.run(.copyTo, on: model.loadedRows[0])
-        #expect(model.copying == [model.loadedRows[0].id])
+        #expect(model.copying?.notes == [model.loadedRows[0].id])
+        #expect(model.copying?.canMove == true)
         let ws = model.copyTargets[0]
-        await model.actions.copy(["n00000"], to: ws, folder: FolderTarget(id: "fld_x", name: "Plans"))
+        await model.actions.take(PlaceItems(notes: ["n00000"]), .copy, to: ws, folder: FolderTarget(id: "fld_x", name: "Plans"))
         let args = engine.commands(named: "note.copyTo").last
         #expect(args?["space"]?.string == ws.id)
         #expect(args?["folderId"]?.string == "fld_x")
+    }
+
+    @Test func movingTakesNotesOffTheListAndSaysWhatAFolderLeft() async {
+        let engine = FakeEngine()
+        engine.onCommand = { name, args in
+            name == "folder.moveTo"
+                ? .object(["id": .string("fld_there"), "notes": .number(3), "left": .number(2), "problem": .string("Encrypted notes can't move."), "continuing": .bool(false)])
+                : .object(["done": args["ids"] ?? .array([]), "skipped": .number(0), "queued": .bool(false)])
+        }
+        let log = FeedbackLog()
+        let model = NotesListModel(client: engine.client(), kind: NotesListKind(.all), feedback: log.feedback, defaults: defaults())
+        await eventually { model.total == 25 && model.session.value != nil }
+        let ws = model.copyTargets[0]
+        let id = model.loadedRows[0].id
+        await model.actions.take(PlaceItems(notes: [id], noteTitle: "Plan"), .move, to: ws)
+        #expect(engine.commands(named: "note.moveTo").last?["space"]?.string == ws.id)
+        #expect(model.actions.isHidden(id))
+        #expect(log.toasts.last?.message == "Moved to \(ws.name)")
+
+        let there = await model.actions.take(PlaceItems(folders: [.init(id: "fld_work", name: "Work")]), .move, to: ws)
+        #expect(there == "fld_there")
+        #expect(log.toasts.last?.message == "Moved to \(ws.name). 2 notes stayed here. Encrypted notes can't move.")
+    }
+
+    @Test func aFailedMovePutsTheNoteBack() async {
+        let engine = FakeEngine()
+        engine.onCommand = { _, args in .object(["done": .array([]), "skipped": .number(1), "queued": .bool(false)]) }
+        let log = FeedbackLog()
+        let actions = NoteActions(client: engine.client(), feedback: log.feedback)
+        let ws = Fixtures.decode(SessionValue.self, "view.session.json").otherSpaces[0]
+        await actions.take(PlaceItems(notes: ["n1"]), .move, to: ws)
+        #expect(!actions.isHidden("n1"))
+        #expect(log.toasts.last?.tone == .error)
+    }
+
+    @Test func aFoldersMenuOffersOtherWorkspaces() {
+        let session = Fixtures.decode(SessionValue.self, "view.session.json")
+        let ctx = FolderMenuContext(session: session, places: nil, links: [])
+        let work = MenuFolder(id: "fld_work", name: "Work", parentId: nil, color: nil)
+        #expect(FolderMenuItem.groups(for: work, in: ctx).flatMap { $0 }.contains(.workspace))
+        #expect(ctx.placeItems(work).title == "Move or copy “Work”")
+        let reader = FolderMenuContext(canEdit: false, inviteSpace: nil, aiOn: false, otherPlaces: false, links: [], spaces: session.otherSpaces)
+        #expect(FolderMenuItem.groups(for: work, in: reader) == [[.workspace, .copyLink]])
+        #expect(reader.placeItems(work).title == "Copy “Work”", "reading is enough to copy, not to move")
+        #expect(ListSelection.actions([.folder, SelectedItem(.note)], canEdit: true, canCopy: true).contains(.copy))
     }
 
     @Test func generateWritesThenSaves() async {

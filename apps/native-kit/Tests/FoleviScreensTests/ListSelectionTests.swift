@@ -70,7 +70,7 @@ struct ListSelectionTests {
         let note = SelectedItem(.note)
         #expect(ListSelection.actions([note, note], canEdit: true, canCopy: true, tabs: true) == [.openTabs, .move, .copy, .star, .archive, .trash])
         #expect(ListSelection.actions([.folder, .folder], canEdit: true, tabs: true) == [.openTabs, .move, .color, .deleteFolders])
-        #expect(ListSelection.actions([.folder, note], canEdit: true, canCopy: true, tabs: true) == [.openTabs, .move])
+        #expect(ListSelection.actions([.folder, note], canEdit: true, canCopy: true, tabs: true) == [.openTabs, .move, .copy])
         #expect(ListSelection.actions([SelectedItem(.note, starred: true, archived: true)], canEdit: true) == [.move, .unstar, .unarchive, .trash])
         #expect(ListSelection.actions([SelectedItem(.note, template: true), note], canEdit: true).contains(.move) == false)
         #expect(ListSelection.actions([.folder], canEdit: false, tabs: true) == [.openTabs])

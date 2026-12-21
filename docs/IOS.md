@@ -399,7 +399,7 @@ folder and Quick task; on Tasks it opens Quick task straight away.
   rows with counts; Starred, Folders (rows with note counts; a folder's screen lists its subfolders) and
   Tags (folded) sections, empty ones as a quiet grey box; Templates, Archive and Trash.
 - **Lists** (All notes, Drafts, a folder or tag, Starred, Archive, Trash, Templates; `NoteList.tsx`): a large
-  title, a search field filtering what's loaded, Select (a bar of Move, Copy to, Star, Archive and Delete takes
+  title, a search field filtering what's loaded, Select (a bar of Move, Move or copy to workspace, Star, Archive and Delete takes
   the tab bar's place), and a More menu with Cards or List and the sort. Rows swipe: right to star, left to
   archive or delete (a long swipe runs Delete). Every card and row has its long-press menu.
 - **A note**: the page fills the screen under Back, the note's place (a glass chip: its parent page, folder

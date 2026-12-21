@@ -85,7 +85,7 @@ export interface BulkContext {
   trash?: boolean;
   /** Folders can be changed here (a viewer's workspace can't). */
   canEdit: boolean;
-  /** "Copy to…" exists (another Personal or workspace to copy into). */
+  /** "Move or copy to workspace…" exists (another Personal or workspace to take them to). */
   canCopy?: boolean;
   /** There's a tab strip to open tabs in (not the phone layout). */
   tabs?: boolean;
@@ -93,8 +93,8 @@ export interface BulkContext {
 
 /**
  * The actions a selection offers, in the order the bar and menu show them: only those every selected item can
- * take. Notes: bookmark, tags, archive, trash (and copy elsewhere); folders: colour and delete; both: open in new
- * tabs and move. Bookmark becomes Remove bookmark when every note is bookmarked, Archive becomes Unarchive when
+ * take. Notes: bookmark, tags, archive and trash; folders: colour and delete; both: open in new
+ * tabs, move, and move or copy to another workspace. Bookmark becomes Remove bookmark when every note is bookmarked, Archive becomes Unarchive when
  * every note is archived.
  */
 export function bulkActions(items: readonly SelectedItem[], ctx: BulkContext): BulkAction[] {
@@ -108,7 +108,7 @@ export function bulkActions(items: readonly SelectedItem[], ctx: BulkContext): B
   if (ctx.tabs) out.push("openTabs");
   // Templates aren't filed in folders; folders move only where folders can be changed.
   if (!notes.some((n) => n.template) && (allNotes || ctx.canEdit)) out.push("move");
-  if (allNotes && ctx.canCopy) out.push("copy");
+  if (ctx.canCopy) out.push("copy");
   if (allNotes) out.push(notes.every((n) => n.starred) ? "unbookmark" : "bookmark");
   if (allNotes && ctx.canEdit) out.push("tags");
   if (allFolders && ctx.canEdit) out.push("color");

@@ -83,7 +83,7 @@ public struct SelectedItem: Sendable, Hashable {
 
 public extension ListSelection {
     /// The actions a selection offers, in the bar's order: only those every selected item can take. Notes: bookmark,
-    /// archive, trash (and copy elsewhere); folders: colour and delete; both: open in new tabs and move.
+    /// archive, trash; folders: colour and delete; both: open in new tabs, move, and move or copy to another space.
     /// `tags`: Add tag is offered (the iPhone's bar, as the web's phone bar has it; notes only, where they can be edited).
     static func actions(_ items: [SelectedItem], trash: Bool = false, canEdit: Bool, canCopy: Bool = false, tabs: Bool = false, tags: Bool = false) -> [BulkAction] {
         guard !items.isEmpty else { return [] }
@@ -95,7 +95,7 @@ public extension ListSelection {
         if tabs { out.append(.openTabs) }
         // Templates aren't filed in folders; where nothing can be changed nothing moves.
         if canEdit && !notes.contains(where: \.template) { out.append(.move) }
-        if allNotes && canCopy { out.append(.copy) }
+        if canCopy { out.append(.copy) }
         if allNotes { out.append(notes.allSatisfy(\.starred) ? .unstar : .star) }
         if tags && allNotes && canEdit { out.append(.tags) }
         if allFolders && canEdit { out.append(.color) }

@@ -48,7 +48,7 @@ struct NoteMenuPlanTests {
         let sections = NoteMenuPlan.sections(.init(meta: meta(starred: true), menu: menu(all, related: true, images: 2), reviewCards: 3, graph: true))
         #expect(words(sections) == [
             ["Remove bookmark", "Info", "Find and replace…", "Review 3 cards in this note", "Make text in images searchable"],
-            ["Connections: Related notes, Foli DNA", "History: Version history…, Show editors", "Move and copy: Move…, Copy to…, Duplicate, Move to the Vault…", "Share and export: Export…, Present, Print…, Save as template"],
+            ["Connections: Related notes, Foli DNA", "History: Version history…, Show editors", "Move and copy: Move…, Move or copy to workspace…, Duplicate, Move to the Vault…", "Share and export: Export…, Present, Print…, Save as template"],
             ["Archive", "Move to Trash"],
         ])
         #expect(NoteMenuItem.readImages(count: 2, busy: false).description == "Foli AI reads 2 images. Uses AI credits.")
@@ -83,7 +83,7 @@ struct NoteMenuPlanTests {
         let sections = NoteMenuPlan.sections(.init(meta: meta(archived: true), menu: nil, reviewCards: nil, graph: true))
         #expect(words(sections) == [
             ["Bookmark", "Info", "Find and replace…"],
-            ["Foli DNA", "Version history…", "Move and copy: Move…, Copy to…, Duplicate", "Share and export: Export…, Present, Print…"],
+            ["Foli DNA", "Version history…", "Move and copy: Move…, Move or copy to workspace…, Duplicate", "Share and export: Export…, Present, Print…"],
             ["Unarchive", "Move to Trash"],
         ])
     }

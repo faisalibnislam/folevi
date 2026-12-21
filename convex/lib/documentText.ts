@@ -9,7 +9,7 @@
 // emptied (migrations.narrowDocumentText) and dropped.
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { hasValidScope, insertScoped, scopeOfRow } from "./scope";
+import { hasValidScope, insertScoped, rescope, sameScopeRows, scopeOfRow } from "./scope";
 
 /** The note fields documentText copies (what search filters on). */
 function filters(d: Doc<"documents">) {
@@ -50,13 +50,14 @@ export async function documentTextWritten(ctx: MutationCtx, before: Doc<"documen
   }
   const sealedNow = after.sealedAt !== undefined && before?.sealedAt === undefined;
   // Most writes to a note change nothing search keeps (no read of the row then).
-  if (before && !sealedNow && same(filters(before), filters(after))) return;
+  const moved = before !== null && !sameScopeRows(before, after);
+  if (before && !sealedNow && !moved && same(filters(before), filters(after))) return;
   if (!hasValidScope(after)) return;
   const row = await documentTextOf(ctx, after._id);
   const fields = filters(after);
   // A new note's text is its title until refreshDerived derives it; a sealed note keeps none.
   if (!row) await insertScoped(ctx, "documentText", scopeOfRow(after), { documentId: after._id, searchText: after.sealedAt !== undefined ? "" : after.title, ...fields });
-  else if (!same(row, fields) || (sealedNow && row.searchText !== "")) await ctx.db.patch(row._id, { ...fields, ...(sealedNow ? { searchText: "" } : {}) });
+  else if (moved || !same(row, fields) || (sealedNow && row.searchText !== "")) await ctx.db.patch(row._id, { ...fields, ...(moved ? rescope(scopeOfRow(after)) : {}), ...(sealedNow ? { searchText: "" } : {}) });
 }
 
 /** Copies a note's text and fields into documentText (migrations.backfillDocumentText, before the switch). */

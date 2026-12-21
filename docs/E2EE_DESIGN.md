@@ -41,7 +41,7 @@ package in §12 and the sections it points to.
 | The server derives plaintext on every edit: `refreshDerived` (searchText, excerpt, preview, counts), `syncTaskProjection`, `syncLinks`, `refreshLinkLabels`, `trackMentions`, `queueIndex`, `emitWebhook`. | `convex/lib/syncEngine.ts:369-1000`, `convex/lib/documents.ts:230-251`, `convex/lib/editSettle.ts` | Each needs one "skip if sealed" check; the device computes the same data from the same shared helpers. |
 | Block content is structured (`text: InlineNode[]`, `props: any`) and validated on the server with `validateWireBlock`; the largest block payloads are about 400k characters (flowchart). | `convex/lib/validators.ts:200`, `packages/editor-schema/src/generated/schema.ts` LIMITS | Ciphertext fits a Convex document (1 MiB) as `v.bytes()`; the server validates sizes and structure only. |
 | Server conflict detection compares content (`sameContent`) as well as revisions. | `convex/lib/syncEngine.ts:430-470` | Sealed blocks carry a keyed content MAC so equal content is still detected without plaintext. |
-| Rows belong to exactly one scope (`ownerProfileId` or `workspaceId`) and never change scope. | `convex/schema.ts:44`, `convex/lib/scope.ts` | Space keys map one-to-one to scopes; no re-keying on move, because moves between scopes are copies. |
+| Rows belong to exactly one scope (`ownerProfileId` or `workspaceId`) . A note changes scope only through `convex/moves.ts`, which refuses encrypted notes, folders and places. | `convex/schema.ts:44`, `convex/lib/scope.ts` | Space keys map one-to-one to scopes; no re-keying on move, because only readable notes move. An encrypted note is copied (composed on the device). |
 | Permissions are row-based and server-enforced: `documentAccess`, `requireDocument`, `PageReader`, restricted pages, page grants inherited from ancestors. | `convex/lib/auth.ts:266-620` | Keeping the page tree visible to the server keeps all of this. A blob-store design would lose it. |
 | `files` live in Convex `_storage`; `files.finalize` reads the bytes to hash, sniff and strip metadata; quota counts `files.size` only. | `convex/files.ts:226`, `convex/lib/entitlements.ts:138-199` | Devices run the same checks before encrypting (`packages/editor-schema/src/fileBytes.ts`, already used by local mode); the server counts ciphertext bytes. |
 | The local store's FLV1 envelope, HMAC names, STREAM chunks, journal and CRDT merge exist and are tested against `fixtures/crypto-vectors.json`. | `packages/local-store/src/crypto/envelope.ts`, `encryptedFs.ts` | The new formats extend FLV1 with new mode bytes so one parser recognises all of them. |
@@ -1223,6 +1223,7 @@ Owner WP in brackets.
 | changes.undo | `e2ee_device_only`; composed |
 | synced.info / home | Blind; titles opened by the router |
 | copies.copyTo | `e2ee_device_only` when source or target is sealed; composed |
+| copies.copyFolder, moves.moveTo, moves.moveFolder | refused by the server when source or target is sealed; the message says to copy the notes instead |
 | lib/linkLabels (`ReaderLabels`, `sharedLabels`, `relabel`), `refreshLinkLabels` | Skip sealed blocks; labels are filled on the device from the replica |
 | lib/synced `withSyncedForReader`, `withSyncedShared` | Skip sealed |
 

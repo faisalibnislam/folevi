@@ -98,6 +98,15 @@ describe("R8.5 to R8.8", () => {
     expect((await code({ kind: "command", place: PLACE, name: "places.move", args: { to: "acct:nobody|personal", copy: true } }))).toBe("not_found");
   });
 
+  it("places.move.preview for everything answers without reading the notes", async () => {
+    // Reading a big library takes longer than the app waits for an answer.
+    const reads = vi.spyOn(r.client, "query");
+    const v = (await query("places.move.preview")) as PlaceMovePreview;
+    expect(v).toMatchObject({ from: "Personal", everything: true, to: { value: "acct:user_2|personal" }, fits: null });
+    expect(v.destinations).toHaveLength(3);
+    expect(reads).not.toHaveBeenCalled();
+  });
+
   it("notes.meta: current titles, missing ones marked", async () => {
     r.client.answer("documents:titles", { d1: { title: "Renamed", icon: null, inTrash: false } });
     expect(((await query("notes.meta", { ids: ["d1", "d2"] })) as NotesMetaValue).notes).toEqual([{ id: "d1", found: true, title: "Renamed", icon: null, inTrash: false }, { id: "d2", found: false, title: "", icon: null, inTrash: false }]);

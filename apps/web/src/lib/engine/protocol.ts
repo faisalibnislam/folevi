@@ -2538,6 +2538,7 @@ export interface PlaceMovePreview {
   from: string;
   destinations: PlaceMoveDestination[];
   to: PlaceMoveDestination | null;
+  /** The folders and notes picked. Both 0 with `everything`: counting a big space takes too long. */
   folders: number;
   notes: number;
   everything: boolean;

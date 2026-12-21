@@ -4,6 +4,20 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.12.95: Big update
+
+Released 2026-12-22 03:39:18+06:00 (build 129, tag v1.12.95)
+
+Move or copy notes and folders between workspaces.
+
+### Added
+
+- Move or copy to workspace: move or copy a note, a folder or several selected notes from Personal to a workspace, between workspaces, or back. A moved note keeps its links, comments, history and sub-pages.
+
+### Improved
+
+- Big folders move and copy in the background, and a notification says if some notes couldn't go.
+
 ## Version 1.11.95: Small update
 
 Released 2026-12-21 04:35:46+06:00 (build 128, tag v1.11.95)

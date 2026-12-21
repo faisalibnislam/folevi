@@ -4,10 +4,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { folderDepth, folderHeight, MAX_FOLDER_DEPTH, rankBetween, ulid } from "@folevi/editor-schema";
 import { folderLinks, scopeFolders, TOO_DEEP } from "../organization";
-import { requireRowScope, type WorkspaceLevel } from "./auth";
-import { failE2ee } from "./e2ee/state";
+import { requireRowScope, resolveScope, type WorkspaceLevel } from "./auth";
+import { failE2ee, requirePlainWriteInScope } from "./e2ee/state";
 import { lockOfFolder } from "./e2ee/sealedRows";
-import { fail } from "./errors";
+import { fail, refusalMessage } from "./errors";
 import { inScope, insertScoped, type Scope } from "./scope";
 import { nextSeq } from "./seq";
 
@@ -38,6 +38,32 @@ export async function requirePlainFolders(ctx: MutationCtx, folders: Doc<"folder
   if (folders.some((f) => f.sealedName || f.locked) || (await lockOfFolder(ctx, folders[0]!._id)) !== undefined) {
     failE2ee("e2ee_device_only", `Encrypted folders can't be ${done} to another place. Copy their notes instead.`);
   }
+}
+
+/** The place a folder is on its way to, asked again at each background step: null once they can't add there. */
+export async function stillOpen(ctx: MutationCtx, profile: Doc<"profiles">, destination: Parameters<typeof resolveScope>[2]): Promise<Scope | null> {
+  try {
+    const { scope } = await resolveScope(ctx, profile, destination, "edit");
+    await requirePlainWriteInScope(ctx, scope);
+    return scope;
+  } catch (e) {
+    if (refusalMessage(e) === null) throw e;
+    return null;
+  }
+}
+
+/** Between two steps, so a big folder stays under what a deployment may write in a second. */
+export const STEP_PAUSE_MS = 1000;
+
+/** What the person is told when `stillOpen` says no. */
+export const NO_LONGER_OPEN = "You can't add notes there any more.";
+
+/** Why a folder's twin can't take more notes: it was deleted, or made always encrypted, since the last step. */
+export async function twinProblem(ctx: MutationCtx, id: Id<"folders">): Promise<string | null> {
+  const twin = await ctx.db.get(id);
+  if (!twin || twin.deletedAt) return "The new folder was deleted.";
+  if ((await lockOfFolder(ctx, id)) !== undefined) return "The new folder is always encrypted now.";
+  return null;
 }
 
 /**

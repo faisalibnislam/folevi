@@ -4,7 +4,7 @@
 //
 // A folder's folders are made again in the new place (lib/folderTwins.ts) and its notes move there one by one,
 // a batch at a time. A note the person may not take, or that can't go (encrypted, too long, no room), stays in
-// its folder, which then stays too; folders left empty are deleted. Notes in Trash stay in the Trash they're in.
+// its folder, which then stays too; folders left empty are deleted. Notes and sub-pages in Trash stay in the Trash they're in.
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -13,9 +13,9 @@ import { folderSubtree } from "./folderSharing";
 import { assertWritable, requireDocument, requireProfile, resolveScope } from "./lib/auth";
 import { requirePlainWriteInScope } from "./lib/e2ee/state";
 import { fail } from "./lib/errors";
-import { folderIn, folderToTake, requirePlainFolders, twinFolders } from "./lib/folderTwins";
+import { folderIn, folderToTake, NO_LONGER_OPEN, requirePlainFolders, STEP_PAUSE_MS, stillOpen, twinFolders, twinProblem } from "./lib/folderTwins";
 import { internalMutation, mutation } from "./lib/functions";
-import { moveNote, planMove, type MoveCost } from "./lib/moveScope";
+import { MAX_BYTES, MAX_CALLS, moveNote, planMove, type MoveCost } from "./lib/moveScope";
 import { consume } from "./lib/rateLimit";
 import { sameScope, scopeOfRow, vScopeArg } from "./lib/scope";
 import { nextSeq } from "./lib/seq";
@@ -44,9 +44,9 @@ export const moveTo = mutation({
   },
 });
 
-/** Notes one step looks at, and what it may cost before the rest waits for the next (one note may cost more). */
+/** Notes one step looks at, and what it may have cost before it leaves the next note to the next step. */
 const STEP_NOTES = 20;
-const STEP_COST: MoveCost = { rows: 2000, bytes: 3_000_000, reads: 800 };
+const STEP_COST: MoveCost = { rows: 2000, bytes: 1_500_000, calls: 1200 };
 
 const vMoveJob = v.object({
   profileId: v.id("profiles"),
@@ -62,36 +62,56 @@ const vMoveJob = v.object({
 });
 type MoveJob = Infer<typeof vMoveJob>;
 
-/** Moves the next notes. The job as it stands after; `at` past the last folder when it's done. */
-async function moveStep(ctx: MutationCtx, start: MoveJob): Promise<MoveJob> {
+/** The notes not looked at yet: they stay where they are when a move stops early. */
+async function notesAhead(ctx: MutationCtx, job: MoveJob): Promise<number> {
+  let n = 0;
+  for (let i = job.at; i < job.folders.length; i++) {
+    const docs = await ctx.db
+      .query("documents")
+      .withIndex("by_folder", (q) => q.eq("folderId", job.folders[i]!.from).gt("_creationTime", i === job.at ? job.after : 0))
+      .take(1000);
+    n += docs.filter((d) => !d.inTrash && !d.parentDocumentId).length;
+  }
+  return n;
+}
+
+/** Moves the next notes. The job as it stands after; `at` past the last folder when it's done. `before`: database calls made already. */
+async function moveStep(ctx: MutationCtx, start: MoveJob, before = 0): Promise<MoveJob> {
   const job = { ...start };
   const profile = await ctx.db.get(job.profileId);
   if (!profile) return { ...job, at: job.folders.length };
-  const { scope } = await resolveScope(ctx, profile, job.destination, "edit");
-  await requirePlainWriteInScope(ctx, scope);
-  const spent: MoveCost = { rows: 0, bytes: 0, reads: 0 };
+  const scope = await stillOpen(ctx, profile, job.destination);
+  if (!scope) return { ...job, left: job.left + (await notesAhead(ctx, job)), problem: NO_LONGER_OPEN, at: job.folders.length };
+  const spent: MoveCost = { rows: 0, bytes: 0, calls: before };
   for (let looked = 0; job.at < job.folders.length; looked++) {
-    if (looked >= STEP_NOTES || spent.rows > STEP_COST.rows || spent.bytes > STEP_COST.bytes || spent.reads > STEP_COST.reads) return job;
+    if (looked >= STEP_NOTES || spent.rows > STEP_COST.rows || spent.bytes > STEP_COST.bytes || spent.calls > STEP_COST.calls) return job;
     const { from, to } = job.folders[job.at]!;
     const doc = await ctx.db
       .query("documents")
       .withIndex("by_folder", (q) => q.eq("folderId", from).gt("_creationTime", job.after))
       .first();
-    const twin = await ctx.db.get(to);
-    // Done with this folder (or its twin was deleted meanwhile: what's left stays where it is).
-    if (!doc || !twin || twin.deletedAt) {
+    if (!doc) {
       job.at++;
       job.after = 0;
       continue;
     }
+    const previous = job.after;
     job.after = doc._creationTime;
     // A sub-page goes where its parent goes, whatever folder its own row names.
     if (doc.inTrash || doc.parentDocumentId) continue;
+    const closed = await twinProblem(ctx, to);
+    if (closed) {
+      job.left++;
+      job.problem ??= closed;
+      continue;
+    }
     const planned = await planMove(ctx, profile, doc, scope);
     const cost = "plan" in planned ? planned.plan.cost : planned.cost;
+    // Too much on top of what this step did: the next one starts with it.
+    if ("plan" in planned && spent.calls > 0 && (spent.calls + cost.calls > MAX_CALLS || spent.bytes + cost.bytes > MAX_BYTES)) return { ...job, after: previous };
     spent.rows += cost.rows;
     spent.bytes += cost.bytes;
-    spent.reads += cost.reads + 30;
+    spent.calls += cost.calls + 20;
     if ("problem" in planned) {
       job.left++;
       job.problem ??= planned.problem;
@@ -127,7 +147,7 @@ async function endEmptyFolders(ctx: MutationCtx, job: MoveJob): Promise<void> {
 
 async function goOn(ctx: MutationCtx, job: MoveJob): Promise<boolean> {
   if (job.at < job.folders.length) {
-    await ctx.scheduler.runAfter(0, internal.moves.continueFolderMove, { job });
+    await ctx.scheduler.runAfter(STEP_PAUSE_MS, internal.moves.continueFolderMove, { job });
     return true;
   }
   await endEmptyFolders(ctx, job);
@@ -174,7 +194,7 @@ export const moveFolder = mutation({
       after: 0,
       moved: 0,
       left: 0,
-    });
+    }, subtree.length * 6);
     const more = await goOn(ctx, job);
     // None of its notes could go: nothing happened, and this is why (what was made above is undone with it).
     if (!more && job.moved === 0 && job.left > 0) fail("invalid_argument", job.problem!);

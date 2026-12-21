@@ -26,10 +26,10 @@ import { cloneBlocks, createDocument } from "./lib/create";
 import { FileCopies } from "./lib/fileCopies";
 import { coverFor } from "./lib/noteThemes";
 import { assertStorageFor } from "./lib/entitlements";
-import { folderIn, folderToTake, requirePlainFolders, twinFolders } from "./lib/folderTwins";
+import { folderIn, folderToTake, NO_LONGER_OPEN, requirePlainFolders, STEP_PAUSE_MS, stillOpen, twinFolders, twinProblem } from "./lib/folderTwins";
 import { folderSubtree } from "./folderSharing";
 import { syncLinks } from "./lib/syncEngine";
-import { fail } from "./lib/errors";
+import { fail, refusalMessage } from "./lib/errors";
 import { consume } from "./lib/rateLimit";
 import { sameScope, scopeOfRow, vScopeArg, type Scope } from "./lib/scope";
 
@@ -298,41 +298,76 @@ const vCopyJob = v.object({
   notes: v.array(v.object({ id: v.id("documents"), folderId: v.id("folders") })),
   /** Every page's copy: its id and the copy's. */
   ids: v.array(v.array(v.string())),
+  /** The new folder, for saying which one it was, and the notes that couldn't be copied after all. */
+  into: v.id("folders"),
+  left: v.number(),
+  problem: v.optional(v.string()),
 });
 type CopyJob = Infer<typeof vCopyJob>;
 
-/** Copies the next notes of a folder's copy, and leaves the rest to the next step. True when there are more. */
-async function copyStep(ctx: Ctx, job: CopyJob): Promise<boolean> {
-  const profile = await ctx.db.get(job.profileId);
-  if (!profile) return false;
-  const { scope } = await resolveScope(ctx, profile, job.destination, "edit");
-  await requirePlainWriteInScope(ctx, scope);
-  const ids = new Map(job.ids.map(([from, to]) => [from!, to!]));
-  let pagesMade = 0;
-  let blocksMade = 0;
-  let at = 0;
-  for (; at < job.notes.length && pagesMade < STEP_PAGES && blocksMade < STEP_BLOCKS; at++) {
-    const { id, folderId } = job.notes[at]!;
-    const [root, folder] = [await ctx.db.get(id), await ctx.db.get(folderId)];
-    // Trashed, encrypted or closed to them since the copy began; or the new folder was deleted meanwhile.
-    if (!root || root.inTrash || !folder || folder.deletedAt) continue;
+const vNoteCopy = v.object({ pages: v.number(), blocks: v.number(), problem: v.union(v.string(), v.null()) });
+type NoteCopy = Infer<typeof vNoteCopy>;
+
+/** Copies one note of a folder. Its own transaction inside a step, so a refusal undoes this note and no other. */
+export const copyFolderNote = internalMutation({
+  args: { profileId: v.id("profiles"), destination: vScopeArg, id: v.id("documents"), folderId: v.id("folders"), ids: v.array(v.array(v.string())) },
+  returns: vNoteCopy,
+  handler: async (ctx, args): Promise<NoteCopy> => {
+    const nothing = { pages: 0, blocks: 0, problem: null };
+    const [profile, root] = [await ctx.db.get(args.profileId), await ctx.db.get(args.id)];
+    // Trashed or closed to them since the copy began: no longer theirs to copy.
+    if (!profile || !root || root.inTrash) return nothing;
     const reader = await PageReader.forScope(ctx, profile, scopeOfRow(root));
-    if (!(await reader.canOpen(root))) continue;
+    if (!(await reader.canOpen(root))) return nothing;
+    const closed = await twinProblem(ctx, args.folderId);
+    if (closed) return { ...nothing, problem: closed };
     const pages = await pagesToCopy(ctx, reader, root, true);
-    if (pages.some((p) => p.sealedAt !== undefined)) continue;
-    await copyNote(ctx, { profile, reader, pages, scope, folderId, ids, nameAsCopy: false });
-    pagesMade += pages.length;
-    blocksMade += pages.reduce((n, p) => n + p.blockCount, 0);
+    if (pages.some((p) => p.sealedAt !== undefined)) return { ...nothing, problem: "Encrypted notes are copied one at a time." };
+    const { scope } = await resolveScope(ctx, profile, args.destination, "edit");
+    await copyNote(ctx, { profile, reader, pages, scope, folderId: args.folderId, ids: new Map(args.ids.map(([from, to]) => [from!, to!])), nameAsCopy: false });
+    return { pages: pages.length, blocks: pages.reduce((n, p) => n + p.blockCount, 0), problem: null };
+  },
+});
+
+/** Copies the next notes of a folder's copy. The job as it stands after, with the notes still to copy. */
+async function copyStep(ctx: Ctx, start: CopyJob): Promise<CopyJob> {
+  const job = { ...start };
+  const profile = await ctx.db.get(job.profileId);
+  if (!profile) return { ...job, notes: [] };
+  if (!(await stillOpen(ctx, profile, job.destination))) return { ...job, notes: [], left: job.left + job.notes.length, problem: NO_LONGER_OPEN };
+  let pages = 0;
+  let blocks = 0;
+  let at = 0;
+  for (; at < job.notes.length && at < STEP_PAGES && pages < STEP_PAGES && blocks < STEP_BLOCKS; at++) {
+    let made: NoteCopy;
+    try {
+      made = await ctx.runMutation(internal.copies.copyFolderNote, { profileId: job.profileId, destination: job.destination, ...job.notes[at]!, ids: job.ids });
+    } catch (e) {
+      const problem = refusalMessage(e);
+      if (problem === null) throw e;
+      made = { pages: 0, blocks: 0, problem };
+    }
+    pages += made.pages;
+    blocks += made.blocks;
+    if (made.problem === null) continue;
+    job.left++;
+    job.problem ??= made.problem;
   }
-  if (at >= job.notes.length) return false;
-  await ctx.scheduler.runAfter(0, internal.copies.continueFolderCopy, { job: { ...job, notes: job.notes.slice(at) } });
-  return true;
+  return { ...job, notes: job.notes.slice(at) };
 }
 
 export const continueFolderCopy = internalMutation({
   args: { job: vCopyJob },
   handler: async (ctx, args) => {
-    await copyStep(ctx, args.job);
+    const job = await copyStep(ctx, args.job);
+    if (job.notes.length) {
+      await ctx.scheduler.runAfter(STEP_PAUSE_MS, internal.copies.continueFolderCopy, { job });
+    } else if (job.left) {
+      // They've moved on by now: say what's missing.
+      const into = await ctx.db.get(job.into);
+      const title = `${job.left.toLocaleString("en-US")} ${job.left === 1 ? "note wasn't" : "notes weren't"} copied to “${into?.name ?? "the folder"}”`;
+      await ctx.db.insert("notifications", { profileId: job.profileId, kind: "system", title, body: job.problem, createdAt: Date.now() });
+    }
     return null;
   },
 });
@@ -381,13 +416,20 @@ export const copyFolder = mutation({
       if (problem) fail("quota_exceeded", problem);
     }
     const twins = await twinFolders(ctx, profile, subtree, scope, args.parentFolderId ?? null, sameScope(from, scope) ? `${folder.name} (copy)` : folder.name);
-    const more = await copyStep(ctx, {
+    const into = twins.get(folder._id)!;
+    const job = await copyStep(ctx, {
       profileId: profile._id,
       destination: args.destination,
       notes: roots.map((r) => ({ id: r.doc._id, folderId: twins.get(r.folder)! })),
       ids,
+      into,
+      left: 0,
     });
-    const made = (await ctx.db.get(twins.get(folder._id)!))!;
+    // All of it was looked at just now, so nothing should be left out yet: if something is, nothing was copied.
+    if (job.left) fail("invalid_argument", job.problem!);
+    const more = job.notes.length > 0;
+    if (more) await ctx.scheduler.runAfter(STEP_PAUSE_MS, internal.copies.continueFolderCopy, { job });
+    const made = (await ctx.db.get(into))!;
     return { id: made.publicId, name: made.name, place: workspace ? workspace.name : "Personal", notes: roots.length, more };
   },
 });

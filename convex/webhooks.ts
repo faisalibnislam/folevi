@@ -239,6 +239,8 @@ export const fanout = internalMutation({
     await ctx.db.delete(event._id);
     const doc = event.documentId ? await ctx.db.get(event.documentId) : null;
     if (!doc) return 0;
+    // The note moved to another place since (convex/moves.ts): those listening in the old one hear no more of it.
+    if (placeKey(scopeOfRow(doc)) !== event.place) return 0;
     const data = await eventData(ctx, event, doc);
     if (!data) return 0;
     const scope = scopeOfRow(doc);

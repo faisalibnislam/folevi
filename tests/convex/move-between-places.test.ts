@@ -1,10 +1,10 @@
 // Move to another place (convex/moves.ts) and copy a folder (convex/copies.ts copyFolder): notes and folders
 // between your Personal and workspaces.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "../../convex/_generated/api";
+import { api, internal } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { SCHEMA_VERSION } from "@folevi/editor-schema";
-import { SCOPED_TABLES } from "../../convex/lib/scope";
+import { SCOPED_TABLES, scopeKey } from "../../convex/lib/scope";
 import { join, person, PERSONAL, setup, teamWorkspace, ulid, verifyAccountModel, type ScopeArg, type T } from "./helpers";
 import { encryptScope } from "./e2ee-ai-helpers";
 
@@ -474,4 +474,198 @@ describe("moving synced and encrypted notes", () => {
     expect((await docRow(t, id)).workspaceId).toBeDefined();
     expect((await foldersIn(p, PERSONAL)).map((f) => f.name)).not.toContain("Client");
   });
+});
+
+/** Moves the note rows' own folder state on, as a device would between two background steps. */
+const patchFolder = async (t: T, publicId: string, fields: Partial<Doc<"folders">>) => {
+  const row = await folderRow(t, publicId);
+  await t.run(async (ctx) => await ctx.db.patch(row._id, fields));
+};
+const notices = async (t: T, p: Person) => await t.run(async (ctx) => (await ctx.db.query("notifications").collect()).filter((n) => n.profileId === p.profileId && n.kind === "system"));
+async function filledFolder(a: Person, count: number) {
+  const top = await folder(a, PERSONAL, "Archive");
+  for (let i = 0; i < count; i++) await newDoc(a, `N${i}`, PERSONAL, { folderId: top });
+  return top;
+}
+
+describe("what must not follow a moved note", () => {
+  test("a sub-page in Trash stays in the Trash it's in, and the team can't see it", async () => {
+    const t = setup();
+    const a = await person(t, "stay-trash@example.com");
+    const b = await person(t, "stay-trash-b@example.com");
+    const { workspaceId, scope } = await teamWorkspace(a, "Acme");
+    await join(t, a, b, "stay-trash-b@example.com", workspaceId, "editor");
+    const root = await newDoc(a, "Plan");
+    const kept = await newDoc(a, "Details", PERSONAL, { parentDocumentId: root });
+    const secret = await newDoc(a, "Secret draft", PERSONAL, { parentDocumentId: root });
+    const under = await newDoc(a, "Under it", PERSONAL, { parentDocumentId: secret });
+    await a.as.mutation(api.documents.moveToTrash, { documentId: secret });
+    const r = await a.as.mutation(api.moves.moveTo, { documentId: root, destination: scope });
+    expect(r.pages).toBe(2);
+    expect((await docRow(t, kept)).workspaceId).toBeDefined();
+    for (const id of [secret, under]) {
+      expect((await docRow(t, id)).ownerProfileId).toBe(a.profileId);
+      expect(await b.as.query(api.documents.get, { documentId: id })).toBeNull();
+    }
+    // It can still be restored where it was.
+    await a.as.mutation(api.documents.restoreFromTrash, { documentId: secret });
+    expect(await docRow(t, secret)).toMatchObject({ inTrash: false });
+    expect((await docRow(t, secret)).parentDocumentId).toBeUndefined();
+    expect((await docRow(t, under)).parentDocumentId).toBe((await docRow(t, secret))._id);
+    expect(await titlesIn(a, PERSONAL)).toContain("Secret draft");
+  });
+
+  test("a trashed page left behind by a restricted note is still restricted", async () => {
+    const t = setup();
+    const a = await person(t, "stay-restricted@example.com");
+    const b = await person(t, "stay-restricted-b@example.com");
+    const { workspaceId, scope } = await teamWorkspace(a, "Acme");
+    await join(t, a, b, "stay-restricted-b@example.com", workspaceId, "editor");
+    const root = await newDoc(a, "Salaries", scope);
+    const child = await newDoc(a, "Old salaries", scope, { parentDocumentId: root });
+    await a.as.mutation(api.sharing.setAccessMode, { documentId: root, mode: "restricted" });
+    await a.as.mutation(api.documents.moveToTrash, { documentId: child });
+    await a.as.mutation(api.moves.moveTo, { documentId: root, destination: PERSONAL });
+    expect((await docRow(t, child)).workspaceId).toBeDefined();
+    expect(await b.as.query(api.documents.get, { documentId: child })).toBeNull();
+    expect(await a.as.query(api.documents.get, { documentId: child })).not.toBeNull();
+  });
+
+  test("whoever moves a note still opens its restricted sub-pages", async () => {
+    const t = setup();
+    const owner = await person(t, "sub-owner@example.com");
+    const admin = await person(t, "sub-admin@example.com");
+    const maker = await person(t, "sub-maker@example.com");
+    const one = await teamWorkspace(owner, "One");
+    const two = await teamWorkspace(owner, "Two");
+    await join(t, owner, admin, "sub-admin@example.com", one.workspaceId, "admin");
+    await join(t, owner, maker, "sub-maker@example.com", one.workspaceId, "editor");
+    await join(t, owner, admin, "sub-admin@example.com", two.workspaceId, "editor");
+    const root = await newDoc(admin, "Hiring", one.scope);
+    const child = await newDoc(maker, "Offers", one.scope, { parentDocumentId: root });
+    const other = await newDoc(admin, "Open page", one.scope, { parentDocumentId: root });
+    await owner.as.mutation(api.sharing.setAccessMode, { documentId: child, mode: "restricted" });
+    expect(await admin.as.query(api.documents.get, { documentId: child })).not.toBeNull();
+    await admin.as.mutation(api.moves.moveTo, { documentId: root, destination: two.scope });
+    expect(await admin.as.query(api.documents.get, { documentId: child })).not.toBeNull();
+    // Only the page that needs it gets a grant.
+    const grants = await t.run(async (ctx) => await ctx.db.query("documentPermissions").collect());
+    expect(grants.map((g) => g.documentId)).toEqual([(await docRow(t, child))._id]);
+    expect((await docRow(t, other)).workspaceId).toBe((await workspaceRow(t, two.workspaceId))._id);
+  });
+
+  test("what encryption left on the note goes; other people's sealed study schedules stay for their devices", async () => {
+    const t = setup();
+    const a = await person(t, "leftover@example.com");
+    const { scope } = await teamWorkspace(a, "Acme");
+    const id = await newDoc(a, "Once encrypted");
+    const doc = await docRow(t, id);
+    const place = { ownerProfileId: a.profileId as Id<"profiles"> };
+    await t.run(async (ctx) => {
+      // Encryption was on here once: turned off, the place keeps its row.
+      await ctx.db.insert("e2eeSpaces", { ...place, scopeKey: scopeKey({ kind: "personal", profileId: place.ownerProfileId }), level: "standard", state: "off", switches: { foliAi: "off", backgroundAi: false, searchEverywhere: false, apps: false, emailToNote: false, webClipper: false, notificationPreviews: false }, currentKeyVersion: 1, lockedCount: 0, changedBy: place.ownerProfileId, changedAt: 1, seq: 1 });
+      await ctx.db.insert("e2eeMirrors", { ...place, purpose: "search", documentId: doc._id, title: "Once encrypted", text: "readable", contentHash: "h", updatedAt: 1 });
+      const sealed = { ...place, documentId: doc._id, profileId: a.profileId as Id<"profiles">, keyVersion: 1, sealed: new ArrayBuffer(4), size: 4, rev: 1, updatedBy: a.profileId as Id<"profiles">, updatedAt: 1, seq: 1 };
+      await ctx.db.insert("e2eeRecords", { ...sealed, kind: "studyReview", recordId: "s" });
+      await ctx.db.insert("e2eeRecords", { ...sealed, kind: "fileText", recordId: "f" });
+    });
+    await a.as.mutation(api.moves.moveTo, { documentId: id, destination: scope });
+    const left = await t.run(async (ctx) => ({ mirrors: await ctx.db.query("e2eeMirrors").collect(), records: await ctx.db.query("e2eeRecords").collect() }));
+    expect(left.mirrors).toEqual([]);
+    expect(left.records.map((r) => r.kind)).toEqual(["studyReview"]);
+  });
+
+  test("a webhook event queued in the old place isn't sent with the new place's details", async () => {
+    const t = setup();
+    const a = await person(t, "hook-move@example.com");
+    const { scope } = await teamWorkspace(a, "Acme");
+    const id = await newDoc(a, "Note");
+    const doc = await docRow(t, id);
+    const eventId = await t.run(async (ctx) => {
+      const webhookId = await ctx.db.insert("webhooks", { profileId: a.profileId as Id<"profiles">, url: "https://example.com/hook", secretSealed: "s", events: ["note.updated"], personal: true, workspaceIds: [], enabled: true, failedInARow: 0, createdAt: 1 });
+      await ctx.db.insert("webhookPlaces", { webhookId, profileId: a.profileId as Id<"profiles">, place: `p:${a.profileId}`, events: ["note.updated"] });
+      return await ctx.db.insert("webhookEvents", { place: `p:${a.profileId}`, type: "note.updated", documentId: doc._id, createdAt: 1 });
+    });
+    await a.as.mutation(api.moves.moveTo, { documentId: id, destination: scope });
+    await t.mutation(internal.webhooks.fanout, { eventId });
+    expect(await t.run(async (ctx) => await ctx.db.query("webhookDeliveries").collect())).toEqual([]);
+  });
+});
+
+describe("a folder on its way when something changes", () => {
+  test("the right to add there ends midway: the rest stays and the person is told, moving or copying", async () => {
+    vi.useFakeTimers();
+    for (const how of ["move", "copy"] as const) {
+      const t = setup();
+      const o = await person(t, `mid-owner-${how}@example.com`);
+      const a = await person(t, `mid-${how}@example.com`);
+      const { workspaceId, scope } = await teamWorkspace(o, "Acme");
+      await join(t, o, a, `mid-${how}@example.com`, workspaceId, "editor");
+      const top = await filledFolder(a, 45);
+      const args = { folderId: top, destination: scope };
+      const r = how === "move" ? await a.as.mutation(api.moves.moveFolder, args) : await a.as.mutation(api.copies.copyFolder, args);
+      expect(r.more).toBe(true);
+      const there = (await titlesInFolder(o, scope, r.id)).length;
+      await t.run(async (ctx) => {
+        for (const m of await ctx.db.query("workspaceMembers").collect()) if (m.profileId === a.profileId) await ctx.db.delete(m._id);
+      });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await titlesInFolder(o, scope, r.id)).toHaveLength(there);
+      expect(await titlesInFolder(a, PERSONAL, top)).toHaveLength(how === "move" ? 45 - there : 45);
+      const told = await notices(t, a);
+      expect(told.map((n) => n.title)).toEqual([expect.stringContaining(`${45 - there} notes`)]);
+      expect(told[0]!.body).toMatch(/can't add/i);
+    }
+  });
+
+  test("the new folder is deleted or locked midway: nothing more goes in", async () => {
+    vi.useFakeTimers();
+    for (const [how, change] of [["move", { deletedAt: 1 }], ["move", { locked: true }], ["copy", { locked: true }]] as const) {
+      const t = setup();
+      const a = await person(t, "mid-folder@example.com");
+      const { scope } = await teamWorkspace(a, "Acme");
+      const top = await filledFolder(a, 45);
+      const args = { folderId: top, destination: scope };
+      const r = how === "move" ? await a.as.mutation(api.moves.moveFolder, args) : await a.as.mutation(api.copies.copyFolder, args);
+      const to = await folderRow(t, r.id);
+      const inIt = async () => await t.run(async (ctx) => (await ctx.db.query("documents").withIndex("by_folder", (q) => q.eq("folderId", to._id)).collect()).length);
+      const there = await inIt();
+      await patchFolder(t, r.id, change);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await inIt()).toBe(there);
+      expect((await folderRow(t, top)).deletedAt).toBeUndefined();
+      expect((await notices(t, a)).map((n) => n.title)).toEqual([expect.stringContaining(`${45 - there} notes`)]);
+    }
+  });
+
+  test("a note that grew too long to copy is left out, and the notes after it are still copied", async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    const a = await person(t, "mid-long@example.com");
+    const { scope } = await teamWorkspace(a, "Acme");
+    const top = await filledFolder(a, 45);
+    const r = await a.as.mutation(api.copies.copyFolder, { folderId: top, destination: scope });
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.query("documents").collect()).find((d) => d.title === "N30" && d.ownerProfileId)!;
+      for (let i = 0; i < 101; i++) {
+        const { _id, _creationTime, ...row } = doc;
+        await ctx.db.insert("documents", { ...row, publicId: ulid(), title: `Sub ${i}`, parentDocumentId: doc._id, folderId: undefined });
+      }
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const titles = await titlesInFolder(a, scope, r.id);
+    expect(titles).toHaveLength(44);
+    expect(titles).not.toContain("N30");
+    expect((await notices(t, a)).map((n) => n.title)).toEqual([expect.stringMatching(/^1 note /)]);
+  });
+});
+
+test("a note with more sub-pages than one move can take is refused, and nothing changes", async () => {
+  const t = setup();
+  const a = await person(t, "move-many@example.com");
+  const { scope } = await teamWorkspace(a, "Acme");
+  const root = await newDoc(a, "Wiki");
+  for (let i = 0; i < 80; i++) await newDoc(a, `Page ${i}`, PERSONAL, { parentDocumentId: root });
+  await expect(a.as.mutation(api.moves.moveTo, { documentId: root, destination: scope })).rejects.toThrow(/up to 80 pages/);
+  expect((await docRow(t, root)).ownerProfileId).toBe(a.profileId);
 });

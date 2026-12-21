@@ -14,6 +14,23 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.12.95",
+    name: "Move and copy between workspaces",
+    date: "2026-12-22",
+    label: "December 22, 2026",
+    intro: "Notes and folders can move or be copied between Personal and your workspaces, on the web, the Mac, iPhone and iPad.",
+    groups: [
+      {
+        title: "Everywhere",
+        items: [
+          "Move or copy to workspace, in the menu of a note, a folder or a selection of notes",
+          "A moved note keeps its links, comments, version history and sub-pages. Sharing ends when it moves",
+          "Big folders finish in the background, and a notification says if some notes couldn't go",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.11.95",
     name: "Folevi's own tooltips on the Mac",
     date: "2026-12-21",

@@ -2,8 +2,6 @@
 // a conversation's research jobs (Foli AI's Research mode).
 import { api } from "@/lib/convex/api";
 import { deviceWords } from "@/lib/shell/words";
-import { clientSource } from "@/lib/migrate/source";
-import type { MigrationClient } from "@/lib/migrate/types";
 import type { EngineDeps } from "./context";
 import { QuerySource } from "./live";
 import { requireSpace, source, type ValueViewDef } from "./views";
@@ -45,24 +43,8 @@ const placesMovePreview: ValueViewDef = {
   create: (ctx, args) => {
     const pick = { folders: args.folders as string[], notes: args.notes as string[] };
     const everything = !pick.folders.length && !pick.notes.length;
-    // Counting everything reads the space's folders and notes once.
-    let counted: { folders: number; notes: number } | null = everything ? null : { folders: pick.folders.length, notes: pick.notes.length };
-    const listeners = new Set<() => void>();
-    const signal = { subscribe: (cb: () => void) => (listeners.add(cb), () => void listeners.delete(cb)) };
-    if (everything) {
-      const deps = ctx.deps();
-      const space = requireSpace(deps, undefined);
-      const src = clientSource(deps.client as unknown as MigrationClient, { scope: space.scope, readFile: async () => null });
-      void Promise.all([src.organization(), src.notes()]).then(
-        ([org, notes]) => {
-          counted = { folders: org.folders.length, notes: notes.filter((n) => !n.parentDocumentId && !n.inTrash && n.kind !== "synced" && n.kind !== "collectionRow").length };
-          for (const l of listeners) l();
-        },
-        () => undefined,
-      );
-    }
     return {
-      signals: [ctx.appSignal, signal],
+      signals: [ctx.appSignal],
       compute: () => {
         const deps = ctx.deps();
         const destinations = moveDestinations(deps);
@@ -70,8 +52,8 @@ const placesMovePreview: ValueViewDef = {
         if (args.to && !to) return { value: undefined, stale: false, error: new BridgeError("not_found", "That place isn't on this device any more.").toEngineError() };
         const here = requireSpace(deps, undefined);
         return {
-          value: { from: deps.app.mode === "local" ? `On ${deviceWords().here}` : here.name, destinations, to, folders: counted?.folders ?? 0, notes: counted?.notes ?? 0, everything, fits: null },
-          stale: counted === null,
+          value: { from: deps.app.mode === "local" ? `On ${deviceWords().here}` : here.name, destinations, to, folders: pick.folders.length, notes: pick.notes.length, everything, fits: null },
+          stale: false,
           error: null,
         };
       },

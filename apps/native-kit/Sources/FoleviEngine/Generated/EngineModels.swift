@@ -5263,6 +5263,7 @@ public struct PlaceMovePreview: Codable, Hashable, Sendable {
     public var from: String
     public var destinations: [PlaceMoveDestination]
     public var to: PlaceMoveDestination?
+    /// The folders and notes picked. Both 0 with `everything`: counting a big space takes too long.
     public var folders: Int
     public var notes: Int
     public var everything: Bool

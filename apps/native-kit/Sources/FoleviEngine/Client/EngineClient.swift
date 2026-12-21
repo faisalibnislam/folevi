@@ -181,6 +181,11 @@ public final class EngineClient {
         return try await send(m, as: C.Result.self)
     }
 
+    /// Commands with no time limit: they go note by note (a whole place can take many minutes). Giving up would show
+    /// an error while they still run, and trying again would copy everything twice. A page that goes away still
+    /// ends them.
+    static let longCommands: Set<String> = ["places.move", "note.moveTo", "note.copyTo", "folder.moveTo", "folder.copyTo"]
+
     /// Commands a gate screen sends before the engine is ready.
     static let gateCommands: Set<String> = ["gate.act", "toast.action"]
 
@@ -468,6 +473,7 @@ public final class EngineClient {
         defer { Self.signposter.endInterval("engine.call", interval) }
         let transport = self.transport
         let timeout = self.timeout
+        let long = message.kind == .command && Self.longCommands.contains(message.name ?? "")
         let label = "\(message.kind.rawValue) \(message.name ?? "")"
         // The call races a timer; whichever finishes first answers (a JavaScript call can't be cancelled).
         // One timer per call on the main queue (no task of its own), cancelled when the answer comes.
@@ -476,7 +482,7 @@ public final class EngineClient {
             let timer = DispatchWorkItem { once.resume(throwing: EngineFailure.timeout(label)) }
             let c = timeout.components
             let nanos = Int(c.seconds) * 1_000_000_000 + Int(c.attoseconds / 1_000_000_000)
-            DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(nanos), execute: timer)
+            if !long { DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(nanos), execute: timer) }
             Task { @MainActor in
                 do { once.resume(returning: try await transport.call(json)) } catch { once.resume(throwing: error) }
                 timer.cancel()

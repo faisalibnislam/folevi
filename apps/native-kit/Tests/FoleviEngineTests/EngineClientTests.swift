@@ -170,6 +170,22 @@ struct EngineClientTests {
         }
     }
 
+    /// Moving or copying takes as long as it takes: giving up early would show an error while it still runs, and
+    /// a second try would copy everything again.
+    @Test func movesOutlastTheTimeout() async throws {
+        let engine = FakeEngine()
+        let client = EngineClient(transport: engine.transport, place: "acct:u1", app: app)
+        client.timeout = .milliseconds(50)
+        engine.commandReply = { _ in
+            try await Task.sleep(for: .milliseconds(300))
+            return .object(["status": .string("done"), "notes": .number(3), "problems": .number(0)])
+        }
+        client.start()
+        await eventually("ready") { client.state == .ready }
+        let r = try await client.command(.placesMove(to: "acct:u2|personal", copy: true))
+        #expect(r.notes == 3)
+    }
+
     @Test func commandsWaitForReadyThenFail() async throws {
         let engine = FakeEngine()
         engine.ready = false

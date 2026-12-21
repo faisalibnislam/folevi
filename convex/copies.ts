@@ -11,23 +11,27 @@
 // - comments, version history, tags, stars and sharing stay with the original;
 // - a note theme the destination's plan doesn't include falls back to Plain.
 //
-// Moving between places isn't offered: a copy leaves the original where it was.
-import { v } from "convex/values";
+// A folder is copied with its subfolders and the notes in them the person can open (copyFolder): new folders,
+// then their notes a batch at a time. Moving a note or folder to another place is convex/moves.ts.
+import { v, type Infer } from "convex/values";
 import { failE2ee, requirePlainWriteInScope } from "./lib/e2ee/state";
 import { type MutationCtx } from "./_generated/server";
-import { mutation } from "./lib/functions";
+import { internal } from "./_generated/api";
+import { internalMutation, mutation } from "./lib/functions";
 import type { Doc, Id } from "./_generated/dataModel";
 import { LIMITS, SCHEMA_VERSION, evaluateCollectionFormulas, ulid, type InlineNode, type WireBlock } from "@folevi/editor-schema";
 import { assertWritable, getDocumentByPublicId, PageReader, requireDocument, requireProfile, resolveScope } from "./lib/auth";
 import { DEFAULTS, liveBlocks, toWireBlock } from "./lib/documents";
 import { cloneBlocks, createDocument } from "./lib/create";
 import { FileCopies } from "./lib/fileCopies";
-import { effectiveTheme, scopePlan } from "./lib/noteThemes";
-import { planAllows } from "./lib/themes";
+import { coverFor } from "./lib/noteThemes";
+import { assertStorageFor } from "./lib/entitlements";
+import { folderIn, folderToTake, requirePlainFolders, twinFolders } from "./lib/folderTwins";
+import { folderSubtree } from "./folderSharing";
 import { syncLinks } from "./lib/syncEngine";
 import { fail } from "./lib/errors";
 import { consume } from "./lib/rateLimit";
-import { inScope, sameScope, scopeOfRow, vScopeArg, type Scope } from "./lib/scope";
+import { sameScope, scopeOfRow, vScopeArg, type Scope } from "./lib/scope";
 
 /** Pages one copy may make (the note and its sub-pages), and blocks across them. */
 export const MAX_COPY_PAGES = 50;
@@ -195,13 +199,57 @@ async function valueText(ctx: Ctx, reader: PageReader, property: Doc<"collection
   }
 }
 
-/** The note theme the copy can keep: an artwork the destination's plan includes, else Plain. */
-async function coverFor(ctx: Ctx, scope: Scope, cover: Doc<"documents">["cover"]): Promise<Doc<"documents">["cover"]> {
-  if (cover.kind !== "art" || !cover.value) return cover;
-  const theme = await effectiveTheme(ctx, cover.value);
-  if (!theme || theme.status !== "published") return DEFAULTS.cover;
-  if (theme.plan !== "free" && !planAllows(await scopePlan(ctx, scope), theme.plan)) return DEFAULTS.cover;
-  return cover;
+/**
+ * Makes the copies of a note's pages (`pagesToCopy`) in `scope`. `ids` maps pages to the ids of their copies: a
+ * folder's copy gives all its notes theirs first, so links between its notes follow too.
+ */
+async function copyNote(
+  ctx: Ctx,
+  input: { profile: Doc<"profiles">; reader: PageReader; pages: Doc<"documents">[]; scope: Scope; folderId: Id<"folders"> | undefined; ids: Map<string, string>; nameAsCopy: boolean },
+): Promise<Doc<"documents">> {
+  const { profile, reader, pages, scope, folderId, ids } = input;
+  const root = pages[0]!;
+  // Every copied page has its id up front, so links between them can point at the copies.
+  for (const p of pages) if (!ids.has(p.publicId)) ids.set(p.publicId, ulid());
+  const copies = new Map<Id<"documents">, Doc<"documents">>();
+  const here = sameScope(scopeOfRow(root), scope);
+  let blockCount = 0;
+  for (const page of pages) {
+    const source = await liveBlocks(ctx, page._id);
+    blockCount += source.length;
+    if (blockCount > MAX_COPY_BLOCKS) fail("limit_exceeded", "This note is too long to copy with its sub-pages. Copy it without them, or copy its sub-pages one at a time.");
+    let blocks = remapLinks(cloneBlocks(source.map(toWireBlock)), ids);
+    const tables: WireBlock[] = [];
+    for (const b of blocks) tables.push(b.type === "collection" ? await collectionTable(ctx, reader, b) : b);
+    blocks = tables;
+    const files = new FileCopies(ctx, profile);
+    blocks = await files.blocks(blocks);
+    let cover = await files.cover(page.cover);
+    // A theme image that couldn't be copied (not one of a note's files) stays where it was: Plain instead.
+    if (!here && cover?.kind === "image" && cover.value === page.cover.value) cover = DEFAULTS.cover;
+    const isRoot = page._id === root._id;
+    const copy = await createDocument(ctx, {
+      scope,
+      actor: profile,
+      publicId: ids.get(page.publicId)!,
+      title: isRoot && here && input.nameAsCopy ? `${page.title || "Untitled"} (copy)` : page.title,
+      icon: page.icon,
+      kind: page.kind === "template" ? "template" : "document",
+      parentDocumentId: isRoot ? undefined : copies.get(page.parentDocumentId!)!._id,
+      folderId: isRoot && page.kind !== "template" ? folderId : undefined,
+      style: page.style,
+      cover: cover ? await coverFor(ctx, scope, cover) : undefined,
+      blocks,
+    });
+    await files.commit(copy);
+    copies.set(page._id, copy);
+    // Backlinks for the copy's links (Linked from on the pages it links to).
+    for (const row of await liveBlocks(ctx, copy._id)) {
+      const linked = row.type === "page" || JSON.stringify(row.text).includes('"pageLink"') || (row.type === "table" && JSON.stringify(row.props).includes('"pageLink"'));
+      if (linked) await syncLinks(ctx, copy, row);
+    }
+  }
+  return copies.get(root._id)!;
 }
 
 export const copyTo = mutation({
@@ -224,14 +272,7 @@ export const copyTo = mutation({
     const scope = destination.scope;
     await consume(ctx, "bulk", profile._id);
     let folderId: Id<"folders"> | undefined;
-    if (args.folderId) {
-      const folder = await ctx.db
-        .query("folders")
-        .withIndex("by_public_id", (q) => q.eq("publicId", args.folderId!))
-        .unique();
-      if (!folder || !inScope(folder, scope) || folder.deletedAt) fail("not_found", "Folder not found.");
-      folderId = folder._id;
-    }
+    if (args.folderId) folderId = (await folderIn(ctx, scope, args.folderId))._id;
 
     // A copy from or into an encrypted note or space is made on the device (docs/E2EE_DESIGN.md §6.7).
     if (root.sealedAt !== undefined) failE2ee("e2ee_device_only");
@@ -239,48 +280,114 @@ export const copyTo = mutation({
     const reader = await PageReader.forScope(ctx, profile, scopeOfRow(root));
     const pages = await pagesToCopy(ctx, reader, root, args.includeSubpages ?? true);
     if (pages.some((p) => p.sealedAt !== undefined)) failE2ee("e2ee_device_only");
-    // Every copied page gets its id up front, so links between them can point at the copies.
-    const ids = new Map(pages.map((p) => [p.publicId, ulid()] as const));
-    const copies = new Map<Id<"documents">, Doc<"documents">>();
-    const here = sameScope(scopeOfRow(root), scope);
-    let blockCount = 0;
-    for (const page of pages) {
-      const source = await liveBlocks(ctx, page._id);
-      blockCount += source.length;
-      if (blockCount > MAX_COPY_BLOCKS) fail("limit_exceeded", "This note is too long to copy with its sub-pages. Copy it without them, or copy its sub-pages one at a time.");
-      let blocks = remapLinks(cloneBlocks(source.map(toWireBlock)), ids);
-      const tables: WireBlock[] = [];
-      for (const b of blocks) tables.push(b.type === "collection" ? await collectionTable(ctx, reader, b) : b);
-      blocks = tables;
-      const files = new FileCopies(ctx, profile);
-      blocks = await files.blocks(blocks);
-      let cover = await files.cover(page.cover);
-      // A theme image that couldn't be copied (not one of a note's files) stays where it was: Plain instead.
-      if (!here && cover?.kind === "image" && cover.value === page.cover.value) cover = DEFAULTS.cover;
-      const isRoot = page._id === root._id;
-      const copy = await createDocument(ctx, {
-        scope,
-        actor: profile,
-        publicId: ids.get(page.publicId)!,
-        title: isRoot && here ? `${page.title || "Untitled"} (copy)` : page.title,
-        icon: page.icon,
-        kind: page.kind === "template" ? "template" : "document",
-        parentDocumentId: isRoot ? undefined : copies.get(page.parentDocumentId!)!._id,
-        folderId: isRoot && page.kind !== "template" ? folderId : undefined,
-        style: page.style,
-        cover: cover ? await coverFor(ctx, scope, cover) : undefined,
-        blocks,
-      });
-      await files.commit(copy);
-      copies.set(page._id, copy);
-      // Backlinks for the copy's links (Linked from on the pages it links to).
-      for (const row of await liveBlocks(ctx, copy._id)) {
-        const linked = row.type === "page" || JSON.stringify(row.text).includes('"pageLink"') || (row.type === "table" && JSON.stringify(row.props).includes('"pageLink"'));
-        if (linked) await syncLinks(ctx, copy, row);
-      }
-    }
-    const copy = copies.get(root._id)!;
+    const copy = await copyNote(ctx, { profile, reader, pages, scope, folderId, ids: new Map(), nameAsCopy: true });
     const place = destination.workspace ? destination.workspace.name : "Personal";
     return { id: copy.publicId, title: copy.title, pages: pages.length, place };
+  },
+});
+
+/** Pages a folder's copy may make altogether, and how many one step makes. */
+export const MAX_FOLDER_COPY_PAGES = 500;
+const STEP_PAGES = 20;
+const STEP_BLOCKS = 2500;
+
+const vCopyJob = v.object({
+  profileId: v.id("profiles"),
+  destination: vScopeArg,
+  /** The notes still to copy, each with its folder there. */
+  notes: v.array(v.object({ id: v.id("documents"), folderId: v.id("folders") })),
+  /** Every page's copy: its id and the copy's. */
+  ids: v.array(v.array(v.string())),
+});
+type CopyJob = Infer<typeof vCopyJob>;
+
+/** Copies the next notes of a folder's copy, and leaves the rest to the next step. True when there are more. */
+async function copyStep(ctx: Ctx, job: CopyJob): Promise<boolean> {
+  const profile = await ctx.db.get(job.profileId);
+  if (!profile) return false;
+  const { scope } = await resolveScope(ctx, profile, job.destination, "edit");
+  await requirePlainWriteInScope(ctx, scope);
+  const ids = new Map(job.ids.map(([from, to]) => [from!, to!]));
+  let pagesMade = 0;
+  let blocksMade = 0;
+  let at = 0;
+  for (; at < job.notes.length && pagesMade < STEP_PAGES && blocksMade < STEP_BLOCKS; at++) {
+    const { id, folderId } = job.notes[at]!;
+    const [root, folder] = [await ctx.db.get(id), await ctx.db.get(folderId)];
+    // Trashed, encrypted or closed to them since the copy began; or the new folder was deleted meanwhile.
+    if (!root || root.inTrash || !folder || folder.deletedAt) continue;
+    const reader = await PageReader.forScope(ctx, profile, scopeOfRow(root));
+    if (!(await reader.canOpen(root))) continue;
+    const pages = await pagesToCopy(ctx, reader, root, true);
+    if (pages.some((p) => p.sealedAt !== undefined)) continue;
+    await copyNote(ctx, { profile, reader, pages, scope, folderId, ids, nameAsCopy: false });
+    pagesMade += pages.length;
+    blocksMade += pages.reduce((n, p) => n + p.blockCount, 0);
+  }
+  if (at >= job.notes.length) return false;
+  await ctx.scheduler.runAfter(0, internal.copies.continueFolderCopy, { job: { ...job, notes: job.notes.slice(at) } });
+  return true;
+}
+
+export const continueFolderCopy = internalMutation({
+  args: { job: vCopyJob },
+  handler: async (ctx, args) => {
+    await copyStep(ctx, args.job);
+    return null;
+  },
+});
+
+export const copyFolder = mutation({
+  args: {
+    folderId: v.string(),
+    destination: vScopeArg,
+    /** A folder there to put the copy in (default: the top level). */
+    parentFolderId: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const profile = await requireProfile(ctx);
+    await assertWritable(ctx, profile);
+    // Reading the folder is enough to copy it; adding pages where it goes takes edit rights there.
+    const { folder, from } = await folderToTake(ctx, profile, args.folderId, "view");
+    const { scope, workspace } = await resolveScope(ctx, profile, args.destination, "edit");
+    await consume(ctx, "bulk", profile._id);
+    await requirePlainWriteInScope(ctx, scope);
+    const subtree = await folderSubtree(ctx, folder);
+    await requirePlainFolders(ctx, subtree, "copied");
+    const reader = await PageReader.forScope(ctx, profile, from);
+    // Everything is looked at first, so a copy that can't be made whole isn't started.
+    const roots: { doc: Doc<"documents">; folder: Id<"folders"> }[] = [];
+    const ids: string[][] = [];
+    let bytes = 0;
+    for (const f of subtree) {
+      const listed = ctx.db
+        .query("documents")
+        .withIndex("by_folder_listed", (q) => q.eq("folderId", f._id).eq("parentDocumentId", undefined).eq("inTrash", false).eq("archivedAt", undefined));
+      for await (const doc of listed) {
+        if (!(await reader.canOpen(doc))) continue;
+        const pages = await pagesToCopy(ctx, reader, doc, true);
+        if (pages.some((p) => p.sealedAt !== undefined)) failE2ee("e2ee_device_only", "This folder has encrypted notes, which are copied one at a time. Copy its notes instead.");
+        if (pages.reduce((n, p) => n + p.blockCount, 0) > MAX_COPY_BLOCKS) fail("limit_exceeded", `“${doc.title || "Untitled"}” is too long to copy with its sub-pages. Copy the folder's other notes on their own.`);
+        roots.push({ doc, folder: f._id });
+        for (const p of pages) {
+          ids.push([p.publicId, ulid()]);
+          for (const file of await ctx.db.query("files").withIndex("by_document", (q) => q.eq("documentId", p._id)).collect()) if (file.status === "ready") bytes += file.size;
+        }
+        if (ids.length > MAX_FOLDER_COPY_PAGES) fail("limit_exceeded", `A folder with up to ${MAX_FOLDER_COPY_PAGES} pages can be copied at once. Copy its subfolders one at a time.`);
+      }
+    }
+    if (bytes > 0) {
+      const problem = await assertStorageFor(ctx, scope, bytes, profile._id);
+      if (problem) fail("quota_exceeded", problem);
+    }
+    const twins = await twinFolders(ctx, profile, subtree, scope, args.parentFolderId ?? null, sameScope(from, scope) ? `${folder.name} (copy)` : folder.name);
+    const more = await copyStep(ctx, {
+      profileId: profile._id,
+      destination: args.destination,
+      notes: roots.map((r) => ({ id: r.doc._id, folderId: twins.get(r.folder)! })),
+      ids,
+    });
+    const made = (await ctx.db.get(twins.get(folder._id)!))!;
+    return { id: made.publicId, name: made.name, place: workspace ? workspace.name : "Personal", notes: roots.length, more };
   },
 });

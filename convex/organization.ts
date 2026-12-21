@@ -31,17 +31,17 @@ async function requirePlainName(ctx: MutationCtx, row: Doc<"folders"> | Doc<"tag
 const TAG_COLORS = ["accent", "moss", "marigold", "plum", "coral", "muted"];
 
 /** A scope's folders (Personal: by owner; a workspace: by workspace). */
-async function scopeFolders(ctx: QueryCtx, scope: Scope): Promise<Doc<"folders">[]> {
+export async function scopeFolders(ctx: QueryCtx, scope: Scope): Promise<Doc<"folders">[]> {
   const base = ctx.db.query("folders");
   return await (scope.kind === "personal" ? base.withIndex("by_owner", (q) => q.eq("ownerProfileId", scope.profileId)) : base.withIndex("by_workspace", (q) => q.eq("workspaceId", scope.workspaceId))).collect();
 }
 
 /** A scope's live folders as a tree the shared folder helpers walk (ids are the Convex ids). */
-function folderLinks(folders: Doc<"folders">[]): FolderLink[] {
+export function folderLinks(folders: Doc<"folders">[]): FolderLink[] {
   return folders.filter((f) => !f.deletedAt).map((f) => ({ id: f._id, parentFolderId: f.parentFolderId ?? null }));
 }
 
-const TOO_DEEP = `Folders can be nested up to ${MAX_FOLDER_DEPTH} levels deep.`;
+export const TOO_DEEP = `Folders can be nested up to ${MAX_FOLDER_DEPTH} levels deep.`;
 
 /** A scope's tags. */
 async function scopeTags(ctx: QueryCtx, scope: Scope): Promise<Doc<"tags">[]> {
@@ -481,6 +481,12 @@ export const moveFolder = mutation({
   },
 });
 
+/** A folder going away takes its sharing with it: who it was shared with, and invitations nobody answered. */
+export async function endFolderSharing(ctx: MutationCtx, folderId: Id<"folders">): Promise<void> {
+  for (const g of await ctx.db.query("folderPermissions").withIndex("by_folder", (q) => q.eq("folderId", folderId)).take(500)) await ctx.db.delete(g._id);
+  for (const i of await ctx.db.query("folderInvites").withIndex("by_folder", (q) => q.eq("folderId", folderId)).take(500)) if (i.status === "pending") await ctx.db.patch(i._id, { status: "revoked" });
+}
+
 /**
  * Deleting a folder never deletes documents: they become unsorted (Drafts). Its subfolders aren't deleted
  * either: they move up a level, into the deleted folder's parent (or to the top level), with everything
@@ -514,8 +520,7 @@ export const deleteFolder = mutation({
     }
     await ctx.db.patch(folder._id, { deletedAt: Date.now(), seq });
     // Its sharing goes with it (docs/SHARING.md): its notes are in Drafts now, its subfolders a level up.
-    for (const g of await ctx.db.query("folderPermissions").withIndex("by_folder", (q) => q.eq("folderId", folder._id)).take(500)) await ctx.db.delete(g._id);
-    for (const i of await ctx.db.query("folderInvites").withIndex("by_folder", (q) => q.eq("folderId", folder._id)).take(500)) if (i.status === "pending") await ctx.db.patch(i._id, { status: "revoked" });
+    await endFolderSharing(ctx, folder._id);
     // A locked folder that goes: its notes stay sealed (Drafts), its subfolders' notes follow their new place.
     if (folder.locked) {
       const space = await spaceE2ee(ctx, scopeOfRow(folder));

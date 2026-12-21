@@ -9,7 +9,7 @@ import type { EngineDeps } from "./context";
 import { bulk, spaceArg, type CommandDef } from "./commands";
 import { toEngineError } from "./live";
 import { BridgeError, bool, id, ids, nullableId, oneOf, only, text } from "./validate";
-import { NOTES_LIST_VIEWS, type BulkResult, type CommandName } from "./protocol";
+import { NOTES_LIST_VIEWS, type BulkResult, type CommandName, type FolderToResult } from "./protocol";
 
 /** A one-off query that gives up after `ms` (offline the client would wait for the connection): undefined then. */
 async function quickly<T>(deps: EngineDeps, ref: FunctionReference<"query">, args: Record<string, unknown>, ms = 1500): Promise<T | undefined> {
@@ -81,6 +81,45 @@ export const MORE_COMMANDS = {
         }
       }
       return { done, skipped, queued: false };
+    },
+  },
+
+  "note.moveTo": {
+    async run(deps, args): Promise<BulkResult> {
+      only(args, ["ids", "space", "folderId"]);
+      const notes = ids(args, "ids", 50);
+      const space = spaceArg(deps, args);
+      const folderId = nullableId(args, "folderId") ?? null;
+      const done: string[] = [];
+      let first: BridgeError | null = null;
+      for (const documentId of notes) {
+        try {
+          await deps.client.mutation(api.moves.moveTo, { documentId, destination: space.scope, folderId });
+          done.push(documentId);
+        } catch (e) {
+          const err = toEngineError(e);
+          first ??= new BridgeError(err.code, err.message);
+        }
+      }
+      // None could go: the reason. Some could: the rest are counted.
+      if (!done.length && first) throw first;
+      return { done, skipped: notes.length - done.length, queued: false };
+    },
+  },
+
+  "folder.moveTo": {
+    async run(deps, args): Promise<FolderToResult> {
+      only(args, ["id", "space", "parentId"]);
+      const r = (await deps.client.mutation(api.moves.moveFolder, { folderId: id(args, "id"), destination: spaceArg(deps, args).scope, parentFolderId: nullableId(args, "parentId") ?? null })) as { id: string; notes: number; left: number; problem: string | null; more: boolean };
+      return { id: r.id, notes: r.notes, left: r.left, problem: r.problem, continuing: r.more };
+    },
+  },
+
+  "folder.copyTo": {
+    async run(deps, args): Promise<FolderToResult> {
+      only(args, ["id", "space", "parentId"]);
+      const r = (await deps.client.mutation(api.copies.copyFolder, { folderId: id(args, "id"), destination: spaceArg(deps, args).scope, parentFolderId: nullableId(args, "parentId") ?? null })) as { id: string; notes: number; more: boolean };
+      return { id: r.id, notes: r.notes, left: 0, problem: null, continuing: r.more };
     },
   },
 

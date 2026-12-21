@@ -21,7 +21,7 @@ import { FolderColorDialog } from "@/components/app/FolderColorDialog";
 import { useShell } from "@/components/app/Shell";
 import { useIphoneApp } from "@/lib/iphone";
 import { MoveToFolderDialog } from "./MoveToFolderDialog";
-import { CopyToDialog, useCanCopyElsewhere } from "./CopyToDialog";
+import { MOVE_OR_COPY_LABEL, MoveOrCopyDialog, useCanCopyElsewhere } from "./MoveOrCopyDialog";
 import { useNoteActions } from "./noteActions";
 import { useMoveItems } from "./moveItems";
 import type { SelectionAction } from "./SelectionBar";
@@ -50,7 +50,7 @@ const ICONS: Record<BulkAction, ReactNode> = {
 const LABELS: Record<BulkAction, string> = {
   openTabs: "Open in new tabs",
   move: "Move to folder…",
-  copy: "Copy to…",
+  copy: MOVE_OR_COPY_LABEL,
   bookmark: "Bookmark",
   unbookmark: "Remove bookmark",
   tags: "Add tag…",
@@ -92,7 +92,7 @@ export function useSelectionActions({ entries, trash = false, clear }: { entries
 
   // Dialogs keep the items they were opened for: the selection may change (or clear) while one is open.
   const [moving, setMoving] = useState<{ notes: string[]; folders: string[]; current?: string | null } | null>(null);
-  const [copying, setCopying] = useState<{ ids: string[]; title?: string } | null>(null);
+  const [copying, setCopying] = useState<{ ids: string[]; title?: string; folders: { id: string; name: string }[] } | null>(null);
   const [coloring, setColoring] = useState<Extract<SelectionEntry, { kind: "folder" }>[] | null>(null);
   const [tagging, setTagging] = useState<Extract<SelectionEntry, { kind: "note" }>[] | null>(null);
   const [deleting, setDeleting] = useState<{ kind: "notes" | "folders"; ids: string[]; names: string[] } | null>(null);
@@ -117,7 +117,7 @@ export function useSelectionActions({ entries, trash = false, clear }: { entries
         return;
       }
       case "copy":
-        setCopying({ ids: noteIds, title: notes[0]?.name });
+        setCopying({ ids: noteIds, title: notes[0]?.name, folders: folders.map((f) => ({ id: f.id, name: f.name })) });
         clear();
         return;
       case "bookmark":
@@ -208,7 +208,7 @@ export function useSelectionActions({ entries, trash = false, clear }: { entries
           }}
         />
       ) : null}
-      {copying ? <CopyToDialog open onClose={() => setCopying(null)} documentIds={copying.ids} noteTitle={copying.title} /> : null}
+      {copying ? <MoveOrCopyDialog open onClose={() => setCopying(null)} documentIds={copying.ids} noteTitle={copying.title} folders={copying.folders} canMove={canEdit} /> : null}
       {coloring ? <FolderColorDialog open onClose={() => setColoring(null)} folders={coloring} /> : null}
       {tagging ? (
         <Dialog open onClose={() => setTagging(null)} title="Add tag" description={`Pick a tag for ${selectionNoun(tagging.length, 0)}.`} size="sm" fit>

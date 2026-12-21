@@ -116,7 +116,7 @@ public enum NoteMenu {
         menu.autoenablesItems = false
         add(starred ? "Remove bookmark" : "Bookmark", starred ? FoleviGlyph.name(.bookmarkOff) : FoleviGlyph.name(.bookmark)) { model.star([id], !starred) }
         add("Move to…", "folder", enabled: canEdit) { model.noteMenu(.move) }
-        add("Copy to…", "doc.on.doc") { model.noteMenu(.copyTo) }
+        add("Move or copy to workspace…", "doc.on.doc") { model.noteMenu(.copyTo) }
         add("Duplicate", "plus.square.on.square") { model.noteMenu(.duplicate) }
         menu.addItem(.separator())
         add("Export…", "square.and.arrow.down") { model.noteMenu(.export) }

@@ -1,0 +1,17 @@
+{
+  "kind": "command",
+  "name": "folder.copyTo",
+  "description": "Copy a large folder into a workspace's folder; the rest follows in the background.",
+  "args": {
+    "id": "fld_trips",
+    "space": "ws_studio",
+    "parentId": "fld_work"
+  },
+  "result": {
+    "id": "fld_00101",
+    "notes": 60,
+    "left": 0,
+    "problem": null,
+    "continuing": true
+  }
+}

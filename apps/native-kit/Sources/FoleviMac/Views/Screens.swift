@@ -77,12 +77,9 @@ final class ScreenModels {
             let folders = Set(rows.map { $0.folder?.id })
             FrameDialogs.moveNotes(frame, ids: ids, title: ids.count == 1 ? rows.first?.title : nil, currentFolderId: rows.count == ids.count && folders.count == 1 ? .some(folders.first!) : nil)
         }
-        m.presentCopy = { [weak m] ids in
+        m.presentCopy = { [weak m] items in
             guard let m else { return }
-            FrameDialogs.copyNotes(frame, ids: ids, spaces: m.copyTargets) { space, folder in
-                m.selecting = false
-                await m.actions.copy(ids, to: space, folder: folder)
-            }
+            FrameDialogs.moveOrCopy(frame, items, spaces: m.copyTargets, actions: m.actions) { m.selecting = false }
         }
         lists[kind] = m
         return m

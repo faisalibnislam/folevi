@@ -1,5 +1,6 @@
 // Revision 4's views and commands through the bridge host: folder cards, Shared with Me, Changes, the bell,
 // search, a filtered list, and the note, folder, Trash and notification commands.
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BridgeHost } from "@/lib/engine/host";
 import { resetNoteHost } from "@/lib/engine/noteHost";
@@ -146,6 +147,25 @@ describe("commands", () => {
     expect(await command("note.duplicate", { id: "d1" })).toEqual({ id: "copy1" });
     expect(await command("note.copyTo", { ids: ["d1", "d2"], space: "ws1", folderId: null })).toEqual({ done: ["c_d1", "c_d2"], skipped: 0, queued: false });
     expect(r.client.mutations.at(-1)!.args).toMatchObject({ destination: { kind: "workspace", workspaceId: "ws1" }, folderId: null });
+  });
+
+  it("note.moveTo moves each note, skips those you can't move, and says why when none could go", async () => {
+    r.client.mutate = (name, args) => {
+      if (name !== "moves:moveTo") return null;
+      if (args.documentId === "theirs") throw new ConvexError({ code: "invalid_argument", message: "You can't move this note out of here." });
+      return { id: args.documentId, title: "", pages: 1, place: "Acme" };
+    };
+    expect(await command("note.moveTo", { ids: ["d1", "theirs"], space: "ws1", folderId: "f1" })).toEqual({ done: ["d1"], skipped: 1, queued: false });
+    expect(r.client.mutations[0]!.args).toEqual({ documentId: "d1", destination: { kind: "workspace", workspaceId: "ws1" }, folderId: "f1" });
+    expect(await errorOf({ kind: "command", place: PLACE, name: "note.moveTo", args: { ids: ["theirs"], space: "ws1" } })).toMatchObject({ message: "You can't move this note out of here." });
+  });
+
+  it("folder.moveTo and folder.copyTo take a folder to another space", async () => {
+    r.client.mutate = (name) => (name === "moves:moveFolder" ? { id: "n1", name: "Client", place: "Acme", notes: 4, left: 1, problem: "Encrypted.", more: false } : name === "copies:copyFolder" ? { id: "n2", name: "Client", place: "Acme", notes: 5, more: true } : null);
+    expect(await command("folder.moveTo", { id: "f1", space: "ws1", parentId: null })).toEqual({ id: "n1", notes: 4, left: 1, problem: "Encrypted.", continuing: false });
+    expect(r.client.mutations.at(-1)).toEqual({ name: "moves:moveFolder", args: { folderId: "f1", destination: { kind: "workspace", workspaceId: "ws1" }, parentFolderId: null } });
+    expect(await command("folder.copyTo", { id: "f1", space: "ws1", parentId: "f9" })).toEqual({ id: "n2", notes: 5, left: 0, problem: null, continuing: true });
+    expect(r.client.mutations.at(-1)!.args).toMatchObject({ parentFolderId: "f9" });
   });
 
   it("note.reorder finds the note that follows", async () => {

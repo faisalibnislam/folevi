@@ -211,8 +211,8 @@ struct ScreenSnapshotTests {
         let engine = FakeEngine()
         let session = Fixtures.decode(SessionValue.self, "view.session.json")
         let spaces = session.spaces.filter { $0.id != session.space }
-        await run("copy-to-sheet", reference: false, ready: { true }) {
-            CopyToSheet(client: engine.client(), spaces: spaces, count: 3, onPick: { _, _ in }, onCancel: {})
+        await run("move-or-copy-sheet", reference: false, ready: { true }) {
+            MoveOrCopySheet(client: engine.client(), spaces: spaces, items: PlaceItems(notes: ["a", "b", "c"]), onPick: { _, _, _ in }, onCancel: {})
         }
         let tree = Fixtures.decode(FoldersTreeValue.self, "view.folders.tree.json").folders
         await run("new-folder-sheet", reference: false, ready: { true }) {

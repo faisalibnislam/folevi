@@ -200,9 +200,10 @@ export const commitFile = internalMutation({
       fail("expired", "Upload expired. Try again.");
     // Bytes a file already holds are that file's: an upload never becomes a second claim on them.
     if (await isStorageReferenced(ctx, args.storageId)) fail("expired", "Upload expired. Try again.");
-    const scope = scopeOfRow(intent);
     // The note was sealed between the upload URL and now: its files are sealed only (docs/E2EE_DESIGN.md §5.7).
     const forDoc = intent.documentId ? await ctx.db.get(intent.documentId) : null;
+    // A note's file belongs to the note's place, which may have changed while it uploaded (convex/moves.ts).
+    const scope = scopeOfRow(forDoc ?? intent);
     // (Except a plain image or file made on purpose for its published copy, docs/E2EE_DESIGN.md §9.3.)
     if (forDoc?.sealedAt !== undefined && !intent.forPublish) failE2ee("e2ee_required");
     const storageProblem = await assertStorageFor(

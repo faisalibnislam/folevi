@@ -2414,6 +2414,104 @@ public struct NoteCopyToArgs: Codable, Hashable, Sendable {
     }
 }
 
+/// `note.moveTo` (revision 39): moves the notes themselves; those you may not move are skipped.
+public struct NoteMoveToArgs: Codable, Hashable, Sendable {
+    public var ids: [String]
+    /// Where the notes go: Personal or a workspace of this place, other than where they are.
+    public var space: SpaceRef
+    /// A folder there; null or left out: Drafts.
+    public var folderId: Patch<String>
+
+    enum CodingKeys: String, CodingKey {
+        case ids
+        case space
+        case folderId
+    }
+
+    public init(ids: [String], space: SpaceRef, folderId: String? = nil) {
+        self.ids = ids
+        self.space = space
+        self.folderId = Patch(folderId)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.ids, forKey: .ids)
+        try container.encode(self.space, forKey: .space)
+        try container.encodePatch(self.folderId, forKey: .folderId)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.ids = try container.decode([String].self, forKey: .ids)
+        self.space = try container.decode(SpaceRef.self, forKey: .space)
+        self.folderId = try container.decodePatch(String.self, forKey: .folderId)
+    }
+}
+
+/// `folder.moveTo` and `folder.copyTo` (revision 39): a folder with everything in it, to another space.
+public struct FolderToArgs: Codable, Hashable, Sendable {
+    public var id: String
+    public var space: SpaceRef
+    /// A folder there to put it in; null or left out: the top level.
+    public var parentId: Patch<String>
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case space
+        case parentId
+    }
+
+    public init(id: String, space: SpaceRef, parentId: String? = nil) {
+        self.id = id
+        self.space = space
+        self.parentId = Patch(parentId)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.space, forKey: .space)
+        try container.encodePatch(self.parentId, forKey: .parentId)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(String.self, forKey: .id)
+        self.space = try container.decode(SpaceRef.self, forKey: .space)
+        self.parentId = try container.decodePatch(String.self, forKey: .parentId)
+    }
+}
+
+public struct FolderToResult: Codable, Hashable, Sendable {
+    /// The folder in its new place.
+    public var id: String
+    /// Notes moved so far, or to be copied.
+    public var notes: Int
+    /// Notes that stayed where they were (a move only), and the first one's reason.
+    public var left: Int
+    public var problem: String?
+    /// The rest follows in the background.
+    public var continuing: Bool
+
+    public init(id: String, notes: Int, left: Int, problem: String? = nil, continuing: Bool) {
+        self.id = id
+        self.notes = notes
+        self.left = left
+        self.problem = problem
+        self.continuing = continuing
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.notes, forKey: .notes)
+        try container.encode(self.left, forKey: .left)
+        try container.encode(self.problem, forKey: .problem)
+        try container.encode(self.continuing, forKey: .continuing)
+    }
+}
+
 public struct TemplateCreateArgs: Codable, Hashable, Sendable {
     public var space: SpaceRef?
     public var title: String?

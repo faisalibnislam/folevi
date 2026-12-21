@@ -307,7 +307,7 @@ const NOTE_MENU_GROUPS: Record<string, string> = {
   "Show editors": "History",
   "Hide editors": "History",
   "Move…": "Move and copy",
-  "Copy to…": "Move and copy",
+  "Move or copy to workspace…": "Move and copy",
   Duplicate: "Move and copy",
   "Move to another place…": "Move and copy",
   "Move to the Vault…": "Move and copy",

@@ -51,7 +51,7 @@ struct MultiSelectSnapshotTests {
                         let folder = try #require(list.subfolders.first?.id, "the folder has a folder inside")
                         list.select(folder, range: false)
                         list.select(notes[0], range: false)
-                        #expect(list.bulkActions(tabs: true) == [.openTabs, .move], "a folder and a note: only what both take")
+                        #expect(list.bulkActions(tabs: true) == [.openTabs, .move, .copy], "a folder and a note: only what both take")
                         #expect(list.selectionDragItem(forFolder: folder)?.folders.map(\.id) == [folder])
                     } else {
                         list.select(notes[0], range: false)

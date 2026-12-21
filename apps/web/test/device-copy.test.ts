@@ -58,6 +58,16 @@ class FakeServer {
     this.notes.delete(id);
     this.tombstones.push({ scope: note.scope, id, seq: this.next(note.scope) });
   }
+  /** convex/moves.ts: the note's rows take the new scope's next numbers (never lower than they had). */
+  move(id: string, scope: WireScope) {
+    const note = this.notes.get(id)!;
+    const to = scopeIdKey(scope);
+    this.tombstones.push({ scope: note.scope, id, seq: this.next(note.scope) });
+    this.heads.set(to, Math.max(this.heads.get(to) ?? 0, this.headOf(note), note.seq));
+    note.scope = to;
+    for (const r of note.blocks.values()) r.seq = this.next(to);
+    note.seq = this.next(to);
+  }
   summary(n: Note) {
     return { id: n.id, title: n.title, icon: null, kind: "document", updatedAt: n.seq, excerpt: "", parentDocumentId: null, deletedAt: n.trashed ? 1 : null, archivedAt: null };
   }
@@ -168,6 +178,23 @@ describe("the device copy", () => {
     expect(asked.length).toBe(10);
     for (const id of asked) expect(filledBefore).not.toContain(id);
     expect(again.status()[0]).toMatchObject({ have: 30, total: 30 });
+  });
+
+  test("a note moved to another place is kept there, whichever place is heard from first", async () => {
+    for (const first of [TEAM, PERSONAL]) {
+      const { server, accountKey, copy } = setup();
+      const id = server.create(PERSONAL, "Moved", ["still here"]);
+      copy.setScopes([PERSONAL, TEAM], PERSONAL);
+      await copy.runUntilIdle();
+      server.move(id, TEAM);
+      copy.nudge(first);
+      await copy.runUntilIdle();
+      copy.nudge(first === TEAM ? PERSONAL : TEAM);
+      await copy.runUntilIdle();
+      expect((await rows(accountKey, PERSONAL)).map((r) => r.id)).toEqual([]);
+      expect((await rows(accountKey, TEAM)).map((r) => r.id)).toEqual([id]);
+      expect((await kept(accountKey, id))?.blocks.map(textOf)).toEqual(["still here"]);
+    }
   });
 
   test("keeps fresh from the cursor: edits, new notes, renames, deleted blocks and notes deleted for good", async () => {

@@ -178,6 +178,15 @@ struct NativeMenusTests {
                 }
             }
         }
+        // Move or copy to workspace, for a folder.
+        if let spaces = frame.session.value?.otherSpaces, !spaces.isEmpty {
+            let model = MoveOrCopyModel(client: frame.client, space: spaces.first)
+            let items = PlaceItems(folders: [.init(id: "fld_trips", name: "Trips")])
+            await eventually("folders there", timeout: .seconds(8)) { !model.loading }
+            await draw("sheet-move-or-copy", size: CGSize(width: 440, height: 560), surface: .sheet) { _ in
+                WebSheetDialog(title: items.title, close: {}) { MoveOrCopyView(model: model, items: items, spaces: spaces) { _, _, _ in } }
+            }
+        }
         // The palette, before typing.
         let palette = PaletteModel(frame: frame)
         try? await Task.sleep(for: .seconds(1))

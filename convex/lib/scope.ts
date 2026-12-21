@@ -125,6 +125,11 @@ export function scopeFields(scope: Scope): { ownerProfileId: Id<"profiles"> } | 
   return scope.kind === "personal" ? { ownerProfileId: scope.profileId } : { workspaceId: scope.workspaceId };
 }
 
+/** The patch that puts an existing row in `scope` (lib/moveScope.ts): its scope field set, the other one gone. */
+export function rescope(scope: Scope): { ownerProfileId: Id<"profiles"> | undefined; workspaceId: Id<"workspaces"> | undefined } {
+  return scope.kind === "personal" ? { ownerProfileId: scope.profileId, workspaceId: undefined } : { ownerProfileId: undefined, workspaceId: scope.workspaceId };
+}
+
 export function sameScope(a: Scope, b: Scope): boolean {
   return a.kind === "personal" ? b.kind === "personal" && a.profileId === b.profileId : b.kind === "workspace" && a.workspaceId === b.workspaceId;
 }

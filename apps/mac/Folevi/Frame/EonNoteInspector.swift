@@ -3163,7 +3163,7 @@ private struct EonInfoInspector: View {
                     }
                 }
                 if canAction(.copyTo) {
-                    InfoActionRow(icon: .copy, title: "Copy to…") {
+                    InfoActionRow(icon: .copy, title: "Move or Copy to Workspace…") {
                         model.noteMenu(.copyTo)
                     }
                 }

@@ -898,7 +898,7 @@ export const setArchived = mutation({
   },
 });
 
-async function descendantsOf(ctx: QueryCtx | MutationCtx, root: Doc<"documents">): Promise<Doc<"documents">[]> {
+export async function descendantsOf(ctx: QueryCtx | MutationCtx, root: Doc<"documents">): Promise<Doc<"documents">[]> {
   const out: Doc<"documents">[] = [];
   const queue: Id<"documents">[] = [root._id];
   while (queue.length && out.length < 2000) {
@@ -922,7 +922,7 @@ async function descendantsOf(ctx: QueryCtx | MutationCtx, root: Doc<"documents">
  * restriction: the people a restriction lets in reach every page under it. `below` is descendantsOf(root),
  * parents before their sub-pages (read here when not given).
  */
-async function unwritableUnder(ctx: QueryCtx | MutationCtx, profile: Doc<"profiles">, root: Doc<"documents">, below?: Doc<"documents">[]): Promise<Set<Id<"documents">>> {
+export async function unwritableUnder(ctx: QueryCtx | MutationCtx, profile: Doc<"profiles">, root: Doc<"documents">, below?: Doc<"documents">[]): Promise<Set<Id<"documents">>> {
   const blocked = new Set<Id<"documents">>();
   const info = await documentAccessInfo(ctx, profile, root);
   if (info.restricted || info.access === "manage") return blocked;
@@ -1038,7 +1038,7 @@ export const restoreFromTrash = mutation({
  * Who may delete a page for good: whoever manages it, or the person who created it while they can still
  * edit it (a creator who was removed, made view-only, or whose workspace is closing can't).
  */
-async function canDeletePermanently(ctx: MutationCtx | QueryCtx, profile: Doc<"profiles">, doc: Doc<"documents">, access?: Access) {
+export async function canDeletePermanently(ctx: MutationCtx | QueryCtx, profile: Doc<"profiles">, doc: Doc<"documents">, access?: Access) {
   const a = access ?? (await documentAccess(ctx, profile, doc));
   if (!accessAtLeast(a, "manage") && !(doc.createdBy === profile._id && accessAtLeast(a, "write"))) return false;
   // Deleting a page takes the pages under it with it: not while one of them is a page they couldn't edit.

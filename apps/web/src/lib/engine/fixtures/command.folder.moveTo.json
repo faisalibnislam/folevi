@@ -1,0 +1,17 @@
+{
+  "kind": "command",
+  "name": "folder.moveTo",
+  "description": "Move a folder with everything in it to a workspace.",
+  "args": {
+    "id": "fld_trips",
+    "space": "ws_studio",
+    "parentId": null
+  },
+  "result": {
+    "id": "fld_00100",
+    "notes": 12,
+    "left": 1,
+    "problem": "Encrypted notes can't move to another place. Copy it there instead.",
+    "continuing": false
+  }
+}

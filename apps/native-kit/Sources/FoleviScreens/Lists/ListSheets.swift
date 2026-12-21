@@ -1,4 +1,4 @@
-// A note list's sheets and alerts (Move to folder, Copy to, Generate with Foli AI, Delete permanently, Empty
+// A note list's sheets and alerts (Move to folder, Move or copy to workspace, Generate with Foli AI, Delete permanently, Empty
 // Trash, the folder menu's dialogs) as one modifier, so a host drawing its own list (the Mac's web-matched
 // browser) presents the same ones NotesListScreen does.
 import SwiftUI
@@ -41,21 +41,21 @@ struct NotesListSheets: ViewModifier {
                 model.moving = nil
                 present(ids)
             }
-            .onChange(of: model.copying) { _, ids in
-                guard let ids, let present = model.presentCopy else { return }
+            .onChange(of: model.copying) { _, items in
+                guard let items, let present = model.presentCopy else { return }
                 model.copying = nil
-                present(ids)
+                present(items)
             }
             .sheet(item: Binding { model.presentMove == nil ? model.moving.map { Request(ids: $0) } : nil } set: { if $0 == nil { model.moving = nil } }) { request in
                 MoveNotesSheet(count: request.ids.count, targets: model.moveTargets) { target in
                     Task { await model.move(request.ids, to: target) }
                 } onCancel: { model.moving = nil }
             }
-            .sheet(item: Binding { model.presentCopy == nil ? model.copying.map { Request(ids: $0) } : nil } set: { if $0 == nil { model.copying = nil } }) { request in
-                CopyToSheet(client: model.client, spaces: model.copyTargets, count: request.ids.count) { space, folder in
+            .sheet(item: Binding { model.presentCopy == nil ? model.copying : nil } set: { if $0 == nil { model.copying = nil } }) { items in
+                MoveOrCopySheet(client: model.client, spaces: model.copyTargets, items: items) { mode, space, folder in
                     model.copying = nil
                     model.selecting = false
-                    Task { await model.actions.copy(request.ids, to: space, folder: folder) }
+                    Task { await model.actions.take(items, mode, to: space, folder: folder) }
                 } onCancel: { model.copying = nil }
             }
             .sheet(isPresented: Binding(get: { model.generating != nil }, set: { if !$0 { model.generating = nil } })) {
@@ -92,6 +92,7 @@ public extension FolderMenuItems {
         case .movePlaces: navigator.open(.movePlaces(folders: [folder.id], notes: []), nil)
         case .moveToTop:
             Task { await actions.moveFolder(folder.id, to: FolderRules.Place(parentId: nil, afterId: context.links.filter { $0.parentId == nil }.last?.id), message: "Moved to the top level") }
+        case .workspace: dialogs.open(.workspace(context.placeItems(folder), spaces: context.spaces))
         case .askAI: navigator.open(.foliAI(about: .folder(id: folder.id, name: folder.name)), nil)
         case .share: navigator.open(.shareFolder(id: folder.id, name: folder.name), nil)
         case .copyLink:

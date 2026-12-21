@@ -149,17 +149,28 @@ public enum FrameDialogs {
         }
     }
 
-    /// Copy to (the web's CopyToDialog): another space, chosen in Folevi's own select, then its Drafts or one
-    /// of its folders. `copy` makes the copies.
-    public static func copyNotes(_ frame: FrameModel, ids: [String], spaces: [SpaceInfo], copy: @escaping @MainActor (SpaceInfo, FoleviScreens.FolderTarget) async -> Void) {
-        guard !spaces.isEmpty else { return }
-        let what = ids.count == 1 ? "this note" : "\(ids.count.formatted()) notes"
-        let target = CopyTargetModel(client: frame.client, space: spaces.first)
+    /// Move or copy to workspace (the web's MoveOrCopyDialog): move or copy, another space in Folevi's own select,
+    /// then its folders or none. `actions`: the list's own, whose moved notes leave it at once. A folder moved from
+    /// its own page is followed to where it went.
+    public static func moveOrCopy(_ frame: FrameModel, _ items: PlaceItems, spaces: [SpaceInfo], actions: NoteActions? = nil, done: @escaping @MainActor () -> Void = {}) {
+        guard !spaces.isEmpty, items.count > 0 else { return }
+        let model = MoveOrCopyModel(client: frame.client, space: spaces.first, mode: items.canMove ? .move : .copy)
+        let run = actions ?? NoteActions(client: frame.client, feedback: ScreenFeedback(toast: { [weak frame] t in
+            frame?.toast(t.message, tone: t.tone == .error ? .error : t.tone == .success ? .success : .info)
+        }))
         FrameSheets.present(frame) { close in
-            WebSheetDialog(title: ids.count == 1 ? "Copy note to" : "Copy \(ids.count.formatted()) notes to", description: "Choose the space and folder for a copy of \(what). The original stays where it is.", close: close) {
-                CopyPickerView(model: target, spaces: spaces) { space, folder in
+            WebSheetDialog(title: items.title, close: close) {
+                MoveOrCopyView(model: model, items: items, spaces: spaces) { mode, space, folder in
                     close()
-                    Task { await copy(space, folder) }
+                    done()
+                    Task {
+                        let made = await run.take(items, mode, to: space, folder: folder)
+                        guard mode == .move, items.count == 1, let made, let old = items.folders.first?.id, frame.route == .folder(old) else { return }
+                        frame.perform {
+                            _ = try await frame.client.command(.spaceSwitch(space: space.id))
+                            frame.open(.folder(made), .replace)
+                        }
+                    }
                 }
             }
         }
@@ -330,6 +341,8 @@ struct FolderPickerView: View {
     var movingIds: [String] = []
     /// Notes move along with `movingIds`: neither Drafts nor the top level suits both, so neither is offered.
     var notesToo = false
+    /// Another space's folders (Move or copy to workspace): what no folder is called there.
+    var root: String? = nil
     let pick: @MainActor (FolderTarget) -> Void
     /// Makes a folder of this name (at the top level) and picks it: the list's last row offers it.
     var create: (@MainActor (String) -> Void)? = nil
@@ -357,7 +370,7 @@ struct FolderPickerView: View {
     private var topLevel: Bool { moving != nil || !movingIds.isEmpty }
 
     private var options: [Option] {
-        var all = topLevel && notesToo ? [] : [Option(id: nil, name: topLevel ? "Top level" : "No folder (Drafts)", color: nil, path: nil, depth: 0, blocked: false)]
+        var all = topLevel && notesToo ? [] : [Option(id: nil, name: root ?? (topLevel ? "Top level" : "No folder (Drafts)"), color: nil, path: nil, depth: 0, blocked: false)]
         let byId = Dictionary(folders.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         func ancestors(_ f: FolderNode) -> [String] {
             var out: [String] = []
@@ -380,7 +393,7 @@ struct FolderPickerView: View {
         }
         walk(nil, 0)
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let shown = needle.isEmpty ? all : all.filter { $0.name.lowercased().contains(needle) || ($0.id == nil && (topLevel ? "top level" : "drafts").contains(needle)) }
+        let shown = needle.isEmpty ? all : all.filter { $0.name.lowercased().contains(needle) || ($0.id == nil && (topLevel ? "top level" : (root ?? "drafts").lowercased()).contains(needle)) }
         guard create != nil else { return shown }
         // A search for a name no folder has offers to make it.
         let named = !needle.isEmpty && !folders.contains { $0.name.trimmingCharacters(in: .whitespaces).lowercased() == needle } ? query.trimmingCharacters(in: .whitespaces) : nil
@@ -480,7 +493,7 @@ struct FolderPickerView: View {
                 } else if o.id != nil {
                     FolderGlyph(colorId: o.color, size: 17)
                 } else {
-                    WebIconView(topLevel ? .cornerLeftUp : .inbox, size: 15).foregroundStyle(moreVar("color-ink-muted", scheme))
+                    WebIconView(topLevel || (root != nil && root != "Drafts") ? .cornerLeftUp : .inbox, size: 15).foregroundStyle(moreVar("color-ink-muted", scheme))
                 }
             }
             .frame(width: 17, alignment: .center)
@@ -519,12 +532,13 @@ struct FolderPickerView: View {
         pick(FolderTarget(id: o.id, name: o.id == nil ? (topLevel ? "the top level" : "Drafts") : o.name))
     }
 }
-/// Copy to's body: the space in Folevi's own select (never the system's), then that space's folders in the
-/// folder picker.
-struct CopyPickerView: View {
-    let model: CopyTargetModel
+/// Move or copy to workspace's body: Move or Copy, the space in Folevi's own select (never the system's), then that
+/// space's folders in the folder picker.
+struct MoveOrCopyView: View {
+    @Bindable var model: MoveOrCopyModel
+    let items: PlaceItems
     let spaces: [SpaceInfo]
-    let pick: @MainActor (SpaceInfo, FoleviScreens.FolderTarget) -> Void
+    let pick: @MainActor (PlaceMode, SpaceInfo, FoleviScreens.FolderTarget) -> Void
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -534,23 +548,34 @@ struct CopyPickerView: View {
 
     @ViewBuilder private var dialogBody: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if spaces.count > 1 {
-                HStack(spacing: 12) {
-                    Text(verbatim: "Copy into").webText(.role(.callout, weight: 500)).foregroundStyle(moreVar("color-heading", scheme))
-                    Spacer(minLength: 0)
+            if items.canMove {
+                Picker("Move or copy", selection: $model.mode) {
+                    ForEach(PlaceMode.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            HStack(spacing: 12) {
+                Text(verbatim: "\(model.mode.title) to").webText(.role(.callout, weight: 500)).foregroundStyle(moreVar("color-heading", scheme))
+                Spacer(minLength: 0)
+                if spaces.count > 1 {
                     SettingsSelect(options: spaces.map { .init(value: $0.id, label: $0.name) }, value: model.space?.id ?? "", width: 220) { id in
                         model.space = spaces.first { $0.id == id }
                     }
+                } else {
+                    Text(verbatim: model.space?.name ?? "").webText(.role(.callout)).foregroundStyle(moreVar("color-ink-muted", scheme))
                 }
             }
             if model.loading {
                 Text(verbatim: "Loading folders…").webText(.role(.subheadline)).foregroundStyle(moreVar("color-ink-muted", scheme)).padding(.vertical, 12)
             } else if let space = model.space {
-                FolderPickerView(folders: model.folders, current: nil, moving: nil, pick: { t in
-                    pick(space, t.id.map { FoleviScreens.FolderTarget(id: $0, name: t.name) } ?? .drafts)
+                FolderPickerView(folders: model.folders, current: nil, moving: nil, root: items.noFolder, pick: { t in
+                    pick(model.mode, space, t.id.map { FoleviScreens.FolderTarget(id: $0, name: t.name) } ?? .drafts)
                 })
                 .id(space.id)
             }
+            Text(verbatim: items.about(model.mode)).webText(.role(.subheadline)).foregroundStyle(moreVar("color-ink-muted", scheme))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

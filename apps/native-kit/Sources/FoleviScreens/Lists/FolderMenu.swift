@@ -1,6 +1,6 @@
 // A folder's menu (web app/FolderMenu.tsx) as a native context menu (UIMenu on iOS, NSMenu on the Mac through
 // SwiftUI's Menu and contextMenu): New note in folder, New folder inside, Rename, Change color, Move folder,
-// Move to another place, Move to top level, Ask Foli AI about this folder, Copy link, Invite people, Delete
+// Move to another place, Move to top level, Move or copy to workspace, Ask Foli AI about this folder, Copy link, Invite people, Delete
 // folder. Its dialogs (rename and new-folder prompts, the move sheet, the delete alert) hang off the screen with
 // `.folderDialogs(...)`.
 import SwiftUI
@@ -39,7 +39,9 @@ public struct FolderMenuContext: Sendable {
     /// The space's level, "standard" or "encrypted" (the stop wording differs).
     public var level: String
     public var lockedIds: Set<String>
-    public init(canEdit: Bool, inviteSpace: SpaceRef?, aiOn: Bool, otherPlaces: Bool, links: [FolderRules.Link], canLock: Bool = false, level: String = "standard", lockedIds: Set<String> = [], sharing: Bool = false) {
+    /// The other spaces a folder can be moved or copied to.
+    public var spaces: [SpaceInfo]
+    public init(canEdit: Bool, inviteSpace: SpaceRef?, aiOn: Bool, otherPlaces: Bool, links: [FolderRules.Link], canLock: Bool = false, level: String = "standard", lockedIds: Set<String> = [], sharing: Bool = false, spaces: [SpaceInfo] = []) {
         self.canEdit = canEdit
         self.inviteSpace = inviteSpace
         self.aiOn = aiOn
@@ -49,6 +51,7 @@ public struct FolderMenuContext: Sendable {
         self.canLock = canLock
         self.level = level
         self.lockedIds = lockedIds
+        self.spaces = spaces
     }
 
     @MainActor
@@ -63,9 +66,13 @@ public struct FolderMenuContext: Sendable {
             canLock: locks?.canLock ?? false,
             level: locks?.level ?? "standard",
             lockedIds: Set(locks?.locked ?? []),
-            sharing: session?.capabilities.sharing ?? false
+            sharing: session?.capabilities.sharing ?? false,
+            spaces: session?.otherSpaces ?? []
         )
     }
+
+    /// A folder as Move or copy to workspace takes it: reading it is enough to copy it, moving takes edit rights.
+    public func placeItems(_ folder: MenuFolder) -> PlaceItems { PlaceItems(folders: [.init(id: folder.id, name: folder.name)], canMove: canEdit) }
 
     public func isLocked(_ id: String) -> Bool { lockedIds.contains(id) }
 
@@ -73,7 +80,7 @@ public struct FolderMenuContext: Sendable {
 }
 
 public enum FolderMenuItem: Hashable, Sendable {
-    case newNote, newFolderInside, rename, color, move, movePlaces, moveToTop, askAI, lock, share, copyLink, invite, delete
+    case newNote, newFolderInside, rename, color, move, movePlaces, moveToTop, workspace, askAI, lock, share, copyLink, invite, delete
 
     public var title: String {
         switch self {
@@ -84,6 +91,7 @@ public enum FolderMenuItem: Hashable, Sendable {
         case .move: "Move folder…"
         case .movePlaces: "Move to another place…"
         case .moveToTop: "Move to top level"
+        case .workspace: PlaceItems.label
         case .askAI: "Ask Foli AI about this folder…"
         case .lock: "Always fully encrypted"
         case .share: "Share…"
@@ -102,6 +110,7 @@ public enum FolderMenuItem: Hashable, Sendable {
         case .move: "folder"
         case .movePlaces: "arrow.left.arrow.right"
         case .moveToTop: "arrow.uturn.up"
+        case .workspace: "square.on.square.dashed"
         case .askAI: "bubble.left"
         case .lock: "lock"
         case .share: "square.and.arrow.up"
@@ -124,6 +133,7 @@ public enum FolderMenuItem: Hashable, Sendable {
             groups.append(edit)
         }
         var share: [FolderMenuItem] = []
+        if !context.spaces.isEmpty { share.append(.workspace) }
         if context.aiOn { share.append(.askAI) }
         if context.canLock { share.append(.lock) }
         // Everyone in the place sees who has access; the dialog lets its managers change it (FolderMenu.tsx).
@@ -145,6 +155,8 @@ public enum FolderDialog: Identifiable, Hashable, Sendable {
     case delete(MenuFolder, subfolders: Int)
     /// Turning Always fully encrypted on (`locked` false now) or off.
     case lock(MenuFolder, locked: Bool, level: String)
+    /// Move or copy to another space (one of `spaces`).
+    case workspace(PlaceItems, spaces: [SpaceInfo])
 
     public var id: String {
         switch self {
@@ -153,6 +165,7 @@ public enum FolderDialog: Identifiable, Hashable, Sendable {
         case .move(let f): "move:\(f.id)"
         case .delete(let f, _): "delete:\(f.id)"
         case .lock(let f, _, _): "lock:\(f.id)"
+        case .workspace(let items, _): "workspace:\(items.id)"
         }
     }
 }
@@ -236,6 +249,7 @@ public struct FolderMenuItems: View {
         case .movePlaces: navigator.open(.movePlaces(folders: [folder.id], notes: []), nil)
         case .moveToTop:
             Task { await actions.moveFolder(folder.id, to: FolderRules.Place(parentId: nil, afterId: context.links.filter { $0.parentId == nil }.last?.id), message: "Moved to the top level") }
+        case .workspace: dialogs.open(.workspace(context.placeItems(folder), spaces: context.spaces))
         case .askAI: navigator.open(.foliAI(about: .folder(id: folder.id, name: folder.name)), nil)
         case .share: navigator.open(.shareFolder(id: folder.id, name: folder.name), nil)
         case .copyLink:
@@ -314,6 +328,18 @@ struct FolderDialogsModifier: ViewModifier {
         } set: { if $0 == nil { state.dialog = nil } }
     }
 
+    private var workspace: Binding<PlaceItems?> {
+        Binding {
+            if case .workspace(let items, _) = state.dialog { return items }
+            return nil
+        } set: { if $0 == nil { state.dialog = nil } }
+    }
+
+    private var workspaces: [SpaceInfo] {
+        if case .workspace(_, let spaces) = state.dialog { return spaces }
+        return []
+    }
+
     private var newFolder: Binding<NewFolderRequest?> {
         Binding {
             if case .newFolder(let parent) = state.dialog { return NewFolderRequest(parent: parent) }
@@ -353,6 +379,14 @@ struct FolderDialogsModifier: ViewModifier {
                 MoveFolderSheet(folder: folder, tree: tree) { place, name in
                     state.dialog = nil
                     Task { await actions.moveFolder(folder.id, to: place, message: "Moved to \(name)") }
+                } onCancel: {
+                    state.dialog = nil
+                }
+            }
+            .sheet(item: workspace) { items in
+                MoveOrCopySheet(client: actions.client, spaces: workspaces, items: items) { mode, space, folder in
+                    state.dialog = nil
+                    Task { await actions.take(items, mode, to: space, folder: folder) }
                 } onCancel: {
                     state.dialog = nil
                 }

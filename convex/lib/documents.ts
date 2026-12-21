@@ -400,7 +400,7 @@ export async function syncTaskProjection(
     documentIcon: doc.icon,
     repeat: projection.repeat ?? undefined,
   };
-  // A task is in its document's scope (documents never change scope).
+  // A task is in its document's scope (a move between places takes its tasks along: moves.ts).
   if (!existing) {
     await insertScoped(ctx, "tasks", scopeOfRow(doc), { ...fields, createdBy: actorId, updatedAt: Date.now() });
     await emitWebhook(ctx, "task.created", doc, { taskBlockId: row.blockId });

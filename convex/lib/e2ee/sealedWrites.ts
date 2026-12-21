@@ -2,10 +2,10 @@
 // versions, and the start of a migration job. Kept out of both modules so neither imports the other.
 import { v } from "convex/values";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { MutationCtx } from "../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { fail } from "../errors";
 import { nextSeq } from "../seq";
-import { insertScoped, scopeKey, scopeOfRow, type Scope } from "../scope";
+import { insertScoped, inScope, scopeKey, scopeOfRow, type Scope } from "../scope";
 import { failE2ee } from "./state";
 import { E2EE_LIMITS, type RecordKind } from "./validators";
 import { NoteKeyVersions, b64uToBytes, checkRecord } from "./sealedRows";
@@ -165,4 +165,17 @@ export async function startLockMigration(
  */
 export async function writeTombstone(ctx: MutationCtx, scope: Scope, kind: "document" | "tag" | "folder", publicId: string, seq: number, restricted = false): Promise<void> {
   await insertScoped(ctx, "e2eeTombstones", scope, { kind, publicId, deletedAt: Date.now(), seq, ...(restricted ? { restricted: true } : {}) });
+}
+
+/**
+ * Whether what a tombstone names is still gone from `scope`. A note moved to another place leaves one behind
+ * (lib/moveScope.ts); moved back, it's here again, and a device reading that old tombstone must not drop it.
+ */
+export async function stillGone(ctx: QueryCtx, scope: Scope, row: Doc<"e2eeTombstones">): Promise<boolean> {
+  if (row.kind !== "document") return true;
+  const doc = await ctx.db
+    .query("documents")
+    .withIndex("by_public_id", (q) => q.eq("publicId", row.publicId))
+    .unique();
+  return !doc || !inScope(doc, scope);
 }

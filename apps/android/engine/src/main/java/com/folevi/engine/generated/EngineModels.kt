@@ -1493,6 +1493,38 @@ data class NoteCopyToArgs(
     val folderId: Patch<String> = Patch.Keep,
 )
 
+/** `note.moveTo` (revision 39): moves the notes themselves; those you may not move are skipped. */
+@Serializable
+data class NoteMoveToArgs(
+    val ids: List<String>,
+    /** Where the notes go: Personal or a workspace of this place, other than where they are. */
+    val space: SpaceRef,
+    /** A folder there; null or left out: Drafts. */
+    val folderId: Patch<String> = Patch.Keep,
+)
+
+/** `folder.moveTo` and `folder.copyTo` (revision 39): a folder with everything in it, to another space. */
+@Serializable
+data class FolderToArgs(
+    val id: String,
+    val space: SpaceRef,
+    /** A folder there to put it in; null or left out: the top level. */
+    val parentId: Patch<String> = Patch.Keep,
+)
+
+@Serializable
+data class FolderToResult(
+    /** The folder in its new place. */
+    val id: String,
+    /** Notes moved so far, or to be copied. */
+    val notes: Long,
+    /** Notes that stayed where they were (a move only), and the first one's reason. */
+    val left: Long,
+    val problem: String?,
+    /** The rest follows in the background. */
+    val continuing: Boolean,
+)
+
 @Serializable
 data class TemplateCreateArgs(
     val space: SpaceRef? = null,

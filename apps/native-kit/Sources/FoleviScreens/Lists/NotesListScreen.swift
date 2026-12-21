@@ -63,11 +63,11 @@ public struct NotesListScreen: View {
                 } onCancel: { model.generating = nil }
             }
         }
-        .sheet(item: copyingBinding) { request in
-            CopyToSheet(client: model.client, spaces: model.copyTargets, count: request.ids.count) { space, folder in
+        .sheet(item: $model.copying) { items in
+            MoveOrCopySheet(client: model.client, spaces: model.copyTargets, items: items) { mode, space, folder in
                 model.copying = nil
                 model.selecting = false
-                Task { await model.actions.copy(request.ids, to: space, folder: folder) }
+                Task { await model.actions.take(items, mode, to: space, folder: folder) }
             } onCancel: { model.copying = nil }
         }
         .alert(confirmTitle, isPresented: confirmShown, presenting: model.confirmation) { c in
@@ -485,10 +485,6 @@ public struct NotesListScreen: View {
 
     private var movingBinding: Binding<MoveRequest?> {
         Binding { model.moving.map { MoveRequest(ids: $0) } } set: { if $0 == nil { model.moving = nil } }
-    }
-
-    private var copyingBinding: Binding<MoveRequest?> {
-        Binding { model.copying.map { MoveRequest(ids: $0) } } set: { if $0 == nil { model.copying = nil } }
     }
 
     private var confirmShown: Binding<Bool> {

@@ -14,7 +14,7 @@ export interface NoteMenuParts {
   connections: MenuItem[];
   /** Version history…, Show editors. */
   history: MenuItem[];
-  /** Move…, Copy to…, Duplicate, Move to another place…, Move to the Vault…. */
+  /** Move…, Move or copy to workspace…, Duplicate, Move to another place…, Move to the Vault…. */
   moveCopy: MenuItem[];
   /** Export…, Present, Save as template. */
   shareExport: MenuItem[];

@@ -221,6 +221,10 @@ export const E2EE_ROUTES: Record<string, Route> = {
   "tasks:moveToDocument": captured,
   "imports:importText": captured,
   "copies:copyTo": { kind: "compose", run: COMPOSERS.copyTo },
+  // The server does these on its own and refuses encrypted notes and folders, saying to copy the notes instead.
+  "copies:copyFolder": pass,
+  "moves:moveTo": pass,
+  "moves:moveFolder": pass,
   "aiChat:saveAsNote": { kind: "compose", run: COMPOSERS.chatAsNote },
   "aiResearch:saveAsNote": { kind: "compose", run: COMPOSERS.researchAsNote },
   "aiWriting:saveDraft": captured,

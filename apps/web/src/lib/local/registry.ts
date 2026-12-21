@@ -195,6 +195,8 @@ export const LOCAL_HIDDEN: Readonly<Record<string, Capability>> = {
   "aiComplete:*": "aiServer",
   "unsplash:*": "stockPhotos",
   "copies:copyTo": "copyTo",
+  "copies:copyFolder": "copyTo",
+  "moves:*": "copyTo",
   "users:listSessions": "account",
   "users:revokeSession": "account",
   "users:revokeOtherSessions": "account",

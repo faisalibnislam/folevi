@@ -9,6 +9,7 @@ import { fail } from "./lib/errors";
 import { SyncEngine, MAX_BATCH } from "./lib/syncEngine";
 import { IdResolver, liveBlocks, Placement, toWireBlock } from "./lib/documents";
 import { sealedFieldsOf } from "./lib/e2ee/sealedRows";
+import { stillGone } from "./lib/e2ee/sealedWrites";
 import { ReaderLabels } from "./lib/linkLabels";
 import { vSyncOp } from "./lib/validators";
 import { headSeq } from "./lib/seq";
@@ -382,7 +383,11 @@ export const pullAll = query({
     const outTags = tags.rows.filter((t) => t.seq <= upTo).map((t) => ({ id: t.publicId, name: t.sealedName ? "" : t.name, sealed: t.sealedName !== undefined, color: t.color }));
     // A restricted page's id goes only to people who open everything in the scope (as e2ee.pull's `removed`).
     const reader = new PageReader(ctx, profile, standing);
-    const removed = tombstones.rows.filter((r) => r.seq <= upTo && (!r.restricted || reader.opensEverything)).map((r) => ({ kind: r.kind, id: r.publicId }));
+    const removed = [];
+    for (const r of tombstones.rows) {
+      if (r.seq > upTo || (r.restricted && !reader.opensEverything) || !(await stillGone(ctx, scope, r))) continue;
+      removed.push({ kind: r.kind, id: r.publicId });
+    }
     return { documents: outDocs, blocks: outBlocks, folders: outFolders, tags: outTags, removed, nextCursor: upTo, hasMore, head };
   },
 });

@@ -18,6 +18,7 @@ import { IdResolver, toWireBlock } from "../lib/documents";
 import { scopeOfRow, vScopeArg, type Scope } from "../lib/scope";
 import { isE2eeActive, spaceE2ee } from "../lib/e2ee/state";
 import { sealedFieldsOf } from "../lib/e2ee/sealedRows";
+import { stillGone } from "../lib/e2ee/sealedWrites";
 
 const DEFAULT_LIMIT = 500;
 const MAX_LIMIT = 1000;
@@ -233,7 +234,11 @@ export const pull = query({
     // Rows deleted for good since the cursor (a note purged from Trash, a tag deleted): replicas forget them.
     // Only ids and kinds; an id the caller's replica never had is simply ignored there.
     // A restricted page's id only to people who open everything in the space (owners, admins, Personal).
-    const removed = tombstones.rows.filter((r) => r.seq <= upTo && (!r.restricted || reader.opensEverything)).map((r) => ({ kind: r.kind, id: r.publicId, seq: r.seq }));
+    const removed = [];
+    for (const r of tombstones.rows) {
+      if (r.seq > upTo || (r.restricted && !reader.opensEverything) || !(await stillGone(ctx, scope, r))) continue;
+      removed.push({ kind: r.kind, id: r.publicId, seq: r.seq });
+    }
     return { documents: outDocs, blocks: outBlocks, folders: outFolders, tags: outTags, records: outRecords, noteKeys: outKeys, removed, space: outSpace, nextCursor: upTo, hasMore, head };
   },
 });

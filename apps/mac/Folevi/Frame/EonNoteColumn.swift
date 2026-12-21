@@ -423,12 +423,9 @@ public final class EonNoteColumnModel {
                     currentFolderId: rows.count == ids.count && folders.count == 1 ? .some(folders.first!) : nil
                 )
             }
-            list.presentCopy = { [weak list, weak frame] (ids: [String]) in
+            list.presentCopy = { [weak list, weak frame] (items: PlaceItems) in
                 guard let list, let frame else { return }
-                FrameDialogs.copyNotes(frame, ids: ids, spaces: list.copyTargets) { space, folder in
-                    list.selecting = false
-                    await list.actions.copy(ids, to: space, folder: folder)
-                }
+                FrameDialogs.moveOrCopy(frame, items, spaces: list.copyTargets, actions: list.actions) { list.selecting = false }
             }
             self.notesModel = list
             self.sharedStore = nil
@@ -1009,7 +1006,7 @@ public struct EonNoteColumnView: View {
                     Button("Move to Folder…") { column.runRowAction(.move, on: row) }
                 }
                 if !list.copyTargets.isEmpty {
-                    Button("Copy to…") { column.runRowAction(.copyTo, on: row) }
+                    Button("Move or Copy to Workspace…") { column.runRowAction(.copyTo, on: row) }
                 }
                 Button(row.archived ? "Unarchive" : "Archive") {
                     column.runRowAction(row.archived ? .unarchive : .archive, on: row)

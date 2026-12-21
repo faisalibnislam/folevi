@@ -78,6 +78,7 @@ public enum PhoneFolderMenu {
         case .movePlaces: hooks.movePlaces([folder.id])
         case .moveToTop:
             Task { await actions.moveFolder(folder.id, to: FolderRules.Place(parentId: nil, afterId: context.links.filter { $0.parentId == nil }.last?.id), message: "Moved to the top level") }
+        case .workspace: dialogs.open(.workspace(context.placeItems(folder), spaces: context.spaces))
         case .askAI: hooks.askAI(folder.id, folder.name)
         case .lock: dialogs.open(.lock(folder, locked: context.isLocked(folder.id), level: context.level))
         case .copyLink:
@@ -99,6 +100,7 @@ public enum PhoneFolderMenu {
         case .move: .folderInput
         case .movePlaces: .arrowRightLeft
         case .moveToTop: .arrowUpToLine
+        case .workspace: .copyPlus
         case .askAI: nil
         case .lock: .lock
         case .share: .share2

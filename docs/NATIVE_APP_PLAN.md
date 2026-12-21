@@ -502,18 +502,18 @@ All notes, Drafts (`unsorted`), Starred, Archive, Trash, Templates, a folder, a 
 - Swipe: right to star, left to archive or delete (a long swipe deletes, with a warning haptic). Trash: restore,
   delete forever, Empty Trash with confirmation (`documents.emptyTrash`, `trashSummary`).
 - Multi-select: tap in Select mode, two-finger pan on iOS, Shift and Command clicks on the Mac; the selection bar
-  has Move, Copy to, Star, Archive, Delete.
+  has Move, Move or copy to workspace, Star, Archive, Delete.
 - Manual sort: drag to reorder (`documents.reorder`).
 - Templates: built-in and own (`settings.builtInTemplates`), "Use template" (command `note.createFromTemplate`).
 - Bridge: view `notes.list { view, folderId?, tagId?, sort }` windowed; commands `note.star`, `note.archive`,
-  `note.trash`, `note.restore`, `note.deleteForever`, `note.duplicate`, `note.move`, `note.copyTo`,
+  `note.trash`, `note.restore`, `note.deleteForever`, `note.duplicate`, `note.move`, `note.copyTo`, `note.moveTo`, `folder.moveTo`, `folder.copyTo`,
   `notes.bulk`, `note.reorder`, `trash.empty`, `note.create { folderId?, templateKey? }`.
 
 ### 5.5 Folders and tags (N)
 
 Folders index and tags index (`OrganizeIndex.tsx`), folder cards (`FolderCard.tsx`, `FolderCardArt.tsx`,
 `FolderBadge.tsx`, `ui/FolderGlyph.tsx`), folder menu and colour (`FolderMenu.tsx`, `FolderColorDialog.tsx`), new
-folder (`NewFolderSheet.tsx`), move dialogs (`MoveToFolderDialog.tsx`, `CopyToDialog.tsx`, `doc/MoveNoteDialog.tsx`,
+folder (`NewFolderSheet.tsx`), move dialogs (`MoveToFolderDialog.tsx`, `MoveOrCopyDialog.tsx`, `doc/MoveNoteDialog.tsx`,
 `doc/MovePageDialog.tsx`), drag logic (`lib/app/folderDrop.ts`, `noteDrag.ts`, `dragSession.ts`, `folders.ts`).
 
 - A folder's screen lists its subfolders (cards) above its notes. Nested folders to any depth.

@@ -389,7 +389,7 @@ final class NoteViewController: UIViewController, PageViewOwner {
         }
         if full {
             first.append(page("Move", "folder", .move))
-            first.append(page("Copy to", "plus.square.on.square", .copyTo))
+            first.append(page("Move or Copy to Workspace", "plus.square.on.square", .copyTo))
             first.append(page("Duplicate", "doc.on.doc", .duplicate))
         }
         let second: [UIMenuElement] = [

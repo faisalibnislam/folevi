@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "1.12.95",
+      "build": 129,
+      "released": "2026-12-22T03:39:18+06:00",
+      "type": "update",
+      "summary": "Move or copy notes and folders between workspaces.",
+      "added": [
+        "Move or copy to workspace: move or copy a note, a folder or several selected notes from Personal to a workspace, between workspaces, or back. A moved note keeps its links, comments, history and sub-pages."
+      ],
+      "improved": [
+        "Big folders move and copy in the background, and a notification says if some notes couldn't go."
+      ],
+      "tag": "v1.12.95"
+    },
+    {
       "version": "1.11.95",
       "build": 128,
       "released": "2026-12-21T04:35:46+06:00",

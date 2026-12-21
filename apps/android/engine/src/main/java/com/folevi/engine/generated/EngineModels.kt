@@ -3125,6 +3125,7 @@ data class PlaceMovePreview(
     val from: String,
     val destinations: List<PlaceMoveDestination>,
     val to: PlaceMoveDestination?,
+    /** The folders and notes picked. Both 0 with `everything`: counting a big space takes too long. */
     val folders: Long,
     val notes: Long,
     val everything: Boolean,

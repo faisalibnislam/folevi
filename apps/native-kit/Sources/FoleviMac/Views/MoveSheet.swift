@@ -11,6 +11,7 @@ import UIKit
 import SwiftUI
 import FoleviDesign
 import FoleviEngine
+import FoleviScreens
 
 @MainActor
 @Observable
@@ -65,7 +66,9 @@ struct PlaceMoveSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             title
-            if let p = model.preview {
+            if let p = model.preview, p.destinations.isEmpty {
+                note(MovePlacesModel.noOtherPlace, danger: false)
+            } else if let p = model.preview {
                 Picker("To", selection: Binding(get: { model.destination ?? "" }, set: { v in
                     model.destination = v
                     Task { await model.load() }

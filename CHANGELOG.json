@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "1.12.96",
+      "build": 130,
+      "released": "2026-12-22T04:25:39+06:00",
+      "type": "patch",
+      "summary": "Move or copy notes works in big libraries.",
+      "improved": [
+        "On the Mac, Move or copy notes says when there's no other place to move to."
+      ],
+      "fixed": [
+        "Move or copy notes in the account menu opens right away. In a big library it said Folevi was taking too long to answer.",
+        "A long move or copy no longer shows an error while it's still running, on the Mac, iPhone and iPad."
+      ],
+      "tag": "v1.12.96"
+    },
+    {
       "version": "1.12.95",
       "build": 129,
       "released": "2026-12-22T03:39:18+06:00",

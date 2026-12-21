@@ -4,6 +4,21 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.12.96: Small update
+
+Released 2026-12-22 04:25:39+06:00 (build 130, tag v1.12.96)
+
+Move or copy notes works in big libraries.
+
+### Improved
+
+- On the Mac, Move or copy notes says when there's no other place to move to.
+
+### Fixed
+
+- Move or copy notes in the account menu opens right away. In a big library it said Folevi was taking too long to answer.
+- A long move or copy no longer shows an error while it's still running, on the Mac, iPhone and iPad.
+
 ## Version 1.12.95: Big update
 
 Released 2026-12-22 03:39:18+06:00 (build 129, tag v1.12.95)

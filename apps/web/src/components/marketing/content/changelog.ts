@@ -14,6 +14,37 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.13.96",
+    name: "The Mac app catches up with the web",
+    date: "2026-12-23",
+    label: "December 23, 2026",
+    intro: "Upload a workspace logo from the Mac app, and use the web features it was missing.",
+    groups: [
+      {
+        title: "New on the Mac",
+        items: [
+          "Workspace logos: upload, change or remove one in Settings, General",
+          "A workspace's plan and storage, billing details, member and guest tools, and encryption settings",
+          "Password, two-step verification, passkeys, sign-in methods and support requests in Settings",
+          "Foli AI routines, a takeout file of your notes, and Keep my notes on this Mac",
+          "Bulk actions and shared folders in Columns, search in all places, and Undo this change",
+          "Foli AI can write in a note, read attached files, translate a whole note, and make quizzes and flashcards",
+          "Vault import and export, and items other people shared with you",
+        ],
+      },
+      {
+        title: "Fixed on the Mac",
+        items: [
+          "Delete workspace and Delete account work again",
+          "Saving a Vault note keeps its formatting",
+          "First-run setup shows its choices again",
+          "Webhooks show their signing secret and can send more than one event",
+          "Long Foli AI and Vault actions no longer show an error while they're still running",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.12.96",
     name: "Moving notes in big libraries",
     date: "2026-12-22",

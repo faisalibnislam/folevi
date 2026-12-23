@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "security.twoFactorConfirm",
+  "description": "The first code from the authenticator app turns it on.",
+  "args": {
+    "code": "123456"
+  },
+  "result": {
+    "ok": true
+  }
+}

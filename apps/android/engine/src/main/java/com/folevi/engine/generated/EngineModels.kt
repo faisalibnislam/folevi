@@ -2240,12 +2240,14 @@ data class AppearanceSettings(
 /** One kind of notification: in the app (the bell) and by email. */
 @Serializable
 data class NotificationTopicSetting(
-    /** "comments", "replies", "mentions", "shares", "access", "reminders". */
+    /** "comments", "replies", "mentions", "shares", "access", "reminders"; "vault" where there's a Vault. */
     val id: String,
     val label: String,
     val hint: String,
     val inApp: Boolean,
     val email: Boolean,
+    /** Revision 40: this topic isn't emailed (the Vault's): no email switch. */
+    val noEmail: Boolean? = null,
 )
 
 /** Settings > Notifications. */
@@ -2282,6 +2284,8 @@ data class SessionRow(
     val client: String,
     val current: Boolean,
     val lastSeenAt: Double,
+    /** Revision 40: when it signed in. */
+    val createdAt: Double? = null,
 )
 
 /** Settings > Security, the basics: where this account is signed in. */
@@ -2293,6 +2297,16 @@ data class SecuritySettings(
     val passkeys: List<PasskeyRow>,
     /** Ways to sign in: "password", "google", "apple" (open). */
     val methods: List<String>,
+    /** Revision 40: when each way was linked, and the ones this server offers that aren't ("apple", "google"). */
+    val methodRows: List<SignInMethodRow>? = null,
+)
+
+/** Revision 40: Apple or Google, linked or not. */
+@Serializable
+data class SignInMethodRow(
+    val id: String,
+    val linked: Boolean,
+    val linkedAt: Double?,
 )
 
 @Serializable
@@ -2301,6 +2315,8 @@ data class PasskeyRow(
     val name: String,
     val createdAt: Double?,
     val lastUsedAt: Double?,
+    /** Revision 40: it syncs across the person's devices (iCloud Keychain and the like). */
+    val backedUp: Boolean? = null,
 )
 
 @Serializable
@@ -3310,6 +3326,74 @@ data class WorkspaceLogoArgs(
     val mimeType: String,
     val name: String? = null,
 )
+
+/** `security.changePassword`: every other device is signed out. */
+@Serializable
+data class ChangePasswordArgs(
+    val current: String,
+    val password: String,
+)
+
+/** The account's current password, asked for before anything secret shows or two-step verification changes. */
+@Serializable
+data class PasswordConfirmArgs(
+    val password: String,
+)
+
+/**
+ * `security.twoFactorStart`: what an authenticator app needs, and the backup codes, shown once. Two-step
+ * verification isn't on until `security.twoFactorConfirm` gets a code.
+ */
+@Serializable
+data class TwoFactorEnrollment(
+    /** An `otpauth://` address, for the QR code; its `secret` is the key to type. */
+    val totpUri: String,
+    val codes: List<String>,
+)
+
+@Serializable
+data class TwoFactorCodeArgs(
+    /** Six digits from the authenticator app. */
+    val code: String,
+)
+
+@Serializable
+data class BackupCodesResult(
+    val codes: List<String>,
+)
+
+@Serializable
+data class TotpKeyResult(
+    val totpUri: String,
+)
+
+@Serializable
+data class PasskeyRenameArgs(
+    val id: String,
+    val name: String,
+)
+
+@Serializable
+data class PasskeyIdArgs(
+    val id: String,
+)
+
+/** Removing a way to sign in needs a sign-in from the last 10 minutes: "session_not_fresh" otherwise. */
+@Serializable
+data class UnlinkMethodArgs(
+    val method: UnlinkMethodArgs.Method,
+) {
+    @Serializable
+    enum class Method(val value: String) {
+        @SerialName("apple") APPLE("apple"),
+        @SerialName("google") GOOGLE("google"),
+        ;
+
+        companion object {
+            fun of(value: String): Method? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
 
 /** R10.3: the calendar feed (tasks in another calendar app). */
 @Serializable

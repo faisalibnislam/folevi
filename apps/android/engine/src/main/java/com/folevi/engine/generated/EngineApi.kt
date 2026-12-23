@@ -22,7 +22,7 @@ object EngineContract {
     /** Bumps with every added view, command, editor command, event or field. */
     const val REVISION = 40
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "d329f1c3"
+    const val SCHEMA_HASH = "0df8fe0c"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -205,6 +205,15 @@ enum class CommandName(val value: String) {
     @SerialName("ai.agentUndo") AI_AGENT_UNDO("ai.agentUndo"),
     @SerialName("settings.setAvatar") SETTINGS_SET_AVATAR("settings.setAvatar"),
     @SerialName("workspace.setLogo") WORKSPACE_SET_LOGO("workspace.setLogo"),
+    @SerialName("security.changePassword") SECURITY_CHANGE_PASSWORD("security.changePassword"),
+    @SerialName("security.twoFactorStart") SECURITY_TWO_FACTOR_START("security.twoFactorStart"),
+    @SerialName("security.twoFactorConfirm") SECURITY_TWO_FACTOR_CONFIRM("security.twoFactorConfirm"),
+    @SerialName("security.twoFactorOff") SECURITY_TWO_FACTOR_OFF("security.twoFactorOff"),
+    @SerialName("security.backupCodes") SECURITY_BACKUP_CODES("security.backupCodes"),
+    @SerialName("security.totpKey") SECURITY_TOTP_KEY("security.totpKey"),
+    @SerialName("security.renamePasskey") SECURITY_RENAME_PASSKEY("security.renamePasskey"),
+    @SerialName("security.removePasskey") SECURITY_REMOVE_PASSKEY("security.removePasskey"),
+    @SerialName("security.unlinkMethod") SECURITY_UNLINK_METHOD("security.unlinkMethod"),
     @SerialName("calendar.feedCreate") CALENDAR_FEED_CREATE("calendar.feedCreate"),
     @SerialName("calendar.feedRevoke") CALENDAR_FEED_REVOKE("calendar.feedRevoke"),
     @SerialName("calendar.feedWorkspaces") CALENDAR_FEED_WORKSPACES("calendar.feedWorkspaces"),
@@ -534,6 +543,15 @@ object Commands {
     fun aiAgentUndo(runId: String, force: AgentUndoArgs.Force? = null): CommandSpec<AgentUndoArgs, AgentUndoResult> = CommandSpec("ai.agentUndo", AgentUndoArgs(runId = runId, force = force), AgentUndoArgs.serializer(), AgentUndoResult.serializer())
     fun settingsSetAvatar(data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<AvatarArgs, OkResult> = CommandSpec("settings.setAvatar", AvatarArgs(data = data, bodyId = bodyId, mimeType = mimeType, name = name), AvatarArgs.serializer(), OkResult.serializer())
     fun workspaceSetLogo(workspaceId: String, data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<WorkspaceLogoArgs, OkResult> = CommandSpec("workspace.setLogo", WorkspaceLogoArgs(workspaceId = workspaceId, data = data, bodyId = bodyId, mimeType = mimeType, name = name), WorkspaceLogoArgs.serializer(), OkResult.serializer())
+    fun securityChangePassword(current: String, password: String): CommandSpec<ChangePasswordArgs, OkResult> = CommandSpec("security.changePassword", ChangePasswordArgs(current = current, password = password), ChangePasswordArgs.serializer(), OkResult.serializer())
+    fun securityTwoFactorStart(password: String): CommandSpec<PasswordConfirmArgs, TwoFactorEnrollment> = CommandSpec("security.twoFactorStart", PasswordConfirmArgs(password = password), PasswordConfirmArgs.serializer(), TwoFactorEnrollment.serializer())
+    fun securityTwoFactorConfirm(code: String): CommandSpec<TwoFactorCodeArgs, OkResult> = CommandSpec("security.twoFactorConfirm", TwoFactorCodeArgs(code = code), TwoFactorCodeArgs.serializer(), OkResult.serializer())
+    fun securityTwoFactorOff(password: String): CommandSpec<PasswordConfirmArgs, OkResult> = CommandSpec("security.twoFactorOff", PasswordConfirmArgs(password = password), PasswordConfirmArgs.serializer(), OkResult.serializer())
+    fun securityBackupCodes(password: String): CommandSpec<PasswordConfirmArgs, BackupCodesResult> = CommandSpec("security.backupCodes", PasswordConfirmArgs(password = password), PasswordConfirmArgs.serializer(), BackupCodesResult.serializer())
+    fun securityTotpKey(password: String): CommandSpec<PasswordConfirmArgs, TotpKeyResult> = CommandSpec("security.totpKey", PasswordConfirmArgs(password = password), PasswordConfirmArgs.serializer(), TotpKeyResult.serializer())
+    fun securityRenamePasskey(id: String, name: String): CommandSpec<PasskeyRenameArgs, OkResult> = CommandSpec("security.renamePasskey", PasskeyRenameArgs(id = id, name = name), PasskeyRenameArgs.serializer(), OkResult.serializer())
+    fun securityRemovePasskey(id: String): CommandSpec<PasskeyIdArgs, OkResult> = CommandSpec("security.removePasskey", PasskeyIdArgs(id = id), PasskeyIdArgs.serializer(), OkResult.serializer())
+    fun securityUnlinkMethod(method: UnlinkMethodArgs.Method): CommandSpec<UnlinkMethodArgs, OkResult> = CommandSpec("security.unlinkMethod", UnlinkMethodArgs(method = method), UnlinkMethodArgs.serializer(), OkResult.serializer())
     fun calendarFeedCreate(includeWorkspaces: Boolean? = null): CommandSpec<CalendarFeedCreateArgs, CalendarFeedCreateResult> = CommandSpec("calendar.feedCreate", CalendarFeedCreateArgs(includeWorkspaces = includeWorkspaces), CalendarFeedCreateArgs.serializer(), CalendarFeedCreateResult.serializer())
     fun calendarFeedRevoke(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("calendar.feedRevoke", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun calendarFeedWorkspaces(includeWorkspaces: Boolean): CommandSpec<CalendarFeedWorkspacesArgs, OkResult> = CommandSpec("calendar.feedWorkspaces", CalendarFeedWorkspacesArgs(includeWorkspaces = includeWorkspaces), CalendarFeedWorkspacesArgs.serializer(), OkResult.serializer())
@@ -871,6 +889,15 @@ object EngineCatalog {
         "ai.agentUndo" to AgentUndoArgs.serializer(),
         "settings.setAvatar" to AvatarArgs.serializer(),
         "workspace.setLogo" to WorkspaceLogoArgs.serializer(),
+        "security.changePassword" to ChangePasswordArgs.serializer(),
+        "security.twoFactorStart" to PasswordConfirmArgs.serializer(),
+        "security.twoFactorConfirm" to TwoFactorCodeArgs.serializer(),
+        "security.twoFactorOff" to PasswordConfirmArgs.serializer(),
+        "security.backupCodes" to PasswordConfirmArgs.serializer(),
+        "security.totpKey" to PasswordConfirmArgs.serializer(),
+        "security.renamePasskey" to PasskeyRenameArgs.serializer(),
+        "security.removePasskey" to PasskeyIdArgs.serializer(),
+        "security.unlinkMethod" to UnlinkMethodArgs.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateArgs.serializer(),
         "calendar.feedRevoke" to EmptyArgs.serializer(),
         "calendar.feedWorkspaces" to CalendarFeedWorkspacesArgs.serializer(),
@@ -1033,6 +1060,15 @@ object EngineCatalog {
         "ai.agentUndo" to AgentUndoResult.serializer(),
         "settings.setAvatar" to OkResult.serializer(),
         "workspace.setLogo" to OkResult.serializer(),
+        "security.changePassword" to OkResult.serializer(),
+        "security.twoFactorStart" to TwoFactorEnrollment.serializer(),
+        "security.twoFactorConfirm" to OkResult.serializer(),
+        "security.twoFactorOff" to OkResult.serializer(),
+        "security.backupCodes" to BackupCodesResult.serializer(),
+        "security.totpKey" to TotpKeyResult.serializer(),
+        "security.renamePasskey" to OkResult.serializer(),
+        "security.removePasskey" to OkResult.serializer(),
+        "security.unlinkMethod" to OkResult.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateResult.serializer(),
         "calendar.feedRevoke" to OkResult.serializer(),
         "calendar.feedWorkspaces" to OkResult.serializer(),

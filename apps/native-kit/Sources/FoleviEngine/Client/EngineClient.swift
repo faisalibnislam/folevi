@@ -178,7 +178,8 @@ public final class EngineClient {
         m.place = place
         m.name = C.name
         m.args = AnyArgs(command.args)
-        return try await send(m, as: C.Result.self)
+        let slow = (command.args as? SettingsRunArgs).map { Self.longSettings.contains($0.key) } ?? false
+        return try await send(m, as: C.Result.self, long: slow)
     }
 
     /// Commands with no time limit: they go note by note (a whole place can take many minutes). Giving up would show
@@ -187,6 +188,9 @@ public final class EngineClient {
     static let longCommands: Set<String> = ["places.move", "note.moveTo", "note.copyTo", "folder.moveTo", "folder.copyTo",
         // Encryption: making keys and stretching a passphrase take seconds, and a recovery key must reach its screen.
         "e2ee.keys.create", "e2ee.level.set", "e2ee.recoveryKey.create", "e2ee.recoveryKey.confirm", "e2ee.passphrase.set", "e2ee.device.remove"]
+
+    /// What `settings.run` does that takes as long as the notes and files are many (or a person takes to answer).
+    static let longSettings: Set<SettingsRunKey> = [.takeoutImport, .takeoutMake, .libraryKeepHere, .libraryRemoveOldCopy, .dataImport, .dataImportAppleNotes, .libraryMove, .libraryCloudConnect, .librarySetPassphrase, .libraryChangePassphrase, .libraryRemovePassphrase, .libraryForget, .convexAction]
 
     /// Commands a gate screen sends before the engine is ready.
     static let gateCommands: Set<String> = ["gate.act", "toast.action"]
@@ -468,14 +472,14 @@ public final class EngineClient {
         Task { [weak self] in _ = try? await self?.send(m, as: Ignored.self) }
     }
 
-    func send<T: Decodable & Sendable>(_ message: OutgoingMessage, as: T.Type) async throws -> T {
+    func send<T: Decodable & Sendable>(_ message: OutgoingMessage, as: T.Type, long slow: Bool = false) async throws -> T {
         let json: String
         do { json = try message.json(Self.encoder) } catch { throw EngineFailure.decoding("Couldn't encode \(message.kind.rawValue): \(error)") }
         let interval = Self.signposter.beginInterval("engine.call", id: Self.signposter.makeSignpostID(), "\(message.kind.rawValue) \(message.name ?? "")")
         defer { Self.signposter.endInterval("engine.call", interval) }
         let transport = self.transport
         let timeout = self.timeout
-        let long = message.kind == .command && Self.longCommands.contains(message.name ?? "")
+        let long = slow || message.kind == .command && Self.longCommands.contains(message.name ?? "")
         let label = "\(message.kind.rawValue) \(message.name ?? "")"
         // The call races a timer; whichever finishes first answers (a JavaScript call can't be cancelled).
         // One timer per call on the main queue (no task of its own), cancelled when the answer comes.

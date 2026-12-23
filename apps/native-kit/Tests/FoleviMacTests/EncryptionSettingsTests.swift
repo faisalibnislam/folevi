@@ -81,6 +81,12 @@ struct EncryptionSettingsTests {
         }
     }
 
+    /// A big takeout or import goes on for minutes: giving up at 10 seconds showed an error while it still ran.
+    @Test func slowSettingsHaveNoTimeLimit() {
+        for key in [SettingsRunKey.takeoutImport, .takeoutMake, .libraryKeepHere, .dataImport] { #expect(EngineClient.longSettings.contains(key), "\(key)") }
+        #expect(!EngineClient.longSettings.contains(.convexMutation))
+    }
+
     @Test func pictures() async throws {
         guard let out = SettingsWindowTests.out else { return }
         _ = FoleviFonts.register()
@@ -104,6 +110,7 @@ struct EncryptionSettingsTests {
                     try await shot(EncryptionLowerDialog(model: m, space: "personal", level: .standard, kinds: [.passphrase, .recoveryKey]), "dialog-lower")
                     try await shot(EncryptionRemoveDeviceDialog(model: m, device: v.devices[1], hasPassphrase: true, hasPasskey: true), "dialog-device")
                     try await shot(EncryptionMeaningDialog(), "dialog-meaning")
+                    try await shot(KeepNotesHereDialog(model: m), "keep-here")
                 }
                 m.frame.stop()
             }

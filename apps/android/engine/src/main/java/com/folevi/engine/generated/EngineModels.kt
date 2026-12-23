@@ -4912,6 +4912,7 @@ enum class SettingsQueryKey(val value: String) {
     @SerialName("ownAiKey") OWN_AI_KEY("ownAiKey"),
     @SerialName("desktop") DESKTOP("desktop"),
     @SerialName("convex") CONVEX("convex"),
+    @SerialName("library.oldCopy") LIBRARY_OLD_COPY("library.oldCopy"),
     ;
 
     companion object {
@@ -4946,6 +4947,9 @@ enum class SettingsRunKey(val value: String) {
     @SerialName("data.import") DATA_IMPORT("data.import"),
     @SerialName("data.importAppleNotes") DATA_IMPORT_APPLE_NOTES("data.importAppleNotes"),
     @SerialName("takeout.import") TAKEOUT_IMPORT("takeout.import"),
+    @SerialName("takeout.make") TAKEOUT_MAKE("takeout.make"),
+    @SerialName("library.keepHere") LIBRARY_KEEP_HERE("library.keepHere"),
+    @SerialName("library.removeOldCopy") LIBRARY_REMOVE_OLD_COPY("library.removeOldCopy"),
     @SerialName("convex.mutation") CONVEX_MUTATION("convex.mutation"),
     @SerialName("convex.action") CONVEX_ACTION("convex.action"),
     ;

@@ -8397,6 +8397,7 @@ public enum SettingsQueryKey: String, Codable, Hashable, Sendable, CaseIterable 
     case ownAiKey
     case desktop
     case convex
+    case libraryOldCopy = "library.oldCopy"
 }
 
 /// What `settings.run` does: the library's controls, Foli AI's keys on the device, the Mac app's settings, and the Convex changes Settings makes (args { fn, args }, an allowlist).
@@ -8425,6 +8426,9 @@ public enum SettingsRunKey: String, Codable, Hashable, Sendable, CaseIterable {
     case dataImport = "data.import"
     case dataImportAppleNotes = "data.importAppleNotes"
     case takeoutImport = "takeout.import"
+    case takeoutMake = "takeout.make"
+    case libraryKeepHere = "library.keepHere"
+    case libraryRemoveOldCopy = "library.removeOldCopy"
     case convexMutation = "convex.mutation"
     case convexAction = "convex.action"
 }

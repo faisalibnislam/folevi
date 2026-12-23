@@ -84,12 +84,14 @@ struct DataSettings: View {
                 SettingsCard("Takeout", description: model.isLocal ? "Import a takeout file from a Folevi account: everything in it comes into this library, in a folder of its own." : "One file with everything in your account: notes, files, history, folders and tags, and the workspaces you manage. Another account or a library on your Mac, iPhone, iPad or phone can import it.") {
                     VStack(alignment: .leading, spacing: 0) {
                         SettingsButtons {
+                            if !model.isLocal { SButton("Download a takeout file") { makeTakeout() }.disabled(takeoutBusy) }
                             SButton("Import a takeout file…") { pickTakeout() }.disabled(takeoutBusy)
                         }
                         if let takeoutStatus { SText(takeoutStatus, "progress").padding(.top, 8) }
                     }
                 }
             }
+            if workspace == nil, !model.isLocal { KeepNotesHereCards(model: model) }
             SettingsCard("Export \(whereName)", anchor: "export", description: "A ZIP with every document in \(whereName) as Markdown (in folders matching your sidebar), all attachments in an assets folder, and a manifest.json describing folders, documents and files. Single pages can be exported from their ••• menu as Markdown, HTML or PDF.") {
                 VStack(alignment: .leading, spacing: 0) {
                     SButton(exporting ? "Preparing…" : "Export \(whereName) (.zip)", variant: .primary) { export() }.disabled(exporting)
@@ -347,6 +349,16 @@ struct DataSettings: View {
         return .object(o)
     }
     #endif
+
+    private func makeTakeout() {
+        takeoutBusy = true
+        takeoutStatus = "Preparing your takeout file. A large account takes a few minutes."
+        Task {
+            let r = await model.run(.takeoutMake)
+            takeoutBusy = false
+            takeoutStatus = J(r)["status"].string
+        }
+    }
 
     private func pickTakeout() {
         let panel = NSOpenPanel()

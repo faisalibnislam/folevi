@@ -28,7 +28,11 @@ import { BridgeError, oneOf, only } from "./validate";
 import { importDocs, importFiles } from "@/lib/import/run";
 import { appleNotesDocs, cleanFolder, notesToRead, type AppleNote, type AppleNoteAttachment, type AppleNoteRef } from "@/lib/import/appleNotes";
 import type { ImportStep } from "@/lib/import/run";
-import { importTakeout } from "@/lib/migrate/takeout";
+import { errorText } from "@/lib/migrate/copy";
+import { manageableWorkspaces } from "@/lib/migrate/exportToLocal";
+import { removeLocalCopy, setPendingMove } from "@/lib/migrate/session";
+import { importTakeout, makeTakeout } from "@/lib/migrate/takeout";
+import { migratedTo } from "@/lib/migrate/uploadLibrary";
 import { accountUpload, clientTarget, libraryPutFile } from "@/lib/migrate/target";
 import type { MigrationClient } from "@/lib/migrate/types";
 import { deviceId as loadDeviceId } from "@/lib/sync/db";
@@ -42,6 +46,17 @@ const str = (a: Args, k: string): string => {
   if (typeof v !== "string") throw new BridgeError("invalid_args", `${k} must be text.`);
   return v;
 };
+
+// ---- a library that moved into this account, still in its folder ----
+
+const oldCopyChanged = new Emitter();
+/** Where the library this account came from still is ("iCloud Drive", a folder), or null when there's none. */
+async function oldCopyAt(profileId: string): Promise<string | null> {
+  const library = shell()?.library;
+  if (!library) return null;
+  if ((await migratedTo(library as never).catch(() => null)) !== profileId) return null;
+  return (await library.info().catch(() => null))?.displayPath ?? deviceWords().here;
+}
 
 // ---- the library (local mode) ------------------------------------------------------------------------------
 
@@ -524,6 +539,23 @@ const settingsQuery: ValueViewDef = {
       case "ownAiKey":
         readOwnStored();
         return { signals: [ownKeyChanged], compute: () => ok(ownAiKeyValue()) };
+      case "library.oldCopy": {
+        const profileId = ctx.deps().app.profile.id;
+        let where: string | null = null;
+        const changed = new Emitter((emit) => {
+          let live = true;
+          const read = () => void oldCopyAt(profileId).then((w) => {
+            if (live && w !== where) (where = w), emit();
+          });
+          read();
+          const off = oldCopyChanged.subscribe(read);
+          return () => {
+            live = false;
+            off();
+          };
+        });
+        return { signals: [changed], compute: () => ok({ where }) };
+      }
       case "desktop":
         readDesktop();
         return { signals: [desktopChanged], compute: () => ok(desktopValue(desktopState)) };
@@ -906,6 +938,49 @@ async function runKey(deps: EngineDeps, key: SettingsRunKey, a: Args): Promise<u
       } catch (e) {
         throw new BridgeError("failed", e instanceof Error ? e.message : String(e));
       }
+    }
+    case "takeout.make": {
+      // Everything in the account in one zip (TakeoutCard.tsx), saved through the app's own save panel.
+      const host = shell();
+      if (deps.app.mode !== "account" || !host) throw new BridgeError("unavailable", "Sign in to Folevi in the app to download a takeout file.");
+      const { name, email } = deps.app.profile;
+      try {
+        const client = deps.client as unknown as MigrationClient;
+        const workspaces = await manageableWorkspaces(client).catch(() => []);
+        const { bytes, manifest } = await makeTakeout({ account: client, who: { name, email }, workspaces });
+        const saved = await host.files.save(`Folevi takeout ${email || name} ${new Date().toISOString().slice(0, 10)}.zip`, bytes);
+        return { status: saved ? `The file holds ${plural(manifest.notes, "note")}. It isn't encrypted: keep it somewhere safe.` : null };
+      } catch (e) {
+        throw new BridgeError("failed", errorText(e));
+      }
+    }
+    case "library.keepHere": {
+      // "Keep my notes on this Mac" (MoveBetweenModes.tsx): the library's place is set up, then the move's own
+      // screens (MigrationMove.tsx) take over: they copy, check, and sign out here at the end.
+      if (deps.app.mode !== "account" || !lib) throw new BridgeError("unavailable", "Sign in to Folevi in the app first.");
+      const kind = oneOf(a, "kind", ["device", "icloud", "folder"] as const);
+      const asked = Array.isArray(a.workspaceIds) ? a.workspaceIds : [];
+      try {
+        const workspaces = asked.length ? (await manageableWorkspaces(deps.client as unknown as MigrationClient)).filter((w) => asked.includes(w.id)) : [];
+        const { setupLibraryLocation } = await import("@/lib/local/store/index");
+        // (The folder picker was closed: nothing starts.)
+        if (!(await setupLibraryLocation(kind))) return { started: false };
+        setPendingMove({ direction: "export", startedAt: Date.now(), versions: a.versions !== false, kind, workspaces });
+        return { started: true };
+      } catch (e) {
+        throw new BridgeError("failed", errorText(e));
+      }
+    }
+    case "library.removeOldCopy": {
+      // Only a library that went up to this account goes.
+      if (!lib || !(await oldCopyAt(deps.app.profile.id))) throw new BridgeError("not_found", "There's no copy of a moved library here.");
+      try {
+        await removeLocalCopy();
+      } catch (e) {
+        throw new BridgeError("failed", errorText(e));
+      }
+      oldCopyChanged.emit();
+      return { message: "The local copy is removed. Your notes are in your account." };
     }
     case "convex.mutation": {
       const fn = str(a, "fn");

@@ -5,7 +5,8 @@
 import { api } from "@/lib/convex/api";
 import { formatBytes } from "@/lib/format";
 import { copy, e2eeErrorMessage } from "@/lib/e2ee/copy";
-import { getKeySession, passphraseProblem, setup, type MethodSummary } from "@/lib/e2ee/keys";
+import { passphraseProblem } from "@/lib/e2ee/keys/passphrase";
+import { getKeySession, type MethodSummary } from "@/lib/e2ee/keys/session";
 import { progressOf, progressStore, type MigrationProgress, type ServerJobRow } from "@/lib/e2ee/migrate/progress";
 import { spaceArg, type CommandDef } from "./commands";
 import type { EngineDeps, EngineSpace } from "./context";
@@ -153,15 +154,18 @@ function passphraseArg(args: Record<string, unknown>): string {
   return p;
 }
 
+/** Making and changing keys (lib/e2ee/keys/setup.ts), loaded when first used, as folder.lock does. */
+const keySetup = async () => (await import("@/lib/e2ee/keys")).setup;
+
 /** The recovery key shown and not confirmed yet: it counts only once two of its groups come back. */
-let recovery: Awaited<ReturnType<typeof setup.addRecoveryKey>> | null = null;
+let recovery: { text: string; confirm(groups: [string, string]): Promise<boolean> } | null = null;
 
 export const E2EE_SETTINGS_COMMANDS = {
   "e2ee.keys.create": {
     async run(deps, args): Promise<OkResult> {
       only(args, []);
       needAccount(deps);
-      if (getKeySession().state() === "none") await said(() => setup.createAccount());
+      if (getKeySession().state() === "none") await said(async () => (await keySetup()).createAccount());
       return { ok: true };
     },
   },
@@ -181,7 +185,7 @@ export const E2EE_SETTINGS_COMMANDS = {
         if (session.state() !== "unlocked") throw new BridgeError("e2ee_locked", "Unlock encryption on this device first.");
         if (kindsOf(waysOf(session)).length < 2) throw new BridgeError("e2ee_recovery_required", "Add at least two ways to unlock first.");
         await said(async () => {
-          if (!now.setUp) await setup.setUpSpace(space.scope);
+          if (!now.setUp) await (await keySetup()).setUpSpace(space.scope);
           await deps.client.mutation(api.e2ee.spaces.enable, { scope: space.scope, level, switches: level === "full" ? NONE : PICKED });
         });
         return ok;
@@ -216,7 +220,7 @@ export const E2EE_SETTINGS_COMMANDS = {
     async run(deps, args): Promise<E2eeRecoveryKeyResult> {
       only(args, []);
       needAccount(deps);
-      recovery = await said(() => setup.addRecoveryKey());
+      recovery = await said(async () => (await keySetup()).addRecoveryKey());
       return { key: recovery.text };
     },
   },
@@ -238,7 +242,7 @@ export const E2EE_SETTINGS_COMMANDS = {
       only(args, ["passphrase"]);
       needAccount(deps);
       const p = passphraseArg(args);
-      await said(() => setup.addPassphrase(p));
+      await said(async () => (await keySetup()).addPassphrase(p));
       return { ok: true };
     },
   },
@@ -248,7 +252,7 @@ export const E2EE_SETTINGS_COMMANDS = {
       only(args, ["id"]);
       needAccount(deps);
       const publicId = id(args, "id");
-      await said(() => setup.removeMethod(publicId));
+      await said(async () => (await keySetup()).removeMethod(publicId));
       return { ok: true };
     },
   },
@@ -267,7 +271,7 @@ export const E2EE_SETTINGS_COMMANDS = {
       if (!changeKey) return { key: null };
       try {
         // (No passkeys in the apps: the browser adds them again.)
-        return { key: (await setup.rotateAccount({ passphrase, passkeys: false })).recoveryKey };
+        return { key: (await (await keySetup()).rotateAccount({ passphrase, passkeys: false })).recoveryKey };
       } catch (e) {
         throw new BridgeError("e2ee_key_unchanged", `The device was removed, but the encryption key didn't change. ${e2eeErrorMessage(e) ?? "Try again."}`);
       }

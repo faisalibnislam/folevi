@@ -28,7 +28,8 @@ const keys = vi.hoisted(() => {
   };
   return { calls, session, setup };
 });
-vi.mock("@/lib/e2ee/keys", async () => ({ getKeySession: () => keys.session, setup: keys.setup, passphraseProblem: (await vi.importActual<typeof import("@/lib/e2ee/keys/passphrase")>("@/lib/e2ee/keys/passphrase")).passphraseProblem }));
+vi.mock("@/lib/e2ee/keys/session", () => ({ getKeySession: () => keys.session }));
+vi.mock("@/lib/e2ee/keys", () => ({ setup: keys.setup }));
 
 const PLACE = "acct:user_1";
 const OFF = { foliAi: "off", backgroundAi: false, searchEverywhere: false, apps: false, emailToNote: false, webClipper: false, notificationPreviews: false };

@@ -557,7 +557,9 @@ const settingsQuery: ValueViewDef = {
         const changed = new Emitter((emit) => {
           let live = true;
           const read = () => void oldCopyAt(profileId).then((w) => {
-            if (live && w !== where) (where = w), emit();
+            if (!live || w === where) return;
+            where = w;
+            emit();
           });
           read();
           const off = oldCopyChanged.subscribe(read);

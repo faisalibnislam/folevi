@@ -1,0 +1,21 @@
+{
+  "kind": "command",
+  "name": "vault.shared.list",
+  "description": "Shared with you from others' Vaults.",
+  "args": {},
+  "result": {
+    "locked": false,
+    "items": [
+      {
+        "shareId": "01JSHARE000000000000000001",
+        "title": "Office door",
+        "kind": "note",
+        "kindLabel": "Note",
+        "sharedBy": "Ana",
+        "canEdit": true,
+        "expiresAt": 1795685400000,
+        "updatedAt": 1793007000000
+      }
+    ]
+  }
+}

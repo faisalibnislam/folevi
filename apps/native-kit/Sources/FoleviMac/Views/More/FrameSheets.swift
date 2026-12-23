@@ -120,7 +120,7 @@ public enum FrameSheets {
 
     /// The Mac's presentation: a sheet on the window (a dialog, the palette), or a popover from a control (a panel
     /// at `leading`).
-    private static func presentMac(_ model: FrameModel, leading: CGFloat?, top: CGFloat?, onClose: (() -> Void)?, content: AnyView) {
+    private static func presentMac(_ model: FrameModel, leading: CGFloat?, top: CGFloat?, onClose: (() -> Void)?, mayClose: (() -> Bool)?, content: AnyView) {
         let key = ObjectIdentifier(model)
         let replaced = shown[key]
         dismiss(model, notify: false, returnKeyboard: false)
@@ -174,7 +174,7 @@ public enum FrameSheets {
             guard mine else { return e }
             let cmdDot = e.modifierFlags.contains(.command) && e.charactersIgnoringModifiers == "."
             if e.keyCode == 53 || cmdDot {
-                close()
+                if mayClose?() ?? true { close() }
                 return nil
             }
             return e
@@ -199,10 +199,10 @@ public enum FrameSheets {
     /// Shows `content` as the frame's dialog (replacing one already shown): in the middle of the window (the owner,
     /// 5 November 2026), or attached at `top` (the command palette, a popover at `leading`).
     /// `scrim`: the window behind dims (the command palette: it stands apart from the sidebar's labels, MAC-45).
-    static func present<Content: View>(_ model: FrameModel, top: CGFloat? = nil, leading: CGFloat? = nil, scrim: Bool = false, onClose: (() -> Void)? = nil, @ViewBuilder content: (_ close: @escaping @MainActor () -> Void) -> Content) {
+    static func present<Content: View>(_ model: FrameModel, top: CGFloat? = nil, leading: CGFloat? = nil, scrim: Bool = false, onClose: (() -> Void)? = nil, mayClose: (() -> Bool)? = nil, @ViewBuilder content: (_ close: @escaping @MainActor () -> Void) -> Content) {
         #if os(macOS)
         let close: @MainActor () -> Void = { [weak model] in if let model { FrameSheets.dismiss(model) } }
-        presentMac(model, leading: leading, top: top, onClose: onClose, content: AnyView(content(close)))
+        presentMac(model, leading: leading, top: top, onClose: onClose, mayClose: mayClose, content: AnyView(content(close)))
         #else
         if MacLook.padWide {
             presentPad(model, top: top, leading: leading, onClose: onClose, content: content)

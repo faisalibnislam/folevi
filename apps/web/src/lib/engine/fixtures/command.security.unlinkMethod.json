@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "security.unlinkMethod",
+  "description": "Stop signing in with Google.",
+  "args": {
+    "method": "google"
+  },
+  "result": {
+    "ok": true
+  }
+}

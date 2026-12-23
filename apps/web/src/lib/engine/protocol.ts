@@ -35,7 +35,7 @@
 export const PROTOCOL_VERSION = 1 as const;
 
 /** Bumps with every added view, command, editor command, event or field. */
-export const CONTRACT_REVISION = 39;
+export const CONTRACT_REVISION = 41;
 
 /** The `WKScriptMessageHandler` name the engine posts to. */
 export const MESSAGE_HANDLER = "foleviEngine";
@@ -542,6 +542,11 @@ export interface HomeRow {
   title: string;
   /** The number shown at the row's end; null shows none. */
   count: number | null;
+  /**
+   * Revision 40, "reviews" only: the cards coming up later today ("3 more later today").
+   * @default 0
+   */
+  later: number;
   /** The web route it stands for (`/drafts`), for native's own router. */
   route: string;
 }
@@ -700,6 +705,8 @@ export interface SyncStatusValue {
   label: string;
   /** Changes on this device waiting for Folevi (page edits and other changes together). */
   pending: number;
+  /** Revision 40: attachments waiting to upload. */
+  uploads?: number;
   conflicts: number;
   online: boolean;
   /** The session needs signing in again before anything more can be sent. */
@@ -924,6 +931,10 @@ export interface NoteShowArgs {
   sizes?: number[];
   /** The other notes open in tabs, for the Join picker (open tabs first, then search). */
   tabs?: PaneTab[];
+  /** Revision 40: scroll to this block once the note is drawn (a task, a search match, a citation, a reminder). */
+  blockId?: string;
+  /** Revision 40: open this comment thread once the note is drawn (a comment's notification). It wins over blockId. */
+  threadId?: string;
 }
 
 /** A note open in a tab of its own (the Join picker lists them first). */
@@ -1371,6 +1382,11 @@ export interface TrashSummaryValue {
   total: number;
   /** The ones this person may delete for good. */
   deletable: number;
+  /**
+   * Revision 40: there are more than were counted ("200+").
+   * @default false
+   */
+  more: boolean;
 }
 
 export interface BuiltInTemplate {
@@ -1565,6 +1581,11 @@ export interface SearchHit {
   /** A match in a file: the block that holds it, and its page (PDFs). */
   blockId: string | null;
   page: number | null;
+  /**
+   * Revision 40: a match in a file, what kind: "pdf", "image" or "handwriting".
+   * @default null
+   */
+  source: string | null;
 }
 
 export interface SearchValue {
@@ -1684,6 +1705,11 @@ export interface CalendarSubscription {
   lastError: string | null;
   eventCount: number | null;
   loading: boolean;
+  /**
+   * Revision 40: it has more events than Folevi shows (the earliest 1,500 are here).
+   * @default false
+   */
+  truncated: boolean;
 }
 
 export interface CalendarsValue {
@@ -1874,12 +1900,14 @@ export interface AppearanceSettings {
 
 /** One kind of notification: in the app (the bell) and by email. */
 export interface NotificationTopicSetting {
-  /** "comments", "replies", "mentions", "shares", "access", "reminders". */
+  /** "comments", "replies", "mentions", "shares", "access", "reminders"; "vault" where there's a Vault. */
   id: string;
   label: string;
   hint: string;
   inApp: boolean;
   email: boolean;
+  /** Revision 40: this topic isn't emailed (the Vault's): no email switch. */
+  noEmail?: boolean;
 }
 
 /** Settings > Notifications. */
@@ -1913,6 +1941,8 @@ export interface SessionRow {
   client: string;
   current: boolean;
   lastSeenAt: number;
+  /** Revision 40: when it signed in. */
+  createdAt?: number;
 }
 
 /** Settings > Security, the basics: where this account is signed in. */
@@ -1923,6 +1953,15 @@ export interface SecuritySettings {
   passkeys: PasskeyRow[];
   /** Ways to sign in: "password", "google", "apple" (open). */
   methods: string[];
+  /** Revision 40: when each way was linked, and the ones this server offers that aren't ("apple", "google"). */
+  methodRows?: SignInMethodRow[];
+}
+
+/** Revision 40: Apple or Google, linked or not. */
+export interface SignInMethodRow {
+  id: string;
+  linked: boolean;
+  linkedAt: number | null;
 }
 
 export interface PasskeyRow {
@@ -1930,6 +1969,8 @@ export interface PasskeyRow {
   name: string;
   createdAt: number | null;
   lastUsedAt: number | null;
+  /** Revision 40: it syncs across the person's devices (iCloud Keychain and the like). */
+  backedUp?: boolean;
 }
 
 export interface SettingsUpdateArgs {
@@ -2161,6 +2202,25 @@ export interface ChatConversationsValue {
   recent: ChatConversationRow[];
   /** More older conversations than these. */
   more: boolean;
+  /** Conversations others in this workspace shared (none while searching). */
+  sharedWithYou?: ChatSharedRow[];
+  /** This person's research jobs here, latest first (none while searching). */
+  research?: ChatResearchRow[];
+}
+
+export interface ChatSharedRow {
+  id: string;
+  title: string;
+  by: string;
+  lastMessageAt: number;
+}
+
+export interface ChatResearchRow {
+  id: string;
+  conversationId: string;
+  question: string;
+  status: string;
+  at: number;
 }
 
 export interface ChatCitation {
@@ -2235,6 +2295,8 @@ export interface ChatMessage {
   createdAt: number;
   /** Revision 8: the agent's proposed changes, to approve (`ai.agentApprove`), discard, or undo once done. */
   agentRun: ChatAgentRun | null;
+  /** An answer to a request to change the note: offers "Make these changes" (the agent makes them in the note). */
+  offersFix?: boolean;
 }
 
 export interface ChatAgentRun {
@@ -2288,6 +2350,8 @@ export interface ChatConversationInfo {
   canShare: boolean;
   createdAt: number;
   lastMessageAt: number;
+  /** Someone else's, shared with the workspace: who shared it. It can only be read. */
+  by?: string;
 }
 
 export interface ChatConversationValue {
@@ -2417,6 +2481,14 @@ export interface ChatSaveArgs {
 export interface ChatMarkdownResult {
   filename: string;
   markdown: string;
+}
+
+/** Revision 40: every kept conversation in a .zip (Settings > Foli AI, Export); `data` is null when there are none. */
+export interface ChatExportAllResult {
+  count: number;
+  filename: string;
+  /** The .zip, base64. */
+  data: string | null;
 }
 
 export interface ChatActionsArgs {
@@ -2671,6 +2743,76 @@ export interface AvatarArgs {
   /** "image/jpeg", "image/png", "image/webp", "image/gif". */
   mimeType: string;
   name?: string;
+}
+
+/** Revision 40: a workspace's logo, sent as the profile picture is. Owners and admins (the server checks). */
+export interface WorkspaceLogoArgs {
+  workspaceId: string;
+  data?: string;
+  bodyId?: string;
+  /** "image/jpeg", "image/png", "image/webp", "image/gif". */
+  mimeType: string;
+  name?: string;
+}
+
+/** Revision 40: `changes.undo`, a note's lines others changed put back to how they were when you last looked. */
+export interface ChangesUndoResult {
+  /** The version from before the undo, for `changes.putBack`; null when nothing was undone. */
+  undoVersionId: string | null;
+}
+
+/** Revision 40: undo the undo. */
+export interface ChangesPutBackArgs {
+  versionId: string;
+}
+
+// Revision 40: Settings > Security from the native apps (commandsAuth.ts). Passwords, codes and keys are the
+// request's or the reply's only: neither side keeps or logs them.
+
+/** `security.changePassword`: every other device is signed out. */
+export interface ChangePasswordArgs {
+  current: string;
+  password: string;
+}
+
+/** The account's current password, asked for before anything secret shows or two-step verification changes. */
+export interface PasswordConfirmArgs {
+  password: string;
+}
+
+/** `security.twoFactorStart`: what an authenticator app needs, and the backup codes, shown once. Two-step
+ *  verification isn't on until `security.twoFactorConfirm` gets a code. */
+export interface TwoFactorEnrollment {
+  /** An `otpauth://` address, for the QR code; its `secret` is the key to type. */
+  totpUri: string;
+  codes: string[];
+}
+
+export interface TwoFactorCodeArgs {
+  /** Six digits from the authenticator app. */
+  code: string;
+}
+
+export interface BackupCodesResult {
+  codes: string[];
+}
+
+export interface TotpKeyResult {
+  totpUri: string;
+}
+
+export interface PasskeyRenameArgs {
+  id: string;
+  name: string;
+}
+
+export interface PasskeyIdArgs {
+  id: string;
+}
+
+/** Removing a way to sign in needs a sign-in from the last 10 minutes: "session_not_fresh" otherwise. */
+export interface UnlinkMethodArgs {
+  method: "apple" | "google";
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -3352,6 +3494,127 @@ export interface E2eeUnlockResult {
   message: string | null;
 }
 
+// ---- Revision 41: encryption settings (Settings > Privacy and Devices), what the web's PrivacyPanel shows ----
+
+/** A space's level: Folevi can read it, encrypted with the features picked, or encrypted with none. */
+export type E2eeLevel = "standard" | "selected" | "full";
+export type E2eeMethodKind = "recoveryKey" | "passphrase" | "passkey" | "device";
+export type E2eeAiSwitch = "off" | "ask" | "auto";
+/** A recovery method typed again to prove it. */
+export type E2eeRecheckMethod = "passphrase" | "recovery";
+
+/** The features that may read an encrypted space's notes. */
+export interface E2eeSwitches {
+  foliAi: E2eeAiSwitch;
+  backgroundAi: boolean;
+  searchEverywhere: boolean;
+  apps: boolean;
+  emailToNote: boolean;
+  webClipper: boolean;
+  notificationPreviews: boolean;
+}
+export interface E2eeMethodRow {
+  id: string;
+  kind: E2eeMethodKind;
+  label: string;
+  createdAt: number;
+}
+/** A device or browser that has a key of its own. */
+export interface E2eeDeviceRow {
+  id: string;
+  label: string;
+  /** "app", "browser" or "session" (a public one). */
+  kind: string;
+  canUnlock: boolean;
+  lastSeenAt: number;
+  current: boolean;
+}
+/** Encrypting, decrypting or changing the key, while it runs. */
+export interface E2eeProgress {
+  /** "Encrypting your notes: 1,240 of 1,800". */
+  line: string;
+  /** What's left, by phase. */
+  details: string;
+  /** 0 to 1. */
+  fraction: number;
+  paused: boolean;
+  failed: number;
+}
+/** `e2ee.settings`: a space's encryption and the account's ways to unlock. */
+export interface E2eeSettingsValue {
+  state: E2eeLockState;
+  level: E2eeLevel;
+  switches: E2eeSwitches;
+  /** Whether this person may change the space's level and switches. */
+  canManage: boolean;
+  lockedCount: number;
+  keyHolders: number;
+  methods: E2eeMethodRow[];
+  /** Kinds of ways to unlock, of the two needed (devices count once there are two). */
+  kinds: E2eeMethodKind[];
+  devices: E2eeDeviceRow[];
+  progress: E2eeProgress | null;
+}
+/** `e2ee.members`: an encrypted workspace's people and its key. */
+export interface E2eeMembersValue {
+  /** Whether the workspace is encrypted (nothing else here when it isn't). */
+  encrypted: boolean;
+  /** Profile ids of members an admin's device hasn't shared the key with yet. */
+  waiting: string[];
+  /** The key change under way on this device, in words. */
+  rotating: string | null;
+}
+export interface E2eeMembersArgs {
+  space?: SpaceRef;
+}
+export interface E2eeMemberCodeArgs {
+  profileId: string;
+}
+/** 12 digits to compare with the member, or null when they have no keys. */
+export interface E2eeMemberCodeResult {
+  code: string | null;
+}
+export interface E2eeSettingsArgs {
+  space?: SpaceRef;
+}
+export interface E2eeLevelSetArgs {
+  space?: SpaceRef;
+  level: E2eeLevel;
+  /** Lowering the level needs a recovery method typed again. */
+  method?: E2eeRecheckMethod;
+  secret?: string;
+}
+export interface E2eeSwitchesSetArgs {
+  space?: SpaceRef;
+  switches: E2eeSwitches;
+}
+/** A recovery key, shown once. */
+export interface E2eeRecoveryKeyResult {
+  key: string | null;
+}
+export interface E2eeRecoveryConfirmArgs {
+  group3: string;
+  group7: string;
+}
+export interface E2eePassphraseSetArgs {
+  passphrase: string;
+}
+export interface E2eeMethodRemoveArgs {
+  id: string;
+}
+export interface E2eeDeviceRemoveArgs {
+  id: string;
+  /** Also make a new encryption key: the result has the new recovery key when there was one. */
+  changeKey: boolean;
+  /** The current passphrase, to keep it working with the new key. */
+  passphrase?: string;
+}
+/** `status` "ok", or why the level stayed as it was. */
+export interface E2eeLevelSetResult {
+  status: E2eeUnlockStatus;
+  message: string | null;
+}
+
 export interface VaultRecoveryResult {
   recoveryKey: string;
 }
@@ -3459,20 +3722,115 @@ export interface VaultNoteCreateArgs {
   title: string;
 }
 
-/** A note's content as plain paragraphs (the editor's document, read on the Mac as text). */
+/** A note: its words as lines, and `doc`, the editor's own document as JSON (blocks and marks). */
 export interface VaultNoteValue {
   id: string;
   title: string;
   text: string;
   canChange: boolean;
   revision: number;
+  doc: string;
 }
 
 export interface VaultNoteSaveArgs {
   vaultId: string;
   itemId: string;
   revision: number;
+  /** The words only: every block and mark of the note stays as it was. */
+  text?: string;
+  /** The whole document, as VaultNoteValue.doc. */
+  doc?: string;
+}
+
+/** A note leaves the Vault for a regular note in the space on screen (custodians). */
+export interface VaultMoveOutArgs {
+  vaultId: string;
+  itemId: string;
+  /** The document as it's being edited; left out, the note as saved. */
+  doc?: string;
+}
+
+export interface VaultMoveOutResult {
+  documentId: string;
+}
+
+export interface VaultImportArgs {
+  vaultId: string;
+  /** The file's text: a CSV from another app, or a Folevi Vault backup. */
+  file: string;
+  /** A backup's passphrase. */
+  passphrase?: string;
+}
+
+export interface VaultImportResult {
+  /** "done", "needsPassphrase" (a backup sent without one) or "empty". */
+  status: string;
+  source: string;
+  imported: number;
+  skipped: number;
+}
+
+export interface VaultExportArgs {
+  vaultId: string;
+  /** For an encrypted backup (10 characters or more). Left out, the file is a readable CSV. */
+  passphrase?: string;
+}
+
+export interface VaultLogExportArgs {
+  vaultId: string;
+  format: "csv" | "json";
+}
+
+export interface VaultExportedFile {
+  name: string;
+  mime: string;
   text: string;
+  count: number;
+}
+
+export interface VaultLogCheckResult {
+  ok: boolean;
+  message: string;
+}
+
+/** Something shared with this person from someone else's Vault (Shared with Me, "From Vaults"). */
+export interface VaultSharedRow {
+  shareId: string;
+  /** Null while this device's encryption is locked. */
+  title: string | null;
+  kind: string;
+  kindLabel: string;
+  sharedBy: string;
+  canEdit: boolean;
+  expiresAt: number | null;
+  updatedAt: number;
+}
+
+export interface VaultSharedListResult {
+  locked: boolean;
+  items: VaultSharedRow[];
+}
+
+export interface VaultShareIdArgs {
+  shareId: string;
+}
+
+export interface VaultSharedItem {
+  shareId: string;
+  title: string;
+  kind: string;
+  canEdit: boolean;
+  revision: number;
+  /** A password item's fields with something in them. */
+  fields: VaultFieldValue[];
+  /** A note's document, as VaultNoteValue.doc. */
+  doc: string | null;
+}
+
+export interface VaultSharedSaveArgs {
+  shareId: string;
+  revision: number;
+  doc: string;
 }
 
 export interface VaultRevisionResult {
@@ -3800,7 +4158,7 @@ export interface RecentViewedValue {
  * the web's Settings words it (viewsSettings.ts); "convex" is one of the Convex queries Settings reads
  * (args { fn, args }, an allowlist).
  */
-export type SettingsQueryKey = "library" | "localAi" | "ownAiKey" | "desktop" | "convex";
+export type SettingsQueryKey = "library" | "localAi" | "ownAiKey" | "desktop" | "convex" | "library.oldCopy";
 /** What `settings.run` does: the library's controls, Foli AI's keys on the device, the Mac app's settings, and the Convex changes Settings makes (args { fn, args }, an allowlist). */
 export type SettingsRunKey =
   | "library.syncNow"
@@ -3827,6 +4185,9 @@ export type SettingsRunKey =
   | "data.import"
   | "data.importAppleNotes"
   | "takeout.import"
+  | "takeout.make"
+  | "library.keepHere"
+  | "library.removeOldCopy"
   | "convex.mutation"
   | "convex.action";
 
@@ -4190,6 +4551,8 @@ export interface ViewMap {
   "vault.people": { args: VaultIdArgs; value: VaultPeopleValue };
   "vault.shares": { args: VaultItemIdArgs; value: VaultSharesValue };
   "e2ee.state": { args: EmptyArgs; value: E2eeStateValue };
+  "e2ee.settings": { args: E2eeSettingsArgs; value: E2eeSettingsValue };
+  "e2ee.members": { args: E2eeMembersArgs; value: E2eeMembersValue };
   "note.style": { args: NoteIdArgs; value: NoteStyleValue };
   "home.stats": { args: HomeStatsArgs; value: HomeStatsValue };
   "home.prefs": { args: EmptyArgs; value: HomePrefsValue };
@@ -4320,6 +4683,31 @@ export interface CommandMap {
   "ai.agentDiscard": { args: AgentRunArgs; result: OkResult };
   "ai.agentUndo": { args: AgentUndoArgs; result: AgentUndoResult };
   "settings.setAvatar": { args: AvatarArgs; result: OkResult };
+  "workspace.setLogo": { args: WorkspaceLogoArgs; result: OkResult };
+  "changes.undo": { args: NoteIdArgs; result: ChangesUndoResult };
+  "changes.putBack": { args: ChangesPutBackArgs; result: OkResult };
+  "security.changePassword": { args: ChangePasswordArgs; result: OkResult };
+  "security.twoFactorStart": { args: PasswordConfirmArgs; result: TwoFactorEnrollment };
+  "security.twoFactorConfirm": { args: TwoFactorCodeArgs; result: OkResult };
+  "security.twoFactorOff": { args: PasswordConfirmArgs; result: OkResult };
+  "security.backupCodes": { args: PasswordConfirmArgs; result: BackupCodesResult };
+  "security.totpKey": { args: PasswordConfirmArgs; result: TotpKeyResult };
+  "security.renamePasskey": { args: PasskeyRenameArgs; result: OkResult };
+  "security.removePasskey": { args: PasskeyIdArgs; result: OkResult };
+  "security.unlinkMethod": { args: UnlinkMethodArgs; result: OkResult };
+  "ai.exportAll": { args: EmptyArgs; result: ChatExportAllResult };
+  "vault.note.moveOut": { args: VaultMoveOutArgs; result: VaultMoveOutResult };
+  "vault.import": { args: VaultImportArgs; result: VaultImportResult };
+  "vault.export": { args: VaultExportArgs; result: VaultExportedFile };
+  "vault.log.export": { args: VaultLogExportArgs; result: VaultExportedFile };
+  "vault.log.check": { args: VaultIdArgs; result: VaultLogCheckResult };
+  "vault.shared.list": { args: EmptyArgs; result: VaultSharedListResult };
+  "vault.shared.open": { args: VaultShareIdArgs; result: VaultSharedItem };
+  "vault.shared.save": { args: VaultSharedSaveArgs; result: VaultRevisionResult };
+  "ai.write": { args: AiWriteArgs; result: AiWriteResult };
+  "ai.translate": { args: AiTranslateArgs; result: AiTranslateResult };
+  "ai.attach": { args: AiAttachArgs; result: AiAttachResult };
+  "note.theme.image": { args: NoteThemeImageArgs; result: OkResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4384,6 +4772,16 @@ export interface CommandMap {
   "e2ee.unlock": { args: E2eeUnlockArgs; result: E2eeUnlockResult };
   "e2ee.approval.start": { args: EmptyArgs; result: OkResult };
   "e2ee.approval.cancel": { args: EmptyArgs; result: OkResult };
+  "e2ee.keys.create": { args: EmptyArgs; result: OkResult };
+  "e2ee.level.set": { args: E2eeLevelSetArgs; result: E2eeLevelSetResult };
+  "e2ee.switches.set": { args: E2eeSwitchesSetArgs; result: OkResult };
+  "e2ee.recoveryKey.create": { args: EmptyArgs; result: E2eeRecoveryKeyResult };
+  "e2ee.recoveryKey.confirm": { args: E2eeRecoveryConfirmArgs; result: OkResult };
+  "e2ee.passphrase.set": { args: E2eePassphraseSetArgs; result: OkResult };
+  "e2ee.method.remove": { args: E2eeMethodRemoveArgs; result: OkResult };
+  "e2ee.device.remove": { args: E2eeDeviceRemoveArgs; result: E2eeRecoveryKeyResult };
+  "e2ee.progress.retry": { args: EmptyArgs; result: OkResult };
+  "e2ee.member.code": { args: E2eeMemberCodeArgs; result: E2eeMemberCodeResult };
   "note.style.set": { args: NoteStyleSetArgs; result: OkResult };
   "note.theme.set": { args: NoteThemeSetArgs; result: OkResult };
   "comment.create": { args: CommentCreateArgs; result: CommentCreateResult };
@@ -4398,6 +4796,173 @@ export interface CommandMap {
   "ai.settingsSearch": { args: SettingsAskArgs; result: SettingsAskResult };
   "home.setLayout": { args: HomeSetLayoutArgs; result: OkResult };
   "home.setPinnedNote": { args: HomeSetPinnedNoteArgs; result: OkResult };
+}
+
+/**
+ * `ai.write`: the note's Foli AI, Write (components/ai/AiPanel.tsx). `task` is one of the web's tasks ("summarize",
+ * "flashcards", "refine", ...), or "prompt": what the person typed, which becomes a draft, a revision of the selected
+ * `text`, or a change to the note that the chat's agent makes.
+ */
+export interface AiWriteArgs {
+  noteId: string;
+  task: string;
+  /** The selected text it's about (left out: the note). */
+  text?: string;
+  instruction?: string;
+  language?: string;
+  /** A stream from `ai.startStream`: the words so far are in its `ai.stream`. */
+  streamId?: string;
+}
+
+export interface AiWriteChange {
+  /** "same", "added" or "removed". */
+  kind: string;
+  text: string;
+}
+
+/** Someone who can be mentioned in the note. */
+export interface AiPerson {
+  profileId: string;
+  displayName: string;
+}
+
+export interface AiWriteResult {
+  /** What was done ("draft", "refine", ...). "agent": nothing was written; send the words to the chat's agent. */
+  task: string;
+  /** Markdown. */
+  text: string;
+  /** A mind map's data, to hand back to `markdown.insert`. */
+  mindmap: string | null;
+  /** A rewrite that keeps most of the selected text: what it takes out and puts in. */
+  changes: AiWriteChange[] | null;
+  /** The text has to-dos whose dates and people can be added (`markdown.insert` with `todos`). */
+  todos: boolean;
+  /** A meeting summary: who its "@Name" can become a mention of (hand it back to `markdown.insert`). */
+  people: AiPerson[] | null;
+}
+
+export interface AiAttachedFile {
+  kind: string;
+  size: number;
+}
+
+export interface AiAttachArgs {
+  name: string;
+  mimeType: string;
+  size: number;
+  /** What the message has already. */
+  attached?: AiAttachedFile[];
+  /** Base64. Without it the file is only checked. */
+  data?: string;
+  space?: SpaceRef;
+}
+
+export interface AiAttachResult {
+  fileId: string | null;
+  kind: string | null;
+  /** Why it can't be attached. */
+  problem: string | null;
+}
+
+export interface NoteThemeImageArgs {
+  id: string;
+  /** Base64. */
+  data: string;
+  mimeType: string;
+  name?: string;
+}
+
+export interface AiTranslateArgs {
+  noteId: string;
+  language: string;
+  /** A new note beside it, or the note's own text (shown first, then `translation.apply`). */
+  output: "note" | "replace";
+}
+
+export interface AiTranslateResult {
+  /** The new note. */
+  noteId: string | null;
+  title: string | null;
+  /** Markdown of the translated text, to look at before it replaces the note's. */
+  preview: string | null;
+  /** JSON, for `translation.apply`. */
+  translations: string | null;
+  /** Pieces that kept their original text. */
+  untranslated: number;
+}
+
+/** `selection.get`: the text selected in the note ("" when nothing is) and where it is. */
+export interface EditorSelection {
+  text: string;
+  from: number;
+  to: number;
+}
+
+/** `markdown.insert`: Markdown into the note as real blocks, as one undo step. */
+export interface MarkdownInsertArgs {
+  markdown: string;
+  /** After the block with the caret, after the block at `to`, at the end, or in place of `from` to `to`. */
+  at: "cursor" | "below" | "end" | "replace";
+  from?: number;
+  to?: number;
+  /** "replace": the text that was there. If it changed, nothing is replaced and the text goes in below. */
+  original?: string;
+  mindmap?: string;
+  /** Then opens Find to-dos on the to-dos in it, to add dates and people. */
+  todos?: boolean;
+  /** A meeting summary's `people`. */
+  people?: AiPerson[];
+}
+
+export interface MarkdownInsertResult {
+  /** False: the selected text had changed, so it went in below. */
+  replaced: boolean;
+}
+
+export interface NoteToolArgs {
+  tool: "findTodos" | "flowchart";
+}
+
+/** `study.items`: the note's flashcards and quiz questions (the web's Study mode). */
+export interface StudyItemsArgs {
+  /** Every toggle with something inside, not only the ones Foli AI made as cards. */
+  all?: boolean;
+}
+
+export interface StudyItemRow {
+  kind: "card" | "quiz";
+  id: string;
+  question: string;
+  /** A card's answer; for a quiz question, why the right option is right. */
+  answer: string;
+  options?: string[];
+  /** The right option's index. */
+  correct?: number;
+}
+
+export interface StudyItemsResult {
+  items: StudyItemRow[];
+  /** Toggles that aren't marked as cards, which `all` would add. */
+  others: number;
+}
+
+export interface TranslationApplyArgs {
+  translations: string;
+}
+
+export interface TranslationApplyResult {
+  changed: number;
+  /** Blocks edited meanwhile, kept as they are. */
+  skipped: number;
+}
+
+/** `ai.pending`: what the note page asked Foli AI to do to the note ("fix the headings"), once. */
+export interface AiPendingResult {
+  ask: string | null;
+}
+
+export interface TitleSetArgs {
+  title: string;
 }
 
 export interface EditorCommandMap {
@@ -4431,6 +4996,13 @@ export interface EditorCommandMap {
   "thread.open": { args: ThreadOpenArgs; result: OkResult };
   find: { args: FindArgs; result: FindResult };
   "find.clear": { args: EmptyArgs; result: OkResult };
+  "selection.get": { args: EmptyArgs; result: EditorSelection };
+  "markdown.insert": { args: MarkdownInsertArgs; result: MarkdownInsertResult };
+  "note.tool": { args: NoteToolArgs; result: OkResult };
+  "translation.apply": { args: TranslationApplyArgs; result: TranslationApplyResult };
+  "ai.pending": { args: EmptyArgs; result: AiPendingResult };
+  "title.set": { args: TitleSetArgs; result: OkResult };
+  "study.items": { args: StudyItemsArgs; result: StudyItemsResult };
 }
 
 export interface EventMap {
@@ -4469,7 +5041,7 @@ export type EventData<N extends EventName> = EventMap[N];
 // clauses below fail type checking when a name is missing from or extra to its map.
 type Exhaustive<Keys extends string, List extends readonly string[]> = [Exclude<Keys, List[number]>] extends [never] ? ([Exclude<List[number], Keys>] extends [never] ? List : never) : never;
 
-const viewNames = ["session", "places.list", "home", "folders.tree", "sync.status", "note.meta", "trash.summary", "templates.builtIn", "folders.cards", "shared.list", "changes", "notifications.list", "search", "tasks.list", "tasks.counts", "tasks.range", "calendars.events", "calendars.list", "members", "task.parse", "account.details", "settings.account", "settings.general", "settings.appearance", "settings.notifications", "settings.ai", "settings.security", "sharing.get", "invite.preview", "ai.conversations", "ai.conversation", "ai.stream", "ai.capabilities", "places.move.preview", "notes.meta", "ai.research", "calendar.feed", "tasks.unscheduled", "files.urls", "recent", "device.storage", "support.topics", "changes.diff", "folderSharing.get", "shared.folders", "sharedFolder.open", "notes.moveCheck", "settings.query", "graph", "graph.views", "reviews", "recent.viewed", "vault.summary", "vault.items", "vault.folders", "vault.health", "vault.activity", "vault.people", "vault.shares", "e2ee.state", "note.style", "tags.index", "home.stats", "home.prefs"] as const;
+const viewNames = ["session", "places.list", "home", "folders.tree", "sync.status", "note.meta", "trash.summary", "templates.builtIn", "folders.cards", "shared.list", "changes", "notifications.list", "search", "tasks.list", "tasks.counts", "tasks.range", "calendars.events", "calendars.list", "members", "task.parse", "account.details", "settings.account", "settings.general", "settings.appearance", "settings.notifications", "settings.ai", "settings.security", "sharing.get", "invite.preview", "ai.conversations", "ai.conversation", "ai.stream", "ai.capabilities", "places.move.preview", "notes.meta", "ai.research", "calendar.feed", "tasks.unscheduled", "files.urls", "recent", "device.storage", "support.topics", "changes.diff", "folderSharing.get", "shared.folders", "sharedFolder.open", "notes.moveCheck", "settings.query", "graph", "graph.views", "reviews", "recent.viewed", "vault.summary", "vault.items", "vault.folders", "vault.health", "vault.activity", "vault.people", "vault.shares", "e2ee.state", "e2ee.settings", "e2ee.members", "note.style", "tags.index", "home.stats", "home.prefs"] as const;
 const listViewNames = ["notes.list"] as const;
 const commandNames = [
   "space.switch",
@@ -4549,6 +5121,31 @@ const commandNames = [
   "ai.agentDiscard",
   "ai.agentUndo",
   "settings.setAvatar",
+  "workspace.setLogo",
+  "changes.undo",
+  "changes.putBack",
+  "security.changePassword",
+  "security.twoFactorStart",
+  "security.twoFactorConfirm",
+  "security.twoFactorOff",
+  "security.backupCodes",
+  "security.totpKey",
+  "security.renamePasskey",
+  "security.removePasskey",
+  "security.unlinkMethod",
+  "ai.exportAll",
+  "vault.note.moveOut",
+  "vault.import",
+  "vault.export",
+  "vault.log.export",
+  "vault.log.check",
+  "vault.shared.list",
+  "vault.shared.open",
+  "vault.shared.save",
+  "ai.write",
+  "ai.translate",
+  "ai.attach",
+  "note.theme.image",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",
@@ -4613,6 +5210,16 @@ const commandNames = [
   "e2ee.unlock",
   "e2ee.approval.start",
   "e2ee.approval.cancel",
+  "e2ee.keys.create",
+  "e2ee.level.set",
+  "e2ee.switches.set",
+  "e2ee.recoveryKey.create",
+  "e2ee.recoveryKey.confirm",
+  "e2ee.passphrase.set",
+  "e2ee.method.remove",
+  "e2ee.device.remove",
+  "e2ee.progress.retry",
+  "e2ee.member.code",
   "note.style.set",
   "note.theme.set",
   "comment.create",
@@ -4663,6 +5270,13 @@ const editorCommandNames = [
   "thread.open",
   "find",
   "find.clear",
+  "selection.get",
+  "markdown.insert",
+  "note.tool",
+  "translation.apply",
+  "ai.pending",
+  "title.set",
+  "study.items",
 ] as const;
 const eventNames = ["engine.ready", "gate.changed", "sync.status", "place.changed", "toast", "navigate.request", "note.ready", "note.meta", "editor.state", "editor.panel", "memory.relieved", "note.tools", "panes.change"] as const;
 
@@ -4680,8 +5294,8 @@ export const NOTES_LIST_VIEWS: readonly NotesListView[] = ["all", "starred", "ar
 export const NOTES_SORTS: readonly NotesSort[] = ["updated", "created", "title", "manual"];
 export const WEB_PAGES: readonly WebPage[] = ["settings.connectedApps", "settings.workspaceData", "settings.data", "settings.aiExport", "reviews", "graph", "settings.security", "settings.privacy", "settings.workspace", "settings.deleteAccount"];
 export const AI_PREF_KEYS: readonly AiPrefKey[] = ["history", "memory", "suggestions", "attachments", "webResearch", "digests", "readImages", "deviceText"];
-export const SETTINGS_QUERY_KEYS: readonly SettingsQueryKey[] = ["library", "localAi", "ownAiKey", "desktop", "convex"];
-export const SETTINGS_RUN_KEYS: readonly SettingsRunKey[] = ["library.syncNow", "library.move", "library.cloudConnect", "library.cloudCancel", "library.cloudSignOut", "library.setPassphrase", "library.changePassphrase", "library.removePassphrase", "library.lock", "library.forget", "localAi.setKey", "localAi.removeKey", "localAi.testKey", "localAi.setChoice", "ownAiKey.save", "ownAiKey.remove", "ownAiKey.test", "ownAiKey.setChoice", "desktop.set", "desktop.pauseShortcut", "text.lines", "data.import", "data.importAppleNotes", "takeout.import", "convex.mutation", "convex.action"];
+export const SETTINGS_QUERY_KEYS: readonly SettingsQueryKey[] = ["library", "localAi", "ownAiKey", "desktop", "convex", "library.oldCopy"];
+export const SETTINGS_RUN_KEYS: readonly SettingsRunKey[] = ["library.syncNow", "library.move", "library.cloudConnect", "library.cloudCancel", "library.cloudSignOut", "library.setPassphrase", "library.changePassphrase", "library.removePassphrase", "library.lock", "library.forget", "localAi.setKey", "localAi.removeKey", "localAi.testKey", "localAi.setChoice", "ownAiKey.save", "ownAiKey.remove", "ownAiKey.test", "ownAiKey.setChoice", "desktop.set", "desktop.pauseShortcut", "text.lines", "data.import", "data.importAppleNotes", "takeout.import", "takeout.make", "library.keepHere", "library.removeOldCopy", "convex.mutation", "convex.action"];
 export const TASK_VIEWS: readonly TaskViewName[] = ["inbox", "today", "upcoming", "all", "completed", "mine"];
 
 /** Features the hello reply lists (for native to check before using something newer than the protocol). */

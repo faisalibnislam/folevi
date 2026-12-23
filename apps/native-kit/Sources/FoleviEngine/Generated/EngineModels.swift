@@ -781,13 +781,16 @@ public struct HomeRow: Codable, Hashable, Sendable {
     public var title: String
     /// The number shown at the row's end; null shows none.
     public var count: Int?
+    /// Revision 40, "reviews" only: the cards coming up later today ("3 more later today").
+    public var later: Int
     /// The web route it stands for (`/drafts`), for native's own router.
     public var route: String
 
-    public init(id: Id, title: String, count: Int? = nil, route: String) {
+    public init(id: Id, title: String, count: Int? = nil, later: Int = 0, route: String) {
         self.id = id
         self.title = title
         self.count = count
+        self.later = later
         self.route = route
     }
 
@@ -796,6 +799,7 @@ public struct HomeRow: Codable, Hashable, Sendable {
         try container.encode(self.id, forKey: .id)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.count, forKey: .count)
+        try container.encode(self.later, forKey: .later)
         try container.encode(self.route, forKey: .route)
     }
 }
@@ -1078,16 +1082,19 @@ public struct SyncStatusValue: Codable, Hashable, Sendable {
     public var label: String
     /// Changes on this device waiting for Folevi (page edits and other changes together).
     public var pending: Int
+    /// Revision 40: attachments waiting to upload.
+    public var uploads: Int?
     public var conflicts: Int
     public var online: Bool
     /// The session needs signing in again before anything more can be sent.
     public var authRequired: Bool
     public var spaces: [SpaceSyncInfo]
 
-    public init(state: SyncState, label: String, pending: Int, conflicts: Int, online: Bool, authRequired: Bool, spaces: [SpaceSyncInfo]) {
+    public init(state: SyncState, label: String, pending: Int, uploads: Int? = nil, conflicts: Int, online: Bool, authRequired: Bool, spaces: [SpaceSyncInfo]) {
         self.state = state
         self.label = label
         self.pending = pending
+        self.uploads = uploads
         self.conflicts = conflicts
         self.online = online
         self.authRequired = authRequired
@@ -1554,13 +1561,19 @@ public struct NoteShowArgs: Codable, Hashable, Sendable {
     public var sizes: [Double]?
     /// The other notes open in tabs, for the Join picker (open tabs first, then search).
     public var tabs: [PaneTab]?
+    /// Revision 40: scroll to this block once the note is drawn (a task, a search match, a citation, a reminder).
+    public var blockId: String?
+    /// Revision 40: open this comment thread once the note is drawn (a comment's notification). It wins over blockId.
+    public var threadId: String?
 
-    public init(id: String, focus: Bool? = nil, panes: [String]? = nil, sizes: [Double]? = nil, tabs: [PaneTab]? = nil) {
+    public init(id: String, focus: Bool? = nil, panes: [String]? = nil, sizes: [Double]? = nil, tabs: [PaneTab]? = nil, blockId: String? = nil, threadId: String? = nil) {
         self.id = id
         self.focus = focus
         self.panes = panes
         self.sizes = sizes
         self.tabs = tabs
+        self.blockId = blockId
+        self.threadId = threadId
     }
 }
 
@@ -2649,10 +2662,13 @@ public struct TrashSummaryValue: Codable, Hashable, Sendable {
     public var total: Int
     /// The ones this person may delete for good.
     public var deletable: Int
+    /// Revision 40: there are more than were counted ("200+").
+    public var more: Bool
 
-    public init(total: Int, deletable: Int) {
+    public init(total: Int, deletable: Int, more: Bool = false) {
         self.total = total
         self.deletable = deletable
+        self.more = more
     }
 }
 
@@ -3070,8 +3086,10 @@ public struct SearchHit: Codable, Hashable, Sendable {
     /// A match in a file: the block that holds it, and its page (PDFs).
     public var blockId: String?
     public var page: Int?
+    /// Revision 40: a match in a file, what kind: "pdf", "image" or "handwriting".
+    public var source: String?
 
-    public init(id: String, title: String, icon: String? = nil, snippet: String, folder: FolderChip? = nil, updatedAt: Double, archived: Bool, kind: String, space: SpaceRef? = nil, spaceName: String? = nil, matchIn: String, blockId: String? = nil, page: Int? = nil) {
+    public init(id: String, title: String, icon: String? = nil, snippet: String, folder: FolderChip? = nil, updatedAt: Double, archived: Bool, kind: String, space: SpaceRef? = nil, spaceName: String? = nil, matchIn: String, blockId: String? = nil, page: Int? = nil, source: String? = nil) {
         self.id = id
         self.title = title
         self.icon = icon
@@ -3085,6 +3103,7 @@ public struct SearchHit: Codable, Hashable, Sendable {
         self.matchIn = matchIn
         self.blockId = blockId
         self.page = page
+        self.source = source
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -3102,6 +3121,7 @@ public struct SearchHit: Codable, Hashable, Sendable {
         try container.encode(self.matchIn, forKey: .matchIn)
         try container.encode(self.blockId, forKey: .blockId)
         try container.encode(self.page, forKey: .page)
+        try container.encode(self.source, forKey: .source)
     }
 }
 
@@ -3344,8 +3364,10 @@ public struct CalendarSubscription: Codable, Hashable, Sendable {
     public var lastError: String?
     public var eventCount: Int?
     public var loading: Bool
+    /// Revision 40: it has more events than Folevi shows (the earliest 1,500 are here).
+    public var truncated: Bool
 
-    public init(id: String, name: String, url: String, color: String, visible: Bool, lastFetchedAt: Double? = nil, lastError: String? = nil, eventCount: Int? = nil, loading: Bool) {
+    public init(id: String, name: String, url: String, color: String, visible: Bool, lastFetchedAt: Double? = nil, lastError: String? = nil, eventCount: Int? = nil, loading: Bool, truncated: Bool = false) {
         self.id = id
         self.name = name
         self.url = url
@@ -3355,6 +3377,7 @@ public struct CalendarSubscription: Codable, Hashable, Sendable {
         self.lastError = lastError
         self.eventCount = eventCount
         self.loading = loading
+        self.truncated = truncated
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -3368,6 +3391,7 @@ public struct CalendarSubscription: Codable, Hashable, Sendable {
         try container.encode(self.lastError, forKey: .lastError)
         try container.encode(self.eventCount, forKey: .eventCount)
         try container.encode(self.loading, forKey: .loading)
+        try container.encode(self.truncated, forKey: .truncated)
     }
 }
 
@@ -3847,19 +3871,22 @@ public struct AppearanceSettings: Codable, Hashable, Sendable {
 
 /// One kind of notification: in the app (the bell) and by email.
 public struct NotificationTopicSetting: Codable, Hashable, Sendable {
-    /// "comments", "replies", "mentions", "shares", "access", "reminders".
+    /// "comments", "replies", "mentions", "shares", "access", "reminders"; "vault" where there's a Vault.
     public var id: String
     public var label: String
     public var hint: String
     public var inApp: Bool
     public var email: Bool
+    /// Revision 40: this topic isn't emailed (the Vault's): no email switch.
+    public var noEmail: Bool?
 
-    public init(id: String, label: String, hint: String, inApp: Bool, email: Bool) {
+    public init(id: String, label: String, hint: String, inApp: Bool, email: Bool, noEmail: Bool? = nil) {
         self.id = id
         self.label = label
         self.hint = hint
         self.inApp = inApp
         self.email = email
+        self.noEmail = noEmail
     }
 }
 
@@ -3913,13 +3940,16 @@ public struct SessionRow: Codable, Hashable, Sendable {
     public var client: String
     public var current: Bool
     public var lastSeenAt: Double
+    /// Revision 40: when it signed in.
+    public var createdAt: Double?
 
-    public init(id: String, label: String, client: String, current: Bool, lastSeenAt: Double) {
+    public init(id: String, label: String, client: String, current: Bool, lastSeenAt: Double, createdAt: Double? = nil) {
         self.id = id
         self.label = label
         self.client = client
         self.current = current
         self.lastSeenAt = lastSeenAt
+        self.createdAt = createdAt
     }
 }
 
@@ -3931,12 +3961,15 @@ public struct SecuritySettings: Codable, Hashable, Sendable {
     public var passkeys: [PasskeyRow]
     /// Ways to sign in: "password", "google", "apple" (open).
     public var methods: [String]
+    /// Revision 40: when each way was linked, and the ones this server offers that aren't ("apple", "google").
+    public var methodRows: [SignInMethodRow]?
 
-    public init(sessions: [SessionRow], twoFactor: Bool? = nil, passkeys: [PasskeyRow], methods: [String]) {
+    public init(sessions: [SessionRow], twoFactor: Bool? = nil, passkeys: [PasskeyRow], methods: [String], methodRows: [SignInMethodRow]? = nil) {
         self.sessions = sessions
         self.twoFactor = twoFactor
         self.passkeys = passkeys
         self.methods = methods
+        self.methodRows = methodRows
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -3945,6 +3978,27 @@ public struct SecuritySettings: Codable, Hashable, Sendable {
         try container.encode(self.twoFactor, forKey: .twoFactor)
         try container.encode(self.passkeys, forKey: .passkeys)
         try container.encode(self.methods, forKey: .methods)
+        try container.encodeIfPresent(self.methodRows, forKey: .methodRows)
+    }
+}
+
+/// Revision 40: Apple or Google, linked or not.
+public struct SignInMethodRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var linked: Bool
+    public var linkedAt: Double?
+
+    public init(id: String, linked: Bool, linkedAt: Double? = nil) {
+        self.id = id
+        self.linked = linked
+        self.linkedAt = linkedAt
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.linked, forKey: .linked)
+        try container.encode(self.linkedAt, forKey: .linkedAt)
     }
 }
 
@@ -3953,12 +4007,15 @@ public struct PasskeyRow: Codable, Hashable, Sendable {
     public var name: String
     public var createdAt: Double?
     public var lastUsedAt: Double?
+    /// Revision 40: it syncs across the person's devices (iCloud Keychain and the like).
+    public var backedUp: Bool?
 
-    public init(id: String, name: String, createdAt: Double? = nil, lastUsedAt: Double? = nil) {
+    public init(id: String, name: String, createdAt: Double? = nil, lastUsedAt: Double? = nil, backedUp: Bool? = nil) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt
+        self.backedUp = backedUp
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -3967,6 +4024,7 @@ public struct PasskeyRow: Codable, Hashable, Sendable {
         try container.encode(self.name, forKey: .name)
         try container.encode(self.createdAt, forKey: .createdAt)
         try container.encode(self.lastUsedAt, forKey: .lastUsedAt)
+        try container.encodeIfPresent(self.backedUp, forKey: .backedUp)
     }
 }
 
@@ -4479,11 +4537,47 @@ public struct ChatConversationsValue: Codable, Hashable, Sendable {
     public var recent: [ChatConversationRow]
     /// More older conversations than these.
     public var more: Bool
+    /// Conversations others in this workspace shared (none while searching).
+    public var sharedWithYou: [ChatSharedRow]?
+    /// This person's research jobs here, latest first (none while searching).
+    public var research: [ChatResearchRow]?
 
-    public init(pinned: [ChatConversationRow], recent: [ChatConversationRow], more: Bool) {
+    public init(pinned: [ChatConversationRow], recent: [ChatConversationRow], more: Bool, sharedWithYou: [ChatSharedRow]? = nil, research: [ChatResearchRow]? = nil) {
         self.pinned = pinned
         self.recent = recent
         self.more = more
+        self.sharedWithYou = sharedWithYou
+        self.research = research
+    }
+}
+
+public struct ChatSharedRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+    public var by: String
+    public var lastMessageAt: Double
+
+    public init(id: String, title: String, by: String, lastMessageAt: Double) {
+        self.id = id
+        self.title = title
+        self.by = by
+        self.lastMessageAt = lastMessageAt
+    }
+}
+
+public struct ChatResearchRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var conversationId: String
+    public var question: String
+    public var status: String
+    public var at: Double
+
+    public init(id: String, conversationId: String, question: String, status: String, at: Double) {
+        self.id = id
+        self.conversationId = conversationId
+        self.question = question
+        self.status = status
+        self.at = at
     }
 }
 
@@ -4619,8 +4713,10 @@ public struct ChatMessage: Codable, Hashable, Sendable {
     public var createdAt: Double
     /// Revision 8: the agent's proposed changes, to approve (`ai.agentApprove`), discard, or undo once done.
     public var agentRun: ChatAgentRun?
+    /// An answer to a request to change the note: offers "Make these changes" (the agent makes them in the note).
+    public var offersFix: Bool?
 
-    public init(id: String, role: Role, text: String, status: String, live: Bool, phase: String? = nil, error: EngineError? = nil, citations: [ChatCitation], webCitations: [ChatWebCitation], suggestions: [String], credits: Int? = nil, attachments: [ChatAttachment], actions: [ChatAction], actionsOutcome: String? = nil, agentSteps: [ChatAgentStep], agentMore: Bool, memory: ChatMemoryOffer? = nil, createdAt: Double, agentRun: ChatAgentRun? = nil) {
+    public init(id: String, role: Role, text: String, status: String, live: Bool, phase: String? = nil, error: EngineError? = nil, citations: [ChatCitation], webCitations: [ChatWebCitation], suggestions: [String], credits: Int? = nil, attachments: [ChatAttachment], actions: [ChatAction], actionsOutcome: String? = nil, agentSteps: [ChatAgentStep], agentMore: Bool, memory: ChatMemoryOffer? = nil, createdAt: Double, agentRun: ChatAgentRun? = nil, offersFix: Bool? = nil) {
         self.id = id
         self.role = role
         self.text = text
@@ -4640,6 +4736,7 @@ public struct ChatMessage: Codable, Hashable, Sendable {
         self.memory = memory
         self.createdAt = createdAt
         self.agentRun = agentRun
+        self.offersFix = offersFix
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -4663,6 +4760,7 @@ public struct ChatMessage: Codable, Hashable, Sendable {
         try container.encode(self.memory, forKey: .memory)
         try container.encode(self.createdAt, forKey: .createdAt)
         try container.encode(self.agentRun, forKey: .agentRun)
+        try container.encodeIfPresent(self.offersFix, forKey: .offersFix)
     }
 }
 
@@ -4760,8 +4858,10 @@ public struct ChatConversationInfo: Codable, Hashable, Sendable {
     public var canShare: Bool
     public var createdAt: Double
     public var lastMessageAt: Double
+    /// Someone else's, shared with the workspace: who shared it. It can only be read.
+    public var by: String?
 
-    public init(id: String, title: String, pinned: Bool, ephemeral: Bool, space: SpaceRef, context: String, shared: Bool, canShare: Bool, createdAt: Double, lastMessageAt: Double) {
+    public init(id: String, title: String, pinned: Bool, ephemeral: Bool, space: SpaceRef, context: String, shared: Bool, canShare: Bool, createdAt: Double, lastMessageAt: Double, by: String? = nil) {
         self.id = id
         self.title = title
         self.pinned = pinned
@@ -4772,6 +4872,7 @@ public struct ChatConversationInfo: Codable, Hashable, Sendable {
         self.canShare = canShare
         self.createdAt = createdAt
         self.lastMessageAt = lastMessageAt
+        self.by = by
     }
 }
 
@@ -5050,6 +5151,27 @@ public struct ChatMarkdownResult: Codable, Hashable, Sendable {
     public init(filename: String, markdown: String) {
         self.filename = filename
         self.markdown = markdown
+    }
+}
+
+/// Revision 40: every kept conversation in a .zip (Settings > Foli AI, Export); `data` is null when there are none.
+public struct ChatExportAllResult: Codable, Hashable, Sendable {
+    public var count: Int
+    public var filename: String
+    /// The .zip, base64.
+    public var data: String?
+
+    public init(count: Int, filename: String, data: String? = nil) {
+        self.count = count
+        self.filename = filename
+        self.data = data
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.count, forKey: .count)
+        try container.encode(self.filename, forKey: .filename)
+        try container.encode(self.data, forKey: .data)
     }
 }
 
@@ -5575,6 +5697,138 @@ public struct AvatarArgs: Codable, Hashable, Sendable {
         self.bodyId = bodyId
         self.mimeType = mimeType
         self.name = name
+    }
+}
+
+/// Revision 40: a workspace's logo, sent as the profile picture is. Owners and admins (the server checks).
+public struct WorkspaceLogoArgs: Codable, Hashable, Sendable {
+    public var workspaceId: String
+    public var data: String?
+    public var bodyId: String?
+    /// "image/jpeg", "image/png", "image/webp", "image/gif".
+    public var mimeType: String
+    public var name: String?
+
+    public init(workspaceId: String, data: String? = nil, bodyId: String? = nil, mimeType: String, name: String? = nil) {
+        self.workspaceId = workspaceId
+        self.data = data
+        self.bodyId = bodyId
+        self.mimeType = mimeType
+        self.name = name
+    }
+}
+
+/// Revision 40: `changes.undo`, a note's lines others changed put back to how they were when you last looked.
+public struct ChangesUndoResult: Codable, Hashable, Sendable {
+    /// The version from before the undo, for `changes.putBack`; null when nothing was undone.
+    public var undoVersionId: String?
+
+    public init(undoVersionId: String? = nil) {
+        self.undoVersionId = undoVersionId
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.undoVersionId, forKey: .undoVersionId)
+    }
+}
+
+/// Revision 40: undo the undo.
+public struct ChangesPutBackArgs: Codable, Hashable, Sendable {
+    public var versionId: String
+
+    public init(versionId: String) {
+        self.versionId = versionId
+    }
+}
+
+/// `security.changePassword`: every other device is signed out.
+public struct ChangePasswordArgs: Codable, Hashable, Sendable {
+    public var current: String
+    public var password: String
+
+    public init(current: String, password: String) {
+        self.current = current
+        self.password = password
+    }
+}
+
+/// The account's current password, asked for before anything secret shows or two-step verification changes.
+public struct PasswordConfirmArgs: Codable, Hashable, Sendable {
+    public var password: String
+
+    public init(password: String) {
+        self.password = password
+    }
+}
+
+/// `security.twoFactorStart`: what an authenticator app needs, and the backup codes, shown once. Two-step
+/// verification isn't on until `security.twoFactorConfirm` gets a code.
+public struct TwoFactorEnrollment: Codable, Hashable, Sendable {
+    /// An `otpauth://` address, for the QR code; its `secret` is the key to type.
+    public var totpUri: String
+    public var codes: [String]
+
+    public init(totpUri: String, codes: [String]) {
+        self.totpUri = totpUri
+        self.codes = codes
+    }
+}
+
+public struct TwoFactorCodeArgs: Codable, Hashable, Sendable {
+    /// Six digits from the authenticator app.
+    public var code: String
+
+    public init(code: String) {
+        self.code = code
+    }
+}
+
+public struct BackupCodesResult: Codable, Hashable, Sendable {
+    public var codes: [String]
+
+    public init(codes: [String]) {
+        self.codes = codes
+    }
+}
+
+public struct TotpKeyResult: Codable, Hashable, Sendable {
+    public var totpUri: String
+
+    public init(totpUri: String) {
+        self.totpUri = totpUri
+    }
+}
+
+public struct PasskeyRenameArgs: Codable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+public struct PasskeyIdArgs: Codable, Hashable, Sendable {
+    public var id: String
+
+    public init(id: String) {
+        self.id = id
+    }
+}
+
+/// Removing a way to sign in needs a sign-in from the last 10 minutes: "session_not_fresh" otherwise.
+public struct UnlinkMethodArgs: Codable, Hashable, Sendable {
+    public enum Method: String, Codable, Hashable, Sendable, CaseIterable {
+        case apple
+        case google
+    }
+
+    public var method: Method
+
+    public init(method: Method) {
+        self.method = method
     }
 }
 
@@ -7135,6 +7389,307 @@ public struct E2eeUnlockResult: Codable, Hashable, Sendable {
     }
 }
 
+/// A space's level: Folevi can read it, encrypted with the features picked, or encrypted with none.
+public enum E2eeLevel: String, Codable, Hashable, Sendable, CaseIterable {
+    case standard
+    case selected
+    case full
+}
+
+public enum E2eeMethodKind: String, Codable, Hashable, Sendable, CaseIterable {
+    case recoveryKey
+    case passphrase
+    case passkey
+    case device
+}
+
+public enum E2eeAiSwitch: String, Codable, Hashable, Sendable, CaseIterable {
+    case off
+    case ask
+    case auto
+}
+
+/// A recovery method typed again to prove it.
+public enum E2eeRecheckMethod: String, Codable, Hashable, Sendable, CaseIterable {
+    case passphrase
+    case recovery
+}
+
+/// The features that may read an encrypted space's notes.
+public struct E2eeSwitches: Codable, Hashable, Sendable {
+    public var foliAi: E2eeAiSwitch
+    public var backgroundAi: Bool
+    public var searchEverywhere: Bool
+    public var apps: Bool
+    public var emailToNote: Bool
+    public var webClipper: Bool
+    public var notificationPreviews: Bool
+
+    public init(foliAi: E2eeAiSwitch, backgroundAi: Bool, searchEverywhere: Bool, apps: Bool, emailToNote: Bool, webClipper: Bool, notificationPreviews: Bool) {
+        self.foliAi = foliAi
+        self.backgroundAi = backgroundAi
+        self.searchEverywhere = searchEverywhere
+        self.apps = apps
+        self.emailToNote = emailToNote
+        self.webClipper = webClipper
+        self.notificationPreviews = notificationPreviews
+    }
+}
+
+public struct E2eeMethodRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var kind: E2eeMethodKind
+    public var label: String
+    public var createdAt: Double
+
+    public init(id: String, kind: E2eeMethodKind, label: String, createdAt: Double) {
+        self.id = id
+        self.kind = kind
+        self.label = label
+        self.createdAt = createdAt
+    }
+}
+
+/// A device or browser that has a key of its own.
+public struct E2eeDeviceRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var label: String
+    /// "app", "browser" or "session" (a public one).
+    public var kind: String
+    public var canUnlock: Bool
+    public var lastSeenAt: Double
+    public var current: Bool
+
+    public init(id: String, label: String, kind: String, canUnlock: Bool, lastSeenAt: Double, current: Bool) {
+        self.id = id
+        self.label = label
+        self.kind = kind
+        self.canUnlock = canUnlock
+        self.lastSeenAt = lastSeenAt
+        self.current = current
+    }
+}
+
+/// Encrypting, decrypting or changing the key, while it runs.
+public struct E2eeProgress: Codable, Hashable, Sendable {
+    /// "Encrypting your notes: 1,240 of 1,800".
+    public var line: String
+    /// What's left, by phase.
+    public var details: String
+    /// 0 to 1.
+    public var fraction: Double
+    public var paused: Bool
+    public var failed: Int
+
+    public init(line: String, details: String, fraction: Double, paused: Bool, failed: Int) {
+        self.line = line
+        self.details = details
+        self.fraction = fraction
+        self.paused = paused
+        self.failed = failed
+    }
+}
+
+/// `e2ee.settings`: a space's encryption and the account's ways to unlock.
+public struct E2eeSettingsValue: Codable, Hashable, Sendable {
+    public var state: E2eeLockState
+    public var level: E2eeLevel
+    public var switches: E2eeSwitches
+    /// Whether this person may change the space's level and switches.
+    public var canManage: Bool
+    public var lockedCount: Int
+    public var keyHolders: Int
+    public var methods: [E2eeMethodRow]
+    /// Kinds of ways to unlock, of the two needed (devices count once there are two).
+    public var kinds: [E2eeMethodKind]
+    public var devices: [E2eeDeviceRow]
+    public var progress: E2eeProgress?
+
+    public init(state: E2eeLockState, level: E2eeLevel, switches: E2eeSwitches, canManage: Bool, lockedCount: Int, keyHolders: Int, methods: [E2eeMethodRow], kinds: [E2eeMethodKind], devices: [E2eeDeviceRow], progress: E2eeProgress? = nil) {
+        self.state = state
+        self.level = level
+        self.switches = switches
+        self.canManage = canManage
+        self.lockedCount = lockedCount
+        self.keyHolders = keyHolders
+        self.methods = methods
+        self.kinds = kinds
+        self.devices = devices
+        self.progress = progress
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.state, forKey: .state)
+        try container.encode(self.level, forKey: .level)
+        try container.encode(self.switches, forKey: .switches)
+        try container.encode(self.canManage, forKey: .canManage)
+        try container.encode(self.lockedCount, forKey: .lockedCount)
+        try container.encode(self.keyHolders, forKey: .keyHolders)
+        try container.encode(self.methods, forKey: .methods)
+        try container.encode(self.kinds, forKey: .kinds)
+        try container.encode(self.devices, forKey: .devices)
+        try container.encode(self.progress, forKey: .progress)
+    }
+}
+
+/// `e2ee.members`: an encrypted workspace's people and its key.
+public struct E2eeMembersValue: Codable, Hashable, Sendable {
+    /// Whether the workspace is encrypted (nothing else here when it isn't).
+    public var encrypted: Bool
+    /// Profile ids of members an admin's device hasn't shared the key with yet.
+    public var waiting: [String]
+    /// The key change under way on this device, in words.
+    public var rotating: String?
+
+    public init(encrypted: Bool, waiting: [String], rotating: String? = nil) {
+        self.encrypted = encrypted
+        self.waiting = waiting
+        self.rotating = rotating
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.encrypted, forKey: .encrypted)
+        try container.encode(self.waiting, forKey: .waiting)
+        try container.encode(self.rotating, forKey: .rotating)
+    }
+}
+
+public struct E2eeMembersArgs: Codable, Hashable, Sendable {
+    public var space: SpaceRef?
+
+    public init(space: SpaceRef? = nil) {
+        self.space = space
+    }
+}
+
+public struct E2eeMemberCodeArgs: Codable, Hashable, Sendable {
+    public var profileId: String
+
+    public init(profileId: String) {
+        self.profileId = profileId
+    }
+}
+
+/// 12 digits to compare with the member, or null when they have no keys.
+public struct E2eeMemberCodeResult: Codable, Hashable, Sendable {
+    public var code: String?
+
+    public init(code: String? = nil) {
+        self.code = code
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.code, forKey: .code)
+    }
+}
+
+public struct E2eeSettingsArgs: Codable, Hashable, Sendable {
+    public var space: SpaceRef?
+
+    public init(space: SpaceRef? = nil) {
+        self.space = space
+    }
+}
+
+public struct E2eeLevelSetArgs: Codable, Hashable, Sendable {
+    public var space: SpaceRef?
+    public var level: E2eeLevel
+    /// Lowering the level needs a recovery method typed again.
+    public var method: E2eeRecheckMethod?
+    public var secret: String?
+
+    public init(space: SpaceRef? = nil, level: E2eeLevel, method: E2eeRecheckMethod? = nil, secret: String? = nil) {
+        self.space = space
+        self.level = level
+        self.method = method
+        self.secret = secret
+    }
+}
+
+public struct E2eeSwitchesSetArgs: Codable, Hashable, Sendable {
+    public var space: SpaceRef?
+    public var switches: E2eeSwitches
+
+    public init(space: SpaceRef? = nil, switches: E2eeSwitches) {
+        self.space = space
+        self.switches = switches
+    }
+}
+
+/// A recovery key, shown once.
+public struct E2eeRecoveryKeyResult: Codable, Hashable, Sendable {
+    public var key: String?
+
+    public init(key: String? = nil) {
+        self.key = key
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.key, forKey: .key)
+    }
+}
+
+public struct E2eeRecoveryConfirmArgs: Codable, Hashable, Sendable {
+    public var group3: String
+    public var group7: String
+
+    public init(group3: String, group7: String) {
+        self.group3 = group3
+        self.group7 = group7
+    }
+}
+
+public struct E2eePassphraseSetArgs: Codable, Hashable, Sendable {
+    public var passphrase: String
+
+    public init(passphrase: String) {
+        self.passphrase = passphrase
+    }
+}
+
+public struct E2eeMethodRemoveArgs: Codable, Hashable, Sendable {
+    public var id: String
+
+    public init(id: String) {
+        self.id = id
+    }
+}
+
+public struct E2eeDeviceRemoveArgs: Codable, Hashable, Sendable {
+    public var id: String
+    /// Also make a new encryption key: the result has the new recovery key when there was one.
+    public var changeKey: Bool
+    /// The current passphrase, to keep it working with the new key.
+    public var passphrase: String?
+
+    public init(id: String, changeKey: Bool, passphrase: String? = nil) {
+        self.id = id
+        self.changeKey = changeKey
+        self.passphrase = passphrase
+    }
+}
+
+/// `status` "ok", or why the level stayed as it was.
+public struct E2eeLevelSetResult: Codable, Hashable, Sendable {
+    public var status: E2eeUnlockStatus
+    public var message: String?
+
+    public init(status: E2eeUnlockStatus, message: String? = nil) {
+        self.status = status
+        self.message = message
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.status, forKey: .status)
+        try container.encode(self.message, forKey: .message)
+    }
+}
+
 public struct VaultRecoveryResult: Codable, Hashable, Sendable {
     public var recoveryKey: String
 
@@ -7394,20 +7949,22 @@ public struct VaultNoteCreateArgs: Codable, Hashable, Sendable {
     }
 }
 
-/// A note's content as plain paragraphs (the editor's document, read on the Mac as text).
+/// A note: its words as lines, and `doc`, the editor's own document as JSON (blocks and marks).
 public struct VaultNoteValue: Codable, Hashable, Sendable {
     public var id: String
     public var title: String
     public var text: String
     public var canChange: Bool
     public var revision: Int
+    public var doc: String
 
-    public init(id: String, title: String, text: String, canChange: Bool, revision: Int) {
+    public init(id: String, title: String, text: String, canChange: Bool, revision: Int, doc: String) {
         self.id = id
         self.title = title
         self.text = text
         self.canChange = canChange
         self.revision = revision
+        self.doc = doc
     }
 }
 
@@ -7415,13 +7972,217 @@ public struct VaultNoteSaveArgs: Codable, Hashable, Sendable {
     public var vaultId: String
     public var itemId: String
     public var revision: Int
-    public var text: String
+    /// The words only: every block and mark of the note stays as it was.
+    public var text: String?
+    /// The whole document, as VaultNoteValue.doc.
+    public var doc: String?
 
-    public init(vaultId: String, itemId: String, revision: Int, text: String) {
+    public init(vaultId: String, itemId: String, revision: Int, text: String? = nil, doc: String? = nil) {
         self.vaultId = vaultId
         self.itemId = itemId
         self.revision = revision
         self.text = text
+        self.doc = doc
+    }
+}
+
+/// A note leaves the Vault for a regular note in the space on screen (custodians).
+public struct VaultMoveOutArgs: Codable, Hashable, Sendable {
+    public var vaultId: String
+    public var itemId: String
+    /// The document as it's being edited; left out, the note as saved.
+    public var doc: String?
+
+    public init(vaultId: String, itemId: String, doc: String? = nil) {
+        self.vaultId = vaultId
+        self.itemId = itemId
+        self.doc = doc
+    }
+}
+
+public struct VaultMoveOutResult: Codable, Hashable, Sendable {
+    public var documentId: String
+
+    public init(documentId: String) {
+        self.documentId = documentId
+    }
+}
+
+public struct VaultImportArgs: Codable, Hashable, Sendable {
+    public var vaultId: String
+    /// The file's text: a CSV from another app, or a Folevi Vault backup.
+    public var file: String
+    /// A backup's passphrase.
+    public var passphrase: String?
+
+    public init(vaultId: String, file: String, passphrase: String? = nil) {
+        self.vaultId = vaultId
+        self.file = file
+        self.passphrase = passphrase
+    }
+}
+
+public struct VaultImportResult: Codable, Hashable, Sendable {
+    /// "done", "needsPassphrase" (a backup sent without one) or "empty".
+    public var status: String
+    public var source: String
+    public var imported: Int
+    public var skipped: Int
+
+    public init(status: String, source: String, imported: Int, skipped: Int) {
+        self.status = status
+        self.source = source
+        self.imported = imported
+        self.skipped = skipped
+    }
+}
+
+public struct VaultExportArgs: Codable, Hashable, Sendable {
+    public var vaultId: String
+    /// For an encrypted backup (10 characters or more). Left out, the file is a readable CSV.
+    public var passphrase: String?
+
+    public init(vaultId: String, passphrase: String? = nil) {
+        self.vaultId = vaultId
+        self.passphrase = passphrase
+    }
+}
+
+public struct VaultLogExportArgs: Codable, Hashable, Sendable {
+    public enum Format: String, Codable, Hashable, Sendable, CaseIterable {
+        case csv
+        case json
+    }
+
+    public var vaultId: String
+    public var format: Format
+
+    public init(vaultId: String, format: Format) {
+        self.vaultId = vaultId
+        self.format = format
+    }
+}
+
+public struct VaultExportedFile: Codable, Hashable, Sendable {
+    public var name: String
+    public var mime: String
+    public var text: String
+    public var count: Int
+
+    public init(name: String, mime: String, text: String, count: Int) {
+        self.name = name
+        self.mime = mime
+        self.text = text
+        self.count = count
+    }
+}
+
+public struct VaultLogCheckResult: Codable, Hashable, Sendable {
+    public var ok: Bool
+    public var message: String
+
+    public init(ok: Bool, message: String) {
+        self.ok = ok
+        self.message = message
+    }
+}
+
+/// Something shared with this person from someone else's Vault (Shared with Me, "From Vaults").
+public struct VaultSharedRow: Codable, Hashable, Sendable {
+    public var shareId: String
+    /// Null while this device's encryption is locked.
+    public var title: String?
+    public var kind: String
+    public var kindLabel: String
+    public var sharedBy: String
+    public var canEdit: Bool
+    public var expiresAt: Double?
+    public var updatedAt: Double
+
+    public init(shareId: String, title: String? = nil, kind: String, kindLabel: String, sharedBy: String, canEdit: Bool, expiresAt: Double? = nil, updatedAt: Double) {
+        self.shareId = shareId
+        self.title = title
+        self.kind = kind
+        self.kindLabel = kindLabel
+        self.sharedBy = sharedBy
+        self.canEdit = canEdit
+        self.expiresAt = expiresAt
+        self.updatedAt = updatedAt
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.shareId, forKey: .shareId)
+        try container.encode(self.title, forKey: .title)
+        try container.encode(self.kind, forKey: .kind)
+        try container.encode(self.kindLabel, forKey: .kindLabel)
+        try container.encode(self.sharedBy, forKey: .sharedBy)
+        try container.encode(self.canEdit, forKey: .canEdit)
+        try container.encode(self.expiresAt, forKey: .expiresAt)
+        try container.encode(self.updatedAt, forKey: .updatedAt)
+    }
+}
+
+public struct VaultSharedListResult: Codable, Hashable, Sendable {
+    public var locked: Bool
+    public var items: [VaultSharedRow]
+
+    public init(locked: Bool, items: [VaultSharedRow]) {
+        self.locked = locked
+        self.items = items
+    }
+}
+
+public struct VaultShareIdArgs: Codable, Hashable, Sendable {
+    public var shareId: String
+
+    public init(shareId: String) {
+        self.shareId = shareId
+    }
+}
+
+public struct VaultSharedItem: Codable, Hashable, Sendable {
+    public var shareId: String
+    public var title: String
+    public var kind: String
+    public var canEdit: Bool
+    public var revision: Int
+    /// A password item's fields with something in them.
+    public var fields: [VaultFieldValue]
+    /// A note's document, as VaultNoteValue.doc.
+    public var doc: String?
+
+    public init(shareId: String, title: String, kind: String, canEdit: Bool, revision: Int, fields: [VaultFieldValue], doc: String? = nil) {
+        self.shareId = shareId
+        self.title = title
+        self.kind = kind
+        self.canEdit = canEdit
+        self.revision = revision
+        self.fields = fields
+        self.doc = doc
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.shareId, forKey: .shareId)
+        try container.encode(self.title, forKey: .title)
+        try container.encode(self.kind, forKey: .kind)
+        try container.encode(self.canEdit, forKey: .canEdit)
+        try container.encode(self.revision, forKey: .revision)
+        try container.encode(self.fields, forKey: .fields)
+        try container.encode(self.doc, forKey: .doc)
+    }
+}
+
+public struct VaultSharedSaveArgs: Codable, Hashable, Sendable {
+    public var shareId: String
+    public var revision: Int
+    public var doc: String
+
+    public init(shareId: String, revision: Int, doc: String) {
+        self.shareId = shareId
+        self.revision = revision
+        self.doc = doc
     }
 }
 
@@ -8131,6 +8892,7 @@ public enum SettingsQueryKey: String, Codable, Hashable, Sendable, CaseIterable 
     case ownAiKey
     case desktop
     case convex
+    case libraryOldCopy = "library.oldCopy"
 }
 
 /// What `settings.run` does: the library's controls, Foli AI's keys on the device, the Mac app's settings, and the Convex changes Settings makes (args { fn, args }, an allowlist).
@@ -8159,6 +8921,9 @@ public enum SettingsRunKey: String, Codable, Hashable, Sendable, CaseIterable {
     case dataImport = "data.import"
     case dataImportAppleNotes = "data.importAppleNotes"
     case takeoutImport = "takeout.import"
+    case takeoutMake = "takeout.make"
+    case libraryKeepHere = "library.keepHere"
+    case libraryRemoveOldCopy = "library.removeOldCopy"
     case convexMutation = "convex.mutation"
     case convexAction = "convex.action"
 }
@@ -8865,5 +9630,352 @@ public struct TextLayoutResult: Codable, Hashable, Sendable {
 
     public init(lines: [[String]]) {
         self.lines = lines
+    }
+}
+
+/// `ai.write`: the note's Foli AI, Write (components/ai/AiPanel.tsx). `task` is one of the web's tasks ("summarize",
+/// "flashcards", "refine", ...), or "prompt": what the person typed, which becomes a draft, a revision of the selected
+/// `text`, or a change to the note that the chat's agent makes.
+public struct AiWriteArgs: Codable, Hashable, Sendable {
+    public var noteId: String
+    public var task: String
+    /// The selected text it's about (left out: the note).
+    public var text: String?
+    public var instruction: String?
+    public var language: String?
+    /// A stream from `ai.startStream`: the words so far are in its `ai.stream`.
+    public var streamId: String?
+
+    public init(noteId: String, task: String, text: String? = nil, instruction: String? = nil, language: String? = nil, streamId: String? = nil) {
+        self.noteId = noteId
+        self.task = task
+        self.text = text
+        self.instruction = instruction
+        self.language = language
+        self.streamId = streamId
+    }
+}
+
+public struct AiWriteChange: Codable, Hashable, Sendable {
+    /// "same", "added" or "removed".
+    public var kind: String
+    public var text: String
+
+    public init(kind: String, text: String) {
+        self.kind = kind
+        self.text = text
+    }
+}
+
+/// Someone who can be mentioned in the note.
+public struct AiPerson: Codable, Hashable, Sendable {
+    public var profileId: String
+    public var displayName: String
+
+    public init(profileId: String, displayName: String) {
+        self.profileId = profileId
+        self.displayName = displayName
+    }
+}
+
+public struct AiWriteResult: Codable, Hashable, Sendable {
+    /// What was done ("draft", "refine", ...). "agent": nothing was written; send the words to the chat's agent.
+    public var task: String
+    /// Markdown.
+    public var text: String
+    /// A mind map's data, to hand back to `markdown.insert`.
+    public var mindmap: String?
+    /// A rewrite that keeps most of the selected text: what it takes out and puts in.
+    public var changes: [AiWriteChange]?
+    /// The text has to-dos whose dates and people can be added (`markdown.insert` with `todos`).
+    public var todos: Bool
+    /// A meeting summary: who its "@Name" can become a mention of (hand it back to `markdown.insert`).
+    public var people: [AiPerson]?
+
+    public init(task: String, text: String, mindmap: String? = nil, changes: [AiWriteChange]? = nil, todos: Bool, people: [AiPerson]? = nil) {
+        self.task = task
+        self.text = text
+        self.mindmap = mindmap
+        self.changes = changes
+        self.todos = todos
+        self.people = people
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.task, forKey: .task)
+        try container.encode(self.text, forKey: .text)
+        try container.encode(self.mindmap, forKey: .mindmap)
+        try container.encode(self.changes, forKey: .changes)
+        try container.encode(self.todos, forKey: .todos)
+        try container.encode(self.people, forKey: .people)
+    }
+}
+
+public struct AiAttachedFile: Codable, Hashable, Sendable {
+    public var kind: String
+    public var size: Int
+
+    public init(kind: String, size: Int) {
+        self.kind = kind
+        self.size = size
+    }
+}
+
+public struct AiAttachArgs: Codable, Hashable, Sendable {
+    public var name: String
+    public var mimeType: String
+    public var size: Int
+    /// What the message has already.
+    public var attached: [AiAttachedFile]?
+    /// Base64. Without it the file is only checked.
+    public var data: String?
+    public var space: SpaceRef?
+
+    public init(name: String, mimeType: String, size: Int, attached: [AiAttachedFile]? = nil, data: String? = nil, space: SpaceRef? = nil) {
+        self.name = name
+        self.mimeType = mimeType
+        self.size = size
+        self.attached = attached
+        self.data = data
+        self.space = space
+    }
+}
+
+public struct AiAttachResult: Codable, Hashable, Sendable {
+    public var fileId: String?
+    public var kind: String?
+    /// Why it can't be attached.
+    public var problem: String?
+
+    public init(fileId: String? = nil, kind: String? = nil, problem: String? = nil) {
+        self.fileId = fileId
+        self.kind = kind
+        self.problem = problem
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.fileId, forKey: .fileId)
+        try container.encode(self.kind, forKey: .kind)
+        try container.encode(self.problem, forKey: .problem)
+    }
+}
+
+public struct NoteThemeImageArgs: Codable, Hashable, Sendable {
+    public var id: String
+    /// Base64.
+    public var data: String
+    public var mimeType: String
+    public var name: String?
+
+    public init(id: String, data: String, mimeType: String, name: String? = nil) {
+        self.id = id
+        self.data = data
+        self.mimeType = mimeType
+        self.name = name
+    }
+}
+
+public struct AiTranslateArgs: Codable, Hashable, Sendable {
+    public enum Output: String, Codable, Hashable, Sendable, CaseIterable {
+        case note
+        case replace
+    }
+
+    public var noteId: String
+    public var language: String
+    /// A new note beside it, or the note's own text (shown first, then `translation.apply`).
+    public var output: Output
+
+    public init(noteId: String, language: String, output: Output) {
+        self.noteId = noteId
+        self.language = language
+        self.output = output
+    }
+}
+
+public struct AiTranslateResult: Codable, Hashable, Sendable {
+    /// The new note.
+    public var noteId: String?
+    public var title: String?
+    /// Markdown of the translated text, to look at before it replaces the note's.
+    public var preview: String?
+    /// JSON, for `translation.apply`.
+    public var translations: String?
+    /// Pieces that kept their original text.
+    public var untranslated: Int
+
+    public init(noteId: String? = nil, title: String? = nil, preview: String? = nil, translations: String? = nil, untranslated: Int) {
+        self.noteId = noteId
+        self.title = title
+        self.preview = preview
+        self.translations = translations
+        self.untranslated = untranslated
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.noteId, forKey: .noteId)
+        try container.encode(self.title, forKey: .title)
+        try container.encode(self.preview, forKey: .preview)
+        try container.encode(self.translations, forKey: .translations)
+        try container.encode(self.untranslated, forKey: .untranslated)
+    }
+}
+
+/// `selection.get`: the text selected in the note ("" when nothing is) and where it is.
+public struct EditorSelection: Codable, Hashable, Sendable {
+    public var text: String
+    public var from: Int
+    public var to: Int
+
+    public init(text: String, from: Int, to: Int) {
+        self.text = text
+        self.from = from
+        self.to = to
+    }
+}
+
+/// `markdown.insert`: Markdown into the note as real blocks, as one undo step.
+public struct MarkdownInsertArgs: Codable, Hashable, Sendable {
+    public enum At: String, Codable, Hashable, Sendable, CaseIterable {
+        case cursor
+        case below
+        case end
+        case replace
+    }
+
+    public var markdown: String
+    /// After the block with the caret, after the block at `to`, at the end, or in place of `from` to `to`.
+    public var at: At
+    public var from: Int?
+    public var to: Int?
+    /// "replace": the text that was there. If it changed, nothing is replaced and the text goes in below.
+    public var original: String?
+    public var mindmap: String?
+    /// Then opens Find to-dos on the to-dos in it, to add dates and people.
+    public var todos: Bool?
+    /// A meeting summary's `people`.
+    public var people: [AiPerson]?
+
+    public init(markdown: String, at: At, from: Int? = nil, to: Int? = nil, original: String? = nil, mindmap: String? = nil, todos: Bool? = nil, people: [AiPerson]? = nil) {
+        self.markdown = markdown
+        self.at = at
+        self.from = from
+        self.to = to
+        self.original = original
+        self.mindmap = mindmap
+        self.todos = todos
+        self.people = people
+    }
+}
+
+public struct MarkdownInsertResult: Codable, Hashable, Sendable {
+    /// False: the selected text had changed, so it went in below.
+    public var replaced: Bool
+
+    public init(replaced: Bool) {
+        self.replaced = replaced
+    }
+}
+
+public struct NoteToolArgs: Codable, Hashable, Sendable {
+    public enum Tool: String, Codable, Hashable, Sendable, CaseIterable {
+        case findTodos
+        case flowchart
+    }
+
+    public var tool: Tool
+
+    public init(tool: Tool) {
+        self.tool = tool
+    }
+}
+
+/// `study.items`: the note's flashcards and quiz questions (the web's Study mode).
+public struct StudyItemsArgs: Codable, Hashable, Sendable {
+    /// Every toggle with something inside, not only the ones Foli AI made as cards.
+    public var all: Bool?
+
+    public init(all: Bool? = nil) {
+        self.all = all
+    }
+}
+
+public struct StudyItemRow: Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, Hashable, Sendable, CaseIterable {
+        case card
+        case quiz
+    }
+
+    public var kind: Kind
+    public var id: String
+    public var question: String
+    /// A card's answer; for a quiz question, why the right option is right.
+    public var answer: String
+    public var options: [String]?
+    /// The right option's index.
+    public var correct: Int?
+
+    public init(kind: Kind, id: String, question: String, answer: String, options: [String]? = nil, correct: Int? = nil) {
+        self.kind = kind
+        self.id = id
+        self.question = question
+        self.answer = answer
+        self.options = options
+        self.correct = correct
+    }
+}
+
+public struct StudyItemsResult: Codable, Hashable, Sendable {
+    public var items: [StudyItemRow]
+    /// Toggles that aren't marked as cards, which `all` would add.
+    public var others: Int
+
+    public init(items: [StudyItemRow], others: Int) {
+        self.items = items
+        self.others = others
+    }
+}
+
+public struct TranslationApplyArgs: Codable, Hashable, Sendable {
+    public var translations: String
+
+    public init(translations: String) {
+        self.translations = translations
+    }
+}
+
+public struct TranslationApplyResult: Codable, Hashable, Sendable {
+    public var changed: Int
+    /// Blocks edited meanwhile, kept as they are.
+    public var skipped: Int
+
+    public init(changed: Int, skipped: Int) {
+        self.changed = changed
+        self.skipped = skipped
+    }
+}
+
+/// `ai.pending`: what the note page asked Foli AI to do to the note ("fix the headings"), once.
+public struct AiPendingResult: Codable, Hashable, Sendable {
+    public var ask: String?
+
+    public init(ask: String? = nil) {
+        self.ask = ask
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.ask, forKey: .ask)
+    }
+}
+
+public struct TitleSetArgs: Codable, Hashable, Sendable {
+    public var title: String
+
+    public init(title: String) {
+        self.title = title
     }
 }

@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "ai.exportAll",
+  "description": "Every kept conversation in a .zip.",
+  "args": {},
+  "result": {
+    "count": 2,
+    "filename": "foli-conversations-2026-10-31.zip",
+    "data": "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA=="
+  }
+}

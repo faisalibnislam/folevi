@@ -24,6 +24,10 @@ public final class ReviewModel {
     /// One note's cards (`/review?note=<id>`, a note menu's "Review 3 cards in this note"), else everywhere.
     public let noteId: String?
 
+    /// What to review, when it isn't one note's cards: "all" (Everywhere), or a space's id ("personal", a workspace).
+    public private(set) var place = ReviewModel.everywhere
+    public static let everywhere = "all"
+
     public init(client: EngineClient, feedback: ScreenFeedback, noteId: String? = nil) {
         self.client = client
         self.feedback = feedback
@@ -38,10 +42,26 @@ public final class ReviewModel {
 
     /// A fresh session with the queue as of now (the day by this Mac's clock).
     public func restart() {
-        store = client.watch(.reviews(noteId: noteId))
+        store.cancel()
+        store = client.watch(.reviews(noteId: noteId, space: noteId == nil && place != Self.everywhere ? place : nil))
         done = []
         reviewed = 0
         revealed = false
+    }
+
+    /// What to review: a fresh session for each choice.
+    public func choose(_ id: String) {
+        guard id != place else { return }
+        place = id
+        restart()
+    }
+
+    /// The choices, with a workspace to choose; none for one note's cards or with Personal alone. A workspace that's
+    /// gone falls back to Everywhere.
+    public func places(_ spaces: [SpaceInfo]) -> [(id: String, title: String)] {
+        let workspaces = spaces.filter { $0.kind == .workspace }
+        guard noteId == nil, !workspaces.isEmpty else { return [] }
+        return [(Self.everywhere, "Everywhere"), ("personal", "Personal")] + workspaces.map { ($0.id, $0.name) }
     }
 
     public var value: ReviewsValue? { store.value }
@@ -97,14 +117,25 @@ struct ReviewScreen: View {
     var body: some View {
         let v = model.value
         let region = moreStyle("more.review.region", scheme)
+        let places = model.places(frame.session.value?.spaces ?? [])
+        let place = places.first { $0.id == model.place } ?? places.first
         VStack(spacing: 0) {
             WebFactsRow(title: "Reviews", subtitle: v.map { _ in model.left > 0 ? "\(ReviewModel.cardCount(model.left)) to review" : "All caught up" },
                         card: v.map { v in
                             let model = self.model
-                            return [.pullDown("newPerDay", "New cards a day", symbol: "rectangle.stack.badge.plus", help: v.newPerDay == 0 ? "No new cards" : "\(v.newPerDay) new cards a day") {
+                            let where_: [CardGroup] = place.map { p in
+                                [.pullDown("reviewPlace", "What to review", symbol: "square.stack", help: p.title) {
+                                    places.map { o in WebMenuEntry(.item(o.title, checked: o.id == p.id, id: "place.\(o.id)")) { model.choose(o.id) } }
+                                }]
+                            } ?? []
+                            return where_ + [.pullDown("newPerDay", "New cards a day", symbol: "rectangle.stack.badge.plus", help: v.newPerDay == 0 ? "No new cards" : "\(v.newPerDay) new cards a day") {
                                 ReviewModel.newPerDayOptions.map { n in WebMenuEntry(.item(n == 0 ? "No new cards" : "\(n) new cards a day", checked: n == v.newPerDay, id: "new.\(n)")) { model.setNewPerDay(n) } }
                             }]
-                        } ?? [], cardKey: "\(v?.newPerDay ?? -1)") {
+                        } ?? [], cardKey: "\(v?.newPerDay ?? -1).\(place?.id ?? "").\(places.count)") {
+                if let place {
+                    WebBareSelect(label: place.title, options: places, selected: place.id) { model.choose($0) }
+                        .accessibilityLabel("What to review")
+                }
                 if let v {
                     WebBareSelect(label: v.newPerDay == 0 ? "No new cards" : "\(v.newPerDay) new cards a day",
                                   options: ReviewModel.newPerDayOptions.map { (String($0), $0 == 0 ? "No new cards" : "\($0) new cards a day") },
@@ -112,7 +143,10 @@ struct ReviewScreen: View {
                 }
             }
             ScrollView(.vertical) {
-                content(v)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let id = model.noteId, let v, v.found { noteLine(id, title: v.noteTitle) }
+                    content(v)
+                }
                     .padding(underPhoneBar ? EdgeInsets(top: region.padding.top, leading: 16, bottom: region.padding.bottom, trailing: 16) : region.padding.edgeInsets)
                     // At most the web's column, and no wider than the screen: a fixed width made the whole page wider
                     // than a phone, which pushed the facts row's "new cards a day" off its right edge.
@@ -134,6 +168,30 @@ struct ReviewScreen: View {
             return .ignored
         }
         .accessibilityIdentifier("screen.review")
+        .onChange(of: places.map(\.id)) { _, ids in
+            // The workspace being reviewed was left.
+            if model.place != ReviewModel.everywhere, !ids.isEmpty, !ids.contains(model.place) { model.choose(ReviewModel.everywhere) }
+        }
+    }
+
+    /// One note's cards: the note, and the way to the rest.
+    private func noteLine(_ id: String, title: String?) -> some View {
+        let muted = moreVar("color-ink-muted", scheme), ink = moreVar("color-ink", scheme)
+        return HStack(spacing: 12) {
+            HStack(spacing: 4) {
+                Text(verbatim: "Cards in").webText(.role(.subheadline)).foregroundStyle(muted)
+                Button { frame.open(.note(id)) } label: {
+                    Text(verbatim: title?.nonEmpty ?? "Untitled").webText(.role(.subheadline, weight: 500)).lineLimit(1).foregroundStyle(ink)
+                }
+                .buttonStyle(.webLink)
+            }
+            Button { frame.open(.web("/review")) } label: {
+                Text(verbatim: "Review everything").webText(.role(.subheadline, weight: 500)).lineLimit(1).foregroundStyle(ink)
+            }
+            .buttonStyle(.webLink)
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, 16)
     }
 
     @ViewBuilder
@@ -182,7 +240,7 @@ struct ReviewScreen: View {
                     Rectangle().fill(moreVar("color-line", scheme).opacity(0.7)).frame(height: 1).padding(.vertical, 20)
                     Text(verbatim: card.back.isEmpty ? "Nothing inside this card yet." : card.back).webText(.role(.body)).foregroundStyle(ink).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Button { frame.open(.note(card.noteId)) } label: {
+                Button { frame.openNote(card.noteId, blockId: card.blockId) } label: {
                     HStack(spacing: 6) {
                         WebIconView(.fileText, size: 12)
                         Text(verbatim: card.noteTitle.isEmpty ? "Untitled" : card.noteTitle).webText(.role(.subheadline)).lineLimit(1)

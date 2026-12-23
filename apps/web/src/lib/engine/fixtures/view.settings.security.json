@@ -10,7 +10,8 @@
         "label": "iPhone 17 Pro",
         "client": "ios",
         "current": true,
-        "lastSeenAt": 1792832400000
+        "lastSeenAt": 1792832400000,
+        "createdAt": 1790240400000
       },
       {
         "id": "sess_2",
@@ -26,12 +27,25 @@
         "id": "pk_1",
         "name": "iCloud Keychain",
         "createdAt": 1789376400000,
-        "lastUsedAt": 1792746000000
+        "lastUsedAt": 1792746000000,
+        "backedUp": true
       }
     ],
     "methods": [
       "password",
       "google"
+    ],
+    "methodRows": [
+      {
+        "id": "apple",
+        "linked": false,
+        "linkedAt": null
+      },
+      {
+        "id": "google",
+        "linked": true,
+        "linkedAt": 1787648400000
+      }
     ]
   }
 }

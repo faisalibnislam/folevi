@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "security.totpKey",
+  "description": "The authenticator key again, to add Folevi to another app.",
+  "args": {
+    "password": "correct horse battery"
+  },
+  "result": {
+    "totpUri": "otpauth://totp/Folevi:faisal%40example.com?secret=EXAMPLEEXAMPLE22&issuer=Folevi&digits=6&period=30"
+  }
+}

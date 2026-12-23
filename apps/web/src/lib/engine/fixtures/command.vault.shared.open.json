@@ -1,0 +1,17 @@
+{
+  "kind": "command",
+  "name": "vault.shared.open",
+  "description": "A shared note (logged in its Vault).",
+  "args": {
+    "shareId": "01JSHARE000000000000000001"
+  },
+  "result": {
+    "shareId": "01JSHARE000000000000000001",
+    "title": "Office door",
+    "kind": "note",
+    "canEdit": true,
+    "revision": 3,
+    "fields": [],
+    "doc": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"id\":\"01JBLOCK000000000000000001\",\"depth\":0,\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Box 4711\"}]},{\"type\":\"paragraph\",\"attrs\":{\"id\":\"01JBLOCK000000000000000002\",\"depth\":0},\"content\":[{\"type\":\"text\",\"text\":\"At the \"},{\"type\":\"text\",\"text\":\"High Street\",\"marks\":[{\"type\":\"bold\"}]},{\"type\":\"text\",\"text\":\" branch\"}]}]}"
+  }
+}

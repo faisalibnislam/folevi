@@ -112,8 +112,8 @@ struct PhoneAccountSettings: View {
                 PhoneSettingsRow("Time zone", value: (a?.timeZone ?? "…").replacingOccurrences(of: "_", with: " "), chevron: true, action: { go("time-zone") })
             }
             PhoneSettingsGroup(footer: "Deletes your account, your Personal and everything in it after a 7-day grace period, along with workspaces you own. Sign in during those 7 days to cancel.") {
-                PhoneSettingsDestructiveRow(label: "Delete account", confirm: "Delete account", message: "Your account and everything in it are deleted after 7 days.") {
-                    Task { await model.mutate("users.requestAccountDeletion", done: "Deletion scheduled") }
+                PhoneSettingsTypedDestructiveRow(label: "Delete account", title: "Delete your account?", message: "Your account and everything in it are deleted after 7 days.", match: a?.email ?? "", confirm: "Schedule deletion") { typed in
+                    Task { await model.mutate("users.requestAccountDeletion", ["confirmEmail": .string(typed)], done: "Account deletion scheduled") }
                 }
             }
         }
@@ -317,7 +317,9 @@ struct PhoneAccountSettings: View {
             ForEach(n?.topics ?? [], id: \.id) { t in
                 PhoneSettingsGroup(t.label, footer: t.hint) {
                     PhoneSettingsSwitchRow("In the app", on: t.inApp, change: { on in Task { await model.perform(.settingsSetNotificationTopic(topic: t.id, inApp: on), done: "Saved") } }) { EmptyView() }
-                    PhoneSettingsSwitchRow("By email", on: t.email, change: { on in Task { await model.perform(.settingsSetNotificationTopic(topic: t.id, email: on), done: "Saved") } }) { EmptyView() }
+                    if t.noEmail != true {
+                        PhoneSettingsSwitchRow("By email", on: t.email, change: { on in Task { await model.perform(.settingsSetNotificationTopic(topic: t.id, email: on), done: "Saved") } }) { EmptyView() }
+                    }
                 }
             }
             PhoneSettingsGroup("Email delivery", footer: "Shares, invitations and access changes are always sent as they happen.") {
@@ -391,8 +393,8 @@ struct PhoneAccountSettings: View {
                 }
                 if w.role == "owner" {
                     PhoneSettingsGroup(footer: "Deletes this workspace and everything in it for everyone, after a 7-day grace period.") {
-                        PhoneSettingsDestructiveRow(label: "Delete workspace", confirm: "Delete workspace") {
-                            Task { await model.mutate("workspaces.scheduleDeletion", ["workspaceId": .string(w.id)], done: "Deletion scheduled") }
+                        PhoneSettingsTypedDestructiveRow(label: "Delete workspace", title: "Delete \(w.name)?", message: "Members and guests lose access right away. You can cancel within 7 days.", match: w.name, confirm: "Schedule deletion") { typed in
+                            Task { await model.mutate("workspaces.scheduleDeletion", ["workspaceId": .string(w.id), "confirmName": .string(typed)], done: "Deletion scheduled") }
                         }
                     }
                 } else {

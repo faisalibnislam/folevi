@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- Vault notes (2026-12-23): the Code button works, and "Move out of the Vault" is hidden in a library on the device. The engine has new commands for the Mac (`docs/MAC_WEB_PARITY.md`).
 - Move or copy to workspace (2026-12-21, `components/views/MoveOrCopyDialog.tsx`): one dialog for notes, folders and mixed selections, in note menus, folder menus and the selection bar. An open note or folder that moves is followed to its new place.
 - Home is a customizable dashboard (2026-11-28): design version 19: the greeting, the Foli AI summary (only while Foli AI is on) and the capture field, then sections (Recent notes, Bookmarks, Today and My tasks beside Foli DNA, Recent folders; Shared with me, Pinned note and Templates to add) that Customize moves, removes and adds, saved per person in `convex/homePrefs.ts` (`apps/web/src/lib/app/homeLayout.ts`, `HomeBlocks.tsx`, `HomeSummary.tsx`, `HomeLists.tsx`).
 

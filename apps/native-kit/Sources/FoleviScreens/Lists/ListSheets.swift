@@ -33,6 +33,11 @@ struct NotesListSheets: ViewModifier {
         var id: String { ids.joined(separator: ",") }
     }
 
+    private var showsAlert: Bool {
+        if case .emptyTrash? = model.confirmation, model.presentEmptyTrash != nil { return false }
+        return model.confirmation != nil
+    }
+
     func body(content: Content) -> some View {
         content
             // A host with its own dialogs takes Move and Copy (the Mac's Folevi dialogs, never the system's).
@@ -45,6 +50,15 @@ struct NotesListSheets: ViewModifier {
                 guard let items, let present = model.presentCopy else { return }
                 model.copying = nil
                 present(items)
+            }
+            .onChange(of: model.tagging) { _, targets in
+                guard let targets, let present = model.presentTags else { return }
+                model.tagging = nil
+                present(targets)
+            }
+            .onChange(of: model.confirmation) { _, c in
+                guard case .emptyTrash? = c, let present = model.presentEmptyTrash else { return }
+                present()
             }
             .sheet(item: Binding { model.presentMove == nil ? model.moving.map { Request(ids: $0) } : nil } set: { if $0 == nil { model.moving = nil } }) { request in
                 MoveNotesSheet(count: request.ids.count, targets: model.moveTargets) { target in
@@ -66,9 +80,10 @@ struct NotesListSheets: ViewModifier {
                     } onCancel: { model.generating = nil }
                 }
             }
-            .alert(model.confirmation.map { model.confirmationText($0).title } ?? "", isPresented: Binding { model.confirmation != nil } set: { if !$0 { model.confirmation = nil } }, presenting: model.confirmation) { c in
+            .alert(model.confirmation.map { model.confirmationText($0).title } ?? "", isPresented: Binding { showsAlert } set: { if !$0 { model.confirmation = nil } }, presenting: model.confirmation) { c in
                 Button("Cancel", role: .cancel) { model.confirmation = nil }
                 Button(model.confirmationText(c).button, role: .destructive) { Task { await model.confirm(c) } }
+                    .disabled(!model.canConfirm(c))
             } message: { c in
                 Text(model.confirmationText(c).message)
             }

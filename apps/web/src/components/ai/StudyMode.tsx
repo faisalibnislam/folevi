@@ -3,7 +3,7 @@
 import type { Editor } from "@tiptap/react";
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { Check, CircleHelp, Layers, RotateCcw, Undo2 } from "lucide-react";
-import { blockTypeFor } from "@/components/editor/convert";
+import { studyLines } from "./studyLines";
 import { cardsReducer, quizReducer, quizScore, startCards, startQuiz, studyItems, unmarkedToggles, type Flashcard, type QuizQuestion, type StudyLine } from "./study";
 
 /** The note's lines for study mode, kept up to date as it changes. */
@@ -15,14 +15,7 @@ function useNoteLines(editor: Editor | null): StudyLine[] {
     editor.on("update", bump);
     return () => void editor.off("update", bump);
   }, [editor]);
-  return useMemo(() => {
-    const lines: StudyLine[] = [];
-    editor?.state.doc.forEach((n) => {
-      const study = n.attrs.study === "card" || n.attrs.study === "quiz" ? (n.attrs.study as "card" | "quiz") : null;
-      lines.push({ id: (n.attrs.id as string | null) ?? undefined, type: blockTypeFor(n.type.name), depth: Number(n.attrs.depth ?? 0), text: n.textContent, study });
-    });
-    return lines;
-  }, [editor, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => studyLines(editor?.state.doc), [editor, version]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**

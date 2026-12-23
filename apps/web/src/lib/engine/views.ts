@@ -188,6 +188,7 @@ export function syncStatusValue(deps: EngineDeps): SyncStatusValue {
     state,
     label: LABELS[state],
     pending: (s ? s.pending.length + s.inflight.length : 0) + (outbox?.entries.length ?? 0),
+    uploads: s?.uploads.length ?? 0,
     conflicts: s?.conflicts.length ?? 0,
     online,
     authRequired: Boolean(s?.authRequired || outbox?.authRequired),
@@ -213,7 +214,7 @@ const syncStatus: ValueViewDef = {
 
 export type ListPage = { page: SummaryLike[]; isDone: boolean; continueCursor: string };
 type ChangesData = { notes: unknown[] };
-type ReviewSummary = { due: number; new: number; hasCards: boolean };
+type ReviewSummary = { due: number; new: number; later?: number; hasCards: boolean };
 
 export interface HomeInputs {
   space: EngineSpace;
@@ -244,18 +245,18 @@ export function homeValue(i: HomeInputs): HomeValue {
   const moved = pendingNoteFolders(i.entries);
   const row = (d: SummaryLike) => noteRowOf(d, i.marks, moved.has(d.id) ? { folderId: moved.get(d.id) ?? null, folders: chips } : { folders: chips });
   if (i.locked) {
-    return { space: i.space.id, spaceName: i.space.name, recents: [], recentsLoaded: false, catchUp: i.catchUp, rows: [{ id: "notes", title: "All notes", count: null, route: "/notes" }], starred: { rows: [], more: false }, folders: [], tags: [] };
+    return { space: i.space.id, spaceName: i.space.name, recents: [], recentsLoaded: false, catchUp: i.catchUp, rows: [{ id: "notes", title: "All notes", count: null, later: 0, route: "/notes" }], starred: { rows: [], more: false }, folders: [], tags: [] };
   }
   const served = i.recent ?? [];
   const extra = i.pending.filter((p) => !served.some((d) => d.id === p.id));
   const recents = [...extra, ...served].slice(0, RECENTS).map(row);
   const rows: HomeRow[] = [
-    { id: "notes", title: "All notes", count: null, route: "/notes" },
-    { id: "drafts", title: "Drafts", count: i.drafts || null, route: "/drafts" },
+    { id: "notes", title: "All notes", count: null, later: 0, route: "/notes" },
+    { id: "drafts", title: "Drafts", count: i.drafts || null, later: 0, route: "/drafts" },
   ];
-  if (i.capabilities.sharing) rows.push({ id: "shared", title: "Shared with Me", count: null, route: "/shared" });
-  if (i.capabilities.changes) rows.push({ id: "changes", title: "Changes", count: (i.changes ?? 0) + (i.proposed ?? 0) || null, route: "/changes" });
-  if (i.reviews?.hasCards) rows.push({ id: "reviews", title: "Reviews", count: i.reviews.due + i.reviews.new || null, route: "/review" });
+  if (i.capabilities.sharing) rows.push({ id: "shared", title: "Shared with Me", count: null, later: 0, route: "/shared" });
+  if (i.capabilities.changes) rows.push({ id: "changes", title: "Changes", count: (i.changes ?? 0) + (i.proposed ?? 0) || null, later: 0, route: "/changes" });
+  if (i.reviews?.hasCards) rows.push({ id: "reviews", title: "Reviews", count: i.reviews.due + i.reviews.new || null, later: i.reviews.later ?? 0, route: "/review" });
   const starredPage = i.starred?.page ?? [];
   const index = i.index ? overlayFolderIndex(i.index, i.entries, scope) : undefined;
   const byId = new Map((index?.folders ?? []).map((f) => [f.id, f]));

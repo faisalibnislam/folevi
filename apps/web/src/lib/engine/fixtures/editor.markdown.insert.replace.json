@@ -1,0 +1,15 @@
+{
+  "kind": "editor",
+  "name": "markdown.insert",
+  "description": "Replace the selected text with its revision.",
+  "args": {
+    "markdown": "Reserve the ryokan",
+    "at": "replace",
+    "from": 12,
+    "to": 27,
+    "original": "Book the ryokan"
+  },
+  "result": {
+    "replaced": true
+  }
+}

@@ -60,8 +60,8 @@ struct VaultScreen: View {
                 #if os(macOS)
                 model.windowHeight = FrameSheets.window(for: frame)?.contentView?.bounds.height
                 #endif
-                FrameSheets.present(frame, onClose: { [model] in model.dialog = nil }) { _ in
-                    VaultDialogHost(model: model, dialog: dialog)
+                FrameSheets.present(frame, onClose: { [model] in model.dialog = nil }, mayClose: { [model] in model.mayClose?() ?? true }) { _ in
+                    VaultDialogHost(model: model, dialog: dialog, openNote: { [weak frame] id in frame?.open(.note(id)) })
                 }
             }
             // A dialog belongs to its section: another section closes it (the web's Vault draws it again).

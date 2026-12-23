@@ -37,7 +37,9 @@ public enum IPadSettings {
                 frame.host?.frameOpenHelp()
             case MacSettingsCategories.contact:
                 // Without an account there's no support form: an email, as the web opens.
-                if state.local, let url = URL(string: "mailto:support@folevi.com") { UIApplication.shared.open(url) } else { dismiss(); frame.host?.frameOpenHelp() }
+                if state.local, let url = URL(string: "mailto:support@folevi.com") { UIApplication.shared.open(url) } else { SupportContact.show(frame) }
+            case MacSettingsCategories.admin:
+                frame.host?.frameOpenExternal(MacSettingsModel.adminConsole)
             default: break
             }
         }

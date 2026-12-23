@@ -367,7 +367,8 @@ final class FrameController: FrameHost {
         if demoEngine == nil {
             model.touchId = TouchIdHook(
                 status: { let k = E2eeKeys.shared.settings(); return (k.touchId, k.available) },
-                turnOn: { try await E2eeKeys.shared.setFaceId(true).touchId }
+                turnOn: { try await E2eeKeys.shared.setFaceId(true).touchId },
+                turnOff: { try await E2eeKeys.shared.setFaceId(false).touchId }
             )
         } else {
             model.touchId = TouchIdHook(status: { (false, true) }, turnOn: { true })
@@ -565,6 +566,10 @@ final class FrameController: FrameHost {
 
     func frameMoveOrCopy() {
         PlaceMove.present(from: root, model: model)
+    }
+
+    func frameMoveOrCopy(folders: [String], notes: [String]) {
+        PlaceMove.present(from: root, model: model, request: MovePlacesRequest(folders: folders, notes: notes))
     }
 
     func frameOpenHelp() {

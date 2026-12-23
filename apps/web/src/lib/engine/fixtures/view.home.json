@@ -454,30 +454,35 @@
         "id": "notes",
         "title": "All notes",
         "count": null,
+        "later": 0,
         "route": "/notes"
       },
       {
         "id": "drafts",
         "title": "Drafts",
         "count": 4,
+        "later": 0,
         "route": "/drafts"
       },
       {
         "id": "shared",
         "title": "Shared with Me",
         "count": null,
+        "later": 0,
         "route": "/shared"
       },
       {
         "id": "changes",
         "title": "Changes",
         "count": 3,
+        "later": 0,
         "route": "/changes"
       },
       {
         "id": "reviews",
         "title": "Reviews",
         "count": 12,
+        "later": 3,
         "route": "/review"
       }
     ],

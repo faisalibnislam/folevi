@@ -172,3 +172,8 @@ public struct SidebarSections: Equatable, Sendable {
         moreOpen = toggled
     }
 }
+
+public extension HomeValue {
+    /// Reviews has its place in the sidebar once there are cards to study, due today or not (the web's rule).
+    var hasReviewCards: Bool { rows.contains { $0.id == .reviews } }
+}

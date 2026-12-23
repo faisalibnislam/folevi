@@ -57,7 +57,7 @@ function Toolbar({ editor }: { editor: Editor }) {
     ["Numbered list", <ListOrdered key="ol" size={15} />, block("numbered"), editor.isActive("numbered")],
     ["To-do", <CheckSquare key="t" size={15} />, block("todo"), editor.isActive("todo")],
     ["Quote", <Quote key="q" size={15} />, block("quote"), editor.isActive("quote")],
-    ["Code", <Code2 key="c" size={15} />, block("code"), editor.isActive("code")],
+    ["Code", <Code2 key="c" size={15} />, block("codeBlock"), editor.isActive("codeBlock")],
     ["Divider", <Minus key="d" size={15} />, () => editor.chain().focus().insertContent({ type: "divider" }).run(), false],
   ];
   return (

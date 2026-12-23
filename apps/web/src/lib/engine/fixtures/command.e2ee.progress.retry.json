@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "name": "e2ee.progress.retry",
+  "description": "Try the notes that failed again.",
+  "args": {},
+  "result": {
+    "ok": true
+  }
+}

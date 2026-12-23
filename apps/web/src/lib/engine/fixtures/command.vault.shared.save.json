@@ -1,0 +1,13 @@
+{
+  "kind": "command",
+  "name": "vault.shared.save",
+  "description": "Save a note shared to edit.",
+  "args": {
+    "shareId": "01JSHARE000000000000000001",
+    "revision": 3,
+    "doc": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"id\":\"01JBLOCK000000000000000001\",\"depth\":0,\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Box 4711\"}]},{\"type\":\"paragraph\",\"attrs\":{\"id\":\"01JBLOCK000000000000000002\",\"depth\":0},\"content\":[{\"type\":\"text\",\"text\":\"At the \"},{\"type\":\"text\",\"text\":\"High Street\",\"marks\":[{\"type\":\"bold\"}]},{\"type\":\"text\",\"text\":\" branch\"}]}]}"
+  },
+  "result": {
+    "revision": 4
+  }
+}

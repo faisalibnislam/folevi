@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "security.removePasskey",
+  "description": "Remove a passkey.",
+  "args": {
+    "id": "pk_1"
+  },
+  "result": {
+    "ok": true
+  }
+}

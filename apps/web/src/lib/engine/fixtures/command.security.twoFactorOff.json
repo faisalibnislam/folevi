@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "security.twoFactorOff",
+  "description": "Turn two-step verification off.",
+  "args": {
+    "password": "correct horse battery"
+  },
+  "result": {
+    "ok": true
+  }
+}

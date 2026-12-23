@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "name": "e2ee.recoveryKey.create",
+  "description": "A new recovery key, shown once; it counts after e2ee.recoveryKey.confirm.",
+  "args": {},
+  "result": {
+    "key": "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH-JJJJ"
+  }
+}

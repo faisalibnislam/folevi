@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "name": "e2ee.device.remove",
+  "description": "Remove a device from encryption, keeping the key.",
+  "args": {
+    "id": "dev_2",
+    "changeKey": false
+  },
+  "result": {
+    "key": null
+  }
+}

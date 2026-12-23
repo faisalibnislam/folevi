@@ -36,9 +36,24 @@ private final class SettingsHost: FrameHost {
 final class SettingsFixtureEngine {
     let demo = DemoEngine(now: Date(timeIntervalSince1970: 1_800_000_000))
     let local: Bool
+    /// Someone who works on Folevi.
+    var admin = false
+    /// What a command answers ({ok: true} otherwise), or the error it's refused with, by name.
+    var answers: [String: JSONValue] = [:]
+    var refusals: [String: EngineError] = [:]
     private(set) lazy var transport = ScriptedTransport { m in try await self.respond(m) }
 
-    init(local: Bool) { self.local = local }
+    /// `e2ee.settings`, when a test gives one.
+    var encryption: JSONValue?
+
+    /// The role in the open workspace (Personal is open when nil).
+    let role: String?
+
+    init(local: Bool, workspace role: String? = nil) {
+        self.local = local
+        self.role = role
+        if role != nil { demo.space = "ws_airly" }
+    }
 
     func client() -> EngineClient {
         EngineClient(transport: transport, place: demo.place, app: AppInfo(platform: .macos, version: "1.3.44", build: "test", protocol: EngineContract.protocolVersion, schemaHash: EngineContract.schemaHash))
@@ -63,7 +78,8 @@ final class SettingsFixtureEngine {
         case "unwatch", "window":
             return .object(["ok": .bool(true)])
         case "command":
-            return .object(["ok": .bool(true)])
+            if let refusal = refusals[name] { throw EngineFailure.engine(refusal) }
+            return answers[name] ?? .object(["ok": .bool(true)])
         default:
             return try await demo.respond(m)
         }
@@ -74,6 +90,10 @@ final class SettingsFixtureEngine {
         case "session":
             var s = demo.session
             if local { s.mode = .local }
+            if let role, let i = s.spaces.firstIndex(where: { $0.id == "ws_airly" }) {
+                s.spaces[i].role = role
+                s.spaces[i].canManage = role != "member"
+            }
             return try .from(s)
         case "settings.appearance": return Self.json(#"{"appearance":"system","editorZoom":1.1,"editorZooms":[0.85,0.9,0.95,1,1.05,1.1,1.15,1.2,1.25,1.3,1.35]}"#)
         case "settings.account": return Self.json(#"{"name":"Sam Rivera","email":"sam@example.com","avatarUrl":null,"timeZone":"Asia/Dhaka"}"#)
@@ -81,13 +101,18 @@ final class SettingsFixtureEngine {
         case "account.details":
             return Self.json(#"{"profile":{"id":"u_demo","name":"Sam Rivera","email":"sam@example.com","avatarUrl":null},"devicesActive":3,"deviceLimit":5,"spaces":[]}"#)
         case "settings.notifications":
-            return Self.json(#"{"topics":[{"id":"mentions","label":"Mentions","hint":"Someone mentions you in a note or a comment.","inApp":true,"email":true},{"id":"comments","label":"Comments and replies","hint":"New comments on notes you follow.","inApp":true,"email":false},{"id":"reminders","label":"Reminders","hint":"A to-do with a reminder is due.","inApp":true,"email":false}],"digest":"daily","productEmail":false}"#)
+            return Self.json(#"{"topics":[{"id":"mentions","label":"Mentions","hint":"Someone mentions you in a note or a comment.","inApp":true,"email":true},{"id":"comments","label":"Comments and replies","hint":"New comments on notes you follow.","inApp":true,"email":false},{"id":"reminders","label":"Reminders","hint":"A to-do with a reminder is due.","inApp":true,"email":false},{"id":"vault","label":"Vault","hint":"Something in your Vault needs you.","inApp":true,"email":false,"noEmail":true}],"digest":"daily","productEmail":false}"#)
         case "settings.ai":
             return Self.json(#"{"included":true,"enabled":true,"history":true,"memory":true,"suggestions":true,"attachments":false,"webResearch":true,"digests":false,"readImages":false,"deviceText":true}"#)
         case "settings.security":
-            return Self.json(#"{"sessions":[{"id":"s1","label":"Folevi for Mac","client":"macOS 26","current":true,"lastSeenAt":1800000000000},{"id":"s2","label":"Safari","client":"iPhone","current":false,"lastSeenAt":1799990000000}],"twoFactor":true,"passkeys":[{"id":"p1","name":"MacBook Air Touch ID","createdAt":null,"lastUsedAt":null}],"methods":["password","google"]}"#)
+            return Self.json(#"{"sessions":[{"id":"s1","label":"Folevi for Mac","client":"macOS 26","current":true,"lastSeenAt":1800000000000,"createdAt":1790000000000},{"id":"s2","label":"Safari","client":"iPhone","current":false,"lastSeenAt":1799990000000,"createdAt":1795000000000}],"twoFactor":true,"passkeys":[{"id":"p1","name":"MacBook Air Touch ID","createdAt":1795000000000,"lastUsedAt":null,"backedUp":true}],"methods":["password","google"],"methodRows":[{"id":"apple","linked":false,"linkedAt":null},{"id":"google","linked":true,"linkedAt":1795000000000}]}"#)
+        case "support.topics": return Self.json(#"{"topics":[{"id":"billing","label":"Billing"},{"id":"other","label":"Something else"}]}"#)
+        case "sync.status": return Self.json(#"{"state":"saved","label":"Saved","pending":0,"uploads":2,"conflicts":1,"online":true,"authRequired":false,"spaces":[]}"#)
+        case "e2ee.state": return Self.json(#"{"state":"unlocked","approval":"idle","approvalCode":null,"methods":[],"device":"this Mac"}"#)
         case "device.storage":
             return Self.json(#"{"place":null,"keepAll":false,"available":true,"spaces":[],"notesKept":412,"attachmentsKept":38,"attachmentsBytes":52000000,"usedBytes":81000000,"freeBytes":120000000000,"attachmentLimitBytes":null,"waiting":0}"#)
+        case "e2ee.settings":
+            return encryption ?? Self.json(EncryptionSettingsTests.standard)
         case "settings.query":
             return .object(["data": settingsQuery(args)])
         default:
@@ -121,11 +146,22 @@ final class SettingsFixtureEngine {
         case "convex":
             switch args["args"]?["fn"]?.string {
             case "aiMemory.list": return Self.json(#"{"on":true,"items":[{"id":"m1","kind":"tone","text":"Friendly and direct"},{"id":"m2","kind":"language","text":"Use British spelling"}],"max":50}"#)
-            case "billing.mine": return Self.json(#"{"storageUsedBytes":1200000000,"storageLimitBytes":100000000000,"payments":[{"id":"pay1","description":"Pro, monthly","at":1799000000000}]}"#)
-            case "mcp.listGrants": return Self.json(#"[{"id":"g1","name":"Claude","canWrite":true,"connectedAt":1799000000000}]"#)
-            case "apiTokens.list": return Self.json(#"[{"id":"t1","name":"Scripts","hint":"a1b2","lastUsedAt":1799500000000}]"#)
-            case "webhooks.list": return Self.json(#"[{"id":"w1","url":"https://example.com/hooks/folevi","enabled":true}]"#)
+            case "billing.mine": return Self.json(SettingsFixtures.billing)
+            case "billing.creditAccounts": return Self.json(SettingsFixtures.creditAccounts)
+            case "billing.aiUsage": return Self.json(SettingsFixtures.aiUsage)
+            case "workspaceBilling.summary": return Self.json(SettingsFixtures.workspaceBilling)
+            case "workspaces.mine": return Self.json(SettingsFixtures.workspaces(canManageBilling: role == "owner" || role == "admin"))
+            case "workspaces.members": return Self.json(SettingsFixtures.members(yourRole: role ?? "member"))
+            case "workspaces.guests": return Self.json(SettingsFixtures.guests)
+            case "mcp.listGrants": return Self.json(SettingsFixtures.grants)
+            case "apiTokens.list": return Self.json(SettingsFixtures.tokens)
+            case "webhooks.list": return Self.json(SettingsFixtures.webhooks)
             case "spelling.get": return Self.json(#"{"spellcheck":true,"predictions":null,"english":"en-GB","learnt":["Folevi","Macloving"],"ignored":["lorem"],"offNotes":[]}"#)
+            case "users.me": return Self.json(#"{"state":"ready","profile":{"email":"sam@example.com","status":"active"\#(admin ? ",\"platformRole\":\"admin\"" : "")}}"#)
+            case "emailNotes.status": return Self.json(#"{"address":"sam-k7qm2rtx@in.folevi.com","place":{"kind":"personal"},"ownAddress":"sam@example.com","extraSenders":["sam@studio.example"],"count":12,"lastReceivedAt":1799000000000,"rejectedCount":3}"#)
+            case "aiDigest.settings": return Self.json(#"{"enabled":true,"frequency":"weekly","weekday":1,"hour":8,"context":{"kind":"personal"},"nextAt":1800100000000,"timeZone":"Asia/Dhaka","lastNoteId":"n1"}"#)
+            case "routines.list": return Self.json(#"{"routines":[{"kind":"morning","name":"Morning brief","enabled":true,"available":true,"hour":7,"weekday":1,"context":{"kind":"personal"},"monthlyCap":60,"spent":12,"nextAt":1800100000000,"lastNoteId":"n2","estimate":{"perRun":2,"perMonth":62}},{"kind":"openLoops","name":"Open loops","enabled":false,"available":true,"hour":9,"weekday":5,"context":{"kind":"personal"},"monthlyCap":30,"spent":0,"nextAt":null,"lastNoteId":null,"estimate":{"perRun":5,"perMonth":25}}],"capChoices":[30,60,120],"timeZone":"Asia/Dhaka"}"#)
+            case "support.myRequests": return Self.json(#"[{"number":1042,"subject":"Sync stopped on my iPad","topicLabel":"Something else","status":"pending","createdAt":1799000000000,"lastMessageAt":1799500000000,"messages":[{"id":"m1","from":"you","body":"Notes from this morning never arrived.","createdAt":1799000000000},{"id":"m2","from":"support","body":"Thanks. Could you open Settings > Offline & sync and tell us what it says?","createdAt":1799500000000}]}]"#)
             default: return .null
             }
         default:
@@ -196,9 +232,9 @@ struct SettingsWindowTests {
         #expect(SettingsSearch.results("how do I turn on dark mode", categories: cats, local: false).first?.entry.anchor == SettingsAnchor.card("Theme"))
         let mail = cats + [("notifications", "Notifications")]
         #expect(SettingsSearch.results("stop emails about comments", categories: mail, local: false).contains { $0.entry.label == "Email delivery" })
-        // A library's Foli AI has keys; an account's doesn't.
+        // A library's Foli AI has a keys card; an account's has its own (Your own AI key).
         #expect(!SettingsSearch.results("api key", categories: cats, local: true).isEmpty)
-        #expect(SettingsSearch.results("your own keys", categories: cats, local: false).isEmpty)
+        #expect(SettingsSearch.results("your own keys", categories: cats, local: false).map(\.entry.label) == ["Your own AI key"])
         // Spell check and prediction are under Writing.
         let writing = cats + [("writing", "Writing")]
         #expect(SettingsSearch.results("spell check", categories: writing, local: false).first?.entry.section == "writing")
@@ -357,6 +393,47 @@ struct SettingsWindowTests {
         #expect(plain.buttons.map(\.title) == ["Sign out", "Cancel"])
     }
 
+    // MARK: a workspace's General, and deleting
+
+    @Test func deletingAsksForTheNameAndStaysOffUntilItMatches() {
+        let ask = SettingsTypedConfirm("Delete Studio?", message: "Gone in 7 days.", match: "Studio", confirm: "Schedule deletion")
+        #expect(!ask.alert.buttons[1].isEnabled)
+        #expect(ask.alert.informativeText.contains("Type Studio to confirm."))
+        for (typed, ok) in [("studio", false), ("Studi", false), (" Studio ", true), ("", false)] {
+            ask.field.stringValue = typed
+            ask.refresh()
+            #expect(ask.alert.buttons[1].isEnabled == ok, "\(typed)")
+        }
+        #expect(SettingsTyped.matches("Sam@Example.com ", "sam@example.com"))
+        #expect(!SettingsTyped.matches("", ""))
+    }
+
+    /// What the server requires goes out: the typed name and email, and the logo's bytes with its workspace.
+    @Test func deletingAndTheLogoSendWhatTheServerNeeds() async {
+        let engine = SettingsFixtureEngine(local: false)
+        let frame = FrameModel(client: engine.client())
+        defer { frame.stop() }
+        let model = MacSettingsModel(frame: frame)
+        await model.deleteWorkspace("ws1", name: "Studio", confirmName: "Studio")
+        await model.deleteAccount(confirmEmail: "sam@example.com")
+        await model.setWorkspaceLogo("ws1", data: Data([1, 2, 3]), mimeType: "image/png", name: "logo.png")
+        let commands = engine.transport.sent.filter { $0["kind"]?.string == "command" }
+        let runs = commands.filter { $0["name"]?.string == "settings.run" }.compactMap { $0["args"]?["args"] }
+        #expect(runs.contains { $0["fn"]?.string == "workspaces.scheduleDeletion" && $0["args"]?["confirmName"]?.string == "Studio" && $0["args"]?["workspaceId"]?.string == "ws1" })
+        #expect(runs.contains { $0["fn"]?.string == "users.requestAccountDeletion" && $0["args"]?["confirmEmail"]?.string == "sam@example.com" })
+        let logo = commands.first { $0["name"]?.string == "workspace.setLogo" }?["args"]
+        #expect(logo?["workspaceId"]?.string == "ws1")
+        #expect(logo?["data"]?.string == "AQID")
+        #expect(logo?["mimeType"]?.string == "image/png")
+    }
+
+    @Test func aPictureIsCheckedBeforeItIsSent() {
+        #expect(SettingsPicture.problem(type: nil, bytes: 10) != nil)
+        #expect(SettingsPicture.problem(type: "image/png", bytes: 0) != nil)
+        #expect(SettingsPicture.problem(type: "image/png", bytes: SettingsPicture.maxBytes + 1) == "Images can be up to 2 MB.")
+        #expect(SettingsPicture.problem(type: "image/png", bytes: SettingsPicture.maxBytes) == nil)
+    }
+
     // MARK: the window
 
     /// The real window: its title bar band holds the traffic lights and the page title; the search field sits
@@ -456,8 +533,8 @@ struct SettingsWindowTests {
 
     // MARK: helpers
 
-    static func makeWindow(local: Bool, section: String, size: CGSize, scheme: ColorScheme) async throws -> (NSWindow, MacSettingsState, NSView, FrameModel) {
-        let engine = SettingsFixtureEngine(local: local)
+    static func makeWindow(local: Bool, workspace role: String? = nil, section: String, size: CGSize, scheme: ColorScheme) async throws -> (NSWindow, MacSettingsState, NSView, FrameModel) {
+        let engine = SettingsFixtureEngine(local: local, workspace: role)
         let frame = FrameModel(client: engine.client())
         objc_setAssociatedObject(frame, &engineKey, engine, .OBJC_ASSOCIATION_RETAIN)
         await eventually("session", timeout: .seconds(5)) { frame.session.value != nil && (frame.session.value?.mode == .local) == local }

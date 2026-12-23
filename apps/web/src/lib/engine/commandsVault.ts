@@ -8,13 +8,14 @@ import { ensureEncryptionAccount } from "@/components/vault/useVault";
 import { vaultSessions } from "@/lib/vault/keys";
 import { changedFields, ITEM_KINDS, newItemId, openSecrets, openSummary, sealItem, splitItem, type ItemContent, type ItemKind, type ItemSecrets, type ItemSummary } from "@/lib/vault/items";
 import { fetchCiphertext, openFile, openNote, openNoteSummary, sealFile, sealFolderName, sealNote, sendCiphertext } from "@/lib/vault/files";
+import { mergeVaultNoteText, readVaultNoteDoc, vaultNoteDoc, vaultNoteText } from "@/lib/vault/noteText";
 import { passphrase, passwordStrength, randomPassword } from "@/lib/vault/generator";
 import { breachStatus } from "@/lib/vault/breach";
 import { parseTotp, totpCode } from "@/lib/vault/totp";
 import { checkedRecipient, makeLink, sealItemTo } from "@/lib/vault/shares";
 import { DEVICE_EVENTS_FOR_UI } from "@/components/vault/events";
 import type { CommandDef } from "./commands";
-import { BridgeError, bool, id, nullableId, num, oneOf, only, text } from "./validate";
+import { BridgeError, bool, id, invalid, nullableId, num, oneOf, only, text } from "./validate";
 import type { CommandName, VaultFieldValue, VaultFileValue, VaultItemValue, VaultUnlockResult } from "./protocol";
 import { bindVault, fromBeforePins, isLocal, kindLabel, scopeArgs, unlockResult, type VaultInfo } from "./vault";
 
@@ -22,16 +23,16 @@ type Args = Record<string, unknown>;
 type Opened = { id: string; kind: string; keyVersion: number; wrappedKey: ArrayBuffer; sealedSummary: ArrayBuffer; sealed: ArrayBuffer; revision: number; canChange: boolean; createdBy: { name: string }; updatedBy: { name: string }; updatedAt: number };
 
 const s = () => vaultSessions();
-const vaultIdOf = (args: Args) => text(args, "vaultId", { max: 64 }) as string;
+export const vaultIdOf = (args: Args) => text(args, "vaultId", { max: 64 }) as string;
 
-function needOpen(vaultId: string) {
+export function needOpen(vaultId: string) {
   if (!s().isOpen(vaultId)) throw new BridgeError("locked", "The Vault is locked. Unlock it first.");
   s().touch(vaultId);
   return (v: number) => s().keys(vaultId, v);
 }
 
 /** What was opened, by item (to save again under the same key, to share). Forgotten when the Vault locks. */
-const held = new Map<string, { vaultId: string; row: Opened; content: ItemContent | null }>();
+export const held = new Map<string, { vaultId: string; row: Opened; content: ItemContent | null }>();
 let watching = false;
 function hold(vaultId: string, row: Opened, content: ItemContent | null) {
   if (!watching) {
@@ -43,7 +44,7 @@ function hold(vaultId: string, row: Opened, content: ItemContent | null) {
   held.set(row.id, { vaultId, row, content });
 }
 
-async function openItem(deps: Parameters<CommandDef["run"]>[0], vaultId: string, itemId: string) {
+export async function openItem(deps: Parameters<CommandDef["run"]>[0], vaultId: string, itemId: string) {
   const keys = needOpen(vaultId);
   const r = (await deps.client.mutation(api.vaultItems.open, { vaultId, itemId, client: s().info(vaultId) })) as Opened;
   return { r, keys };
@@ -58,7 +59,7 @@ async function openPassword(deps: Parameters<CommandDef["run"]>[0], vaultId: str
   return { r, content };
 }
 
-function fieldsOf(kind: string, summary: ItemSummary, secrets: ItemSecrets): VaultFieldValue[] {
+export function fieldsOf(kind: string, summary: ItemSummary, secrets: ItemSecrets): VaultFieldValue[] {
   const def = ITEM_KINDS[kind as ItemKind];
   const out: VaultFieldValue[] = (def?.fields ?? []).map((f) => ({ key: f.key, label: f.label, type: f.type, value: summary.fields[f.key] ?? secrets.fields[f.key] ?? "" }));
   secrets.custom.forEach((c, i) => out.push({ key: `custom:${i}`, label: c.label, type: c.type, value: c.value }));
@@ -78,23 +79,6 @@ async function afterOpen(deps: Parameters<CommandDef["run"]>[0], vaultId: string
   await s().grantWaiting(vaultId).catch(() => 0);
 }
 
-// ---- notes as text (the editor's document, read and written as paragraphs on the Mac) ----
-
-type PmNode = { type?: string; text?: string; content?: PmNode[] };
-function docText(doc: unknown): string {
-  const lines: string[] = [];
-  const inline = (n: PmNode): string => (n.type === "text" ? (n.text ?? "") : n.type === "hardBreak" ? "\n" : (n.content ?? []).map(inline).join(""));
-  const walk = (n: PmNode) => {
-    if (!n || typeof n !== "object") return;
-    const kids = n.content ?? [];
-    if (kids.some((k) => k.type === "text" || k.type === "hardBreak") || (n.type === "paragraph" && !kids.length) || n.type === "heading") lines.push(inline(n));
-    else kids.forEach(walk);
-  };
-  walk(doc as PmNode);
-  return lines.join("\n");
-}
-const textDoc = (t: string) => ({ type: "doc", content: t.split("\n").map((line) => (line ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" })) });
-
 // ---- files ----
 
 const TEXT_EXT = /\.(txt|md|markdown|log|json|ya?ml|toml|ini|env|xml|html?|css|scss|js|jsx|ts|tsx|mjs|cjs|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sh|zsh|bash|sql|graphql|conf|pem|pub|key|crt)$/i;
@@ -109,7 +93,7 @@ export function fileKind(name: string, mime: string): string {
   return "other";
 }
 
-function toBase64(b: Uint8Array): string {
+export function toBase64(b: Uint8Array): string {
   let out = "";
   for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return btoa(out);
@@ -411,23 +395,30 @@ export const VAULT_COMMANDS = {
       const summary = await openNoteSummary(vaultId, r, keys);
       const c = await openNote(vaultId, r, keys);
       hold(vaultId, r, null);
-      return { id: r.id, title: summary.title, text: docText(c.doc), canChange: r.canChange, revision: r.revision };
+      return { id: r.id, title: summary.title, text: vaultNoteText(c.doc), canChange: r.canChange, revision: r.revision, doc: JSON.stringify(vaultNoteDoc(c.doc)) };
     },
   },
 
   "vault.note.save": {
     async run(deps, args) {
-      only(args, ["vaultId", "itemId", "revision", "text"]);
+      only(args, ["vaultId", "itemId", "revision", "text", "doc"]);
       const vaultId = vaultIdOf(args);
       const keys = needOpen(vaultId);
       const itemId = id(args, "itemId");
-      const body = text(args, "text", { max: 200_000, allowEmpty: true }) ?? "";
-      const h = held.get(itemId);
-      const title = h ? (await openNoteSummary(vaultId, h.row, keys)).title : "Untitled";
-      const keep = h ? { keyVersion: h.row.keyVersion, wrappedKey: h.row.wrappedKey, keys: keys(h.row.keyVersion) } : undefined;
-      const item = await sealNote(vaultId, itemId, s().currentVersion(vaultId)!, s().keys(vaultId), title, textDoc(body), body.replace(/\s+/g, " ").trim().slice(0, 160), keep);
+      const json = text(args, "doc", { max: 2_000_000, optional: true });
+      const typed = text(args, "text", { max: 200_000, allowEmpty: true, optional: true });
+      if (json === undefined && typed === undefined) throw invalid("“doc” or “text” is needed.");
+      const sent = json === undefined ? null : readVaultNoteDoc(json);
+      if (json !== undefined && !sent) throw invalid("“doc” isn't a Vault note.");
+      // The note as last opened or saved here; opened again when it isn't in memory, so its title and formatting stay.
+      const row = held.get(itemId)?.row ?? (await openItem(deps, vaultId, itemId)).r;
+      const title = (await openNoteSummary(vaultId, row, keys)).title;
+      // A client that edits plain text changes the words only: the note's blocks and marks stay.
+      const doc = sent ?? mergeVaultNoteText((await openNote(vaultId, row, keys)).doc, typed ?? "");
+      const keep = { keyVersion: row.keyVersion, wrappedKey: row.wrappedKey, keys: keys(row.keyVersion) };
+      const item = await sealNote(vaultId, itemId, s().currentVersion(vaultId)!, s().keys(vaultId), title, doc, vaultNoteText(doc).replace(/\s+/g, " ").trim().slice(0, 160), keep);
       const r = (await deps.client.mutation(api.vaultFiles.saveNote, { vaultId, itemId, baseRevision: num(args, "revision", { min: 1 }), item, client: s().info(vaultId) })) as { revision: number };
-      if (h) hold(vaultId, { ...h.row, ...item, revision: r.revision }, null);
+      hold(vaultId, { ...row, ...item, revision: r.revision }, null);
       return { revision: r.revision };
     },
   },

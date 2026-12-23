@@ -64,7 +64,8 @@ struct AccountSettingsView: View {
                         SButton(a?.avatarUrl == nil ? "Upload…" : "Change…") { pickAvatar() }
                         if a?.avatarUrl != nil { SButton("Remove", variant: .ghost) { Task { await model.perform(.settingsRemoveAvatar, done: "Removed") } } }
                     }
-                    .padding(.bottom, 20)
+                    SText("PNG, JPEG, WebP or GIF, up to 2 MB. A square image works best.", "row.hint")
+                        .padding(.top, 8).padding(.bottom, 20)
                     VStack(alignment: .leading, spacing: 16) {
                         SettingsLabelled(label: "Name") { SettingsField(placeholder: "", text: Binding(get: { name ?? a?.name ?? "" }, set: { name = $0 })) { save() } }
                         SettingsLabelled(label: "Email", hint: "Your sign-in address. Contact support to change it.") {
@@ -96,6 +97,7 @@ struct AccountSettingsView: View {
                 }
             }
             AiSettingCard(model: model)
+            EmailNotesCard(model: model)
         }
     }
 
@@ -117,13 +119,9 @@ struct AccountSettingsView: View {
     }
 
     private func pickAvatar() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.jpeg, .png, .webP, .gif]
-        panel.choose { response in
-            guard response == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
-            let types = ["jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"]
-            Task { await model.perform(.settingsSetAvatar(data: data.base64EncodedString(), mimeType: types[url.pathExtension.lowercased()] ?? "image/jpeg", name: url.lastPathComponent), done: "Saved") }
-        }
+        SettingsPicture.pick { data, type, name in
+            Task { await model.perform(.settingsSetAvatar(data: data.base64EncodedString(), mimeType: type, name: name), done: "Saved") }
+        } problem: { model.frame.toast($0, tone: .error) }
     }
 }
 
@@ -182,7 +180,10 @@ struct AccountAiSettings: View {
                     SettingsPrefRow(label: p.label, body_: p.body, isOn: value(ai, p.key), disabled: false) { await set(p.key, $0, p.on, p.off) }
                 }
             }
+            AiDigestCard(model: model)
+            AiRoutinesCard(model: model)
             MemoryCard(model: model)
+            AiExportCard(model: model)
         }
     }
 
@@ -233,7 +234,11 @@ struct NotificationSettingsView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             // (No "Saved" toast for each switch: it shows the change itself, and a failure says so.)
                             SettingsSwitch(isOn: t.inApp, label: "\(t.label) in the app") { on in await model.perform(.settingsSetNotificationTopic(topic: t.id, inApp: on)) != nil }.frame(width: 72)
-                            SettingsSwitch(isOn: t.email, label: "\(t.label) by email") { on in await model.perform(.settingsSetNotificationTopic(topic: t.id, email: on)) != nil }.frame(width: 72)
+                            if t.noEmail == true {
+                                SText("Not yet", "row.hint").frame(width: 72).accessibilityLabel("\(t.label) by email: not yet")
+                            } else {
+                                SettingsSwitch(isOn: t.email, label: "\(t.label) by email") { on in await model.perform(.settingsSetNotificationTopic(topic: t.id, email: on)) != nil }.frame(width: 72)
+                            }
                         }
                     }
                     .padding(.top, 12)
@@ -257,6 +262,9 @@ struct NotificationSettingsView: View {
                 }
                 .settingsRowWidth(576, alignment: .center)
             }
+            SettingsCard("Muted notes", description: "To stop hearing about comments on one note, open its … menu and choose Mute comment notifications. You’ll still hear when someone @mentions you there. Follow a note the same way to hear about every comment on it.") {
+                SMuted("Nobody is ever notified about their own actions, or about pages they can’t open.")
+            }
         }
     }
 }
@@ -270,36 +278,13 @@ struct SecuritySettingsView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let s = model.security.value
         VStack(alignment: .leading, spacing: 20) {
-            SettingsCard("Sign-in methods", description: "The ways you can sign in to Folevi.") {
-                SettingsTerms(rows: [("Sign-in methods", (s?.methods ?? []).map(Self.methodName).joined(separator: ", "), nil)])
-            }
-            SettingsCard("Two-step verification") {
-                VStack(alignment: .leading, spacing: 12) {
-                    SettingsTerms(rows: [("Status", s?.twoFactor == true ? "On" : s?.twoFactor == false ? "Off" : "…", nil)])
-                    SButton(s?.twoFactor == true ? "Manage two-step verification…" : "Turn on two-step verification…") { model.frame.toast("Two-step verification opens in your browser.") ; open("/settings/security") }
-                }
-            }
-            SettingsCard("Passkeys", description: "Sign in with Touch ID or your device's lock instead of a password.") {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let keys = s?.passkeys, !keys.isEmpty {
-                        SettingsDivided(keys, gap: 10, line: "row") { k in
-                            HStack {
-                                SText(k.name, "row.label").frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    } else {
-                        SMuted("No passkeys yet.")
-                    }
-                }
-            }
+            PasswordCard(model: model)
+            TwoFactorCard(model: model)
+            PasskeysCard(model: model)
+            SignInMethodsCard(model: model)
             DeleteAccountCard(model: model)
         }
-    }
-
-    private func open(_ path: String) {
-        if let url = URL(string: "https://folevi.com\(path)") { model.frame.host?.frameOpenExternal(url) }
     }
 
     static func methodName(_ m: String) -> String {
@@ -316,13 +301,39 @@ struct SecuritySettingsView: View {
 extension PasskeyRow: Identifiable {}
 extension SessionRow: Identifiable {}
 
+/// Delete account (DeleteAccountCard.tsx): typing the account's email schedules it, for 7 days it can be canceled,
+/// and workspaces other people use come first.
 struct DeleteAccountCard: View {
     let model: MacSettingsModel
+
     var body: some View {
+        let me = J(model.convex("users.me").value?.data)["profile"]
+        let email = me["email"].string ?? model.account.value?.email ?? ""
+        let pending = me["status"].string == "pending_deletion"
         SettingsCard("Delete account", description: "Deletes your account, your Personal and everything in it after a 7-day grace period, along with workspaces you own that nobody else is in. Export your data first if you want to keep it.") {
-            SButton("Delete account…", variant: .danger) {
-                settingsConfirm("Delete your account?", message: "Your account, your Personal and everything in it are deleted after 7 days. Sign in before then to cancel.", confirm: "Schedule deletion", in: NSApp.keyWindow) {
-                    Task { await model.mutate("users.requestAccountDeletion", done: "Deletion scheduled") }
+            if pending {
+                VStack(alignment: .leading, spacing: 12) {
+                    SMuted("Scheduled for \(settingsDateTime(me["deletionScheduledFor"].number) ?? "soon").")
+                    SButton("Cancel deletion") { Task { await model.mutate("users.cancelAccountDeletion", done: "Deletion canceled") } }
+                }
+            } else {
+                let blockers = J(model.convex("users.deletionBlockers").value?.data)["workspaces"].array
+                if !blockers.isEmpty {
+                    let one = blockers.count == 1
+                    VStack(alignment: .leading, spacing: 8) {
+                        SMuted("You own \(one ? "a workspace" : "workspaces") other people use. Your account can’t be deleted until you make another member the owner (Members → Make owner) or delete \(one ? "it" : "them") (General → Delete workspace):")
+                        ForEach(Array(blockers.enumerated()), id: \.offset) { _, w in
+                            let n = Int(w["otherMembers"].number ?? 0)
+                            SText("\(w["name"].string ?? "Workspace") · \(n) other \(n == 1 ? "member" : "members")", "row.label")
+                        }
+                    }
+                } else {
+                    SButton("Delete my account…", variant: .danger) {
+                        settingsConfirmTyping("Delete your account?", message: "You can cancel within 7 days by signing in. After that, deletion is permanent and cannot be undone. You'll get a confirmation email.", match: email, confirm: "Schedule deletion", in: NSApp.keyWindow) { typed in
+                            Task { await model.deleteAccount(confirmEmail: typed) }
+                        }
+                    }
+                    .disabled(email.isEmpty)
                 }
             }
         }
@@ -338,23 +349,41 @@ struct DevicesSettingsView: View {
     var body: some View {
         let d = model.details.value
         let sessions = model.security.value?.sessions ?? []
+        let others = sessions.filter { !$0.current }.count
         VStack(alignment: .leading, spacing: 20) {
             SettingsCard("Connected devices") {
                 SettingsTerms(rows: [("Devices connected", d?.devicesActive.map { n in d?.deviceLimit.map { "\(n) of \($0)" } ?? "\(n)" } ?? "…", nil)])
             }
+            EncryptionDevicesCard(model: model)
             SettingsCard("Signed in", description: "Browsers and apps signed in to your account. Signing a device out ends its session right away; it asks for your password and code to sign in again.") {
                 VStack(alignment: .leading, spacing: 12) {
                     SettingsDivided(sessions, gap: 10, line: "row") { s in
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 0) {
                                 SText(s.current ? "\(s.label) · This device" : s.label, "row.label")
-                                SText("\(s.client) · Last active \(RelativeDateTimeFormatter().localizedString(for: Date(timeIntervalSince1970: s.lastSeenAt / 1000), relativeTo: Date()))", "row.hint")
+                                SText(Self.facts(s), "row.hint")
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             if !s.current { SButton("Sign out", size: .sm) { Task { await model.perform(.sessionRevoke(id: s.id), done: "Signed out") } } }
                         }
                     }
+                    SButton("Sign out of all other devices", variant: .danger) { signOutOthers(others) }.disabled(others == 0)
                 }
+            }
+        }
+    }
+
+    /// "Folevi for Mac · Signed in 12 Oct 2026 · active 2 hours ago".
+    static func facts(_ s: SessionRow) -> String {
+        "\(s.client) · \(s.createdAt.map { "Signed in \(settingsDate($0)) · " } ?? "")active \(settingsRelative(s.lastSeenAt))"
+    }
+
+    private func signOutOthers(_ n: Int) {
+        settingsConfirm("Sign out everywhere else?", message: "\(n) other \(n == 1 ? "device" : "devices") will be signed out right away. This device stays signed in.", confirm: "Sign out others", in: NSApp.keyWindow) {
+            Task {
+                guard let r = await model.mutate("users.revokeOtherSessions") else { return }
+                let ended = Int(J(r)["ended"].number ?? 0)
+                model.frame.toast("Signed out \(ended) other \(ended == 1 ? "device" : "devices")")
             }
         }
     }
@@ -370,6 +399,7 @@ struct SyncSettingsView: View {
         let _ = model.storageGeneration
         let store = model.storage
         let s = store.value
+        let sync = model.sync.value
         VStack(alignment: .leading, spacing: 20) {
             SettingsCard("This \(ThisDevice.noun)", description: "Folevi keeps your recent documents and every unsent change on this \(ThisDevice.noun), so you can keep writing offline and nothing is lost if a window closes.") {
                 VStack(alignment: .leading, spacing: 16) {
@@ -382,6 +412,8 @@ struct SyncSettingsView: View {
                     SettingsTerms(rows: [
                         ("Connection", model.session?.online == false ? "Offline" : "Online", nil),
                         ("Changes waiting to sync", "\(s?.waiting ?? 0)", nil),
+                        ("Uploads waiting", "\(sync?.uploads ?? 0)", nil),
+                        ("Unresolved conflicts", "\(sync?.conflicts ?? 0)", nil),
                         ("Notes kept", store.notesKeptText, nil),
                         ("Space used", store.spaceUsedText, nil),
                     ] + downloading)
@@ -400,6 +432,8 @@ struct SyncSettingsView: View {
                     }
                     .settingsRowWidth(576, alignment: .center)
                     SettingsButtons {
+                        SButton("Sync now", icon: .refreshCw, iconSize: 14) { Task { await model.perform(.engineRefresh, done: "Syncing now") } }
+                            .disabled(sync?.online == false)
                         // (Says what it started: before, nothing showed it had done anything, the owner 2026-11-20.)
                         SButton("Download everything now") { Task { await model.perform(.deviceDownload, done: "Downloading every note to this \(ThisDevice.noun)") } }
                         SButton("Remove this \(ThisDevice.noun)'s copy…", variant: .danger) {

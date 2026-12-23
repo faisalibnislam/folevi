@@ -28,7 +28,7 @@ extension View {
     /// Runs `run` on a middle-click while the pointer is over this view (SwiftUI buttons only see the main button):
     /// the Mac's mouse, or a mouse's middle button on the iPad.
     @ViewBuilder
-    func onMiddleClick(_ run: @escaping @MainActor () -> Void) -> some View {
+    public func onMiddleClick(_ run: @escaping @MainActor () -> Void) -> some View {
         #if os(macOS)
         modifier(MiddleClick(run: run))
         #else

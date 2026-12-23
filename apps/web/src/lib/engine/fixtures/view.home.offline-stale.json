@@ -241,12 +241,14 @@
         "id": "notes",
         "title": "All notes",
         "count": null,
+        "later": 0,
         "route": "/notes"
       },
       {
         "id": "drafts",
         "title": "Drafts",
         "count": 5,
+        "later": 0,
         "route": "/drafts"
       }
     ],

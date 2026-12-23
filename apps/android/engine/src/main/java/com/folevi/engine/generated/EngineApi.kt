@@ -20,9 +20,9 @@ object EngineContract {
     /** The envelope's major version (`v` on every message to the engine). */
     const val PROTOCOL_VERSION = 1
     /** Bumps with every added view, command, editor command, event or field. */
-    const val REVISION = 39
+    const val REVISION = 41
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "2d65a19b"
+    const val SCHEMA_HASH = "4e0cb0d8"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -102,6 +102,8 @@ enum class ViewName(val value: String) {
     @SerialName("vault.people") VAULT_PEOPLE("vault.people"),
     @SerialName("vault.shares") VAULT_SHARES("vault.shares"),
     @SerialName("e2ee.state") E2EE_STATE("e2ee.state"),
+    @SerialName("e2ee.settings") E2EE_SETTINGS("e2ee.settings"),
+    @SerialName("e2ee.members") E2EE_MEMBERS("e2ee.members"),
     @SerialName("note.style") NOTE_STYLE("note.style"),
     @SerialName("tags.index") TAGS_INDEX("tags.index"),
     @SerialName("home.stats") HOME_STATS("home.stats"),
@@ -204,6 +206,31 @@ enum class CommandName(val value: String) {
     @SerialName("ai.agentDiscard") AI_AGENT_DISCARD("ai.agentDiscard"),
     @SerialName("ai.agentUndo") AI_AGENT_UNDO("ai.agentUndo"),
     @SerialName("settings.setAvatar") SETTINGS_SET_AVATAR("settings.setAvatar"),
+    @SerialName("workspace.setLogo") WORKSPACE_SET_LOGO("workspace.setLogo"),
+    @SerialName("changes.undo") CHANGES_UNDO("changes.undo"),
+    @SerialName("changes.putBack") CHANGES_PUT_BACK("changes.putBack"),
+    @SerialName("security.changePassword") SECURITY_CHANGE_PASSWORD("security.changePassword"),
+    @SerialName("security.twoFactorStart") SECURITY_TWO_FACTOR_START("security.twoFactorStart"),
+    @SerialName("security.twoFactorConfirm") SECURITY_TWO_FACTOR_CONFIRM("security.twoFactorConfirm"),
+    @SerialName("security.twoFactorOff") SECURITY_TWO_FACTOR_OFF("security.twoFactorOff"),
+    @SerialName("security.backupCodes") SECURITY_BACKUP_CODES("security.backupCodes"),
+    @SerialName("security.totpKey") SECURITY_TOTP_KEY("security.totpKey"),
+    @SerialName("security.renamePasskey") SECURITY_RENAME_PASSKEY("security.renamePasskey"),
+    @SerialName("security.removePasskey") SECURITY_REMOVE_PASSKEY("security.removePasskey"),
+    @SerialName("security.unlinkMethod") SECURITY_UNLINK_METHOD("security.unlinkMethod"),
+    @SerialName("ai.exportAll") AI_EXPORT_ALL("ai.exportAll"),
+    @SerialName("vault.note.moveOut") VAULT_NOTE_MOVE_OUT("vault.note.moveOut"),
+    @SerialName("vault.import") VAULT_IMPORT("vault.import"),
+    @SerialName("vault.export") VAULT_EXPORT("vault.export"),
+    @SerialName("vault.log.export") VAULT_LOG_EXPORT("vault.log.export"),
+    @SerialName("vault.log.check") VAULT_LOG_CHECK("vault.log.check"),
+    @SerialName("vault.shared.list") VAULT_SHARED_LIST("vault.shared.list"),
+    @SerialName("vault.shared.open") VAULT_SHARED_OPEN("vault.shared.open"),
+    @SerialName("vault.shared.save") VAULT_SHARED_SAVE("vault.shared.save"),
+    @SerialName("ai.write") AI_WRITE("ai.write"),
+    @SerialName("ai.translate") AI_TRANSLATE("ai.translate"),
+    @SerialName("ai.attach") AI_ATTACH("ai.attach"),
+    @SerialName("note.theme.image") NOTE_THEME_IMAGE("note.theme.image"),
     @SerialName("calendar.feedCreate") CALENDAR_FEED_CREATE("calendar.feedCreate"),
     @SerialName("calendar.feedRevoke") CALENDAR_FEED_REVOKE("calendar.feedRevoke"),
     @SerialName("calendar.feedWorkspaces") CALENDAR_FEED_WORKSPACES("calendar.feedWorkspaces"),
@@ -268,6 +295,16 @@ enum class CommandName(val value: String) {
     @SerialName("e2ee.unlock") E2EE_UNLOCK("e2ee.unlock"),
     @SerialName("e2ee.approval.start") E2EE_APPROVAL_START("e2ee.approval.start"),
     @SerialName("e2ee.approval.cancel") E2EE_APPROVAL_CANCEL("e2ee.approval.cancel"),
+    @SerialName("e2ee.keys.create") E2EE_KEYS_CREATE("e2ee.keys.create"),
+    @SerialName("e2ee.level.set") E2EE_LEVEL_SET("e2ee.level.set"),
+    @SerialName("e2ee.switches.set") E2EE_SWITCHES_SET("e2ee.switches.set"),
+    @SerialName("e2ee.recoveryKey.create") E2EE_RECOVERY_KEY_CREATE("e2ee.recoveryKey.create"),
+    @SerialName("e2ee.recoveryKey.confirm") E2EE_RECOVERY_KEY_CONFIRM("e2ee.recoveryKey.confirm"),
+    @SerialName("e2ee.passphrase.set") E2EE_PASSPHRASE_SET("e2ee.passphrase.set"),
+    @SerialName("e2ee.method.remove") E2EE_METHOD_REMOVE("e2ee.method.remove"),
+    @SerialName("e2ee.device.remove") E2EE_DEVICE_REMOVE("e2ee.device.remove"),
+    @SerialName("e2ee.progress.retry") E2EE_PROGRESS_RETRY("e2ee.progress.retry"),
+    @SerialName("e2ee.member.code") E2EE_MEMBER_CODE("e2ee.member.code"),
     @SerialName("note.style.set") NOTE_STYLE_SET("note.style.set"),
     @SerialName("note.theme.set") NOTE_THEME_SET("note.theme.set"),
     @SerialName("comment.create") COMMENT_CREATE("comment.create"),
@@ -326,6 +363,13 @@ enum class EditorCommandName(val value: String) {
     @SerialName("thread.open") THREAD_OPEN("thread.open"),
     @SerialName("find") FIND("find"),
     @SerialName("find.clear") FIND_CLEAR("find.clear"),
+    @SerialName("selection.get") SELECTION_GET("selection.get"),
+    @SerialName("markdown.insert") MARKDOWN_INSERT("markdown.insert"),
+    @SerialName("note.tool") NOTE_TOOL("note.tool"),
+    @SerialName("translation.apply") TRANSLATION_APPLY("translation.apply"),
+    @SerialName("ai.pending") AI_PENDING("ai.pending"),
+    @SerialName("title.set") TITLE_SET("title.set"),
+    @SerialName("study.items") STUDY_ITEMS("study.items"),
     ;
 
     companion object {
@@ -439,6 +483,8 @@ object Views {
     fun vaultPeople(vaultId: String): ViewSpec<VaultIdArgs, VaultPeopleValue> = ViewSpec("vault.people", VaultIdArgs(vaultId = vaultId), VaultIdArgs.serializer(), VaultPeopleValue.serializer())
     fun vaultShares(vaultId: String, itemId: String): ViewSpec<VaultItemIdArgs, VaultSharesValue> = ViewSpec("vault.shares", VaultItemIdArgs(vaultId = vaultId, itemId = itemId), VaultItemIdArgs.serializer(), VaultSharesValue.serializer())
     fun e2eeState(): ViewSpec<EmptyArgs, E2eeStateValue> = ViewSpec("e2ee.state", EmptyArgs, EmptyArgs.serializer(), E2eeStateValue.serializer())
+    fun e2eeSettings(space: SpaceRef? = null): ViewSpec<E2eeSettingsArgs, E2eeSettingsValue> = ViewSpec("e2ee.settings", E2eeSettingsArgs(space = space), E2eeSettingsArgs.serializer(), E2eeSettingsValue.serializer())
+    fun e2eeMembers(space: SpaceRef? = null): ViewSpec<E2eeMembersArgs, E2eeMembersValue> = ViewSpec("e2ee.members", E2eeMembersArgs(space = space), E2eeMembersArgs.serializer(), E2eeMembersValue.serializer())
     fun noteStyle(id: String): ViewSpec<NoteIdArgs, NoteStyleValue> = ViewSpec("note.style", NoteIdArgs(id = id), NoteIdArgs.serializer(), NoteStyleValue.serializer())
     fun homeStats(space: SpaceRef? = null, todayStart: Long? = null): ViewSpec<HomeStatsArgs, HomeStatsValue> = ViewSpec("home.stats", HomeStatsArgs(space = space, todayStart = todayStart), HomeStatsArgs.serializer(), HomeStatsValue.serializer())
     fun homePrefs(): ViewSpec<EmptyArgs, HomePrefsValue> = ViewSpec("home.prefs", EmptyArgs, EmptyArgs.serializer(), HomePrefsValue.serializer())
@@ -532,6 +578,31 @@ object Commands {
     fun aiAgentDiscard(runId: String): CommandSpec<AgentRunArgs, OkResult> = CommandSpec("ai.agentDiscard", AgentRunArgs(runId = runId), AgentRunArgs.serializer(), OkResult.serializer())
     fun aiAgentUndo(runId: String, force: AgentUndoArgs.Force? = null): CommandSpec<AgentUndoArgs, AgentUndoResult> = CommandSpec("ai.agentUndo", AgentUndoArgs(runId = runId, force = force), AgentUndoArgs.serializer(), AgentUndoResult.serializer())
     fun settingsSetAvatar(data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<AvatarArgs, OkResult> = CommandSpec("settings.setAvatar", AvatarArgs(data = data, bodyId = bodyId, mimeType = mimeType, name = name), AvatarArgs.serializer(), OkResult.serializer())
+    fun workspaceSetLogo(workspaceId: String, data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<WorkspaceLogoArgs, OkResult> = CommandSpec("workspace.setLogo", WorkspaceLogoArgs(workspaceId = workspaceId, data = data, bodyId = bodyId, mimeType = mimeType, name = name), WorkspaceLogoArgs.serializer(), OkResult.serializer())
+    fun changesUndo(id: String): CommandSpec<NoteIdArgs, ChangesUndoResult> = CommandSpec("changes.undo", NoteIdArgs(id = id), NoteIdArgs.serializer(), ChangesUndoResult.serializer())
+    fun changesPutBack(versionId: String): CommandSpec<ChangesPutBackArgs, OkResult> = CommandSpec("changes.putBack", ChangesPutBackArgs(versionId = versionId), ChangesPutBackArgs.serializer(), OkResult.serializer())
+    fun securityChangePassword(current: String, password: String): CommandSpec<ChangePasswordArgs, OkResult> = CommandSpec("security.changePassword", ChangePasswordArgs(current = current, password = password), ChangePasswordArgs.serializer(), OkResult.serializer())
+    fun securityTwoFactorStart(password: String): CommandSpec<PasswordConfirmArgs, TwoFactorEnrollment> = CommandSpec("security.twoFactorStart", PasswordConfirmArgs(password = password), PasswordConfirmArgs.serializer(), TwoFactorEnrollment.serializer())
+    fun securityTwoFactorConfirm(code: String): CommandSpec<TwoFactorCodeArgs, OkResult> = CommandSpec("security.twoFactorConfirm", TwoFactorCodeArgs(code = code), TwoFactorCodeArgs.serializer(), OkResult.serializer())
+    fun securityTwoFactorOff(password: String): CommandSpec<PasswordConfirmArgs, OkResult> = CommandSpec("security.twoFactorOff", PasswordConfirmArgs(password = password), PasswordConfirmArgs.serializer(), OkResult.serializer())
+    fun securityBackupCodes(password: String): CommandSpec<PasswordConfirmArgs, BackupCodesResult> = CommandSpec("security.backupCodes", PasswordConfirmArgs(password = password), PasswordConfirmArgs.serializer(), BackupCodesResult.serializer())
+    fun securityTotpKey(password: String): CommandSpec<PasswordConfirmArgs, TotpKeyResult> = CommandSpec("security.totpKey", PasswordConfirmArgs(password = password), PasswordConfirmArgs.serializer(), TotpKeyResult.serializer())
+    fun securityRenamePasskey(id: String, name: String): CommandSpec<PasskeyRenameArgs, OkResult> = CommandSpec("security.renamePasskey", PasskeyRenameArgs(id = id, name = name), PasskeyRenameArgs.serializer(), OkResult.serializer())
+    fun securityRemovePasskey(id: String): CommandSpec<PasskeyIdArgs, OkResult> = CommandSpec("security.removePasskey", PasskeyIdArgs(id = id), PasskeyIdArgs.serializer(), OkResult.serializer())
+    fun securityUnlinkMethod(method: UnlinkMethodArgs.Method): CommandSpec<UnlinkMethodArgs, OkResult> = CommandSpec("security.unlinkMethod", UnlinkMethodArgs(method = method), UnlinkMethodArgs.serializer(), OkResult.serializer())
+    fun aiExportAll(): CommandSpec<EmptyArgs, ChatExportAllResult> = CommandSpec("ai.exportAll", EmptyArgs, EmptyArgs.serializer(), ChatExportAllResult.serializer())
+    fun vaultNoteMoveOut(vaultId: String, itemId: String, doc: String? = null): CommandSpec<VaultMoveOutArgs, VaultMoveOutResult> = CommandSpec("vault.note.moveOut", VaultMoveOutArgs(vaultId = vaultId, itemId = itemId, doc = doc), VaultMoveOutArgs.serializer(), VaultMoveOutResult.serializer())
+    fun vaultImport(vaultId: String, file: String, passphrase: String? = null): CommandSpec<VaultImportArgs, VaultImportResult> = CommandSpec("vault.import", VaultImportArgs(vaultId = vaultId, file = file, passphrase = passphrase), VaultImportArgs.serializer(), VaultImportResult.serializer())
+    fun vaultExport(vaultId: String, passphrase: String? = null): CommandSpec<VaultExportArgs, VaultExportedFile> = CommandSpec("vault.export", VaultExportArgs(vaultId = vaultId, passphrase = passphrase), VaultExportArgs.serializer(), VaultExportedFile.serializer())
+    fun vaultLogExport(vaultId: String, format: VaultLogExportArgs.Format): CommandSpec<VaultLogExportArgs, VaultExportedFile> = CommandSpec("vault.log.export", VaultLogExportArgs(vaultId = vaultId, format = format), VaultLogExportArgs.serializer(), VaultExportedFile.serializer())
+    fun vaultLogCheck(vaultId: String): CommandSpec<VaultIdArgs, VaultLogCheckResult> = CommandSpec("vault.log.check", VaultIdArgs(vaultId = vaultId), VaultIdArgs.serializer(), VaultLogCheckResult.serializer())
+    fun vaultSharedList(): CommandSpec<EmptyArgs, VaultSharedListResult> = CommandSpec("vault.shared.list", EmptyArgs, EmptyArgs.serializer(), VaultSharedListResult.serializer())
+    fun vaultSharedOpen(shareId: String): CommandSpec<VaultShareIdArgs, VaultSharedItem> = CommandSpec("vault.shared.open", VaultShareIdArgs(shareId = shareId), VaultShareIdArgs.serializer(), VaultSharedItem.serializer())
+    fun vaultSharedSave(shareId: String, revision: Long, doc: String): CommandSpec<VaultSharedSaveArgs, VaultRevisionResult> = CommandSpec("vault.shared.save", VaultSharedSaveArgs(shareId = shareId, revision = revision, doc = doc), VaultSharedSaveArgs.serializer(), VaultRevisionResult.serializer())
+    fun aiWrite(noteId: String, task: String, text: String? = null, instruction: String? = null, language: String? = null, streamId: String? = null): CommandSpec<AiWriteArgs, AiWriteResult> = CommandSpec("ai.write", AiWriteArgs(noteId = noteId, task = task, text = text, instruction = instruction, language = language, streamId = streamId), AiWriteArgs.serializer(), AiWriteResult.serializer())
+    fun aiTranslate(noteId: String, language: String, output: AiTranslateArgs.Output): CommandSpec<AiTranslateArgs, AiTranslateResult> = CommandSpec("ai.translate", AiTranslateArgs(noteId = noteId, language = language, output = output), AiTranslateArgs.serializer(), AiTranslateResult.serializer())
+    fun aiAttach(name: String, mimeType: String, size: Long, attached: List<AiAttachedFile>? = null, data: String? = null, space: SpaceRef? = null): CommandSpec<AiAttachArgs, AiAttachResult> = CommandSpec("ai.attach", AiAttachArgs(name = name, mimeType = mimeType, size = size, attached = attached, data = data, space = space), AiAttachArgs.serializer(), AiAttachResult.serializer())
+    fun noteThemeImage(id: String, data: String, mimeType: String, name: String? = null): CommandSpec<NoteThemeImageArgs, OkResult> = CommandSpec("note.theme.image", NoteThemeImageArgs(id = id, data = data, mimeType = mimeType, name = name), NoteThemeImageArgs.serializer(), OkResult.serializer())
     fun calendarFeedCreate(includeWorkspaces: Boolean? = null): CommandSpec<CalendarFeedCreateArgs, CalendarFeedCreateResult> = CommandSpec("calendar.feedCreate", CalendarFeedCreateArgs(includeWorkspaces = includeWorkspaces), CalendarFeedCreateArgs.serializer(), CalendarFeedCreateResult.serializer())
     fun calendarFeedRevoke(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("calendar.feedRevoke", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun calendarFeedWorkspaces(includeWorkspaces: Boolean): CommandSpec<CalendarFeedWorkspacesArgs, OkResult> = CommandSpec("calendar.feedWorkspaces", CalendarFeedWorkspacesArgs(includeWorkspaces = includeWorkspaces), CalendarFeedWorkspacesArgs.serializer(), OkResult.serializer())
@@ -580,7 +651,7 @@ object Commands {
     fun vaultFolderCreate(vaultId: String, parentId: Patch<String> = Patch.Keep, name: String): CommandSpec<VaultFolderCreateArgs, VaultIdResult> = CommandSpec("vault.folder.create", VaultFolderCreateArgs(vaultId = vaultId, parentId = parentId, name = name), VaultFolderCreateArgs.serializer(), VaultIdResult.serializer())
     fun vaultNoteCreate(vaultId: String, folderId: Patch<String> = Patch.Keep, title: String): CommandSpec<VaultNoteCreateArgs, VaultIdResult> = CommandSpec("vault.note.create", VaultNoteCreateArgs(vaultId = vaultId, folderId = folderId, title = title), VaultNoteCreateArgs.serializer(), VaultIdResult.serializer())
     fun vaultNoteOpen(vaultId: String, itemId: String): CommandSpec<VaultItemIdArgs, VaultNoteValue> = CommandSpec("vault.note.open", VaultItemIdArgs(vaultId = vaultId, itemId = itemId), VaultItemIdArgs.serializer(), VaultNoteValue.serializer())
-    fun vaultNoteSave(vaultId: String, itemId: String, revision: Long, text: String): CommandSpec<VaultNoteSaveArgs, VaultRevisionResult> = CommandSpec("vault.note.save", VaultNoteSaveArgs(vaultId = vaultId, itemId = itemId, revision = revision, text = text), VaultNoteSaveArgs.serializer(), VaultRevisionResult.serializer())
+    fun vaultNoteSave(vaultId: String, itemId: String, revision: Long, text: String? = null, doc: String? = null): CommandSpec<VaultNoteSaveArgs, VaultRevisionResult> = CommandSpec("vault.note.save", VaultNoteSaveArgs(vaultId = vaultId, itemId = itemId, revision = revision, text = text, doc = doc), VaultNoteSaveArgs.serializer(), VaultRevisionResult.serializer())
     fun vaultFileUpload(vaultId: String, folderId: Patch<String> = Patch.Keep, name: String, mime: String, data: String): CommandSpec<VaultUploadArgs, VaultIdResult> = CommandSpec("vault.file.upload", VaultUploadArgs(vaultId = vaultId, folderId = folderId, name = name, mime = mime, data = data), VaultUploadArgs.serializer(), VaultIdResult.serializer())
     fun vaultFileOpen(vaultId: String, itemId: String, purpose: VaultFileOpenArgs.Purpose): CommandSpec<VaultFileOpenArgs, VaultFileValue> = CommandSpec("vault.file.open", VaultFileOpenArgs(vaultId = vaultId, itemId = itemId, purpose = purpose), VaultFileOpenArgs.serializer(), VaultFileValue.serializer())
     fun vaultTrashEmpty(vaultId: String): CommandSpec<VaultIdArgs, VaultRemovedResult> = CommandSpec("vault.trash.empty", VaultIdArgs(vaultId = vaultId), VaultIdArgs.serializer(), VaultRemovedResult.serializer())
@@ -596,6 +667,16 @@ object Commands {
     fun e2eeUnlock(method: E2eeUnlockMethod, secret: String): CommandSpec<E2eeUnlockArgs, E2eeUnlockResult> = CommandSpec("e2ee.unlock", E2eeUnlockArgs(method = method, secret = secret), E2eeUnlockArgs.serializer(), E2eeUnlockResult.serializer())
     fun e2eeApprovalStart(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.approval.start", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun e2eeApprovalCancel(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.approval.cancel", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun e2eeKeysCreate(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.keys.create", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun e2eeLevelSet(space: SpaceRef? = null, level: E2eeLevel, method: E2eeRecheckMethod? = null, secret: String? = null): CommandSpec<E2eeLevelSetArgs, E2eeLevelSetResult> = CommandSpec("e2ee.level.set", E2eeLevelSetArgs(space = space, level = level, method = method, secret = secret), E2eeLevelSetArgs.serializer(), E2eeLevelSetResult.serializer())
+    fun e2eeSwitchesSet(space: SpaceRef? = null, switches: E2eeSwitches): CommandSpec<E2eeSwitchesSetArgs, OkResult> = CommandSpec("e2ee.switches.set", E2eeSwitchesSetArgs(space = space, switches = switches), E2eeSwitchesSetArgs.serializer(), OkResult.serializer())
+    fun e2eeRecoveryKeyCreate(): CommandSpec<EmptyArgs, E2eeRecoveryKeyResult> = CommandSpec("e2ee.recoveryKey.create", EmptyArgs, EmptyArgs.serializer(), E2eeRecoveryKeyResult.serializer())
+    fun e2eeRecoveryKeyConfirm(group3: String, group7: String): CommandSpec<E2eeRecoveryConfirmArgs, OkResult> = CommandSpec("e2ee.recoveryKey.confirm", E2eeRecoveryConfirmArgs(group3 = group3, group7 = group7), E2eeRecoveryConfirmArgs.serializer(), OkResult.serializer())
+    fun e2eePassphraseSet(passphrase: String): CommandSpec<E2eePassphraseSetArgs, OkResult> = CommandSpec("e2ee.passphrase.set", E2eePassphraseSetArgs(passphrase = passphrase), E2eePassphraseSetArgs.serializer(), OkResult.serializer())
+    fun e2eeMethodRemove(id: String): CommandSpec<E2eeMethodRemoveArgs, OkResult> = CommandSpec("e2ee.method.remove", E2eeMethodRemoveArgs(id = id), E2eeMethodRemoveArgs.serializer(), OkResult.serializer())
+    fun e2eeDeviceRemove(id: String, changeKey: Boolean, passphrase: String? = null): CommandSpec<E2eeDeviceRemoveArgs, E2eeRecoveryKeyResult> = CommandSpec("e2ee.device.remove", E2eeDeviceRemoveArgs(id = id, changeKey = changeKey, passphrase = passphrase), E2eeDeviceRemoveArgs.serializer(), E2eeRecoveryKeyResult.serializer())
+    fun e2eeProgressRetry(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.progress.retry", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun e2eeMemberCode(profileId: String): CommandSpec<E2eeMemberCodeArgs, E2eeMemberCodeResult> = CommandSpec("e2ee.member.code", E2eeMemberCodeArgs(profileId = profileId), E2eeMemberCodeArgs.serializer(), E2eeMemberCodeResult.serializer())
     fun noteStyleSet(id: String, sheet: Patch<String> = Patch.Keep, text: Patch<String> = Patch.Keep, font: String? = null, separator: String? = null, width: String? = null, blur: Boolean? = null): CommandSpec<NoteStyleSetArgs, OkResult> = CommandSpec("note.style.set", NoteStyleSetArgs(id = id, sheet = sheet, text = text, font = font, separator = separator, width = width, blur = blur), NoteStyleSetArgs.serializer(), OkResult.serializer())
     fun noteThemeSet(id: String, theme: String): CommandSpec<NoteThemeSetArgs, OkResult> = CommandSpec("note.theme.set", NoteThemeSetArgs(id = id, theme = theme), NoteThemeSetArgs.serializer(), OkResult.serializer())
     fun commentCreate(noteId: String, text: String): CommandSpec<CommentCreateArgs, CommentCreateResult> = CommandSpec("comment.create", CommentCreateArgs(noteId = noteId, text = text), CommentCreateArgs.serializer(), CommentCreateResult.serializer())
@@ -615,7 +696,7 @@ object Commands {
 /** Editor commands. */
 object EditorCommands {
     fun notePrepare(id: String): EditorSpec<NotePrepareArgs, NoteShownResult> = EditorSpec("note.prepare", NotePrepareArgs(id = id), NotePrepareArgs.serializer(), NoteShownResult.serializer())
-    fun noteShow(id: String, focus: Boolean? = null, panes: List<String>? = null, sizes: List<Double>? = null, tabs: List<PaneTab>? = null): EditorSpec<NoteShowArgs, NoteShownResult> = EditorSpec("note.show", NoteShowArgs(id = id, focus = focus, panes = panes, sizes = sizes, tabs = tabs), NoteShowArgs.serializer(), NoteShownResult.serializer())
+    fun noteShow(id: String, focus: Boolean? = null, panes: List<String>? = null, sizes: List<Double>? = null, tabs: List<PaneTab>? = null, blockId: String? = null, threadId: String? = null): EditorSpec<NoteShowArgs, NoteShownResult> = EditorSpec("note.show", NoteShowArgs(id = id, focus = focus, panes = panes, sizes = sizes, tabs = tabs, blockId = blockId, threadId = threadId), NoteShowArgs.serializer(), NoteShownResult.serializer())
     fun noteClose(): EditorSpec<EmptyArgs, OkResult> = EditorSpec("note.close", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun format(mark: EditorMark? = null, block: EditorBlock? = null): EditorSpec<FormatArgs, OkResult> = EditorSpec("format", FormatArgs(mark = mark, block = block), FormatArgs.serializer(), OkResult.serializer())
     fun formatSet(textStyle: TextStyleName? = null, textColor: Patch<String> = Patch.Keep, highlight: Patch<String> = Patch.Keep, align: BlockAlign? = null, group: FormatSetArgs.Group? = null, decoration: Patch<String> = Patch.Keep, calloutTone: CalloutTone? = null, codeLanguage: String? = null, clear: Boolean? = null): EditorSpec<FormatSetArgs, OkResult> = EditorSpec("format.set", FormatSetArgs(textStyle = textStyle, textColor = textColor, highlight = highlight, align = align, group = group, decoration = decoration, calloutTone = calloutTone, codeLanguage = codeLanguage, clear = clear), FormatSetArgs.serializer(), OkResult.serializer())
@@ -644,6 +725,13 @@ object EditorCommands {
     fun threadOpen(threadId: String): EditorSpec<ThreadOpenArgs, OkResult> = EditorSpec("thread.open", ThreadOpenArgs(threadId = threadId), ThreadOpenArgs.serializer(), OkResult.serializer())
     fun find(query: String, index: Long? = null): EditorSpec<FindArgs, FindResult> = EditorSpec("find", FindArgs(query = query, index = index), FindArgs.serializer(), FindResult.serializer())
     fun findClear(): EditorSpec<EmptyArgs, OkResult> = EditorSpec("find.clear", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun selectionGet(): EditorSpec<EmptyArgs, EditorSelection> = EditorSpec("selection.get", EmptyArgs, EmptyArgs.serializer(), EditorSelection.serializer())
+    fun markdownInsert(markdown: String, at: MarkdownInsertArgs.At, from: Long? = null, to: Long? = null, original: String? = null, mindmap: String? = null, todos: Boolean? = null, people: List<AiPerson>? = null): EditorSpec<MarkdownInsertArgs, MarkdownInsertResult> = EditorSpec("markdown.insert", MarkdownInsertArgs(markdown = markdown, at = at, from = from, to = to, original = original, mindmap = mindmap, todos = todos, people = people), MarkdownInsertArgs.serializer(), MarkdownInsertResult.serializer())
+    fun noteTool(tool: NoteToolArgs.Tool): EditorSpec<NoteToolArgs, OkResult> = EditorSpec("note.tool", NoteToolArgs(tool = tool), NoteToolArgs.serializer(), OkResult.serializer())
+    fun translationApply(translations: String): EditorSpec<TranslationApplyArgs, TranslationApplyResult> = EditorSpec("translation.apply", TranslationApplyArgs(translations = translations), TranslationApplyArgs.serializer(), TranslationApplyResult.serializer())
+    fun aiPending(): EditorSpec<EmptyArgs, AiPendingResult> = EditorSpec("ai.pending", EmptyArgs, EmptyArgs.serializer(), AiPendingResult.serializer())
+    fun titleSet(title: String): EditorSpec<TitleSetArgs, OkResult> = EditorSpec("title.set", TitleSetArgs(title = title), TitleSetArgs.serializer(), OkResult.serializer())
+    fun studyItems(all: Boolean? = null): EditorSpec<StudyItemsArgs, StudyItemsResult> = EditorSpec("study.items", StudyItemsArgs(all = all), StudyItemsArgs.serializer(), StudyItemsResult.serializer())
 }
 
 /** Every name with its serializers, for tools that work by name (the contract tests, a debug console). */
@@ -710,6 +798,8 @@ object EngineCatalog {
         "vault.people" to VaultIdArgs.serializer(),
         "vault.shares" to VaultItemIdArgs.serializer(),
         "e2ee.state" to EmptyArgs.serializer(),
+        "e2ee.settings" to E2eeSettingsArgs.serializer(),
+        "e2ee.members" to E2eeMembersArgs.serializer(),
         "note.style" to NoteIdArgs.serializer(),
         "home.stats" to HomeStatsArgs.serializer(),
         "home.prefs" to EmptyArgs.serializer(),
@@ -776,6 +866,8 @@ object EngineCatalog {
         "vault.people" to VaultPeopleValue.serializer(),
         "vault.shares" to VaultSharesValue.serializer(),
         "e2ee.state" to E2eeStateValue.serializer(),
+        "e2ee.settings" to E2eeSettingsValue.serializer(),
+        "e2ee.members" to E2eeMembersValue.serializer(),
         "note.style" to NoteStyleValue.serializer(),
         "home.stats" to HomeStatsValue.serializer(),
         "home.prefs" to HomePrefsValue.serializer(),
@@ -868,6 +960,31 @@ object EngineCatalog {
         "ai.agentDiscard" to AgentRunArgs.serializer(),
         "ai.agentUndo" to AgentUndoArgs.serializer(),
         "settings.setAvatar" to AvatarArgs.serializer(),
+        "workspace.setLogo" to WorkspaceLogoArgs.serializer(),
+        "changes.undo" to NoteIdArgs.serializer(),
+        "changes.putBack" to ChangesPutBackArgs.serializer(),
+        "security.changePassword" to ChangePasswordArgs.serializer(),
+        "security.twoFactorStart" to PasswordConfirmArgs.serializer(),
+        "security.twoFactorConfirm" to TwoFactorCodeArgs.serializer(),
+        "security.twoFactorOff" to PasswordConfirmArgs.serializer(),
+        "security.backupCodes" to PasswordConfirmArgs.serializer(),
+        "security.totpKey" to PasswordConfirmArgs.serializer(),
+        "security.renamePasskey" to PasskeyRenameArgs.serializer(),
+        "security.removePasskey" to PasskeyIdArgs.serializer(),
+        "security.unlinkMethod" to UnlinkMethodArgs.serializer(),
+        "ai.exportAll" to EmptyArgs.serializer(),
+        "vault.note.moveOut" to VaultMoveOutArgs.serializer(),
+        "vault.import" to VaultImportArgs.serializer(),
+        "vault.export" to VaultExportArgs.serializer(),
+        "vault.log.export" to VaultLogExportArgs.serializer(),
+        "vault.log.check" to VaultIdArgs.serializer(),
+        "vault.shared.list" to EmptyArgs.serializer(),
+        "vault.shared.open" to VaultShareIdArgs.serializer(),
+        "vault.shared.save" to VaultSharedSaveArgs.serializer(),
+        "ai.write" to AiWriteArgs.serializer(),
+        "ai.translate" to AiTranslateArgs.serializer(),
+        "ai.attach" to AiAttachArgs.serializer(),
+        "note.theme.image" to NoteThemeImageArgs.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateArgs.serializer(),
         "calendar.feedRevoke" to EmptyArgs.serializer(),
         "calendar.feedWorkspaces" to CalendarFeedWorkspacesArgs.serializer(),
@@ -932,6 +1049,16 @@ object EngineCatalog {
         "e2ee.unlock" to E2eeUnlockArgs.serializer(),
         "e2ee.approval.start" to EmptyArgs.serializer(),
         "e2ee.approval.cancel" to EmptyArgs.serializer(),
+        "e2ee.keys.create" to EmptyArgs.serializer(),
+        "e2ee.level.set" to E2eeLevelSetArgs.serializer(),
+        "e2ee.switches.set" to E2eeSwitchesSetArgs.serializer(),
+        "e2ee.recoveryKey.create" to EmptyArgs.serializer(),
+        "e2ee.recoveryKey.confirm" to E2eeRecoveryConfirmArgs.serializer(),
+        "e2ee.passphrase.set" to E2eePassphraseSetArgs.serializer(),
+        "e2ee.method.remove" to E2eeMethodRemoveArgs.serializer(),
+        "e2ee.device.remove" to E2eeDeviceRemoveArgs.serializer(),
+        "e2ee.progress.retry" to EmptyArgs.serializer(),
+        "e2ee.member.code" to E2eeMemberCodeArgs.serializer(),
         "note.style.set" to NoteStyleSetArgs.serializer(),
         "note.theme.set" to NoteThemeSetArgs.serializer(),
         "comment.create" to CommentCreateArgs.serializer(),
@@ -1029,6 +1156,31 @@ object EngineCatalog {
         "ai.agentDiscard" to OkResult.serializer(),
         "ai.agentUndo" to AgentUndoResult.serializer(),
         "settings.setAvatar" to OkResult.serializer(),
+        "workspace.setLogo" to OkResult.serializer(),
+        "changes.undo" to ChangesUndoResult.serializer(),
+        "changes.putBack" to OkResult.serializer(),
+        "security.changePassword" to OkResult.serializer(),
+        "security.twoFactorStart" to TwoFactorEnrollment.serializer(),
+        "security.twoFactorConfirm" to OkResult.serializer(),
+        "security.twoFactorOff" to OkResult.serializer(),
+        "security.backupCodes" to BackupCodesResult.serializer(),
+        "security.totpKey" to TotpKeyResult.serializer(),
+        "security.renamePasskey" to OkResult.serializer(),
+        "security.removePasskey" to OkResult.serializer(),
+        "security.unlinkMethod" to OkResult.serializer(),
+        "ai.exportAll" to ChatExportAllResult.serializer(),
+        "vault.note.moveOut" to VaultMoveOutResult.serializer(),
+        "vault.import" to VaultImportResult.serializer(),
+        "vault.export" to VaultExportedFile.serializer(),
+        "vault.log.export" to VaultExportedFile.serializer(),
+        "vault.log.check" to VaultLogCheckResult.serializer(),
+        "vault.shared.list" to VaultSharedListResult.serializer(),
+        "vault.shared.open" to VaultSharedItem.serializer(),
+        "vault.shared.save" to VaultRevisionResult.serializer(),
+        "ai.write" to AiWriteResult.serializer(),
+        "ai.translate" to AiTranslateResult.serializer(),
+        "ai.attach" to AiAttachResult.serializer(),
+        "note.theme.image" to OkResult.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateResult.serializer(),
         "calendar.feedRevoke" to OkResult.serializer(),
         "calendar.feedWorkspaces" to OkResult.serializer(),
@@ -1093,6 +1245,16 @@ object EngineCatalog {
         "e2ee.unlock" to E2eeUnlockResult.serializer(),
         "e2ee.approval.start" to OkResult.serializer(),
         "e2ee.approval.cancel" to OkResult.serializer(),
+        "e2ee.keys.create" to OkResult.serializer(),
+        "e2ee.level.set" to E2eeLevelSetResult.serializer(),
+        "e2ee.switches.set" to OkResult.serializer(),
+        "e2ee.recoveryKey.create" to E2eeRecoveryKeyResult.serializer(),
+        "e2ee.recoveryKey.confirm" to OkResult.serializer(),
+        "e2ee.passphrase.set" to OkResult.serializer(),
+        "e2ee.method.remove" to OkResult.serializer(),
+        "e2ee.device.remove" to E2eeRecoveryKeyResult.serializer(),
+        "e2ee.progress.retry" to OkResult.serializer(),
+        "e2ee.member.code" to E2eeMemberCodeResult.serializer(),
         "note.style.set" to OkResult.serializer(),
         "note.theme.set" to OkResult.serializer(),
         "comment.create" to CommentCreateResult.serializer(),
@@ -1139,6 +1301,13 @@ object EngineCatalog {
         "thread.open" to ThreadOpenArgs.serializer(),
         "find" to FindArgs.serializer(),
         "find.clear" to EmptyArgs.serializer(),
+        "selection.get" to EmptyArgs.serializer(),
+        "markdown.insert" to MarkdownInsertArgs.serializer(),
+        "note.tool" to NoteToolArgs.serializer(),
+        "translation.apply" to TranslationApplyArgs.serializer(),
+        "ai.pending" to EmptyArgs.serializer(),
+        "title.set" to TitleSetArgs.serializer(),
+        "study.items" to StudyItemsArgs.serializer(),
     )
     val editorResults: Map<String, KSerializer<*>> = mapOf(
         "note.prepare" to NoteShownResult.serializer(),
@@ -1171,6 +1340,13 @@ object EngineCatalog {
         "thread.open" to OkResult.serializer(),
         "find" to FindResult.serializer(),
         "find.clear" to OkResult.serializer(),
+        "selection.get" to EditorSelection.serializer(),
+        "markdown.insert" to MarkdownInsertResult.serializer(),
+        "note.tool" to OkResult.serializer(),
+        "translation.apply" to TranslationApplyResult.serializer(),
+        "ai.pending" to AiPendingResult.serializer(),
+        "title.set" to OkResult.serializer(),
+        "study.items" to StudyItemsResult.serializer(),
     )
     val events: Map<String, KSerializer<*>> = mapOf(
         "engine.ready" to EngineReadyEvent.serializer(),

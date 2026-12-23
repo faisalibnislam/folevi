@@ -1,0 +1,11 @@
+{
+  "kind": "editor",
+  "name": "selection.get",
+  "description": "The text selected in the note.",
+  "args": {},
+  "result": {
+    "text": "Book the ryokan",
+    "from": 12,
+    "to": 27
+  }
+}

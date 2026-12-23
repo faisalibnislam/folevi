@@ -230,6 +230,14 @@ struct AnswerFootView: View {
                 if let memory = message.memory, memory.status != "dismissed" { MemoryCard(model: model, message: message, memory: memory) }
                 if let job = model.job(for: message.id), job.status != "running" { ResearchFoot(model: model, job: job) }
                 if !message.citations.isEmpty || !message.webCitations.isEmpty { sources }
+                if model.offersFix(message) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button { model.fixInNote() } label: { Label("Make these changes", systemImage: "wand.and.stars") }
+                            .buttonStyle(FoleviButtonStyle(.primary, size: .small))
+                            .disabled(model.isWorking)
+                        Text("In the note itself. You review them first, and can undo.").foleviFont(.caption).foregroundStyle(Folevi.color.inkMuted)
+                    }
+                }
                 if model.offersContinue(message) {
                     HStack(spacing: 10) {
                         Button { model.continueAgent() } label: { Label("Continue", systemImage: "play.fill") }
@@ -296,6 +304,10 @@ struct AnswerFootView: View {
         HStack(spacing: 0) {
             if !message.text.isEmpty {
                 RowButton(title: "Copy", systemImage: "doc.on.doc") { model.copy(message) }
+            }
+            if let insert = model.onInsert, !message.text.isEmpty, message.agentSteps.isEmpty, message.agentRun == nil {
+                RowButton(title: compact ? "Insert" : "Insert into note", systemImage: "arrow.turn.down.left") { insert(message.text) }
+                    .accessibilityLabel("Insert into note")
             }
             if isLast, message.status != "streaming" {
                 RowButton(title: message.status == "error" ? "Try again" : "Regenerate", systemImage: "arrow.counterclockwise", disabled: model.isWorking) { model.regenerate() }

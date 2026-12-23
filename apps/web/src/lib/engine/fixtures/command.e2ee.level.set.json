@@ -1,0 +1,15 @@
+{
+  "kind": "command",
+  "name": "e2ee.level.set",
+  "description": "Turn encryption off, with the passphrase typed again.",
+  "args": {
+    "space": "personal",
+    "level": "standard",
+    "method": "passphrase",
+    "secret": "an example passphrase"
+  },
+  "result": {
+    "status": "ok",
+    "message": null
+  }
+}

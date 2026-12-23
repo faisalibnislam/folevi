@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- Delete workspace and Delete account work again (2026-12-23; the typed name or email was never sent). Not on TestFlight yet. A workspace logo still can't be changed here; the engine command (`workspace.setLogo`) exists.
 - Move or copy to workspace (2026-12-21, `MoveOrCopySheet`): notes and folders, on iPhone and iPad. On TestFlight in 1.12.96, not tried on a device.
 - The owner's decision of 2026-11-25: iPhone and iPad go native SwiftUI for everything but the note's writing area, matching today's look, iOS 26 or later (`docs/claude-context/memory/native-apps-today-ui-2026-11-25.md`). That is `apps/ios` (PR 129, merged 2026-11-26), on TestFlight as 1.7.78 (107).
 - The Capacitor app (`apps/mobile`, one project for iPhone, iPad and Android) went to TestFlight as 1.7.78 (103); the native 107 has the same bundle ID and replaces it for testers. From 1.8.79 only the native app goes to TestFlight for iPhone and iPad (the release session builds it with `apps/ios/scripts/release.mjs`).
@@ -17,6 +18,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Next steps
 
+- `FoleviScreensTests` on the iOS simulator fails on `main` (2026-12-23): 25 old reference pictures (folder tiles, note cards, folder, Home, move places, search, shared folders, tags) to check and re-record, and `phoneThreadKeepsReadingPosition` (a Foli AI thread moves while you read), which may be a real bug.
 - The owner tries the native build from TestFlight.
 - Performance pass (branch `claude/native-perf`, 2026-11-28, not merged): a library on the device is watched by vnode sources with the scan backing off to 5 minutes; note page controllers are kept to the 8 most recent; bridge bodies are capped at 128 MB and 60 s. Built for the Simulator; not tried with a real library or on a device: open and close many notes, edit a device library's files from the Files app (the 5-minute scan still finds edits made in place).
 - The next upload needs a build above 107 (`setBuild` in `scripts/version.mjs`; `version.mjs build` alone counts up from `version.json`); the 1.8.79 release expects 108.

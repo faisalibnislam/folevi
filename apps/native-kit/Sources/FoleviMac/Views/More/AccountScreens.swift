@@ -140,6 +140,7 @@ final class SharedWithMeModel {
 struct SharedWithMeScreen: View {
     let model: SharedWithMeModel
     let frame: FrameModel
+    @State private var vaultItems = 0
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -148,7 +149,14 @@ struct SharedWithMeScreen: View {
         } else {
             VStack(spacing: 0) {
                 WebFactsRow(title: "Shared with Me", subtitle: model.counts.map { "\($0) · from anyone" }) { EmptyView() }
-                WebPageColumn { content }
+                WebPageColumn {
+                    VStack(alignment: .leading, spacing: 0) {
+                        content
+                        #if os(macOS)
+                        VaultSharedSection(frame: frame) { vaultItems = $0 }.padding(.top, 24)
+                        #endif
+                    }
+                }
             }
             .accessibilityIdentifier("screen.shared")
         }
@@ -160,6 +168,8 @@ struct SharedWithMeScreen: View {
         let pages = model.pages.value?.rows ?? []
         if model.loading {
             RoundedRectangle(cornerRadius: 6, style: .circular).fill(moreVar("color-surface", scheme)).frame(height: 96).padding(.top, 24)
+        } else if folders.isEmpty, pages.isEmpty, vaultItems > 0 {
+            EmptyView()
         } else if folders.isEmpty, pages.isEmpty {
             MoreEmptyState(icon: .share2, title: "Nothing has been shared with you yet", message: "Folders and pages people share with you, from their Personal or from any workspace, show up here.")
         } else {
@@ -336,6 +346,31 @@ final class ChangesWebModel {
         Task { do { _ = try await client.command(.changesMarkSeen(ids: ids)) } catch { feedback.toast(ScreenToast(ScreenErrors.message(error), tone: .error)) } }
     }
 
+    /// Undo this change: the note goes back to how it was before; the toast's Undo puts the changes back.
+    func undo(_ n: ChangedNoteRow) async {
+        guard busy.insert(n.id).inserted else { return }
+        defer { busy.remove(n.id) }
+        do {
+            let r = try await client.command(.changesUndo(id: n.id))
+            let title = n.title.isEmpty ? "Untitled" : n.title
+            var again: (@MainActor @Sendable () -> Void)?
+            if let version = r.undoVersionId { again = { [weak self] in Task { await self?.putBack(version) } } }
+            feedback.toast(ScreenToast("Undid the changes to “\(title)”", tone: .success, actionTitle: again == nil ? nil : "Undo", action: again))
+        } catch { feedback.toast(ScreenToast(ScreenErrors.message(error), tone: .error)) }
+    }
+
+    func putBack(_ version: String) async {
+        do {
+            _ = try await client.command(.changesPutBack(versionId: version))
+            feedback.toast(ScreenToast("Changes put back"))
+        } catch { feedback.toast(ScreenToast(ScreenErrors.message(error), tone: .error)) }
+    }
+
+    /// What a change with no lines to show says.
+    static func emptyDiffText(_ n: ChangedNoteRow) -> String {
+        n.counts.contains("removed") ? "Lines were removed." : "Only formatting or order changed."
+    }
+
     func proposal(_ p: ProposalRow, accept: Bool) {
         busy.insert(p.id)
         Task {
@@ -448,11 +483,15 @@ struct ChangesWebScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 WebButton("Open note", icon: .externalLink, variant: .ghost, size: .sm) { frame.open(.note(n.id)) }
                 WebButton("Mark as seen", icon: .check, variant: .ghost, size: .sm) { model.markSeen([n.id]) }
+                if diff.value?.canUndo == true {
+                    WebButton("Undo this change", icon: .rotateCcw, variant: .ghost, size: .sm) { Task { await model.undo(n) } }
+                        .disabled(model.busy.contains(n.id))
+                }
             }
         } body: {
             if let d = diff.value {
                 if d.blocks.isEmpty {
-                    Text(verbatim: "Only formatting or order changed.").webText(.role(.subheadline)).foregroundStyle(muted)
+                    Text(verbatim: ChangesWebModel.emptyDiffText(n)).webText(.role(.subheadline)).foregroundStyle(muted)
                 } else {
                     VStack(alignment: .leading, spacing: 6) { ForEach(d.blocks.prefix(40), id: \.id) { diffBlock($0) } }
                 }

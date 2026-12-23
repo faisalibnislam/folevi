@@ -58,9 +58,11 @@ public enum SettingsSearch {
         row("desktop", "Menu bar icon", ["status", "menu bar", "tray"]),
         row("desktop", "Mac notifications", ["alerts", "dock", "badge", "unread"]),
         row("desktop", "Show notes in Spotlight", ["spotlight", "search", "index"]),
+        card("desktop", "Encrypted notes", ["touch id", "fingerprint", "unlock", "encryption"], local: false),
         // Account
         card("account", "Profile", ["name", "email", "picture", "avatar", "photo", "time zone", "timezone"]),
         card("account", "Foli AI", ["ai", "assistant", "google", "on", "off"], anchor: "Foli AI"),
+        card("account", "Email to Folevi", ["email", "forward", "inbox", "address", "save email"]),
         // Foli AI (an account's)
         card("ai", "Foli AI", ["ai", "assistant", "turn on", "turn off"], local: false),
         row("ai", "Keep conversations", ["conversations", "history", "chats"], local: false),
@@ -71,6 +73,10 @@ public enum SettingsSearch {
         row("ai", "Digests", ["summary", "daily", "weekly"], local: false),
         row("ai", "Read text on your devices", ["ocr", "handwriting", "images", "search in images"], local: false),
         row("ai", "Read images with Foli AI", ["ocr", "images", "search in images"], local: false),
+        card("ai", "Your own AI key", ["api key", "openai", "anthropic", "claude", "gemini"], local: false),
+        card("ai", "Digest", ["summary", "schedule", "daily", "weekly"], local: false),
+        card("ai", "Routines", ["schedule", "morning", "open loops", "automatic", "every day"], local: false),
+        card("ai", "Export", ["download", "conversations", "chats", "zip", "markdown"], anchor: "ai-export", local: false),
         // Foli AI (a library's)
         card("ai", "Foli AI", ["ai", "assistant", "turn on", "turn off"], local: true),
         card("ai", "Your own keys", ["api key", "openai", "anthropic", "claude", "gemini", "google", "key"], local: true),
@@ -79,18 +85,25 @@ public enum SettingsSearch {
         card("ai", "Memory", ["remember", "tone", "language", "instruction", "term"]),
         // Plan & billing
         card("billing", "Your plan", ["plan", "subscription", "pro", "core", "storage", "upgrade", "billing", "payment"]),
+        card("billing", "AI credits", ["credits", "ai", "foli ai", "reset"]),
         card("billing", "Billing history", ["invoices", "payments", "receipts"]),
+        card("ai", "Usage", ["credits", "usage", "ai credits", "by day", "by feature"]),
         // Security
+        card("security", "Password", ["change password", "forgot password"]),
         card("security", "Sign-in methods", ["password", "google", "apple", "login"]),
         card("security", "Two-step verification", ["2fa", "two-factor", "mfa", "authenticator", "code"]),
         card("security", "Passkeys", ["touch id", "passkey", "face id"]),
         card("security", "Delete account", ["remove account", "close account", "delete"]),
         // Privacy
-        card("privacy", "End-to-end encryption", ["e2ee", "encrypt", "lock", "private"]),
+        card("privacy", "How private your notes are", ["e2ee", "encrypt", "encryption", "end-to-end encryption", "lock", "private"]),
+        card("privacy", "Ways to unlock", ["recovery key", "passphrase", "encryption"]),
+        card("devices", "Encrypted notes", ["encryption", "remove device", "key"]),
         // Devices
         card("devices", "Connected devices", ["devices", "limit"]),
-        card("devices", "Signed in", ["sessions", "sign out", "browsers", "log out"]),
+        card("devices", "Signed in", ["sessions", "sign out", "browsers", "log out", "sign out everywhere", "all other devices"]),
         // Connected apps
+        card("connected-apps", "Use Folevi from other apps", ["mcp", "address", "claude", "chatgpt", "cursor", "ai apps", "connect"]),
+        card("connected-apps", "Review changes", ["review", "ask me", "changes", "accept", "reject"]),
         card("connected-apps", "Connected apps", ["mcp", "integrations", "disconnect", "claude", "chatgpt"]),
         card("connected-apps", "API tokens", ["api", "token", "scripts", "developer"]),
         card("connected-apps", "Webhooks", ["webhook", "post", "events", "developer"]),
@@ -105,8 +118,9 @@ public enum SettingsSearch {
         card("notifications", "Notifications", ["bell", "email", "mentions", "comments", "replies", "reminders", "in app"]),
         card("notifications", "Notifications on this Mac", ["mac notifications", "desktop"], anchor: "notifications-device"),
         card("notifications", "Email delivery", ["digest", "daily", "comment emails"]),
+        card("notifications", "Muted notes", ["mute", "follow", "unfollow", "quiet"]),
         // Offline & sync
-        card("sync", "This \(ThisDevice.noun)", ["offline", "storage", "download", "keep all notes", "cache", "space used", "remove copy"]),
+        card("sync", "This \(ThisDevice.noun)", ["offline", "storage", "download", "keep all notes", "cache", "space used", "remove copy", "sync now", "conflicts", "uploads"]),
         row("sync", "Keep all notes on this Mac", ["offline", "download"]),
         // Library (a library's)
         card("library", "Where your library is", ["location", "folder", "sync now", "move library", "icloud", "dropbox", "google drive", "onedrive"]),
@@ -130,9 +144,11 @@ public enum SettingsSearch {
         card("members", "Invite people", ["invite", "email", "add member", "team"]),
         card("members", "Members", ["people", "roles", "admin", "owner", "team"]),
         card("members", "Invitations", ["pending", "invites", "revoke"]),
+        card("workspace-privacy", "Foli AI", ["ai", "foli ai", "turn off", "disable"], anchor: "workspace-ai"),
         card("workspace-privacy", "End-to-end encryption", ["e2ee", "encrypt", "lock", "private"]),
         card("workspace-guests", "Guests", ["guests", "outside", "share", "make member"]),
-        card("workspace-billing", "Workspace plan", ["plan", "billing", "seats", "subscription"]),
+        card("workspace-billing", "Workspace plan", ["plan", "billing", "seats", "subscription", "cancel", "resume", "credits", "storage"]),
+        card("workspace-billing", "Billing history", ["invoices", "payments", "receipts"]),
         card("workspace-data", "Import", ["import", "markdown", "notion", "evernote", "obsidian"], anchor: "import"),
         card("workspace-data", "Export", ["export", "zip", "download", "backup"], anchor: "export"),
     ]

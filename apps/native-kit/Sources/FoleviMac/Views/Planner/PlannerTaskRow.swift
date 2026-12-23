@@ -67,7 +67,8 @@ final class PlannerTasks {
         }
     }
 
-    func openNote(_ t: TaskRow) { frame.open(.note(t.noteId)) }
+    /// The task's note, at the task.
+    func openNote(_ t: TaskRow) { frame.openNote(t.noteId, blockId: t.id) }
 
     /// Gives a task a date (and a time: nil keeps it, "" clears it), with "Moved to Oct 30" and Undo.
     func reschedule(_ t: TaskRow, to date: String, time: String?? = .none) {

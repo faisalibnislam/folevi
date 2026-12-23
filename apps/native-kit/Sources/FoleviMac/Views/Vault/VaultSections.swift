@@ -854,14 +854,14 @@ struct VaultSettingsView: View {
             }
             group("Import and export") {
                 row(.upload, "Import", "A CSV from 1Password, Bitwarden, LastPass, Chrome, Safari or Firefox, or a Folevi Vault backup. Items are encrypted on this device before they're sent.") {
-                    WebButton("Import…") { importExportLater() }
+                    WebButton("Import…") { VaultTransferFiles.importFile(model) }
                 }
                 if !member {
                     row(.archive, "Encrypted backup", "The whole Vault in one encrypted file.") {
-                        WebButton("Export…") { importExportLater() }
+                        WebButton("Export…") { model.dialog = .transfer(.encryptedBackup) }
                     }
                     row(.fileSpreadsheet, "Readable CSV", "Not encrypted: anyone who has the file can read it.") {
-                        WebButton("Export…") { importExportLater() }
+                        WebButton("Export…") { model.dialog = .transfer(.readableCsv) }
                     }
                 }
             }
@@ -966,10 +966,10 @@ struct VaultSettingsView: View {
                 Text("Import and export").webText(label.text).foregroundStyle(label.color.color)
                 Text("Import a CSV from 1Password, Bitwarden, LastPass, Chrome, Safari or Firefox, or a Folevi Vault backup. Items are encrypted on this device before they're sent.").webText(hint.text).foregroundStyle(hint.color.color)
                 HStack(spacing: 8) {
-                    WebButton("Import…", icon: .upload) { importExportLater() }
+                    WebButton("Import…", icon: .upload) { VaultTransferFiles.importFile(model) }
                     if v?.role != "member" {
-                        WebButton("Encrypted backup…", icon: .download) { importExportLater() }
-                        WebButton("Readable CSV…", icon: .download) { importExportLater() }
+                        WebButton("Encrypted backup…", icon: .download) { model.dialog = .transfer(.encryptedBackup) }
+                        WebButton("Readable CSV…", icon: .download) { model.dialog = .transfer(.readableCsv) }
                     }
                 }
             }
@@ -982,10 +982,6 @@ struct VaultSettingsView: View {
             }
         }
     }
-
-    private func importExportLater() {
-        model.toast("Import and export are on the web for now: open the Vault at folevi.com.")
-    }
 }
 
 // MARK: Activity (an account's Vault)
@@ -995,12 +991,16 @@ struct VaultActivityView: View {
     let vaultId: String
     @State private var event = ""
     @State private var failedOnly = false
+    /// The one person whose activity shows (the owner and custodians of a team Vault).
+    @State private var person: VaultPerson?
+    @State private var verdict: VaultLogCheckResult?
+    @State private var busy = false
     @Environment(\.colorScheme) private var scheme
 
     private static let filters: [(String, String)] = [("", "Everything"), ("vault.", "Unlocking and locking"), ("item.", "Items"), ("file.", "Files"), ("note.", "Notes"), ("person.", "People"), ("link.", "Links"), ("share.", "Sharing")]
 
     var body: some View {
-        let log = model.store("activity:\(event):\(failedOnly)") { .vaultActivity(vaultId: vaultId, event: event.isEmpty ? nil : event, failedOnly: failedOnly ? true : nil) }
+        let log = model.store("activity:\(event):\(failedOnly):\(person?.profileId ?? "")") { .vaultActivity(vaultId: vaultId, event: event.isEmpty ? nil : event, failedOnly: failedOnly ? true : nil, personId: person?.profileId) }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 VaultSelect(style: "vault.pw.kind", label: Self.filters.first { $0.0 == event }?.1 ?? "Everything", options: Self.filters, selected: event) { event = $0 }
@@ -1008,7 +1008,21 @@ struct VaultActivityView: View {
                     Text("Failures only").webText(.role(.footnote, weight: 500))
                     FoleviSwitch("Failures only", on: failedOnly) { failedOnly = $0 }
                 }
+                if log.value?.everything == true, model.value?.personal == false { people }
                 Spacer(minLength: 0)
+            }
+            if log.value?.everything == true {
+                HStack(spacing: 8) {
+                    WebButton("Check the log", icon: .circleCheck) { check() }
+                    WebButton("CSV", icon: .download) { export(.csv) }.accessibilityLabel("Export the log as CSV")
+                    WebButton("Signed JSON", icon: .download) { export(.json) }.accessibilityLabel("Export the log as signed JSON")
+                }
+                .disabled(busy)
+            }
+            if let verdict {
+                Text(verdict.message).webText(VS.style("vault.health.body", scheme).text)
+                    .foregroundStyle(verdict.ok ? Color.green : VS.color("danger", scheme))
+                    .textSelection(.enabled)
             }
             if log.value?.everything == false {
                 Text("You see your own activity. The owner and custodians see everyone's.").webText(VS.style("vault.health.body", scheme).text).foregroundStyle(VS.style("vault.health.body", scheme).color.color)
@@ -1029,6 +1043,34 @@ struct VaultActivityView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Everyone in the Vault, or one of them.
+    private var people: some View {
+        let all = model.store("people") { .vaultPeople(vaultId: vaultId) }.value?.people ?? []
+        return VaultSelect(style: "vault.pw.kind", label: person?.name ?? "Everyone", options: [("", "Everyone")] + all.map { p in (p.profileId, p.email.map { e in "\(p.name) (\(e))" } ?? p.name) }, selected: person?.profileId ?? "") { id in
+            person = all.first { $0.profileId == id }
+        }
+        .accessibilityLabel("Person")
+    }
+
+    private func check() {
+        work { verdict = try await model.client.command(.vaultLogCheck(vaultId: vaultId)) }
+    }
+
+    private func export(_ format: VaultLogExportArgs.Format) {
+        work {
+            let f = try await model.client.command(.vaultLogExport(vaultId: vaultId, format: format))
+            if try await VaultTransferFiles.save(f) { model.toast("Exported \(f.count) entries") }
+        }
+    }
+
+    private func work(_ f: @escaping @MainActor () async throws -> Void) {
+        busy = true
+        model.run {
+            defer { busy = false }
+            try await f()
         }
     }
 }

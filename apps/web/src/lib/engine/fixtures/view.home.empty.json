@@ -21,24 +21,28 @@
         "id": "notes",
         "title": "All notes",
         "count": null,
+        "later": 0,
         "route": "/notes"
       },
       {
         "id": "drafts",
         "title": "Drafts",
         "count": null,
+        "later": 0,
         "route": "/drafts"
       },
       {
         "id": "shared",
         "title": "Shared with Me",
         "count": null,
+        "later": 0,
         "route": "/shared"
       },
       {
         "id": "changes",
         "title": "Changes",
         "count": null,
+        "later": 0,
         "route": "/changes"
       }
     ],

@@ -1,0 +1,15 @@
+{
+  "kind": "command",
+  "name": "ai.attach",
+  "description": "A file Foli AI can't read, checked before it's read.",
+  "args": {
+    "name": "kyoto.mov",
+    "mimeType": "video/quicktime",
+    "size": 90000000
+  },
+  "result": {
+    "fileId": null,
+    "kind": null,
+    "problem": "“kyoto.mov” isn't supported yet. Foli AI reads PDFs, images, Word documents, text, Markdown, CSV, HTML and JSON."
+  }
+}

@@ -7,9 +7,9 @@ public enum EngineContract {
     /// The envelope's major version (`v` on every message to the engine).
     public static let protocolVersion = 1
     /// Bumps with every added view, command, editor command, event or field.
-    public static let revision = 39
+    public static let revision = 41
     /// FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current.
-    public static let schemaHash = "2d65a19b"
+    public static let schemaHash = "4e0cb0d8"
     /// The `WKScriptMessageHandler` name the engine posts to.
     public static let messageHandler = "foleviEngine"
     /// The global the host calls (`__foleviEngine.handle(json)`).
@@ -88,6 +88,8 @@ public enum ViewName: String, Codable, Hashable, Sendable, CaseIterable {
     case vaultPeople = "vault.people"
     case vaultShares = "vault.shares"
     case e2eeState = "e2ee.state"
+    case e2eeSettings = "e2ee.settings"
+    case e2eeMembers = "e2ee.members"
     case noteStyle = "note.style"
     case tagsIndex = "tags.index"
     case homeStats = "home.stats"
@@ -178,6 +180,31 @@ public enum CommandName: String, Codable, Hashable, Sendable, CaseIterable {
     case aiAgentDiscard = "ai.agentDiscard"
     case aiAgentUndo = "ai.agentUndo"
     case settingsSetAvatar = "settings.setAvatar"
+    case workspaceSetLogo = "workspace.setLogo"
+    case changesUndo = "changes.undo"
+    case changesPutBack = "changes.putBack"
+    case securityChangePassword = "security.changePassword"
+    case securityTwoFactorStart = "security.twoFactorStart"
+    case securityTwoFactorConfirm = "security.twoFactorConfirm"
+    case securityTwoFactorOff = "security.twoFactorOff"
+    case securityBackupCodes = "security.backupCodes"
+    case securityTotpKey = "security.totpKey"
+    case securityRenamePasskey = "security.renamePasskey"
+    case securityRemovePasskey = "security.removePasskey"
+    case securityUnlinkMethod = "security.unlinkMethod"
+    case aiExportAll = "ai.exportAll"
+    case vaultNoteMoveOut = "vault.note.moveOut"
+    case vaultImport = "vault.import"
+    case vaultExport = "vault.export"
+    case vaultLogExport = "vault.log.export"
+    case vaultLogCheck = "vault.log.check"
+    case vaultSharedList = "vault.shared.list"
+    case vaultSharedOpen = "vault.shared.open"
+    case vaultSharedSave = "vault.shared.save"
+    case aiWrite = "ai.write"
+    case aiTranslate = "ai.translate"
+    case aiAttach = "ai.attach"
+    case noteThemeImage = "note.theme.image"
     case calendarFeedCreate = "calendar.feedCreate"
     case calendarFeedRevoke = "calendar.feedRevoke"
     case calendarFeedWorkspaces = "calendar.feedWorkspaces"
@@ -242,6 +269,16 @@ public enum CommandName: String, Codable, Hashable, Sendable, CaseIterable {
     case e2eeUnlock = "e2ee.unlock"
     case e2eeApprovalStart = "e2ee.approval.start"
     case e2eeApprovalCancel = "e2ee.approval.cancel"
+    case e2eeKeysCreate = "e2ee.keys.create"
+    case e2eeLevelSet = "e2ee.level.set"
+    case e2eeSwitchesSet = "e2ee.switches.set"
+    case e2eeRecoveryKeyCreate = "e2ee.recoveryKey.create"
+    case e2eeRecoveryKeyConfirm = "e2ee.recoveryKey.confirm"
+    case e2eePassphraseSet = "e2ee.passphrase.set"
+    case e2eeMethodRemove = "e2ee.method.remove"
+    case e2eeDeviceRemove = "e2ee.device.remove"
+    case e2eeProgressRetry = "e2ee.progress.retry"
+    case e2eeMemberCode = "e2ee.member.code"
     case noteStyleSet = "note.style.set"
     case noteThemeSet = "note.theme.set"
     case commentCreate = "comment.create"
@@ -294,6 +331,13 @@ public enum EditorCommandName: String, Codable, Hashable, Sendable, CaseIterable
     case threadOpen = "thread.open"
     case find
     case findClear = "find.clear"
+    case selectionGet = "selection.get"
+    case markdownInsert = "markdown.insert"
+    case noteTool = "note.tool"
+    case translationApply = "translation.apply"
+    case aiPending = "ai.pending"
+    case titleSet = "title.set"
+    case studyItems = "study.items"
 }
 
 /// Events from the engine.
@@ -742,6 +786,20 @@ public enum Views {
         public var args: Args
         public init(_ args: Args = .init()) { self.args = args }
     }
+    public struct E2eeSettings: EngineViewSpec {
+        public static let name = "e2ee.settings"
+        public typealias Args = FoleviEngine.E2eeSettingsArgs
+        public typealias Value = FoleviEngine.E2eeSettingsValue
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct E2eeMembers: EngineViewSpec {
+        public static let name = "e2ee.members"
+        public typealias Args = FoleviEngine.E2eeMembersArgs
+        public typealias Value = FoleviEngine.E2eeMembersValue
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
     public struct NoteStyle: EngineViewSpec {
         public static let name = "note.style"
         public typealias Args = FoleviEngine.NoteIdArgs
@@ -1007,6 +1065,14 @@ public extension EngineViewSpec where Self == Views.VaultShares {
 
 public extension EngineViewSpec where Self == Views.E2eeState {
     static var e2eeState: Self { Self() }
+}
+
+public extension EngineViewSpec where Self == Views.E2eeSettings {
+    static func e2eeSettings(space: SpaceRef? = nil) -> Self { Self(FoleviEngine.E2eeSettingsArgs(space: space)) }
+}
+
+public extension EngineViewSpec where Self == Views.E2eeMembers {
+    static func e2eeMembers(space: SpaceRef? = nil) -> Self { Self(FoleviEngine.E2eeMembersArgs(space: space)) }
 }
 
 public extension EngineViewSpec where Self == Views.NoteStyle {
@@ -1605,6 +1671,181 @@ public enum Commands {
         public var args: Args
         public init(_ args: Args) { self.args = args }
     }
+    public struct WorkspaceSetLogo: EngineCommandSpec {
+        public static let name = "workspace.setLogo"
+        public typealias Args = FoleviEngine.WorkspaceLogoArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct ChangesUndo: EngineCommandSpec {
+        public static let name = "changes.undo"
+        public typealias Args = FoleviEngine.NoteIdArgs
+        public typealias Result = FoleviEngine.ChangesUndoResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct ChangesPutBack: EngineCommandSpec {
+        public static let name = "changes.putBack"
+        public typealias Args = FoleviEngine.ChangesPutBackArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityChangePassword: EngineCommandSpec {
+        public static let name = "security.changePassword"
+        public typealias Args = FoleviEngine.ChangePasswordArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityTwoFactorStart: EngineCommandSpec {
+        public static let name = "security.twoFactorStart"
+        public typealias Args = FoleviEngine.PasswordConfirmArgs
+        public typealias Result = FoleviEngine.TwoFactorEnrollment
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityTwoFactorConfirm: EngineCommandSpec {
+        public static let name = "security.twoFactorConfirm"
+        public typealias Args = FoleviEngine.TwoFactorCodeArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityTwoFactorOff: EngineCommandSpec {
+        public static let name = "security.twoFactorOff"
+        public typealias Args = FoleviEngine.PasswordConfirmArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityBackupCodes: EngineCommandSpec {
+        public static let name = "security.backupCodes"
+        public typealias Args = FoleviEngine.PasswordConfirmArgs
+        public typealias Result = FoleviEngine.BackupCodesResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityTotpKey: EngineCommandSpec {
+        public static let name = "security.totpKey"
+        public typealias Args = FoleviEngine.PasswordConfirmArgs
+        public typealias Result = FoleviEngine.TotpKeyResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityRenamePasskey: EngineCommandSpec {
+        public static let name = "security.renamePasskey"
+        public typealias Args = FoleviEngine.PasskeyRenameArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityRemovePasskey: EngineCommandSpec {
+        public static let name = "security.removePasskey"
+        public typealias Args = FoleviEngine.PasskeyIdArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct SecurityUnlinkMethod: EngineCommandSpec {
+        public static let name = "security.unlinkMethod"
+        public typealias Args = FoleviEngine.UnlinkMethodArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct AiExportAll: EngineCommandSpec {
+        public static let name = "ai.exportAll"
+        public typealias Args = FoleviEngine.EmptyArgs
+        public typealias Result = FoleviEngine.ChatExportAllResult
+        public var args: Args
+        public init(_ args: Args = .init()) { self.args = args }
+    }
+    public struct VaultNoteMoveOut: EngineCommandSpec {
+        public static let name = "vault.note.moveOut"
+        public typealias Args = FoleviEngine.VaultMoveOutArgs
+        public typealias Result = FoleviEngine.VaultMoveOutResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct VaultImport: EngineCommandSpec {
+        public static let name = "vault.import"
+        public typealias Args = FoleviEngine.VaultImportArgs
+        public typealias Result = FoleviEngine.VaultImportResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct VaultExport: EngineCommandSpec {
+        public static let name = "vault.export"
+        public typealias Args = FoleviEngine.VaultExportArgs
+        public typealias Result = FoleviEngine.VaultExportedFile
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct VaultLogExport: EngineCommandSpec {
+        public static let name = "vault.log.export"
+        public typealias Args = FoleviEngine.VaultLogExportArgs
+        public typealias Result = FoleviEngine.VaultExportedFile
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct VaultLogCheck: EngineCommandSpec {
+        public static let name = "vault.log.check"
+        public typealias Args = FoleviEngine.VaultIdArgs
+        public typealias Result = FoleviEngine.VaultLogCheckResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct VaultSharedList: EngineCommandSpec {
+        public static let name = "vault.shared.list"
+        public typealias Args = FoleviEngine.EmptyArgs
+        public typealias Result = FoleviEngine.VaultSharedListResult
+        public var args: Args
+        public init(_ args: Args = .init()) { self.args = args }
+    }
+    public struct VaultSharedOpen: EngineCommandSpec {
+        public static let name = "vault.shared.open"
+        public typealias Args = FoleviEngine.VaultShareIdArgs
+        public typealias Result = FoleviEngine.VaultSharedItem
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct VaultSharedSave: EngineCommandSpec {
+        public static let name = "vault.shared.save"
+        public typealias Args = FoleviEngine.VaultSharedSaveArgs
+        public typealias Result = FoleviEngine.VaultRevisionResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct AiWrite: EngineCommandSpec {
+        public static let name = "ai.write"
+        public typealias Args = FoleviEngine.AiWriteArgs
+        public typealias Result = FoleviEngine.AiWriteResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct AiTranslate: EngineCommandSpec {
+        public static let name = "ai.translate"
+        public typealias Args = FoleviEngine.AiTranslateArgs
+        public typealias Result = FoleviEngine.AiTranslateResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct AiAttach: EngineCommandSpec {
+        public static let name = "ai.attach"
+        public typealias Args = FoleviEngine.AiAttachArgs
+        public typealias Result = FoleviEngine.AiAttachResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct NoteThemeImage: EngineCommandSpec {
+        public static let name = "note.theme.image"
+        public typealias Args = FoleviEngine.NoteThemeImageArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
     public struct CalendarFeedCreate: EngineCommandSpec {
         public static let name = "calendar.feedCreate"
         public typealias Args = FoleviEngine.CalendarFeedCreateArgs
@@ -2053,6 +2294,76 @@ public enum Commands {
         public var args: Args
         public init(_ args: Args = .init()) { self.args = args }
     }
+    public struct E2eeKeysCreate: EngineCommandSpec {
+        public static let name = "e2ee.keys.create"
+        public typealias Args = FoleviEngine.EmptyArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args = .init()) { self.args = args }
+    }
+    public struct E2eeLevelSet: EngineCommandSpec {
+        public static let name = "e2ee.level.set"
+        public typealias Args = FoleviEngine.E2eeLevelSetArgs
+        public typealias Result = FoleviEngine.E2eeLevelSetResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct E2eeSwitchesSet: EngineCommandSpec {
+        public static let name = "e2ee.switches.set"
+        public typealias Args = FoleviEngine.E2eeSwitchesSetArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct E2eeRecoveryKeyCreate: EngineCommandSpec {
+        public static let name = "e2ee.recoveryKey.create"
+        public typealias Args = FoleviEngine.EmptyArgs
+        public typealias Result = FoleviEngine.E2eeRecoveryKeyResult
+        public var args: Args
+        public init(_ args: Args = .init()) { self.args = args }
+    }
+    public struct E2eeRecoveryKeyConfirm: EngineCommandSpec {
+        public static let name = "e2ee.recoveryKey.confirm"
+        public typealias Args = FoleviEngine.E2eeRecoveryConfirmArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct E2eePassphraseSet: EngineCommandSpec {
+        public static let name = "e2ee.passphrase.set"
+        public typealias Args = FoleviEngine.E2eePassphraseSetArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct E2eeMethodRemove: EngineCommandSpec {
+        public static let name = "e2ee.method.remove"
+        public typealias Args = FoleviEngine.E2eeMethodRemoveArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct E2eeDeviceRemove: EngineCommandSpec {
+        public static let name = "e2ee.device.remove"
+        public typealias Args = FoleviEngine.E2eeDeviceRemoveArgs
+        public typealias Result = FoleviEngine.E2eeRecoveryKeyResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct E2eeProgressRetry: EngineCommandSpec {
+        public static let name = "e2ee.progress.retry"
+        public typealias Args = FoleviEngine.EmptyArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args = .init()) { self.args = args }
+    }
+    public struct E2eeMemberCode: EngineCommandSpec {
+        public static let name = "e2ee.member.code"
+        public typealias Args = FoleviEngine.E2eeMemberCodeArgs
+        public typealias Result = FoleviEngine.E2eeMemberCodeResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
     public struct NoteStyleSet: EngineCommandSpec {
         public static let name = "note.style.set"
         public typealias Args = FoleviEngine.NoteStyleSetArgs
@@ -2477,6 +2788,106 @@ public extension EngineCommandSpec where Self == Commands.SettingsSetAvatar {
     static func settingsSetAvatar(data: String? = nil, bodyId: String? = nil, mimeType: String, name: String? = nil) -> Self { Self(FoleviEngine.AvatarArgs(data: data, bodyId: bodyId, mimeType: mimeType, name: name)) }
 }
 
+public extension EngineCommandSpec where Self == Commands.WorkspaceSetLogo {
+    static func workspaceSetLogo(workspaceId: String, data: String? = nil, bodyId: String? = nil, mimeType: String, name: String? = nil) -> Self { Self(FoleviEngine.WorkspaceLogoArgs(workspaceId: workspaceId, data: data, bodyId: bodyId, mimeType: mimeType, name: name)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.ChangesUndo {
+    static func changesUndo(id: String) -> Self { Self(FoleviEngine.NoteIdArgs(id: id)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.ChangesPutBack {
+    static func changesPutBack(versionId: String) -> Self { Self(FoleviEngine.ChangesPutBackArgs(versionId: versionId)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityChangePassword {
+    static func securityChangePassword(current: String, password: String) -> Self { Self(FoleviEngine.ChangePasswordArgs(current: current, password: password)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityTwoFactorStart {
+    static func securityTwoFactorStart(password: String) -> Self { Self(FoleviEngine.PasswordConfirmArgs(password: password)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityTwoFactorConfirm {
+    static func securityTwoFactorConfirm(code: String) -> Self { Self(FoleviEngine.TwoFactorCodeArgs(code: code)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityTwoFactorOff {
+    static func securityTwoFactorOff(password: String) -> Self { Self(FoleviEngine.PasswordConfirmArgs(password: password)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityBackupCodes {
+    static func securityBackupCodes(password: String) -> Self { Self(FoleviEngine.PasswordConfirmArgs(password: password)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityTotpKey {
+    static func securityTotpKey(password: String) -> Self { Self(FoleviEngine.PasswordConfirmArgs(password: password)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityRenamePasskey {
+    static func securityRenamePasskey(id: String, name: String) -> Self { Self(FoleviEngine.PasskeyRenameArgs(id: id, name: name)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityRemovePasskey {
+    static func securityRemovePasskey(id: String) -> Self { Self(FoleviEngine.PasskeyIdArgs(id: id)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.SecurityUnlinkMethod {
+    static func securityUnlinkMethod(method: FoleviEngine.UnlinkMethodArgs.Method) -> Self { Self(FoleviEngine.UnlinkMethodArgs(method: method)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.AiExportAll {
+    static var aiExportAll: Self { Self() }
+}
+
+public extension EngineCommandSpec where Self == Commands.VaultNoteMoveOut {
+    static func vaultNoteMoveOut(vaultId: String, itemId: String, doc: String? = nil) -> Self { Self(FoleviEngine.VaultMoveOutArgs(vaultId: vaultId, itemId: itemId, doc: doc)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.VaultImport {
+    static func vaultImport(vaultId: String, file: String, passphrase: String? = nil) -> Self { Self(FoleviEngine.VaultImportArgs(vaultId: vaultId, file: file, passphrase: passphrase)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.VaultExport {
+    static func vaultExport(vaultId: String, passphrase: String? = nil) -> Self { Self(FoleviEngine.VaultExportArgs(vaultId: vaultId, passphrase: passphrase)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.VaultLogExport {
+    static func vaultLogExport(vaultId: String, format: FoleviEngine.VaultLogExportArgs.Format) -> Self { Self(FoleviEngine.VaultLogExportArgs(vaultId: vaultId, format: format)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.VaultLogCheck {
+    static func vaultLogCheck(vaultId: String) -> Self { Self(FoleviEngine.VaultIdArgs(vaultId: vaultId)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.VaultSharedList {
+    static var vaultSharedList: Self { Self() }
+}
+
+public extension EngineCommandSpec where Self == Commands.VaultSharedOpen {
+    static func vaultSharedOpen(shareId: String) -> Self { Self(FoleviEngine.VaultShareIdArgs(shareId: shareId)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.VaultSharedSave {
+    static func vaultSharedSave(shareId: String, revision: Int, doc: String) -> Self { Self(FoleviEngine.VaultSharedSaveArgs(shareId: shareId, revision: revision, doc: doc)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.AiWrite {
+    static func aiWrite(noteId: String, task: String, text: String? = nil, instruction: String? = nil, language: String? = nil, streamId: String? = nil) -> Self { Self(FoleviEngine.AiWriteArgs(noteId: noteId, task: task, text: text, instruction: instruction, language: language, streamId: streamId)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.AiTranslate {
+    static func aiTranslate(noteId: String, language: String, output: FoleviEngine.AiTranslateArgs.Output) -> Self { Self(FoleviEngine.AiTranslateArgs(noteId: noteId, language: language, output: output)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.AiAttach {
+    static func aiAttach(name: String, mimeType: String, size: Int, attached: [AiAttachedFile]? = nil, data: String? = nil, space: SpaceRef? = nil) -> Self { Self(FoleviEngine.AiAttachArgs(name: name, mimeType: mimeType, size: size, attached: attached, data: data, space: space)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.NoteThemeImage {
+    static func noteThemeImage(id: String, data: String, mimeType: String, name: String? = nil) -> Self { Self(FoleviEngine.NoteThemeImageArgs(id: id, data: data, mimeType: mimeType, name: name)) }
+}
+
 public extension EngineCommandSpec where Self == Commands.CalendarFeedCreate {
     static func calendarFeedCreate(includeWorkspaces: Bool? = nil) -> Self { Self(FoleviEngine.CalendarFeedCreateArgs(includeWorkspaces: includeWorkspaces)) }
 }
@@ -2670,7 +3081,7 @@ public extension EngineCommandSpec where Self == Commands.VaultNoteOpen {
 }
 
 public extension EngineCommandSpec where Self == Commands.VaultNoteSave {
-    static func vaultNoteSave(vaultId: String, itemId: String, revision: Int, text: String) -> Self { Self(FoleviEngine.VaultNoteSaveArgs(vaultId: vaultId, itemId: itemId, revision: revision, text: text)) }
+    static func vaultNoteSave(vaultId: String, itemId: String, revision: Int, text: String? = nil, doc: String? = nil) -> Self { Self(FoleviEngine.VaultNoteSaveArgs(vaultId: vaultId, itemId: itemId, revision: revision, text: text, doc: doc)) }
 }
 
 public extension EngineCommandSpec where Self == Commands.VaultFileUpload {
@@ -2731,6 +3142,46 @@ public extension EngineCommandSpec where Self == Commands.E2eeApprovalStart {
 
 public extension EngineCommandSpec where Self == Commands.E2eeApprovalCancel {
     static var e2eeApprovalCancel: Self { Self() }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeKeysCreate {
+    static var e2eeKeysCreate: Self { Self() }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeLevelSet {
+    static func e2eeLevelSet(space: SpaceRef? = nil, level: E2eeLevel, method: E2eeRecheckMethod? = nil, secret: String? = nil) -> Self { Self(FoleviEngine.E2eeLevelSetArgs(space: space, level: level, method: method, secret: secret)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeSwitchesSet {
+    static func e2eeSwitchesSet(space: SpaceRef? = nil, switches: E2eeSwitches) -> Self { Self(FoleviEngine.E2eeSwitchesSetArgs(space: space, switches: switches)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeRecoveryKeyCreate {
+    static var e2eeRecoveryKeyCreate: Self { Self() }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeRecoveryKeyConfirm {
+    static func e2eeRecoveryKeyConfirm(group3: String, group7: String) -> Self { Self(FoleviEngine.E2eeRecoveryConfirmArgs(group3: group3, group7: group7)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eePassphraseSet {
+    static func e2eePassphraseSet(passphrase: String) -> Self { Self(FoleviEngine.E2eePassphraseSetArgs(passphrase: passphrase)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeMethodRemove {
+    static func e2eeMethodRemove(id: String) -> Self { Self(FoleviEngine.E2eeMethodRemoveArgs(id: id)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeDeviceRemove {
+    static func e2eeDeviceRemove(id: String, changeKey: Bool, passphrase: String? = nil) -> Self { Self(FoleviEngine.E2eeDeviceRemoveArgs(id: id, changeKey: changeKey, passphrase: passphrase)) }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeProgressRetry {
+    static var e2eeProgressRetry: Self { Self() }
+}
+
+public extension EngineCommandSpec where Self == Commands.E2eeMemberCode {
+    static func e2eeMemberCode(profileId: String) -> Self { Self(FoleviEngine.E2eeMemberCodeArgs(profileId: profileId)) }
 }
 
 public extension EngineCommandSpec where Self == Commands.NoteStyleSet {
@@ -3001,6 +3452,55 @@ public enum EditorCommands {
         public var args: Args
         public init(_ args: Args = .init()) { self.args = args }
     }
+    public struct SelectionGet: EngineEditorSpec {
+        public static let name = "selection.get"
+        public typealias Args = FoleviEngine.EmptyArgs
+        public typealias Result = FoleviEngine.EditorSelection
+        public var args: Args
+        public init(_ args: Args = .init()) { self.args = args }
+    }
+    public struct MarkdownInsert: EngineEditorSpec {
+        public static let name = "markdown.insert"
+        public typealias Args = FoleviEngine.MarkdownInsertArgs
+        public typealias Result = FoleviEngine.MarkdownInsertResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct NoteTool: EngineEditorSpec {
+        public static let name = "note.tool"
+        public typealias Args = FoleviEngine.NoteToolArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct TranslationApply: EngineEditorSpec {
+        public static let name = "translation.apply"
+        public typealias Args = FoleviEngine.TranslationApplyArgs
+        public typealias Result = FoleviEngine.TranslationApplyResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct AiPending: EngineEditorSpec {
+        public static let name = "ai.pending"
+        public typealias Args = FoleviEngine.EmptyArgs
+        public typealias Result = FoleviEngine.AiPendingResult
+        public var args: Args
+        public init(_ args: Args = .init()) { self.args = args }
+    }
+    public struct TitleSet: EngineEditorSpec {
+        public static let name = "title.set"
+        public typealias Args = FoleviEngine.TitleSetArgs
+        public typealias Result = FoleviEngine.OkResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
+    public struct StudyItems: EngineEditorSpec {
+        public static let name = "study.items"
+        public typealias Args = FoleviEngine.StudyItemsArgs
+        public typealias Result = FoleviEngine.StudyItemsResult
+        public var args: Args
+        public init(_ args: Args) { self.args = args }
+    }
 }
 
 public extension EngineEditorSpec where Self == EditorCommands.NotePrepare {
@@ -3008,7 +3508,7 @@ public extension EngineEditorSpec where Self == EditorCommands.NotePrepare {
 }
 
 public extension EngineEditorSpec where Self == EditorCommands.NoteShow {
-    static func noteShow(id: String, focus: Bool? = nil, panes: [String]? = nil, sizes: [Double]? = nil, tabs: [PaneTab]? = nil) -> Self { Self(FoleviEngine.NoteShowArgs(id: id, focus: focus, panes: panes, sizes: sizes, tabs: tabs)) }
+    static func noteShow(id: String, focus: Bool? = nil, panes: [String]? = nil, sizes: [Double]? = nil, tabs: [PaneTab]? = nil, blockId: String? = nil, threadId: String? = nil) -> Self { Self(FoleviEngine.NoteShowArgs(id: id, focus: focus, panes: panes, sizes: sizes, tabs: tabs, blockId: blockId, threadId: threadId)) }
 }
 
 public extension EngineEditorSpec where Self == EditorCommands.NoteClose {
@@ -3123,17 +3623,45 @@ public extension EngineEditorSpec where Self == EditorCommands.FindClear {
     static var findClear: Self { Self() }
 }
 
+public extension EngineEditorSpec where Self == EditorCommands.SelectionGet {
+    static var selectionGet: Self { Self() }
+}
+
+public extension EngineEditorSpec where Self == EditorCommands.MarkdownInsert {
+    static func markdownInsert(markdown: String, at: FoleviEngine.MarkdownInsertArgs.At, from: Int? = nil, to: Int? = nil, original: String? = nil, mindmap: String? = nil, todos: Bool? = nil, people: [AiPerson]? = nil) -> Self { Self(FoleviEngine.MarkdownInsertArgs(markdown: markdown, at: at, from: from, to: to, original: original, mindmap: mindmap, todos: todos, people: people)) }
+}
+
+public extension EngineEditorSpec where Self == EditorCommands.NoteTool {
+    static func noteTool(tool: FoleviEngine.NoteToolArgs.Tool) -> Self { Self(FoleviEngine.NoteToolArgs(tool: tool)) }
+}
+
+public extension EngineEditorSpec where Self == EditorCommands.TranslationApply {
+    static func translationApply(translations: String) -> Self { Self(FoleviEngine.TranslationApplyArgs(translations: translations)) }
+}
+
+public extension EngineEditorSpec where Self == EditorCommands.AiPending {
+    static var aiPending: Self { Self() }
+}
+
+public extension EngineEditorSpec where Self == EditorCommands.TitleSet {
+    static func titleSet(title: String) -> Self { Self(FoleviEngine.TitleSetArgs(title: title)) }
+}
+
+public extension EngineEditorSpec where Self == EditorCommands.StudyItems {
+    static func studyItems(all: Bool? = nil) -> Self { Self(FoleviEngine.StudyItemsArgs(all: all)) }
+}
+
 /// Every name with its Swift types, for tools that work by name (the contract tests, the debug console).
 public enum EngineCatalog {
     public typealias Model = any (Codable & Sendable).Type
-    public static let viewArgs: [String: Model] = ["session": FoleviEngine.EmptyArgs.self, "places.list": FoleviEngine.EmptyArgs.self, "home": FoleviEngine.SpaceArgs.self, "folders.tree": FoleviEngine.SpaceArgs.self, "sync.status": FoleviEngine.EmptyArgs.self, "note.meta": FoleviEngine.NoteIdArgs.self, "trash.summary": FoleviEngine.SpaceArgs.self, "templates.builtIn": FoleviEngine.EmptyArgs.self, "folders.cards": FoleviEngine.FolderCardsArgs.self, "tags.index": FoleviEngine.TagsIndexArgs.self, "shared.list": FoleviEngine.EmptyArgs.self, "changes": FoleviEngine.EmptyArgs.self, "notifications.list": FoleviEngine.EmptyArgs.self, "search": FoleviEngine.SearchArgs.self, "tasks.list": FoleviEngine.TasksListArgs.self, "tasks.counts": FoleviEngine.SpaceArgs.self, "tasks.range": FoleviEngine.TasksRangeArgs.self, "calendars.events": FoleviEngine.CalendarEventsArgs.self, "calendars.list": FoleviEngine.EmptyArgs.self, "members": FoleviEngine.SpaceArgs.self, "task.parse": FoleviEngine.TaskParseArgs.self, "account.details": FoleviEngine.EmptyArgs.self, "settings.account": FoleviEngine.EmptyArgs.self, "settings.general": FoleviEngine.EmptyArgs.self, "settings.appearance": FoleviEngine.EmptyArgs.self, "settings.notifications": FoleviEngine.EmptyArgs.self, "settings.ai": FoleviEngine.EmptyArgs.self, "settings.security": FoleviEngine.EmptyArgs.self, "sharing.get": FoleviEngine.NoteIdArgs.self, "invite.preview": FoleviEngine.InviteTokenArgs.self, "ai.conversations": FoleviEngine.ChatConversationsArgs.self, "ai.conversation": FoleviEngine.ChatConversationArgs.self, "ai.stream": FoleviEngine.ChatStreamArgs.self, "ai.capabilities": FoleviEngine.EmptyArgs.self, "places.move.preview": FoleviEngine.PlaceMovePreviewArgs.self, "notes.meta": FoleviEngine.NotesMetaArgs.self, "ai.research": FoleviEngine.ResearchArgs.self, "calendar.feed": FoleviEngine.EmptyArgs.self, "tasks.unscheduled": FoleviEngine.SpaceArgs.self, "files.urls": FoleviEngine.FileUrlsArgs.self, "recent": FoleviEngine.RecentArgs.self, "device.storage": FoleviEngine.EmptyArgs.self, "support.topics": FoleviEngine.EmptyArgs.self, "changes.diff": FoleviEngine.ChangeDiffArgs.self, "folderSharing.get": FoleviEngine.NoteIdArgs.self, "shared.folders": FoleviEngine.EmptyArgs.self, "sharedFolder.open": FoleviEngine.NoteIdArgs.self, "notes.moveCheck": FoleviEngine.NotesMoveCheckArgs.self, "graph": FoleviEngine.GraphArgs.self, "reviews": FoleviEngine.ReviewsArgs.self, "recent.viewed": FoleviEngine.RecentViewedArgs.self, "graph.views": FoleviEngine.SpaceArgs.self, "settings.query": FoleviEngine.SettingsQueryArgs.self, "vault.summary": FoleviEngine.SpaceArgs.self, "vault.items": FoleviEngine.VaultItemsArgs.self, "vault.folders": FoleviEngine.VaultIdArgs.self, "vault.health": FoleviEngine.VaultIdArgs.self, "vault.activity": FoleviEngine.VaultActivityArgs.self, "vault.people": FoleviEngine.VaultIdArgs.self, "vault.shares": FoleviEngine.VaultItemIdArgs.self, "e2ee.state": FoleviEngine.EmptyArgs.self, "note.style": FoleviEngine.NoteIdArgs.self, "home.stats": FoleviEngine.HomeStatsArgs.self, "home.prefs": FoleviEngine.EmptyArgs.self]
-    public static let viewValues: [String: Model] = ["session": FoleviEngine.SessionValue.self, "places.list": FoleviEngine.PlacesValue.self, "home": FoleviEngine.HomeValue.self, "folders.tree": FoleviEngine.FoldersTreeValue.self, "sync.status": FoleviEngine.SyncStatusValue.self, "note.meta": FoleviEngine.NoteMeta.self, "trash.summary": FoleviEngine.TrashSummaryValue.self, "templates.builtIn": FoleviEngine.BuiltInTemplatesValue.self, "folders.cards": FoleviEngine.FolderCardsValue.self, "tags.index": FoleviEngine.TagsIndexValue.self, "shared.list": FoleviEngine.SharedValue.self, "changes": FoleviEngine.ChangesValue.self, "notifications.list": FoleviEngine.NotificationsValue.self, "search": FoleviEngine.SearchValue.self, "tasks.list": FoleviEngine.TasksValue.self, "tasks.counts": FoleviEngine.TaskCounts.self, "tasks.range": FoleviEngine.TasksRangeValue.self, "calendars.events": FoleviEngine.CalendarEventsValue.self, "calendars.list": FoleviEngine.CalendarsValue.self, "members": FoleviEngine.MembersValue.self, "task.parse": FoleviEngine.TaskParseValue.self, "account.details": FoleviEngine.AccountDetails.self, "settings.account": FoleviEngine.AccountSettings.self, "settings.general": FoleviEngine.GeneralSettings.self, "settings.appearance": FoleviEngine.AppearanceSettings.self, "settings.notifications": FoleviEngine.NotificationSettings.self, "settings.ai": FoleviEngine.AiSettings.self, "settings.security": FoleviEngine.SecuritySettings.self, "sharing.get": FoleviEngine.SharingValue.self, "invite.preview": FoleviEngine.InvitePreview.self, "ai.conversations": FoleviEngine.ChatConversationsValue.self, "ai.conversation": FoleviEngine.ChatConversationValue.self, "ai.stream": FoleviEngine.ChatStreamValue.self, "ai.capabilities": FoleviEngine.ChatCapabilities.self, "places.move.preview": FoleviEngine.PlaceMovePreview.self, "notes.meta": FoleviEngine.NotesMetaValue.self, "ai.research": FoleviEngine.ResearchValue.self, "calendar.feed": FoleviEngine.CalendarFeedValue.self, "tasks.unscheduled": FoleviEngine.TasksRangeValue.self, "files.urls": FoleviEngine.FileUrlsValue.self, "recent": FoleviEngine.RecentValue.self, "device.storage": FoleviEngine.DeviceStorageValue.self, "support.topics": FoleviEngine.SupportTopicsValue.self, "changes.diff": FoleviEngine.ChangeDiffValue.self, "folderSharing.get": FoleviEngine.FolderSharingValue.self, "shared.folders": FoleviEngine.SharedFoldersValue.self, "sharedFolder.open": FoleviEngine.SharedFolderValue.self, "notes.moveCheck": FoleviEngine.NotesMoveCheckValue.self, "graph": FoleviEngine.GraphValue.self, "reviews": FoleviEngine.ReviewsValue.self, "recent.viewed": FoleviEngine.RecentViewedValue.self, "graph.views": FoleviEngine.GraphViewsValue.self, "settings.query": FoleviEngine.SettingsQueryValue.self, "vault.summary": FoleviEngine.VaultSummaryValue.self, "vault.items": FoleviEngine.VaultItemsValue.self, "vault.folders": FoleviEngine.VaultFoldersValue.self, "vault.health": FoleviEngine.VaultHealthValue.self, "vault.activity": FoleviEngine.VaultActivityValue.self, "vault.people": FoleviEngine.VaultPeopleValue.self, "vault.shares": FoleviEngine.VaultSharesValue.self, "e2ee.state": FoleviEngine.E2eeStateValue.self, "note.style": FoleviEngine.NoteStyleValue.self, "home.stats": FoleviEngine.HomeStatsValue.self, "home.prefs": FoleviEngine.HomePrefsValue.self]
+    public static let viewArgs: [String: Model] = ["session": FoleviEngine.EmptyArgs.self, "places.list": FoleviEngine.EmptyArgs.self, "home": FoleviEngine.SpaceArgs.self, "folders.tree": FoleviEngine.SpaceArgs.self, "sync.status": FoleviEngine.EmptyArgs.self, "note.meta": FoleviEngine.NoteIdArgs.self, "trash.summary": FoleviEngine.SpaceArgs.self, "templates.builtIn": FoleviEngine.EmptyArgs.self, "folders.cards": FoleviEngine.FolderCardsArgs.self, "tags.index": FoleviEngine.TagsIndexArgs.self, "shared.list": FoleviEngine.EmptyArgs.self, "changes": FoleviEngine.EmptyArgs.self, "notifications.list": FoleviEngine.EmptyArgs.self, "search": FoleviEngine.SearchArgs.self, "tasks.list": FoleviEngine.TasksListArgs.self, "tasks.counts": FoleviEngine.SpaceArgs.self, "tasks.range": FoleviEngine.TasksRangeArgs.self, "calendars.events": FoleviEngine.CalendarEventsArgs.self, "calendars.list": FoleviEngine.EmptyArgs.self, "members": FoleviEngine.SpaceArgs.self, "task.parse": FoleviEngine.TaskParseArgs.self, "account.details": FoleviEngine.EmptyArgs.self, "settings.account": FoleviEngine.EmptyArgs.self, "settings.general": FoleviEngine.EmptyArgs.self, "settings.appearance": FoleviEngine.EmptyArgs.self, "settings.notifications": FoleviEngine.EmptyArgs.self, "settings.ai": FoleviEngine.EmptyArgs.self, "settings.security": FoleviEngine.EmptyArgs.self, "sharing.get": FoleviEngine.NoteIdArgs.self, "invite.preview": FoleviEngine.InviteTokenArgs.self, "ai.conversations": FoleviEngine.ChatConversationsArgs.self, "ai.conversation": FoleviEngine.ChatConversationArgs.self, "ai.stream": FoleviEngine.ChatStreamArgs.self, "ai.capabilities": FoleviEngine.EmptyArgs.self, "places.move.preview": FoleviEngine.PlaceMovePreviewArgs.self, "notes.meta": FoleviEngine.NotesMetaArgs.self, "ai.research": FoleviEngine.ResearchArgs.self, "calendar.feed": FoleviEngine.EmptyArgs.self, "tasks.unscheduled": FoleviEngine.SpaceArgs.self, "files.urls": FoleviEngine.FileUrlsArgs.self, "recent": FoleviEngine.RecentArgs.self, "device.storage": FoleviEngine.EmptyArgs.self, "support.topics": FoleviEngine.EmptyArgs.self, "changes.diff": FoleviEngine.ChangeDiffArgs.self, "folderSharing.get": FoleviEngine.NoteIdArgs.self, "shared.folders": FoleviEngine.EmptyArgs.self, "sharedFolder.open": FoleviEngine.NoteIdArgs.self, "notes.moveCheck": FoleviEngine.NotesMoveCheckArgs.self, "graph": FoleviEngine.GraphArgs.self, "reviews": FoleviEngine.ReviewsArgs.self, "recent.viewed": FoleviEngine.RecentViewedArgs.self, "graph.views": FoleviEngine.SpaceArgs.self, "settings.query": FoleviEngine.SettingsQueryArgs.self, "vault.summary": FoleviEngine.SpaceArgs.self, "vault.items": FoleviEngine.VaultItemsArgs.self, "vault.folders": FoleviEngine.VaultIdArgs.self, "vault.health": FoleviEngine.VaultIdArgs.self, "vault.activity": FoleviEngine.VaultActivityArgs.self, "vault.people": FoleviEngine.VaultIdArgs.self, "vault.shares": FoleviEngine.VaultItemIdArgs.self, "e2ee.state": FoleviEngine.EmptyArgs.self, "e2ee.settings": FoleviEngine.E2eeSettingsArgs.self, "e2ee.members": FoleviEngine.E2eeMembersArgs.self, "note.style": FoleviEngine.NoteIdArgs.self, "home.stats": FoleviEngine.HomeStatsArgs.self, "home.prefs": FoleviEngine.EmptyArgs.self]
+    public static let viewValues: [String: Model] = ["session": FoleviEngine.SessionValue.self, "places.list": FoleviEngine.PlacesValue.self, "home": FoleviEngine.HomeValue.self, "folders.tree": FoleviEngine.FoldersTreeValue.self, "sync.status": FoleviEngine.SyncStatusValue.self, "note.meta": FoleviEngine.NoteMeta.self, "trash.summary": FoleviEngine.TrashSummaryValue.self, "templates.builtIn": FoleviEngine.BuiltInTemplatesValue.self, "folders.cards": FoleviEngine.FolderCardsValue.self, "tags.index": FoleviEngine.TagsIndexValue.self, "shared.list": FoleviEngine.SharedValue.self, "changes": FoleviEngine.ChangesValue.self, "notifications.list": FoleviEngine.NotificationsValue.self, "search": FoleviEngine.SearchValue.self, "tasks.list": FoleviEngine.TasksValue.self, "tasks.counts": FoleviEngine.TaskCounts.self, "tasks.range": FoleviEngine.TasksRangeValue.self, "calendars.events": FoleviEngine.CalendarEventsValue.self, "calendars.list": FoleviEngine.CalendarsValue.self, "members": FoleviEngine.MembersValue.self, "task.parse": FoleviEngine.TaskParseValue.self, "account.details": FoleviEngine.AccountDetails.self, "settings.account": FoleviEngine.AccountSettings.self, "settings.general": FoleviEngine.GeneralSettings.self, "settings.appearance": FoleviEngine.AppearanceSettings.self, "settings.notifications": FoleviEngine.NotificationSettings.self, "settings.ai": FoleviEngine.AiSettings.self, "settings.security": FoleviEngine.SecuritySettings.self, "sharing.get": FoleviEngine.SharingValue.self, "invite.preview": FoleviEngine.InvitePreview.self, "ai.conversations": FoleviEngine.ChatConversationsValue.self, "ai.conversation": FoleviEngine.ChatConversationValue.self, "ai.stream": FoleviEngine.ChatStreamValue.self, "ai.capabilities": FoleviEngine.ChatCapabilities.self, "places.move.preview": FoleviEngine.PlaceMovePreview.self, "notes.meta": FoleviEngine.NotesMetaValue.self, "ai.research": FoleviEngine.ResearchValue.self, "calendar.feed": FoleviEngine.CalendarFeedValue.self, "tasks.unscheduled": FoleviEngine.TasksRangeValue.self, "files.urls": FoleviEngine.FileUrlsValue.self, "recent": FoleviEngine.RecentValue.self, "device.storage": FoleviEngine.DeviceStorageValue.self, "support.topics": FoleviEngine.SupportTopicsValue.self, "changes.diff": FoleviEngine.ChangeDiffValue.self, "folderSharing.get": FoleviEngine.FolderSharingValue.self, "shared.folders": FoleviEngine.SharedFoldersValue.self, "sharedFolder.open": FoleviEngine.SharedFolderValue.self, "notes.moveCheck": FoleviEngine.NotesMoveCheckValue.self, "graph": FoleviEngine.GraphValue.self, "reviews": FoleviEngine.ReviewsValue.self, "recent.viewed": FoleviEngine.RecentViewedValue.self, "graph.views": FoleviEngine.GraphViewsValue.self, "settings.query": FoleviEngine.SettingsQueryValue.self, "vault.summary": FoleviEngine.VaultSummaryValue.self, "vault.items": FoleviEngine.VaultItemsValue.self, "vault.folders": FoleviEngine.VaultFoldersValue.self, "vault.health": FoleviEngine.VaultHealthValue.self, "vault.activity": FoleviEngine.VaultActivityValue.self, "vault.people": FoleviEngine.VaultPeopleValue.self, "vault.shares": FoleviEngine.VaultSharesValue.self, "e2ee.state": FoleviEngine.E2eeStateValue.self, "e2ee.settings": FoleviEngine.E2eeSettingsValue.self, "e2ee.members": FoleviEngine.E2eeMembersValue.self, "note.style": FoleviEngine.NoteStyleValue.self, "home.stats": FoleviEngine.HomeStatsValue.self, "home.prefs": FoleviEngine.HomePrefsValue.self]
     public static let listArgs: [String: Model] = ["notes.list": FoleviEngine.NotesListArgs.self]
     public static let listRows: [String: any EngineRow.Type] = ["notes.list": FoleviEngine.NoteRow.self]
-    public static let commandArgs: [String: Model] = ["space.switch": FoleviEngine.SpaceSwitchArgs.self, "note.create": FoleviEngine.NoteCreateArgs.self, "note.star": FoleviEngine.NoteStarArgs.self, "note.move": FoleviEngine.NoteMoveArgs.self, "note.archive": FoleviEngine.NoteArchiveArgs.self, "note.trash": FoleviEngine.NoteIdsArgs.self, "note.restore": FoleviEngine.NoteIdsArgs.self, "note.hideFromRecent": FoleviEngine.NoteIdsArgs.self, "folder.create": FoleviEngine.FolderCreateArgs.self, "catchUp.run": FoleviEngine.SpaceArgs.self, "catchUp.clear": FoleviEngine.SpaceArgs.self, "engine.refresh": FoleviEngine.EmptyArgs.self, "toast.action": FoleviEngine.ToastActionArgs.self, "gate.act": FoleviEngine.GateActArgs.self, "note.deleteForever": FoleviEngine.NoteIdsArgs.self, "note.duplicate": FoleviEngine.NoteIdArgs.self, "note.picture": FoleviEngine.NotePictureArgs.self, "note.copyTo": FoleviEngine.NoteCopyToArgs.self, "note.reorder": FoleviEngine.NoteReorderArgs.self, "note.showInRecent": FoleviEngine.NoteIdsArgs.self, "template.create": FoleviEngine.TemplateCreateArgs.self, "trash.empty": FoleviEngine.SpaceArgs.self, "folder.rename": FoleviEngine.FolderRenameArgs.self, "folder.setColor": FoleviEngine.FolderSetColorArgs.self, "folder.move": FoleviEngine.FolderMoveArgs.self, "folder.setSidebarOrder": FoleviEngine.FolderSidebarOrderArgs.self, "note.moveTo": FoleviEngine.NoteMoveToArgs.self, "folder.moveTo": FoleviEngine.FolderToArgs.self, "folder.copyTo": FoleviEngine.FolderToArgs.self, "folder.delete": FoleviEngine.FolderIdArgs.self, "tag.update": FoleviEngine.TagUpdateArgs.self, "tag.delete": FoleviEngine.TagIdArgs.self, "changes.markSeen": FoleviEngine.NoteIdsArgs.self, "proposal.accept": FoleviEngine.ProposalIdArgs.self, "proposal.reject": FoleviEngine.ProposalIdArgs.self, "notification.markRead": FoleviEngine.NotificationMarkArgs.self, "notification.markAllRead": FoleviEngine.EmptyArgs.self, "notification.remove": FoleviEngine.NotificationIdsArgs.self, "invite.accept": FoleviEngine.InviteAcceptArgs.self, "pageInvite.accept": FoleviEngine.InviteAcceptArgs.self, "task.create": FoleviEngine.TaskCreateArgs.self, "task.update": FoleviEngine.TaskUpdateArgs.self, "task.moveToNote": FoleviEngine.TaskMoveArgs.self, "calendar.add": FoleviEngine.CalendarAddArgs.self, "calendar.update": FoleviEngine.CalendarUpdateArgs.self, "calendar.remove": FoleviEngine.CalendarIdArgs.self, "calendar.refresh": FoleviEngine.CalendarIdArgs.self, "settings.update": FoleviEngine.SettingsUpdateArgs.self, "settings.setAiPref": FoleviEngine.AiPrefArgs.self, "settings.setNotificationTopic": FoleviEngine.NotificationTopicArgs.self, "settings.setNotificationEmails": FoleviEngine.NotificationEmailsArgs.self, "settings.removeAvatar": FoleviEngine.EmptyArgs.self, "session.revoke": FoleviEngine.SessionIdArgs.self, "sharing.invite": FoleviEngine.ShareInviteArgs.self, "sharing.revoke": FoleviEngine.ShareRevokeArgs.self, "sharing.cancelInvite": FoleviEngine.ShareInviteIdArgs.self, "sharing.setAccessMode": FoleviEngine.AccessModeArgs.self, "publicLink.create": FoleviEngine.PublicLinkCreateArgs.self, "publicLink.setTheme": FoleviEngine.PublicLinkThemeArgs.self, "publicLink.revoke": FoleviEngine.PublicLinkIdArgs.self, "invite.acceptLink": FoleviEngine.InviteTokenArgs.self, "ai.send": FoleviEngine.ChatSendArgs.self, "ai.stop": FoleviEngine.ChatMessageArgs.self, "ai.regenerate": FoleviEngine.ChatConversationArgs.self, "ai.edit": FoleviEngine.ChatEditArgs.self, "ai.rename": FoleviEngine.ChatRenameArgs.self, "ai.pin": FoleviEngine.ChatPinArgs.self, "ai.share": FoleviEngine.ChatShareArgs.self, "ai.remove": FoleviEngine.ChatConversationArgs.self, "ai.saveAsNote": FoleviEngine.ChatSaveArgs.self, "ai.exportMarkdown": FoleviEngine.ChatSaveArgs.self, "ai.actions": FoleviEngine.ChatActionsArgs.self, "ai.memory": FoleviEngine.ChatMemoryArgs.self, "notification.act": FoleviEngine.NotificationActArgs.self, "places.move": FoleviEngine.PlaceMoveArgs.self, "ai.researchCancel": FoleviEngine.ResearchIdArgs.self, "ai.researchSave": FoleviEngine.ResearchSaveArgs.self, "ai.agentApprove": FoleviEngine.AgentApproveArgs.self, "ai.agentDiscard": FoleviEngine.AgentRunArgs.self, "ai.agentUndo": FoleviEngine.AgentUndoArgs.self, "settings.setAvatar": FoleviEngine.AvatarArgs.self, "calendar.feedCreate": FoleviEngine.CalendarFeedCreateArgs.self, "calendar.feedRevoke": FoleviEngine.EmptyArgs.self, "calendar.feedWorkspaces": FoleviEngine.CalendarFeedWorkspacesArgs.self, "device.keepAll": FoleviEngine.DeviceKeepAllArgs.self, "device.download": FoleviEngine.EmptyArgs.self, "device.removeCopy": FoleviEngine.DeviceRemoveCopyArgs.self, "device.removeFiles": FoleviEngine.EmptyArgs.self, "sharing.setRole": FoleviEngine.ShareRoleArgs.self, "invite.decline": FoleviEngine.InviteDeclineArgs.self, "support.send": FoleviEngine.SupportSendArgs.self, "folder.lock": FoleviEngine.FolderLockArgs.self, "ai.generate": FoleviEngine.AiGenerateArgs.self, "ai.saveDraft": FoleviEngine.AiSaveDraftArgs.self, "folderSharing.invite": FoleviEngine.FolderShareInviteArgs.self, "folderSharing.setRole": FoleviEngine.FolderShareRoleArgs.self, "folderSharing.revoke": FoleviEngine.FolderShareRevokeArgs.self, "folderSharing.cancelInvite": FoleviEngine.FolderInviteIdArgs.self, "folderInvite.accept": FoleviEngine.FolderInviteIdArgs.self, "review.rate": FoleviEngine.ReviewRateArgs.self, "graph.link": FoleviEngine.GraphLinkArgs.self, "graph.saveView": FoleviEngine.GraphSaveViewArgs.self, "graph.removeView": FoleviEngine.GraphViewIdArgs.self, "graph.tag": FoleviEngine.GraphTagArgs.self, "review.setNewPerDay": FoleviEngine.ReviewNewPerDayArgs.self, "settings.run": FoleviEngine.SettingsRunArgs.self, "vault.setUp": FoleviEngine.VaultSetUpArgs.self, "vault.unlock": FoleviEngine.VaultPasscodeArgs.self, "vault.reset": FoleviEngine.VaultResetArgs.self, "vault.finishPasscode": FoleviEngine.VaultPasscodeArgs.self, "vault.changePasscode": FoleviEngine.VaultChangePasscodeArgs.self, "vault.lock": FoleviEngine.VaultIdArgs.self, "vault.recoverySaved": FoleviEngine.VaultIdArgs.self, "vault.newRecoveryKey": FoleviEngine.VaultIdArgs.self, "vault.requestReset": FoleviEngine.VaultIdArgs.self, "vault.record": FoleviEngine.VaultRecordArgs.self, "vault.item.open": FoleviEngine.VaultItemIdArgs.self, "vault.item.save": FoleviEngine.VaultItemSaveArgs.self, "vault.item.duplicate": FoleviEngine.VaultItemIdArgs.self, "vault.item.remove": FoleviEngine.VaultItemIdArgs.self, "vault.item.restore": FoleviEngine.VaultItemIdArgs.self, "vault.item.history": FoleviEngine.VaultItemIdArgs.self, "vault.item.restoreVersion": FoleviEngine.VaultRevisionArgs.self, "vault.totp": FoleviEngine.VaultTotpArgs.self, "vault.generate": FoleviEngine.VaultGenerateArgs.self, "vault.strength": FoleviEngine.VaultStrengthArgs.self, "vault.folder.create": FoleviEngine.VaultFolderCreateArgs.self, "vault.note.create": FoleviEngine.VaultNoteCreateArgs.self, "vault.note.open": FoleviEngine.VaultItemIdArgs.self, "vault.note.save": FoleviEngine.VaultNoteSaveArgs.self, "vault.file.upload": FoleviEngine.VaultUploadArgs.self, "vault.file.open": FoleviEngine.VaultFileOpenArgs.self, "vault.trash.empty": FoleviEngine.VaultIdArgs.self, "vault.settings.update": FoleviEngine.VaultSettingsArgs.self, "vault.people.add": FoleviEngine.VaultPersonArgs.self, "vault.people.remove": FoleviEngine.VaultPersonArgs.self, "vault.people.setRole": FoleviEngine.VaultRoleArgs.self, "vault.people.reviewed": FoleviEngine.VaultIdArgs.self, "vault.share.person": FoleviEngine.VaultShareArgs.self, "vault.share.stop": FoleviEngine.VaultShareStopArgs.self, "vault.link.create": FoleviEngine.VaultLinkArgs.self, "vault.link.revoke": FoleviEngine.VaultLinkRevokeArgs.self, "e2ee.unlock": FoleviEngine.E2eeUnlockArgs.self, "e2ee.approval.start": FoleviEngine.EmptyArgs.self, "e2ee.approval.cancel": FoleviEngine.EmptyArgs.self, "note.style.set": FoleviEngine.NoteStyleSetArgs.self, "note.theme.set": FoleviEngine.NoteThemeSetArgs.self, "comment.create": FoleviEngine.CommentCreateArgs.self, "comment.reply": FoleviEngine.CommentReplyArgs.self, "comment.resolve": FoleviEngine.CommentResolveArgs.self, "comment.read": FoleviEngine.CommentReadArgs.self, "comment.deleteThread": FoleviEngine.ThreadIdArgs.self, "account.signOut": FoleviEngine.EmptyArgs.self, "text.layout": FoleviEngine.TextLayoutArgs.self, "workspace.create": FoleviEngine.WorkspaceCreateArgs.self, "inbox.open": FoleviEngine.InboxOpenArgs.self, "ai.settingsSearch": FoleviEngine.SettingsAskArgs.self, "home.setLayout": FoleviEngine.HomeSetLayoutArgs.self, "home.setPinnedNote": FoleviEngine.HomeSetPinnedNoteArgs.self]
-    public static let commandResults: [String: Model] = ["space.switch": FoleviEngine.SpaceSwitchResult.self, "note.create": FoleviEngine.NoteCreateResult.self, "note.star": FoleviEngine.BulkResult.self, "note.move": FoleviEngine.BulkResult.self, "note.archive": FoleviEngine.BulkResult.self, "note.trash": FoleviEngine.BulkResult.self, "note.restore": FoleviEngine.BulkResult.self, "note.hideFromRecent": FoleviEngine.HiddenResult.self, "folder.create": FoleviEngine.FolderCreateResult.self, "catchUp.run": FoleviEngine.CatchUpCard.self, "catchUp.clear": FoleviEngine.OkResult.self, "engine.refresh": FoleviEngine.OkResult.self, "toast.action": FoleviEngine.OkResult.self, "gate.act": FoleviEngine.OkResult.self, "note.deleteForever": FoleviEngine.BulkResult.self, "note.duplicate": FoleviEngine.NoteCreateResult.self, "note.picture": FoleviEngine.NotePictureResult.self, "note.copyTo": FoleviEngine.BulkResult.self, "note.reorder": FoleviEngine.OkResult.self, "note.showInRecent": FoleviEngine.HiddenResult.self, "template.create": FoleviEngine.NoteCreateResult.self, "trash.empty": FoleviEngine.TrashEmptyResult.self, "folder.rename": FoleviEngine.OkResult.self, "folder.setColor": FoleviEngine.OkResult.self, "folder.move": FoleviEngine.OkResult.self, "folder.setSidebarOrder": FoleviEngine.OkResult.self, "note.moveTo": FoleviEngine.BulkResult.self, "folder.moveTo": FoleviEngine.FolderToResult.self, "folder.copyTo": FoleviEngine.FolderToResult.self, "folder.delete": FoleviEngine.OkResult.self, "tag.update": FoleviEngine.OkResult.self, "tag.delete": FoleviEngine.OkResult.self, "changes.markSeen": FoleviEngine.OkResult.self, "proposal.accept": FoleviEngine.OkResult.self, "proposal.reject": FoleviEngine.OkResult.self, "notification.markRead": FoleviEngine.OkResult.self, "notification.markAllRead": FoleviEngine.OkResult.self, "notification.remove": FoleviEngine.OkResult.self, "invite.accept": FoleviEngine.OkResult.self, "pageInvite.accept": FoleviEngine.PageInviteAcceptResult.self, "task.create": FoleviEngine.TaskCreateResult.self, "task.update": FoleviEngine.OkResult.self, "task.moveToNote": FoleviEngine.OkResult.self, "calendar.add": FoleviEngine.CalendarAddResult.self, "calendar.update": FoleviEngine.OkResult.self, "calendar.remove": FoleviEngine.OkResult.self, "calendar.refresh": FoleviEngine.OkResult.self, "settings.update": FoleviEngine.OkResult.self, "settings.setAiPref": FoleviEngine.OkResult.self, "settings.setNotificationTopic": FoleviEngine.OkResult.self, "settings.setNotificationEmails": FoleviEngine.OkResult.self, "settings.removeAvatar": FoleviEngine.OkResult.self, "session.revoke": FoleviEngine.OkResult.self, "sharing.invite": FoleviEngine.ShareInviteResult.self, "sharing.revoke": FoleviEngine.OkResult.self, "sharing.cancelInvite": FoleviEngine.OkResult.self, "sharing.setAccessMode": FoleviEngine.OkResult.self, "publicLink.create": FoleviEngine.PublicLinkCreateResult.self, "publicLink.setTheme": FoleviEngine.OkResult.self, "publicLink.revoke": FoleviEngine.OkResult.self, "invite.acceptLink": FoleviEngine.InviteTokenAcceptResult.self, "ai.send": FoleviEngine.ChatSendResult.self, "ai.stop": FoleviEngine.OkResult.self, "ai.regenerate": FoleviEngine.ChatSendResult.self, "ai.edit": FoleviEngine.ChatSendResult.self, "ai.rename": FoleviEngine.OkResult.self, "ai.pin": FoleviEngine.OkResult.self, "ai.share": FoleviEngine.OkResult.self, "ai.remove": FoleviEngine.OkResult.self, "ai.saveAsNote": FoleviEngine.NoteCreateResult.self, "ai.exportMarkdown": FoleviEngine.ChatMarkdownResult.self, "ai.actions": FoleviEngine.OkResult.self, "ai.memory": FoleviEngine.OkResult.self, "notification.act": FoleviEngine.OkResult.self, "places.move": FoleviEngine.PlaceMoveResult.self, "ai.researchCancel": FoleviEngine.OkResult.self, "ai.researchSave": FoleviEngine.NoteCreateResult.self, "ai.agentApprove": FoleviEngine.OkResult.self, "ai.agentDiscard": FoleviEngine.OkResult.self, "ai.agentUndo": FoleviEngine.AgentUndoResult.self, "settings.setAvatar": FoleviEngine.OkResult.self, "calendar.feedCreate": FoleviEngine.CalendarFeedCreateResult.self, "calendar.feedRevoke": FoleviEngine.OkResult.self, "calendar.feedWorkspaces": FoleviEngine.OkResult.self, "device.keepAll": FoleviEngine.OkResult.self, "device.download": FoleviEngine.OkResult.self, "device.removeCopy": FoleviEngine.DeviceRemoveCopyResult.self, "device.removeFiles": FoleviEngine.OkResult.self, "sharing.setRole": FoleviEngine.OkResult.self, "invite.decline": FoleviEngine.OkResult.self, "support.send": FoleviEngine.SupportSendResult.self, "folder.lock": FoleviEngine.OkResult.self, "ai.generate": FoleviEngine.AiGenerateResult.self, "ai.saveDraft": FoleviEngine.NoteCreateResult.self, "folderSharing.invite": FoleviEngine.ShareInviteResult.self, "folderSharing.setRole": FoleviEngine.OkResult.self, "folderSharing.revoke": FoleviEngine.OkResult.self, "folderSharing.cancelInvite": FoleviEngine.OkResult.self, "folderInvite.accept": FoleviEngine.FolderInviteAcceptResult.self, "review.rate": FoleviEngine.OkResult.self, "graph.link": FoleviEngine.OkResult.self, "graph.saveView": FoleviEngine.GraphSaveViewResult.self, "graph.removeView": FoleviEngine.OkResult.self, "graph.tag": FoleviEngine.GraphTagResult.self, "review.setNewPerDay": FoleviEngine.OkResult.self, "settings.run": FoleviEngine.SettingsRunResult.self, "vault.setUp": FoleviEngine.VaultRecoveryResult.self, "vault.unlock": FoleviEngine.VaultUnlockResult.self, "vault.reset": FoleviEngine.VaultUnlockResult.self, "vault.finishPasscode": FoleviEngine.VaultUnlockResult.self, "vault.changePasscode": FoleviEngine.VaultUnlockResult.self, "vault.lock": FoleviEngine.OkResult.self, "vault.recoverySaved": FoleviEngine.OkResult.self, "vault.newRecoveryKey": FoleviEngine.VaultRecoveryResult.self, "vault.requestReset": FoleviEngine.OkResult.self, "vault.record": FoleviEngine.OkResult.self, "vault.item.open": FoleviEngine.VaultItemValue.self, "vault.item.save": FoleviEngine.VaultIdResult.self, "vault.item.duplicate": FoleviEngine.VaultIdResult.self, "vault.item.remove": FoleviEngine.OkResult.self, "vault.item.restore": FoleviEngine.OkResult.self, "vault.item.history": FoleviEngine.VaultHistoryResult.self, "vault.item.restoreVersion": FoleviEngine.OkResult.self, "vault.totp": FoleviEngine.VaultTotpResult.self, "vault.generate": FoleviEngine.VaultGenerateResult.self, "vault.strength": FoleviEngine.VaultStrengthResult.self, "vault.folder.create": FoleviEngine.VaultIdResult.self, "vault.note.create": FoleviEngine.VaultIdResult.self, "vault.note.open": FoleviEngine.VaultNoteValue.self, "vault.note.save": FoleviEngine.VaultRevisionResult.self, "vault.file.upload": FoleviEngine.VaultIdResult.self, "vault.file.open": FoleviEngine.VaultFileValue.self, "vault.trash.empty": FoleviEngine.VaultRemovedResult.self, "vault.settings.update": FoleviEngine.OkResult.self, "vault.people.add": FoleviEngine.OkResult.self, "vault.people.remove": FoleviEngine.OkResult.self, "vault.people.setRole": FoleviEngine.OkResult.self, "vault.people.reviewed": FoleviEngine.OkResult.self, "vault.share.person": FoleviEngine.VaultShareResult.self, "vault.share.stop": FoleviEngine.OkResult.self, "vault.link.create": FoleviEngine.VaultLinkResult.self, "vault.link.revoke": FoleviEngine.OkResult.self, "e2ee.unlock": FoleviEngine.E2eeUnlockResult.self, "e2ee.approval.start": FoleviEngine.OkResult.self, "e2ee.approval.cancel": FoleviEngine.OkResult.self, "note.style.set": FoleviEngine.OkResult.self, "note.theme.set": FoleviEngine.OkResult.self, "comment.create": FoleviEngine.CommentCreateResult.self, "comment.reply": FoleviEngine.CommentReplyResult.self, "comment.resolve": FoleviEngine.OkResult.self, "comment.read": FoleviEngine.OkResult.self, "comment.deleteThread": FoleviEngine.OkResult.self, "account.signOut": FoleviEngine.OkResult.self, "text.layout": FoleviEngine.TextLayoutResult.self, "workspace.create": FoleviEngine.WorkspaceCreateResult.self, "inbox.open": FoleviEngine.InboxOpenResult.self, "ai.settingsSearch": FoleviEngine.SettingsAskResult.self, "home.setLayout": FoleviEngine.OkResult.self, "home.setPinnedNote": FoleviEngine.OkResult.self]
-    public static let editorArgs: [String: Model] = ["note.prepare": FoleviEngine.NotePrepareArgs.self, "note.show": FoleviEngine.NoteShowArgs.self, "note.close": FoleviEngine.EmptyArgs.self, "format": FoleviEngine.FormatArgs.self, "format.set": FoleviEngine.FormatSetArgs.self, "insert": FoleviEngine.InsertArgs.self, "link": FoleviEngine.LinkArgs.self, "undo": FoleviEngine.EmptyArgs.self, "redo": FoleviEngine.EmptyArgs.self, "indent": FoleviEngine.EmptyArgs.self, "outdent": FoleviEngine.EmptyArgs.self, "focus": FoleviEngine.EmptyArgs.self, "dismissKeyboard": FoleviEngine.EmptyArgs.self, "panel.open": FoleviEngine.PanelOpenArgs.self, "panel.close": FoleviEngine.EmptyArgs.self, "ai": FoleviEngine.AiArgs.self, "note.menu": FoleviEngine.NoteMenuArgs.self, "scrollToTop": FoleviEngine.EmptyArgs.self, "insets": FoleviEngine.InsetsArgs.self, "state": FoleviEngine.EmptyArgs.self, "web.show": FoleviEngine.WebShowArgs.self, "block.move": FoleviEngine.BlockMoveArgs.self, "block.duplicate": FoleviEngine.EmptyArgs.self, "focus.toggle": FoleviEngine.EmptyArgs.self, "note.lock": FoleviEngine.EmptyArgs.self, "block.jump": FoleviEngine.BlockJumpArgs.self, "task.toggle": FoleviEngine.TaskToggleArgs.self, "thread.open": FoleviEngine.ThreadOpenArgs.self, "find": FoleviEngine.FindArgs.self, "find.clear": FoleviEngine.EmptyArgs.self]
-    public static let editorResults: [String: Model] = ["note.prepare": FoleviEngine.NoteShownResult.self, "note.show": FoleviEngine.NoteShownResult.self, "note.close": FoleviEngine.OkResult.self, "format": FoleviEngine.OkResult.self, "format.set": FoleviEngine.OkResult.self, "insert": FoleviEngine.OkResult.self, "link": FoleviEngine.OkResult.self, "undo": FoleviEngine.OkResult.self, "redo": FoleviEngine.OkResult.self, "indent": FoleviEngine.OkResult.self, "outdent": FoleviEngine.OkResult.self, "focus": FoleviEngine.OkResult.self, "dismissKeyboard": FoleviEngine.OkResult.self, "panel.open": FoleviEngine.OkResult.self, "panel.close": FoleviEngine.OkResult.self, "ai": FoleviEngine.OkResult.self, "note.menu": FoleviEngine.OkResult.self, "scrollToTop": FoleviEngine.OkResult.self, "insets": FoleviEngine.OkResult.self, "state": FoleviEngine.EditorStateEvent.self, "web.show": FoleviEngine.NoteShownResult.self, "block.move": FoleviEngine.OkResult.self, "block.duplicate": FoleviEngine.OkResult.self, "focus.toggle": FoleviEngine.OkResult.self, "note.lock": FoleviEngine.OkResult.self, "block.jump": FoleviEngine.OkResult.self, "task.toggle": FoleviEngine.OkResult.self, "thread.open": FoleviEngine.OkResult.self, "find": FoleviEngine.FindResult.self, "find.clear": FoleviEngine.OkResult.self]
+    public static let commandArgs: [String: Model] = ["space.switch": FoleviEngine.SpaceSwitchArgs.self, "note.create": FoleviEngine.NoteCreateArgs.self, "note.star": FoleviEngine.NoteStarArgs.self, "note.move": FoleviEngine.NoteMoveArgs.self, "note.archive": FoleviEngine.NoteArchiveArgs.self, "note.trash": FoleviEngine.NoteIdsArgs.self, "note.restore": FoleviEngine.NoteIdsArgs.self, "note.hideFromRecent": FoleviEngine.NoteIdsArgs.self, "folder.create": FoleviEngine.FolderCreateArgs.self, "catchUp.run": FoleviEngine.SpaceArgs.self, "catchUp.clear": FoleviEngine.SpaceArgs.self, "engine.refresh": FoleviEngine.EmptyArgs.self, "toast.action": FoleviEngine.ToastActionArgs.self, "gate.act": FoleviEngine.GateActArgs.self, "note.deleteForever": FoleviEngine.NoteIdsArgs.self, "note.duplicate": FoleviEngine.NoteIdArgs.self, "note.picture": FoleviEngine.NotePictureArgs.self, "note.copyTo": FoleviEngine.NoteCopyToArgs.self, "note.reorder": FoleviEngine.NoteReorderArgs.self, "note.showInRecent": FoleviEngine.NoteIdsArgs.self, "template.create": FoleviEngine.TemplateCreateArgs.self, "trash.empty": FoleviEngine.SpaceArgs.self, "folder.rename": FoleviEngine.FolderRenameArgs.self, "folder.setColor": FoleviEngine.FolderSetColorArgs.self, "folder.move": FoleviEngine.FolderMoveArgs.self, "folder.setSidebarOrder": FoleviEngine.FolderSidebarOrderArgs.self, "note.moveTo": FoleviEngine.NoteMoveToArgs.self, "folder.moveTo": FoleviEngine.FolderToArgs.self, "folder.copyTo": FoleviEngine.FolderToArgs.self, "folder.delete": FoleviEngine.FolderIdArgs.self, "tag.update": FoleviEngine.TagUpdateArgs.self, "tag.delete": FoleviEngine.TagIdArgs.self, "changes.markSeen": FoleviEngine.NoteIdsArgs.self, "proposal.accept": FoleviEngine.ProposalIdArgs.self, "proposal.reject": FoleviEngine.ProposalIdArgs.self, "notification.markRead": FoleviEngine.NotificationMarkArgs.self, "notification.markAllRead": FoleviEngine.EmptyArgs.self, "notification.remove": FoleviEngine.NotificationIdsArgs.self, "invite.accept": FoleviEngine.InviteAcceptArgs.self, "pageInvite.accept": FoleviEngine.InviteAcceptArgs.self, "task.create": FoleviEngine.TaskCreateArgs.self, "task.update": FoleviEngine.TaskUpdateArgs.self, "task.moveToNote": FoleviEngine.TaskMoveArgs.self, "calendar.add": FoleviEngine.CalendarAddArgs.self, "calendar.update": FoleviEngine.CalendarUpdateArgs.self, "calendar.remove": FoleviEngine.CalendarIdArgs.self, "calendar.refresh": FoleviEngine.CalendarIdArgs.self, "settings.update": FoleviEngine.SettingsUpdateArgs.self, "settings.setAiPref": FoleviEngine.AiPrefArgs.self, "settings.setNotificationTopic": FoleviEngine.NotificationTopicArgs.self, "settings.setNotificationEmails": FoleviEngine.NotificationEmailsArgs.self, "settings.removeAvatar": FoleviEngine.EmptyArgs.self, "session.revoke": FoleviEngine.SessionIdArgs.self, "sharing.invite": FoleviEngine.ShareInviteArgs.self, "sharing.revoke": FoleviEngine.ShareRevokeArgs.self, "sharing.cancelInvite": FoleviEngine.ShareInviteIdArgs.self, "sharing.setAccessMode": FoleviEngine.AccessModeArgs.self, "publicLink.create": FoleviEngine.PublicLinkCreateArgs.self, "publicLink.setTheme": FoleviEngine.PublicLinkThemeArgs.self, "publicLink.revoke": FoleviEngine.PublicLinkIdArgs.self, "invite.acceptLink": FoleviEngine.InviteTokenArgs.self, "ai.send": FoleviEngine.ChatSendArgs.self, "ai.stop": FoleviEngine.ChatMessageArgs.self, "ai.regenerate": FoleviEngine.ChatConversationArgs.self, "ai.edit": FoleviEngine.ChatEditArgs.self, "ai.rename": FoleviEngine.ChatRenameArgs.self, "ai.pin": FoleviEngine.ChatPinArgs.self, "ai.share": FoleviEngine.ChatShareArgs.self, "ai.remove": FoleviEngine.ChatConversationArgs.self, "ai.saveAsNote": FoleviEngine.ChatSaveArgs.self, "ai.exportMarkdown": FoleviEngine.ChatSaveArgs.self, "ai.actions": FoleviEngine.ChatActionsArgs.self, "ai.memory": FoleviEngine.ChatMemoryArgs.self, "notification.act": FoleviEngine.NotificationActArgs.self, "places.move": FoleviEngine.PlaceMoveArgs.self, "ai.researchCancel": FoleviEngine.ResearchIdArgs.self, "ai.researchSave": FoleviEngine.ResearchSaveArgs.self, "ai.agentApprove": FoleviEngine.AgentApproveArgs.self, "ai.agentDiscard": FoleviEngine.AgentRunArgs.self, "ai.agentUndo": FoleviEngine.AgentUndoArgs.self, "settings.setAvatar": FoleviEngine.AvatarArgs.self, "workspace.setLogo": FoleviEngine.WorkspaceLogoArgs.self, "changes.undo": FoleviEngine.NoteIdArgs.self, "changes.putBack": FoleviEngine.ChangesPutBackArgs.self, "security.changePassword": FoleviEngine.ChangePasswordArgs.self, "security.twoFactorStart": FoleviEngine.PasswordConfirmArgs.self, "security.twoFactorConfirm": FoleviEngine.TwoFactorCodeArgs.self, "security.twoFactorOff": FoleviEngine.PasswordConfirmArgs.self, "security.backupCodes": FoleviEngine.PasswordConfirmArgs.self, "security.totpKey": FoleviEngine.PasswordConfirmArgs.self, "security.renamePasskey": FoleviEngine.PasskeyRenameArgs.self, "security.removePasskey": FoleviEngine.PasskeyIdArgs.self, "security.unlinkMethod": FoleviEngine.UnlinkMethodArgs.self, "ai.exportAll": FoleviEngine.EmptyArgs.self, "vault.note.moveOut": FoleviEngine.VaultMoveOutArgs.self, "vault.import": FoleviEngine.VaultImportArgs.self, "vault.export": FoleviEngine.VaultExportArgs.self, "vault.log.export": FoleviEngine.VaultLogExportArgs.self, "vault.log.check": FoleviEngine.VaultIdArgs.self, "vault.shared.list": FoleviEngine.EmptyArgs.self, "vault.shared.open": FoleviEngine.VaultShareIdArgs.self, "vault.shared.save": FoleviEngine.VaultSharedSaveArgs.self, "ai.write": FoleviEngine.AiWriteArgs.self, "ai.translate": FoleviEngine.AiTranslateArgs.self, "ai.attach": FoleviEngine.AiAttachArgs.self, "note.theme.image": FoleviEngine.NoteThemeImageArgs.self, "calendar.feedCreate": FoleviEngine.CalendarFeedCreateArgs.self, "calendar.feedRevoke": FoleviEngine.EmptyArgs.self, "calendar.feedWorkspaces": FoleviEngine.CalendarFeedWorkspacesArgs.self, "device.keepAll": FoleviEngine.DeviceKeepAllArgs.self, "device.download": FoleviEngine.EmptyArgs.self, "device.removeCopy": FoleviEngine.DeviceRemoveCopyArgs.self, "device.removeFiles": FoleviEngine.EmptyArgs.self, "sharing.setRole": FoleviEngine.ShareRoleArgs.self, "invite.decline": FoleviEngine.InviteDeclineArgs.self, "support.send": FoleviEngine.SupportSendArgs.self, "folder.lock": FoleviEngine.FolderLockArgs.self, "ai.generate": FoleviEngine.AiGenerateArgs.self, "ai.saveDraft": FoleviEngine.AiSaveDraftArgs.self, "folderSharing.invite": FoleviEngine.FolderShareInviteArgs.self, "folderSharing.setRole": FoleviEngine.FolderShareRoleArgs.self, "folderSharing.revoke": FoleviEngine.FolderShareRevokeArgs.self, "folderSharing.cancelInvite": FoleviEngine.FolderInviteIdArgs.self, "folderInvite.accept": FoleviEngine.FolderInviteIdArgs.self, "review.rate": FoleviEngine.ReviewRateArgs.self, "graph.link": FoleviEngine.GraphLinkArgs.self, "graph.saveView": FoleviEngine.GraphSaveViewArgs.self, "graph.removeView": FoleviEngine.GraphViewIdArgs.self, "graph.tag": FoleviEngine.GraphTagArgs.self, "review.setNewPerDay": FoleviEngine.ReviewNewPerDayArgs.self, "settings.run": FoleviEngine.SettingsRunArgs.self, "vault.setUp": FoleviEngine.VaultSetUpArgs.self, "vault.unlock": FoleviEngine.VaultPasscodeArgs.self, "vault.reset": FoleviEngine.VaultResetArgs.self, "vault.finishPasscode": FoleviEngine.VaultPasscodeArgs.self, "vault.changePasscode": FoleviEngine.VaultChangePasscodeArgs.self, "vault.lock": FoleviEngine.VaultIdArgs.self, "vault.recoverySaved": FoleviEngine.VaultIdArgs.self, "vault.newRecoveryKey": FoleviEngine.VaultIdArgs.self, "vault.requestReset": FoleviEngine.VaultIdArgs.self, "vault.record": FoleviEngine.VaultRecordArgs.self, "vault.item.open": FoleviEngine.VaultItemIdArgs.self, "vault.item.save": FoleviEngine.VaultItemSaveArgs.self, "vault.item.duplicate": FoleviEngine.VaultItemIdArgs.self, "vault.item.remove": FoleviEngine.VaultItemIdArgs.self, "vault.item.restore": FoleviEngine.VaultItemIdArgs.self, "vault.item.history": FoleviEngine.VaultItemIdArgs.self, "vault.item.restoreVersion": FoleviEngine.VaultRevisionArgs.self, "vault.totp": FoleviEngine.VaultTotpArgs.self, "vault.generate": FoleviEngine.VaultGenerateArgs.self, "vault.strength": FoleviEngine.VaultStrengthArgs.self, "vault.folder.create": FoleviEngine.VaultFolderCreateArgs.self, "vault.note.create": FoleviEngine.VaultNoteCreateArgs.self, "vault.note.open": FoleviEngine.VaultItemIdArgs.self, "vault.note.save": FoleviEngine.VaultNoteSaveArgs.self, "vault.file.upload": FoleviEngine.VaultUploadArgs.self, "vault.file.open": FoleviEngine.VaultFileOpenArgs.self, "vault.trash.empty": FoleviEngine.VaultIdArgs.self, "vault.settings.update": FoleviEngine.VaultSettingsArgs.self, "vault.people.add": FoleviEngine.VaultPersonArgs.self, "vault.people.remove": FoleviEngine.VaultPersonArgs.self, "vault.people.setRole": FoleviEngine.VaultRoleArgs.self, "vault.people.reviewed": FoleviEngine.VaultIdArgs.self, "vault.share.person": FoleviEngine.VaultShareArgs.self, "vault.share.stop": FoleviEngine.VaultShareStopArgs.self, "vault.link.create": FoleviEngine.VaultLinkArgs.self, "vault.link.revoke": FoleviEngine.VaultLinkRevokeArgs.self, "e2ee.unlock": FoleviEngine.E2eeUnlockArgs.self, "e2ee.approval.start": FoleviEngine.EmptyArgs.self, "e2ee.approval.cancel": FoleviEngine.EmptyArgs.self, "e2ee.keys.create": FoleviEngine.EmptyArgs.self, "e2ee.level.set": FoleviEngine.E2eeLevelSetArgs.self, "e2ee.switches.set": FoleviEngine.E2eeSwitchesSetArgs.self, "e2ee.recoveryKey.create": FoleviEngine.EmptyArgs.self, "e2ee.recoveryKey.confirm": FoleviEngine.E2eeRecoveryConfirmArgs.self, "e2ee.passphrase.set": FoleviEngine.E2eePassphraseSetArgs.self, "e2ee.method.remove": FoleviEngine.E2eeMethodRemoveArgs.self, "e2ee.device.remove": FoleviEngine.E2eeDeviceRemoveArgs.self, "e2ee.progress.retry": FoleviEngine.EmptyArgs.self, "e2ee.member.code": FoleviEngine.E2eeMemberCodeArgs.self, "note.style.set": FoleviEngine.NoteStyleSetArgs.self, "note.theme.set": FoleviEngine.NoteThemeSetArgs.self, "comment.create": FoleviEngine.CommentCreateArgs.self, "comment.reply": FoleviEngine.CommentReplyArgs.self, "comment.resolve": FoleviEngine.CommentResolveArgs.self, "comment.read": FoleviEngine.CommentReadArgs.self, "comment.deleteThread": FoleviEngine.ThreadIdArgs.self, "account.signOut": FoleviEngine.EmptyArgs.self, "text.layout": FoleviEngine.TextLayoutArgs.self, "workspace.create": FoleviEngine.WorkspaceCreateArgs.self, "inbox.open": FoleviEngine.InboxOpenArgs.self, "ai.settingsSearch": FoleviEngine.SettingsAskArgs.self, "home.setLayout": FoleviEngine.HomeSetLayoutArgs.self, "home.setPinnedNote": FoleviEngine.HomeSetPinnedNoteArgs.self]
+    public static let commandResults: [String: Model] = ["space.switch": FoleviEngine.SpaceSwitchResult.self, "note.create": FoleviEngine.NoteCreateResult.self, "note.star": FoleviEngine.BulkResult.self, "note.move": FoleviEngine.BulkResult.self, "note.archive": FoleviEngine.BulkResult.self, "note.trash": FoleviEngine.BulkResult.self, "note.restore": FoleviEngine.BulkResult.self, "note.hideFromRecent": FoleviEngine.HiddenResult.self, "folder.create": FoleviEngine.FolderCreateResult.self, "catchUp.run": FoleviEngine.CatchUpCard.self, "catchUp.clear": FoleviEngine.OkResult.self, "engine.refresh": FoleviEngine.OkResult.self, "toast.action": FoleviEngine.OkResult.self, "gate.act": FoleviEngine.OkResult.self, "note.deleteForever": FoleviEngine.BulkResult.self, "note.duplicate": FoleviEngine.NoteCreateResult.self, "note.picture": FoleviEngine.NotePictureResult.self, "note.copyTo": FoleviEngine.BulkResult.self, "note.reorder": FoleviEngine.OkResult.self, "note.showInRecent": FoleviEngine.HiddenResult.self, "template.create": FoleviEngine.NoteCreateResult.self, "trash.empty": FoleviEngine.TrashEmptyResult.self, "folder.rename": FoleviEngine.OkResult.self, "folder.setColor": FoleviEngine.OkResult.self, "folder.move": FoleviEngine.OkResult.self, "folder.setSidebarOrder": FoleviEngine.OkResult.self, "note.moveTo": FoleviEngine.BulkResult.self, "folder.moveTo": FoleviEngine.FolderToResult.self, "folder.copyTo": FoleviEngine.FolderToResult.self, "folder.delete": FoleviEngine.OkResult.self, "tag.update": FoleviEngine.OkResult.self, "tag.delete": FoleviEngine.OkResult.self, "changes.markSeen": FoleviEngine.OkResult.self, "proposal.accept": FoleviEngine.OkResult.self, "proposal.reject": FoleviEngine.OkResult.self, "notification.markRead": FoleviEngine.OkResult.self, "notification.markAllRead": FoleviEngine.OkResult.self, "notification.remove": FoleviEngine.OkResult.self, "invite.accept": FoleviEngine.OkResult.self, "pageInvite.accept": FoleviEngine.PageInviteAcceptResult.self, "task.create": FoleviEngine.TaskCreateResult.self, "task.update": FoleviEngine.OkResult.self, "task.moveToNote": FoleviEngine.OkResult.self, "calendar.add": FoleviEngine.CalendarAddResult.self, "calendar.update": FoleviEngine.OkResult.self, "calendar.remove": FoleviEngine.OkResult.self, "calendar.refresh": FoleviEngine.OkResult.self, "settings.update": FoleviEngine.OkResult.self, "settings.setAiPref": FoleviEngine.OkResult.self, "settings.setNotificationTopic": FoleviEngine.OkResult.self, "settings.setNotificationEmails": FoleviEngine.OkResult.self, "settings.removeAvatar": FoleviEngine.OkResult.self, "session.revoke": FoleviEngine.OkResult.self, "sharing.invite": FoleviEngine.ShareInviteResult.self, "sharing.revoke": FoleviEngine.OkResult.self, "sharing.cancelInvite": FoleviEngine.OkResult.self, "sharing.setAccessMode": FoleviEngine.OkResult.self, "publicLink.create": FoleviEngine.PublicLinkCreateResult.self, "publicLink.setTheme": FoleviEngine.OkResult.self, "publicLink.revoke": FoleviEngine.OkResult.self, "invite.acceptLink": FoleviEngine.InviteTokenAcceptResult.self, "ai.send": FoleviEngine.ChatSendResult.self, "ai.stop": FoleviEngine.OkResult.self, "ai.regenerate": FoleviEngine.ChatSendResult.self, "ai.edit": FoleviEngine.ChatSendResult.self, "ai.rename": FoleviEngine.OkResult.self, "ai.pin": FoleviEngine.OkResult.self, "ai.share": FoleviEngine.OkResult.self, "ai.remove": FoleviEngine.OkResult.self, "ai.saveAsNote": FoleviEngine.NoteCreateResult.self, "ai.exportMarkdown": FoleviEngine.ChatMarkdownResult.self, "ai.actions": FoleviEngine.OkResult.self, "ai.memory": FoleviEngine.OkResult.self, "notification.act": FoleviEngine.OkResult.self, "places.move": FoleviEngine.PlaceMoveResult.self, "ai.researchCancel": FoleviEngine.OkResult.self, "ai.researchSave": FoleviEngine.NoteCreateResult.self, "ai.agentApprove": FoleviEngine.OkResult.self, "ai.agentDiscard": FoleviEngine.OkResult.self, "ai.agentUndo": FoleviEngine.AgentUndoResult.self, "settings.setAvatar": FoleviEngine.OkResult.self, "workspace.setLogo": FoleviEngine.OkResult.self, "changes.undo": FoleviEngine.ChangesUndoResult.self, "changes.putBack": FoleviEngine.OkResult.self, "security.changePassword": FoleviEngine.OkResult.self, "security.twoFactorStart": FoleviEngine.TwoFactorEnrollment.self, "security.twoFactorConfirm": FoleviEngine.OkResult.self, "security.twoFactorOff": FoleviEngine.OkResult.self, "security.backupCodes": FoleviEngine.BackupCodesResult.self, "security.totpKey": FoleviEngine.TotpKeyResult.self, "security.renamePasskey": FoleviEngine.OkResult.self, "security.removePasskey": FoleviEngine.OkResult.self, "security.unlinkMethod": FoleviEngine.OkResult.self, "ai.exportAll": FoleviEngine.ChatExportAllResult.self, "vault.note.moveOut": FoleviEngine.VaultMoveOutResult.self, "vault.import": FoleviEngine.VaultImportResult.self, "vault.export": FoleviEngine.VaultExportedFile.self, "vault.log.export": FoleviEngine.VaultExportedFile.self, "vault.log.check": FoleviEngine.VaultLogCheckResult.self, "vault.shared.list": FoleviEngine.VaultSharedListResult.self, "vault.shared.open": FoleviEngine.VaultSharedItem.self, "vault.shared.save": FoleviEngine.VaultRevisionResult.self, "ai.write": FoleviEngine.AiWriteResult.self, "ai.translate": FoleviEngine.AiTranslateResult.self, "ai.attach": FoleviEngine.AiAttachResult.self, "note.theme.image": FoleviEngine.OkResult.self, "calendar.feedCreate": FoleviEngine.CalendarFeedCreateResult.self, "calendar.feedRevoke": FoleviEngine.OkResult.self, "calendar.feedWorkspaces": FoleviEngine.OkResult.self, "device.keepAll": FoleviEngine.OkResult.self, "device.download": FoleviEngine.OkResult.self, "device.removeCopy": FoleviEngine.DeviceRemoveCopyResult.self, "device.removeFiles": FoleviEngine.OkResult.self, "sharing.setRole": FoleviEngine.OkResult.self, "invite.decline": FoleviEngine.OkResult.self, "support.send": FoleviEngine.SupportSendResult.self, "folder.lock": FoleviEngine.OkResult.self, "ai.generate": FoleviEngine.AiGenerateResult.self, "ai.saveDraft": FoleviEngine.NoteCreateResult.self, "folderSharing.invite": FoleviEngine.ShareInviteResult.self, "folderSharing.setRole": FoleviEngine.OkResult.self, "folderSharing.revoke": FoleviEngine.OkResult.self, "folderSharing.cancelInvite": FoleviEngine.OkResult.self, "folderInvite.accept": FoleviEngine.FolderInviteAcceptResult.self, "review.rate": FoleviEngine.OkResult.self, "graph.link": FoleviEngine.OkResult.self, "graph.saveView": FoleviEngine.GraphSaveViewResult.self, "graph.removeView": FoleviEngine.OkResult.self, "graph.tag": FoleviEngine.GraphTagResult.self, "review.setNewPerDay": FoleviEngine.OkResult.self, "settings.run": FoleviEngine.SettingsRunResult.self, "vault.setUp": FoleviEngine.VaultRecoveryResult.self, "vault.unlock": FoleviEngine.VaultUnlockResult.self, "vault.reset": FoleviEngine.VaultUnlockResult.self, "vault.finishPasscode": FoleviEngine.VaultUnlockResult.self, "vault.changePasscode": FoleviEngine.VaultUnlockResult.self, "vault.lock": FoleviEngine.OkResult.self, "vault.recoverySaved": FoleviEngine.OkResult.self, "vault.newRecoveryKey": FoleviEngine.VaultRecoveryResult.self, "vault.requestReset": FoleviEngine.OkResult.self, "vault.record": FoleviEngine.OkResult.self, "vault.item.open": FoleviEngine.VaultItemValue.self, "vault.item.save": FoleviEngine.VaultIdResult.self, "vault.item.duplicate": FoleviEngine.VaultIdResult.self, "vault.item.remove": FoleviEngine.OkResult.self, "vault.item.restore": FoleviEngine.OkResult.self, "vault.item.history": FoleviEngine.VaultHistoryResult.self, "vault.item.restoreVersion": FoleviEngine.OkResult.self, "vault.totp": FoleviEngine.VaultTotpResult.self, "vault.generate": FoleviEngine.VaultGenerateResult.self, "vault.strength": FoleviEngine.VaultStrengthResult.self, "vault.folder.create": FoleviEngine.VaultIdResult.self, "vault.note.create": FoleviEngine.VaultIdResult.self, "vault.note.open": FoleviEngine.VaultNoteValue.self, "vault.note.save": FoleviEngine.VaultRevisionResult.self, "vault.file.upload": FoleviEngine.VaultIdResult.self, "vault.file.open": FoleviEngine.VaultFileValue.self, "vault.trash.empty": FoleviEngine.VaultRemovedResult.self, "vault.settings.update": FoleviEngine.OkResult.self, "vault.people.add": FoleviEngine.OkResult.self, "vault.people.remove": FoleviEngine.OkResult.self, "vault.people.setRole": FoleviEngine.OkResult.self, "vault.people.reviewed": FoleviEngine.OkResult.self, "vault.share.person": FoleviEngine.VaultShareResult.self, "vault.share.stop": FoleviEngine.OkResult.self, "vault.link.create": FoleviEngine.VaultLinkResult.self, "vault.link.revoke": FoleviEngine.OkResult.self, "e2ee.unlock": FoleviEngine.E2eeUnlockResult.self, "e2ee.approval.start": FoleviEngine.OkResult.self, "e2ee.approval.cancel": FoleviEngine.OkResult.self, "e2ee.keys.create": FoleviEngine.OkResult.self, "e2ee.level.set": FoleviEngine.E2eeLevelSetResult.self, "e2ee.switches.set": FoleviEngine.OkResult.self, "e2ee.recoveryKey.create": FoleviEngine.E2eeRecoveryKeyResult.self, "e2ee.recoveryKey.confirm": FoleviEngine.OkResult.self, "e2ee.passphrase.set": FoleviEngine.OkResult.self, "e2ee.method.remove": FoleviEngine.OkResult.self, "e2ee.device.remove": FoleviEngine.E2eeRecoveryKeyResult.self, "e2ee.progress.retry": FoleviEngine.OkResult.self, "e2ee.member.code": FoleviEngine.E2eeMemberCodeResult.self, "note.style.set": FoleviEngine.OkResult.self, "note.theme.set": FoleviEngine.OkResult.self, "comment.create": FoleviEngine.CommentCreateResult.self, "comment.reply": FoleviEngine.CommentReplyResult.self, "comment.resolve": FoleviEngine.OkResult.self, "comment.read": FoleviEngine.OkResult.self, "comment.deleteThread": FoleviEngine.OkResult.self, "account.signOut": FoleviEngine.OkResult.self, "text.layout": FoleviEngine.TextLayoutResult.self, "workspace.create": FoleviEngine.WorkspaceCreateResult.self, "inbox.open": FoleviEngine.InboxOpenResult.self, "ai.settingsSearch": FoleviEngine.SettingsAskResult.self, "home.setLayout": FoleviEngine.OkResult.self, "home.setPinnedNote": FoleviEngine.OkResult.self]
+    public static let editorArgs: [String: Model] = ["note.prepare": FoleviEngine.NotePrepareArgs.self, "note.show": FoleviEngine.NoteShowArgs.self, "note.close": FoleviEngine.EmptyArgs.self, "format": FoleviEngine.FormatArgs.self, "format.set": FoleviEngine.FormatSetArgs.self, "insert": FoleviEngine.InsertArgs.self, "link": FoleviEngine.LinkArgs.self, "undo": FoleviEngine.EmptyArgs.self, "redo": FoleviEngine.EmptyArgs.self, "indent": FoleviEngine.EmptyArgs.self, "outdent": FoleviEngine.EmptyArgs.self, "focus": FoleviEngine.EmptyArgs.self, "dismissKeyboard": FoleviEngine.EmptyArgs.self, "panel.open": FoleviEngine.PanelOpenArgs.self, "panel.close": FoleviEngine.EmptyArgs.self, "ai": FoleviEngine.AiArgs.self, "note.menu": FoleviEngine.NoteMenuArgs.self, "scrollToTop": FoleviEngine.EmptyArgs.self, "insets": FoleviEngine.InsetsArgs.self, "state": FoleviEngine.EmptyArgs.self, "web.show": FoleviEngine.WebShowArgs.self, "block.move": FoleviEngine.BlockMoveArgs.self, "block.duplicate": FoleviEngine.EmptyArgs.self, "focus.toggle": FoleviEngine.EmptyArgs.self, "note.lock": FoleviEngine.EmptyArgs.self, "block.jump": FoleviEngine.BlockJumpArgs.self, "task.toggle": FoleviEngine.TaskToggleArgs.self, "thread.open": FoleviEngine.ThreadOpenArgs.self, "find": FoleviEngine.FindArgs.self, "find.clear": FoleviEngine.EmptyArgs.self, "selection.get": FoleviEngine.EmptyArgs.self, "markdown.insert": FoleviEngine.MarkdownInsertArgs.self, "note.tool": FoleviEngine.NoteToolArgs.self, "translation.apply": FoleviEngine.TranslationApplyArgs.self, "ai.pending": FoleviEngine.EmptyArgs.self, "title.set": FoleviEngine.TitleSetArgs.self, "study.items": FoleviEngine.StudyItemsArgs.self]
+    public static let editorResults: [String: Model] = ["note.prepare": FoleviEngine.NoteShownResult.self, "note.show": FoleviEngine.NoteShownResult.self, "note.close": FoleviEngine.OkResult.self, "format": FoleviEngine.OkResult.self, "format.set": FoleviEngine.OkResult.self, "insert": FoleviEngine.OkResult.self, "link": FoleviEngine.OkResult.self, "undo": FoleviEngine.OkResult.self, "redo": FoleviEngine.OkResult.self, "indent": FoleviEngine.OkResult.self, "outdent": FoleviEngine.OkResult.self, "focus": FoleviEngine.OkResult.self, "dismissKeyboard": FoleviEngine.OkResult.self, "panel.open": FoleviEngine.OkResult.self, "panel.close": FoleviEngine.OkResult.self, "ai": FoleviEngine.OkResult.self, "note.menu": FoleviEngine.OkResult.self, "scrollToTop": FoleviEngine.OkResult.self, "insets": FoleviEngine.OkResult.self, "state": FoleviEngine.EditorStateEvent.self, "web.show": FoleviEngine.NoteShownResult.self, "block.move": FoleviEngine.OkResult.self, "block.duplicate": FoleviEngine.OkResult.self, "focus.toggle": FoleviEngine.OkResult.self, "note.lock": FoleviEngine.OkResult.self, "block.jump": FoleviEngine.OkResult.self, "task.toggle": FoleviEngine.OkResult.self, "thread.open": FoleviEngine.OkResult.self, "find": FoleviEngine.FindResult.self, "find.clear": FoleviEngine.OkResult.self, "selection.get": FoleviEngine.EditorSelection.self, "markdown.insert": FoleviEngine.MarkdownInsertResult.self, "note.tool": FoleviEngine.OkResult.self, "translation.apply": FoleviEngine.TranslationApplyResult.self, "ai.pending": FoleviEngine.AiPendingResult.self, "title.set": FoleviEngine.OkResult.self, "study.items": FoleviEngine.StudyItemsResult.self]
     public static let events: [String: Model] = ["engine.ready": FoleviEngine.EngineReadyEvent.self, "gate.changed": FoleviEngine.GateChangedEvent.self, "sync.status": FoleviEngine.SyncStatusValue.self, "place.changed": FoleviEngine.PlaceChangedEvent.self, "toast": FoleviEngine.ToastEvent.self, "navigate.request": FoleviEngine.NavigateRequestEvent.self, "panes.change": FoleviEngine.PanesChangeEvent.self, "note.ready": FoleviEngine.NoteReadyEvent.self, "note.meta": FoleviEngine.NoteMeta.self, "editor.state": FoleviEngine.EditorStateEvent.self, "editor.panel": FoleviEngine.EditorPanelEvent.self, "memory.relieved": FoleviEngine.MemoryRelievedEvent.self, "note.tools": FoleviEngine.NoteToolsEvent.self]
 }
 

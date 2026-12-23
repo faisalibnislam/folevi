@@ -60,7 +60,7 @@ const SKIP = new Set([
 ]);
 const MAPS = { views: "ViewMap", lists: "ListViewMap", commands: "CommandMap", editor: "EditorCommandMap", events: "EventMap" };
 /** Property names whose numbers are Double rather than Long (the Swift codegen's NUMBER_OVERRIDES). */
-const NUMBER_OVERRIDES = [/^spacing$/, /^pull$/, /At$/, /^at$/, /^top$/, /^bottom$/, /^editorZooms?$/, /^[xy]$/, /^sizes$/, /^px[A-Z]/];
+const NUMBER_OVERRIDES = [/^spacing$/, /^pull$/, /At$/, /^at$/, /^top$/, /^bottom$/, /^editorZooms?$/, /^[xy]$/, /^sizes$/, /^px[A-Z]/, /^fraction$/];
 const KOTLIN_KEYWORDS = new Set(
   "as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while".split(" "),
 );

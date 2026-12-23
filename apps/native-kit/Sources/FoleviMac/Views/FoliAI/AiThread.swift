@@ -70,7 +70,7 @@ struct AiThreadView: View {
                     .transition(.opacity)
                 }
             }
-            dock(look: look)
+            if !model.readOnly { dock(look: look) }
         }
         // (On an iPad without a hardware keyboard the cursor waits for a tap: the on-screen one would cover half the screen.)
         .onAppear { if autoFocus && HardwareKeyboard.shared.connected { DispatchQueue.main.async { focused = true } } }
@@ -163,17 +163,27 @@ struct AiThreadView: View {
         if model.isEmpty, !model.isLoading {
             if page { AiPageIntro(model: model, host: host) } else { AiFloatingIntro(model: model, host: host) }
         }
+        if let by = model.sharedBy {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                WebIconView(.users, size: 14)
+                Text("Shared by **\(by)**. You can read it, but only they can ask in it.").webText(.role(.subheadline)).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(look.muted)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(look.glassHover))
+        }
         let messages = model.messages
         let lastUser = model.lastUserMessageId
         ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
             if m.role == .user {
-                AiUserMessage(text: m.text, onEdit: m.id == lastUser && model.conversationId != nil ? { text in
+                AiUserMessage(text: m.text, files: m.attachments, onEdit: m.id == lastUser && model.conversationId != nil && !model.readOnly ? { text in
                     model.edit(m)
                     model.draft = text
                     model.send()
                 } : nil, disabled: model.isWorking)
             } else {
-                AiAssistantMessage(model: model, message: m, last: i == messages.count - 1, purchases: host.purchases, export: { [model, host] messageId, saves in
+                AiAssistantMessage(model: model, message: m, last: i == messages.count - 1 && !model.readOnly, purchases: host.purchases, export: model.readOnly ? nil : { [model, host] messageId, saves in
                     AnyView(AiExportButton {
                         AiConversationMenu.exportEntries(model: model, host: host, id: model.conversationId ?? "", title: model.title, messageId: messageId, saves: saves)
                     })
@@ -538,8 +548,9 @@ struct AiComposer: View {
         let bar = look.s("ai.composer.bar")
         let send = look.s("ai.composer.send")
         let line = input.lineHeight ?? 21
-        let canSend = !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.isWorking && model.available
+        let canSend = model.canSend
         VStack(spacing: 0) {
+            AiAttachRow(model: model).padding(.horizontal, input.padding.left).padding(.top, model.files.files.isEmpty && model.files.problems.isEmpty ? 0 : 10)
             ZStack(alignment: .topLeading) {
                 if model.draft.isEmpty {
                     Text(placeholder).webText(input.text).lineLimit(1).foregroundStyle(look.faint).allowsHitTesting(false)
@@ -566,7 +577,18 @@ struct AiComposer: View {
             .padding(input.padding.edgeInsets)
             .frame(minHeight: input.height, alignment: .topLeading)
             HStack(spacing: bar.gap) {
+                // Chat answers and makes changes; Research (when the web is on) writes a report.
+                if model.webAvailable {
+                    CapsuleTrack([FoliChatMode.chat, FoliChatMode.research], selection: $model.mode) { item, selected in
+                        Text(item == .chat ? "Chat" : "Research").font(selected ? MacLook.Text.smallStrong : MacLook.Text.small)
+                            .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary).lineLimit(1).frame(maxWidth: .infinity)
+                    }
+                    .frame(width: 164)
+                    .disabled(model.isWorking)
+                    .accessibilityLabel("How Foli AI helps")
+                }
                 Spacer(minLength: 0)
+                if model.canAttach { AiAttachButton(model: model) }
                 Button { if canSend { model.send() } } label: {
                     if let chrome {
                         // The Mac's native look: a round send button in the accent (grey with nothing to send).

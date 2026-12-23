@@ -383,4 +383,34 @@ struct PhoneSettingsDestructiveRow: View {
             }
     }
 }
+
+/// A destructive row confirmed by typing a name (the web's "Type <name> to confirm"): `action` gets what was typed.
+/// The server compares it again, so a wrong name is refused there too.
+struct PhoneSettingsTypedDestructiveRow: View {
+    let label: String
+    let title: String
+    let message: String
+    let match: String
+    let confirm: String
+    let action: (String) -> Void
+    @State private var asking = false
+    @State private var typed = ""
+
+    static func matches(_ typed: String, _ name: String) -> Bool {
+        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines), n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return false }
+        return n.contains("@") ? t.lowercased() == n.lowercased() : t == n
+    }
+
+    var body: some View {
+        PhoneSettingsRow(label, danger: true, disabled: match.isEmpty) { typed = ""; asking = true }
+            .alert(title, isPresented: $asking) {
+                TextField(match, text: $typed)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button(confirm, role: .destructive) { action(typed) }.disabled(!Self.matches(typed, match))
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("\(message)\n\nType \(match) to confirm.") }
+    }
+}
 #endif

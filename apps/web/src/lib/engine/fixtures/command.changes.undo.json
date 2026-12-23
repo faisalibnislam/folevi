@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "changes.undo",
+  "description": "Put back the lines others changed since you last looked.",
+  "args": {
+    "id": "doc_00002"
+  },
+  "result": {
+    "undoVersionId": "ver_9"
+  }
+}

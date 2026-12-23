@@ -1138,7 +1138,8 @@ struct WebHomeScreen: View {
     // MARK: Today's reviews
 
     @ViewBuilder private var reviews: some View {
-        if let n = home.rows.first(where: { $0.id == .reviews })?.count {
+        if let row = home.rows.first(where: { $0.id == .reviews }) {
+            let n = row.count ?? 0
             HStack(spacing: 16) {
                 WebIconView(.layers, size: 17, strokeWidth: 1.9)
                     .frame(width: 32, height: 32)
@@ -1146,7 +1147,7 @@ struct WebHomeScreen: View {
                     .background(RoundedRectangle(cornerRadius: FoleviTokens.Radius.chip, style: .circular).fill(webVar("glass-hover", scheme).color))
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Today’s reviews").webText(.role(.body, weight: 600)).lineLimit(1).foregroundStyle(webVar("color-heading", scheme).color)
-                    Text(n > 0 ? "\(n == 1 ? "1 card" : "\(n.formatted()) cards") to review." : "All caught up for today.").webText(.role(.subheadline)).lineLimit(1).foregroundStyle(webVar("color-ink-muted", scheme).color)
+                    Text(HomeModel.reviewsText(waiting: n, later: row.later)).webText(.role(.subheadline)).lineLimit(1).foregroundStyle(webVar("color-ink-muted", scheme).color)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if n > 0 {
@@ -1383,6 +1384,7 @@ struct WebNoteBrowser: View {
     @Environment(\.screenNavigator) private var navigator
     @Environment(\.screenFeedback) private var feedback
     @FocusState private var focused: Bool
+    @State private var cards = SelectionFrames()
     /// The content column's width inside the scroll view (the toolbar spans it).
     @State private var columnWidth: CGFloat = 0
     /// The Mac's native look (NativeChrome).
@@ -1467,13 +1469,13 @@ struct WebNoteBrowser: View {
                     }
                     .padding(content.padding.edgeInsets)
                     .frame(maxWidth: 1180, alignment: .topLeading)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture { if !model.selection.isEmpty { model.selection.removeAll() } } // (no hover: a click on the empty list clears the selection)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                    // A click on empty space clears the selection, a drag there picks the cards it touches.
+                    .selectionSurface(cards, enabled: model.selectable, shown: { model.selectableOrder }, picked: { model.selection }, pick: { model.selection = $0 })
                 }
                 NativeGlassContainer(spacing: 0) {
                     if !model.selection.isEmpty {
-                        WebSelectionBar(count: model.selection.count, total: model.selectableOrder.count, actions: model.bulkActions(tabs: true), label: selectionLabel, run: runBulk, selectAll: { model.selectAll() }, clear: { model.selection.removeAll() })
+                        WebSelectionBar(count: model.selection.count, total: model.selectableOrder.count, actions: model.bulkActions(tabs: true, tags: true), label: selectionLabel, run: runBulk, selectAll: { model.selectAll() }, clear: { model.selection.removeAll() })
                             .glassArrival()
                     }
                 }
@@ -1607,7 +1609,7 @@ struct WebNoteBrowser: View {
     private func menu(for id: String, own: @escaping @MainActor () -> [WebMenuEntry]) -> @MainActor () -> [WebMenuEntry] {
         {
             guard model.selection.contains(id), model.selection.count > 1 else { return own() }
-            return selectionMenuEntries(model.bulkActions(tabs: true), run: runBulk, clear: { model.selection.removeAll() })
+            return selectionMenuEntries(model.bulkActions(tabs: true, tags: true), run: runBulk, clear: { model.selection.removeAll() })
         }
     }
 
@@ -1757,6 +1759,7 @@ struct WebNoteBrowser: View {
                        select: model.selectable ? { range in model.select(card.id, range: range) } : nil,
                        selectionDrag: model.selectionDragItem(forFolder: card.id))
                     .onMiddleClick { frame.openInBackground(.folder(card.id), title: card.name) }
+                    .selectionCard(card.id, in: cards)
                     .frame(width: MacCards.s(190))
                 }
             }
@@ -1877,6 +1880,7 @@ struct WebNoteBrowser: View {
                     }
                 }
                 .frame(width: colW)
+                .selectionCard(slot.id, in: cards)
                 .onAppear { model.slotAppeared(slot.index) }
                 .onDisappear { model.slotDisappeared(slot.index) }
             }
@@ -1927,6 +1931,7 @@ struct WebNoteBrowser: View {
                         Color.clear.frame(height: notesStyle("list.row", scheme).height)
                     }
                 }
+                .selectionCard(slot.id, in: cards)
                 .onAppear { model.slotAppeared(slot.index) }
                 .onDisappear { model.slotDisappeared(slot.index) }
             }
@@ -1946,6 +1951,7 @@ struct WebNoteBrowser: View {
                         Color.clear.frame(height: notesStyle("list.row", scheme).height)
                     }
                 }
+                .selectionCard(slot.id, in: cards)
                 .onAppear { model.slotAppeared(slot.index) }
                 .onDisappear { model.slotDisappeared(slot.index) }
             }
@@ -2085,6 +2091,7 @@ struct WebFoldersIndex: View {
     /// drag is under way here (dimmed: the spot it leaves).
     @State private var gap: Int?
     @State private var gapHold = 0
+    @State private var cards = SelectionFrames()
     @State private var dragging: String?
     /// Finder-style multi-select of the folders shown (ListSelection).
     @State private var selection = ListSelection()
@@ -2301,6 +2308,7 @@ struct WebFoldersIndex: View {
                                                   select: { range in select(f.id, range: range, shown: shown) },
                                                   selectionDrag: selectionDrag(f, shown: shown))
                                     .onMiddleClick { frame.openInBackground(.folder(f.id), title: f.name) }
+                                    .selectionCard(f.id, in: cards)
                                     // A search finds folders at every level: a nested one says where it is.
                                     if let path = f.path {
                                         Text("in \(path)").webText(.role(.footnote)).lineLimit(1).foregroundStyle(webVar("color-ink-muted", scheme).color)
@@ -2325,10 +2333,9 @@ struct WebFoldersIndex: View {
             }
             .padding(content.padding.edgeInsets)
             .frame(maxWidth: 1180, alignment: .topLeading)
-            .frame(maxWidth: .infinity)
-            // A click on empty space clears the selection.
-            .contentShape(Rectangle())
-            .onTapGesture { if !selection.isEmpty { selection.clear() } } // (no hover: a click on the empty list clears the selection)
+            .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+            // A click on empty space clears the selection, a drag there picks the folders it touches.
+            .selectionSurface(cards, shown: { list.map(\.id) }, picked: { selection.picked }, pick: { selection.picked = $0 })
         }
         NativeGlassContainer(spacing: 0) {
             if !picked(shown).isEmpty {
@@ -2445,6 +2452,7 @@ struct WebFoldersIndex: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .webContextMenu { menu(f, shown: rows) }
                 .onMiddleClick { frame.openInBackground(.folder(f.id), title: f.name) }
+                .selectionCard(f.id, in: cards)
             }
         }
     }
@@ -2486,6 +2494,7 @@ struct WebFoldersIndex: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .webContextMenu { menu(f, shown: rows) }
                 .onMiddleClick { frame.openInBackground(.folder(f.id), title: f.name) }
+                .selectionCard(f.id, in: cards)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: FoleviTokens.Radius.chip, style: .circular))
@@ -2987,6 +2996,11 @@ struct WebCatchUpCard: View {
                     }
                     .padding(.top, 12)
                 }
+                Button { frame.open(.web("/ai")) } label: {
+                    Text("Ask a follow-up →").webText(.role(.subheadline, weight: 500)).foregroundStyle(muted)
+                }
+                .buttonStyle(.webLink)
+                .padding(.top, 12)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Reading this week’s notes…").webText(.role(.subheadline)).foregroundStyle(muted)

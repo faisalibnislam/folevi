@@ -113,6 +113,10 @@ public final class MacSettingsModel {
     @ObservationIgnored private(set) lazy var security: ValueStore<SecuritySettings> = client.watch(.settingsSecurity)
     @ObservationIgnored private(set) lazy var general: ValueStore<GeneralSettings> = client.watch(.settingsGeneral)
     @ObservationIgnored private(set) lazy var storage: ValueStore<DeviceStorageValue> = client.watch(.deviceStorage)
+    /// What's waiting to sync and what needs a choice (Offline & sync).
+    @ObservationIgnored private(set) lazy var sync: ValueStore<SyncStatusValue> = client.watch(.syncStatus)
+    /// Whether this person has encryption keys, and whether they're open here.
+    @ObservationIgnored private(set) lazy var e2ee: ValueStore<E2eeStateValue> = client.watch(.e2eeState)
     /// Moves on each Retry of Offline & sync's readings: the section reads the new store.
     private(set) var storageGeneration = 0
 
@@ -130,6 +134,9 @@ public final class MacSettingsModel {
 
     var session: SessionValue? { frame.session.value }
     var isLocal: Bool { session?.mode == .local }
+    /// Someone who works on Folevi: Settings lists the admin console, which opens in the browser.
+    var isAdmin: Bool { !isLocal && J(convex("users.me").value?.data)["profile"]["platformRole"].string != nil }
+    static let adminConsole = URL(string: "https://folevi.com/admin")!
     /// The open space when it's a team workspace.
     var workspace: SpaceInfo? {
         guard let s = session, let space = s.spaces.first(where: { $0.id == s.space }), space.kind == .workspace else { return nil }
@@ -234,7 +241,11 @@ public final class MacSettingsModel {
     /// Create a workspace is offered: in Personal, with an account whose plan has workspaces.
     var canCreateWorkspace: Bool { !isLocal && workspace == nil && (session?.capabilities.workspaces ?? false) }
 
-    var canManageBilling: Bool { workspace?.role == "owner" }
+    /// Owners, and admins an owner chose (workspaces.mine); the owner's page shows before that has loaded.
+    var canManageBilling: Bool {
+        guard let w = workspace else { return false }
+        return workspaceDetails(w.id)["canManageBilling"].bool ?? (w.role == "owner")
+    }
 
     /// The section to show for an asked one (a section this mode lacks shows the first it has: the library).
     func shown(_ asked: MacSettingsSection?) -> MacSettingsSection {
@@ -361,6 +372,7 @@ struct SettingsNav: View {
             group("Support") {
                 item("Help", icon: .circleQuestionMark, active: false) { model.frame.host?.frameOpenHelp() }
                 item("Contact support…", icon: .lifeBuoy, active: false) { contact() }
+                if model.isAdmin { item("Admin console", icon: .shield, active: false) { model.frame.host?.frameOpenExternal(MacSettingsModel.adminConsole) } }
                 item(MacSettingsSection.about.label, icon: .info, active: current == .about) { model.frame.open(.web("/settings/about")) }
             }
         }
@@ -395,7 +407,7 @@ struct SettingsNav: View {
 
     private func contact() {
         // Without an account there's no support form: an email, as the web opens.
-        if model.isLocal { NSWorkspace.shared.open(URL(string: "mailto:support@folevi.com")!) } else { model.frame.host?.frameOpenHelp() }
+        if model.isLocal { NSWorkspace.shared.open(URL(string: "mailto:support@folevi.com")!) } else { SupportContact.show(model.frame) }
     }
 }
 
@@ -460,7 +472,7 @@ struct SettingsContent: View {
     @ViewBuilder private var sectionBody: some View {
         switch section {
         case .library: LibrarySettings(model: model)
-        case .ai: if model.isLocal { LocalAiSettings(model: model) } else { AccountAiSettings(model: model) }
+        case .ai: if model.isLocal { LocalAiSettings(model: model) } else { VStack(alignment: .leading, spacing: 20) { AccountAiSettings(model: model); AiUsageCard(model: model) } }
         case .appearance: AppearanceSettingsView(model: model)
         case .writing: WritingSettings(model: model)
         case .data: DataSettings(model: model, workspace: nil)

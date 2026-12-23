@@ -71,7 +71,7 @@ struct AiPageScreen: View {
     /// The conversation's options ("…") in the card's glass controls; its title is the tab's, after the card's +.
     private var cardItems: CardItems {
         var items = CardItems()
-        if !model.isNew, model.info != nil {
+        if !model.isNew, model.info != nil, !model.readOnly {
             let model = self.model, host = self.host
             let title = model.info?.title ?? ""
             items.trailing.append(.more("Conversation options") {
@@ -98,7 +98,7 @@ struct AiPageScreen: View {
             Text(title).webText(look.text("ai.header.title")).lineLimit(1).truncationMode(.tail).foregroundStyle(look.heading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            if !model.isNew, model.info != nil {
+            if !model.isNew, model.info != nil, !model.readOnly {
                 WebMenuButton(width: 240, hover: more.radius, entries: { AiConversationMenu.entries(model: model, host: host, id: model.conversationId ?? "", title: title, shared: model.info?.shared ?? false, ephemeral: model.info?.ephemeral ?? false, includeRows: false) }) {
                     WebIconView(.ellipsis, size: 16).frame(width: more.width, height: more.height).foregroundStyle(more.color.color).contentShape(Rectangle())
                 }
@@ -303,6 +303,17 @@ struct AiConversationList: View {
                         caps("RECENT", look: look)
                     }
                     rows(history.recent)
+                    if !searching, !history.shared.isEmpty {
+                        Color.clear.frame(height: 12)
+                        caps("SHARED WITH YOU", look: look)
+                        VStack(spacing: 2) {
+                            ForEach(history.shared, id: \.id) { r in
+                                AiListLine(title: r.title.isEmpty ? "New chat" : r.title, trailing: r.by, active: r.id == model.conversationId) { frame.open(.web("/ai/\(r.id)"), title: r.title) }
+                                    .foleviTooltip("Shared by \(r.by)")
+                            }
+                        }
+                    }
+                    if !searching { research(look: look) }
                     if !history.isLoading, history.isEmpty {
                         empty(searching: searching, look: look)
                     }
@@ -314,6 +325,34 @@ struct AiConversationList: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Conversations")
+    }
+
+    /// ResearchList.tsx: each job opens the conversation holding its report.
+    @ViewBuilder private func research(look: AiLook) -> some View {
+        if !history.research.isEmpty {
+            Color.clear.frame(height: 12)
+            caps("RESEARCH", look: look)
+            VStack(spacing: 2) {
+                ForEach(history.research, id: \.id) { j in
+                    AiListLine(title: j.question.isEmpty ? "Research" : j.question, detail: "\(Self.status(j.status)) · \(AiAge.text(j.at))", active: j.conversationId == model.conversationId) { frame.open(.web("/ai/\(j.conversationId)")) }
+                }
+            }
+        } else if model.webAvailable, !history.isLoading {
+            Color.clear.frame(height: 12)
+            caps("RESEARCH", look: look)
+            Text("Reports you start show up here. Pick Research under the box, then ask a question. It takes a few minutes.")
+                .webText(.role(.subheadline)).foregroundStyle(look.muted).padding(.horizontal, 10).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    static func status(_ s: String) -> String {
+        switch s {
+        case "running": "Running"
+        case "done": "Ready"
+        case "failed": "Didn't finish"
+        case "cancelled": "Canceled"
+        default: s
+        }
     }
 
     @ViewBuilder private func caps(_ t: String, look: AiLook) -> some View {
@@ -379,6 +418,46 @@ struct AiConversationList: View {
         renaming = nil
         let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty, t != r.title { model.rename(r.id, to: t) }
+    }
+}
+
+/// A row that only opens: a shared conversation (who shared it at its end) or a research job (its state under it).
+struct AiListLine: View {
+    let title: String
+    var trailing: String?
+    var detail: String?
+    let active: Bool
+    let open: () -> Void
+    @State private var over = false
+    @Environment(\.colorScheme) private var scheme
+
+    init(title: String, trailing: String? = nil, detail: String? = nil, active: Bool, open: @escaping () -> Void) {
+        self.title = title
+        self.trailing = trailing
+        self.detail = detail
+        self.active = active
+        self.open = open
+    }
+
+    var body: some View {
+        let look = AiLook(scheme: scheme)
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 8) {
+                    Text(title).webText(.role(.body, weight: active ? 600 : 400)).lineLimit(1).foregroundStyle(active || over ? look.heading : look.ink.opacity(0.9))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let trailing { Text(trailing).webText(.role(.footnote)).lineLimit(1).foregroundStyle(look.faint).frame(maxWidth: 90, alignment: .trailing) }
+                }
+                if let detail { Text(detail).webText(.role(.footnote)).lineLimit(1).foregroundStyle(look.faint) }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 6).fill(active || over ? look.glassHover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { over = $0 }
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 

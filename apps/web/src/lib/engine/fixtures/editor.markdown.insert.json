@@ -1,0 +1,12 @@
+{
+  "kind": "editor",
+  "name": "markdown.insert",
+  "description": "Put what Foli AI wrote after the block with the caret.",
+  "args": {
+    "markdown": "## Packing\n\n- [ ] Umbrella",
+    "at": "cursor"
+  },
+  "result": {
+    "replaced": false
+  }
+}

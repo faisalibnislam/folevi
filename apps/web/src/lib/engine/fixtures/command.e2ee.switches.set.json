@@ -1,0 +1,20 @@
+{
+  "kind": "command",
+  "name": "e2ee.switches.set",
+  "description": "The features that may read an encrypted space.",
+  "args": {
+    "space": "personal",
+    "switches": {
+      "foliAi": "ask",
+      "backgroundAi": false,
+      "searchEverywhere": true,
+      "apps": false,
+      "emailToNote": false,
+      "webClipper": false,
+      "notificationPreviews": false
+    }
+  },
+  "result": {
+    "ok": true
+  }
+}

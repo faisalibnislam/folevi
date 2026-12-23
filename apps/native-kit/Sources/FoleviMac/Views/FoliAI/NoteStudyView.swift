@@ -121,7 +121,7 @@ public struct NoteStudyView: View {
             .background(right ? Color.green.opacity(0.14) : wrong ? MacLook.Colors.red.opacity(0.12) : MacLook.Colors.hover, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.webHover(radius: 8))
         .allowsHitTesting(!answered)
         .accessibilityLabel("\(NoteStudyModel.letter(i)). \(text)\(right ? " (right answer)" : wrong ? " (your answer, wrong)" : "")")
     }

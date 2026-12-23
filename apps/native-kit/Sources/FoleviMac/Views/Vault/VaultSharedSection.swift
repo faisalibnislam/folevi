@@ -22,7 +22,7 @@ public struct VaultSharedSection: View {
                 if list.locked { Text("Unlock encryption on this Mac to open these.").font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.62)) }
                 VaultList {
                     ForEach(list.items, id: \.shareId) { row in
-                        Button { open(row) } label: { label(row) }.buttonStyle(.plain).disabled(list.locked)
+                        Button { open(row) } label: { label(row) }.buttonStyle(.webHover(radius: 8)).disabled(list.locked)
                     }
                 }
             }

@@ -74,7 +74,7 @@ public struct NoteWriteView: View {
                         .frame(width: 26, height: 26)
                         .background(MacLook.Colors.label, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.webHover(radius: 8))
                 .disabled(!canSubmit)
                 .opacity(canSubmit ? 1 : 0.3)
                 .foleviTooltip("Write")
@@ -232,7 +232,7 @@ public struct NoteWriteView: View {
     }
     private func icon(_ icon: WebIcon, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { WebIconView(icon, size: 13).foregroundStyle(MacLook.Colors.secondary).frame(width: 24, height: 22).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foleviTooltip(label).accessibilityLabel(label)
+            .buttonStyle(.webHover(radius: 6)).foleviTooltip(label).accessibilityLabel(label)
     }
 
     /// What a rewrite takes out and puts in (AiDiffView.tsx), told apart without colour too.

@@ -18,7 +18,7 @@ public struct AiAttachButton: View {
         let notes = model.context.filter { $0.kind == .note }.map(\.id)
         Group {
             if model.files.noteFiles.isEmpty {
-                Button { picking = true } label: { icon }.buttonStyle(.plain)
+                Button { picking = true } label: { icon }.buttonStyle(.plain) // (hover: drawn by icon)
             } else {
                 Menu {
                     Button("Upload from this device") { picking = true }
@@ -90,7 +90,7 @@ public struct AiAttachRow: View {
 
     private func close(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { WebIconView(.x, size: 11).foregroundStyle(MacLook.Colors.secondary).frame(width: 24, height: 24).contentShape(Rectangle()) }
-            .buttonStyle(.plain).accessibilityLabel(label)
+            .buttonStyle(.webHover(radius: 6)).accessibilityLabel(label)
     }
 }
 #endif

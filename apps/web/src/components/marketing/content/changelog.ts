@@ -14,6 +14,23 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.12.96",
+    name: "Moving notes in big libraries",
+    date: "2026-12-22",
+    label: "December 22, 2026",
+    intro: "Move or copy notes opens right away, however many notes you have.",
+    groups: [
+      {
+        title: "Mac, iPhone and iPad",
+        items: [
+          "Move or copy notes in the account menu no longer says Folevi is taking too long to answer",
+          "A long move or copy no longer shows an error while it's still running",
+          "On the Mac, the dialog says when there's no other place to move to",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.12.95",
     name: "Move and copy between workspaces",
     date: "2026-12-22",

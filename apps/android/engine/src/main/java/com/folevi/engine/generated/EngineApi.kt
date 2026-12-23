@@ -22,7 +22,7 @@ object EngineContract {
     /** Bumps with every added view, command, editor command, event or field. */
     const val REVISION = 40
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "0c3fb288"
+    const val SCHEMA_HASH = "50726528"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -342,6 +342,7 @@ enum class EditorCommandName(val value: String) {
     @SerialName("note.tool") NOTE_TOOL("note.tool"),
     @SerialName("translation.apply") TRANSLATION_APPLY("translation.apply"),
     @SerialName("ai.pending") AI_PENDING("ai.pending"),
+    @SerialName("title.set") TITLE_SET("title.set"),
     ;
 
     companion object {
@@ -676,6 +677,7 @@ object EditorCommands {
     fun noteTool(tool: NoteToolArgs.Tool): EditorSpec<NoteToolArgs, OkResult> = EditorSpec("note.tool", NoteToolArgs(tool = tool), NoteToolArgs.serializer(), OkResult.serializer())
     fun translationApply(translations: String): EditorSpec<TranslationApplyArgs, TranslationApplyResult> = EditorSpec("translation.apply", TranslationApplyArgs(translations = translations), TranslationApplyArgs.serializer(), TranslationApplyResult.serializer())
     fun aiPending(): EditorSpec<EmptyArgs, AiPendingResult> = EditorSpec("ai.pending", EmptyArgs, EmptyArgs.serializer(), AiPendingResult.serializer())
+    fun titleSet(title: String): EditorSpec<TitleSetArgs, OkResult> = EditorSpec("title.set", TitleSetArgs(title = title), TitleSetArgs.serializer(), OkResult.serializer())
 }
 
 /** Every name with its serializers, for tools that work by name (the contract tests, a debug console). */
@@ -1198,6 +1200,7 @@ object EngineCatalog {
         "note.tool" to NoteToolArgs.serializer(),
         "translation.apply" to TranslationApplyArgs.serializer(),
         "ai.pending" to EmptyArgs.serializer(),
+        "title.set" to TitleSetArgs.serializer(),
     )
     val editorResults: Map<String, KSerializer<*>> = mapOf(
         "note.prepare" to NoteShownResult.serializer(),
@@ -1235,6 +1238,7 @@ object EngineCatalog {
         "note.tool" to OkResult.serializer(),
         "translation.apply" to TranslationApplyResult.serializer(),
         "ai.pending" to AiPendingResult.serializer(),
+        "title.set" to OkResult.serializer(),
     )
     val events: Map<String, KSerializer<*>> = mapOf(
         "engine.ready" to EngineReadyEvent.serializer(),

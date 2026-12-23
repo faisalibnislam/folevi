@@ -5462,3 +5462,8 @@ data class TranslationApplyResult(
 data class AiPendingResult(
     val ask: String?,
 )
+
+@Serializable
+data class TitleSetArgs(
+    val title: String,
+)

@@ -1,0 +1,11 @@
+{
+  "kind": "editor",
+  "name": "title.set",
+  "description": "Use the title Foli AI suggested.",
+  "args": {
+    "title": "Three days in Kyoto"
+  },
+  "result": {
+    "ok": true
+  }
+}

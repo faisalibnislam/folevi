@@ -238,7 +238,10 @@ public struct AiAssistantMessage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if !message.text.isEmpty { box { AiAnswerText(blocks: answer?.blocks ?? MarkdownBlocks.parse(message.text[...])) } }
                     AiProblemNotice(problem: AiProblem(error), purchases: purchases, onBilling: onBilling)
-                    if last { AiRowButton(icon: .rotateCcw, title: "Try again") { model.regenerate() }.disabled(busy) }
+                    if let insert = model.onInsert, !message.text.isEmpty, message.agentSteps.isEmpty, message.agentRun == nil {
+                AiRowButton(icon: .cornerDownLeft, title: "Insert into note") { insert(message.text) }
+            }
+            if last { AiRowButton(icon: .rotateCcw, title: "Try again") { model.regenerate() }.disabled(busy) }
                 }
             } else if streaming, !hasText, let job, job.status == "running" {
                 AiResearchProgress(job: job) { model.cancelResearch(job) }
@@ -325,6 +328,13 @@ public struct AiAssistantMessage: View {
                     if !message.actions.isEmpty { AiActionsCard(model: model, message: message).padding(.top, 12) }
                     if let memory = message.memory, memory.status != "dismissed" { AiMemoryCard(model: model, message: message, memory: memory).padding(.top, 12) }
                     if !message.citations.isEmpty || !message.webCitations.isEmpty { sources(look: look) }
+                    if model.offersFix(message) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            WebButton("Make these changes", icon: .wandSparkles, variant: .primary, size: .sm) { model.fixInNote() }.disabled(busy)
+                            Text("In the note itself. You review them first, and can undo.").webText(.role(.footnote)).foregroundStyle(look.muted)
+                        }
+                        .padding(.top, 12)
+                    }
                     if model.offersContinue(message) {
                         HStack(spacing: 8) {
                             WebButton("Continue", icon: .play, variant: .primary, size: .sm) { model.continueAgent() }.disabled(busy)

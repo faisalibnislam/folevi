@@ -272,6 +272,8 @@ public final class EonInspectorState {
     public var isOpen = false
     public var tab: EonInspectorTab = .style
     public var isOverlay = false
+    /// A change to the note asked for in its text ("fix the headings"): Foli AI's Ask takes it as it shows.
+    public var noteChange: String?
 
     public init() {}
 
@@ -519,6 +521,13 @@ struct EonNoteInspectorView: View {
             case .ai:
                 if let chat = aiChat {
                     EonAIInspector(model: model, chat: chat, mode: $aiMode, noteId: noteId)
+                        .onChange(of: state.noteChange, initial: true) { _, request in
+                            guard let request else { return }
+                            state.noteChange = nil
+                            aiMode = .ask
+                            chat.setAbout(currentNoteContext)
+                            chat.changeNote(request)
+                        }
                 } else {
                     Color.clear
                         .onAppear { if aiChat == nil { aiChat = makeChat() } }
@@ -575,6 +584,11 @@ struct EonNoteInspectorView: View {
             }
         }
         created.onClose = onClose
+        created.onInsert = { [weak model] markdown in
+            guard let model else { return }
+            guard let id = model.route.noteId, model.noteTools[id]?.readOnly != true else { return model.toast("You can only read this note.") }
+            model.editor(.markdownInsert(markdown: markdown, at: .cursor))
+        }
         return created
     }
 
@@ -1637,6 +1651,7 @@ private struct EonAIInspector: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reviewModel: ReviewModel?
+    @State private var writer: NoteWriteModel?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1649,14 +1664,19 @@ private struct EonAIInspector: View {
 
             switch mode {
             case .write:
-                EonAIWriteView(
-                    noteTitle: model.noteMeta[noteId]?.title ?? "this note",
-                    onDispatch: { prompt in
-                        mode = .ask
-                        chat.historyOpen = false
-                        chat.send(prompt)
-                    }
-                )
+                if let writer {
+                    NoteWriteView(
+                        model: writer,
+                        title: model.noteMeta[noteId]?.title ?? "",
+                        readOnly: model.noteTools[noteId]?.readOnly ?? false,
+                        flowcharts: model.session.value?.mode != .local,
+                        purchases: model.session.value?.capabilities.purchases ?? false,
+                        onBilling: { model.open(.web("/settings/billing")) }
+                    )
+                    .eonSoftTopScrollEdge()
+                } else {
+                    Color.clear.onAppear { writer = makeWriter() }
+                }
             case .ask:
                 askBody
             case .study:
@@ -1672,6 +1692,8 @@ private struct EonAIInspector: View {
             }
         }
         .onChange(of: noteId) { _, nextId in
+            writer?.close()
+            writer = nil
             if mode == .study {
                 reviewModel = makeReviewModel(for: nextId)
             } else {
@@ -1692,6 +1714,8 @@ private struct EonAIInspector: View {
         }
         .onDisappear {
             reviewModel = nil
+            writer?.close()
+            writer = nil
         }
         .onChange(of: chat.announcement) { _, text in
             guard let text else { return }
@@ -1774,6 +1798,20 @@ private struct EonAIInspector: View {
         }
     }
 
+    /// Write, for this note; a change to the whole note goes to Ask, where the agent shows it first.
+    private func makeWriter() -> NoteWriteModel {
+        let feedback = ScreenFeedback(toast: { [weak model] t in
+            model?.toast(t.message, tone: t.tone == .error ? .error : t.tone == .success ? .success : .info, actionTitle: t.actionTitle, action: t.action)
+        })
+        let made = NoteWriteModel(client: model.client, noteId: noteId, feedback: feedback)
+        made.onAgent = { request in
+            mode = .ask
+            chat.changeNote(request)
+        }
+        made.onOpenNote = { [weak model] id in model?.open(.note(id)) }
+        return made
+    }
+
     private func makeReviewModel(for id: String) -> ReviewModel {
         let feedback = ScreenFeedback(
             toast: { t in
@@ -1790,140 +1828,6 @@ private struct EonAIInspector: View {
             }
         )
         return ReviewModel(client: model.client, feedback: feedback, noteId: id)
-    }
-}
-
-@MainActor
-private struct EonAIWriteView: View {
-    let noteTitle: String
-    let onDispatch: @MainActor (String) -> Void
-
-    private static let actions: [(title: String, icon: WebIcon, prompt: String)] = [
-        ("Summarize", .fileText, "Summarize this note concisely."),
-        ("Continue writing", .penLine, "Continue writing from where this note leaves off, matching its tone and style."),
-        ("Action items", .squareCheckBig, "Extract all action items and next steps from this note."),
-        ("Outline", .list, "Create a clear structured outline of this note."),
-        ("Brainstorm", .sparkles, "Brainstorm related ideas and angles based on this note."),
-        ("Suggest title", .type, "Suggest 3 concise, clear titles for this note."),
-        ("Meeting notes", .calendarDays, "Organize this note into structured meeting notes with decisions and next steps."),
-        ("Flashcards", .layers, "Generate study flashcards (question and answer pairs) from this note."),
-        ("Quiz", .circleQuestionMark, "Create a short practice quiz with questions and answers based on this note."),
-    ]
-
-    private static let frameworks: [(title: String, hint: String, prompt: String)] = [
-        ("Pros & cons", "Weigh both sides", "Lay out a balanced pros and cons analysis based on this note."),
-        ("Decision matrix", "Score options", "Build a weighted decision matrix for the options in this note."),
-        ("SWOT", "Strengths to threats", "Analyze the topic in this note using a concise SWOT matrix."),
-        ("Risks", "Spot what could fail", "Identify the key risks and mitigations for what is described in this note."),
-        ("Pre-mortem", "Assume it failed", "Run a pre-mortem assuming the plan in this note failed, and list why and how to prevent it."),
-        ("Mind map", "Branch out concepts", "Create a hierarchical text mind map expanding on the core ideas in this note."),
-        ("How might we", "Reframe challenges", "Turn the problems in this note into actionable 'How might we...' questions."),
-        ("SCAMPER", "Creative variations", "Apply SCAMPER prompts to evolve the ideas in this note."),
-        ("Six Hats", "Multi-angle review", "Evaluate this note from each of De Bono's Six Thinking Hats."),
-    ]
-
-    private static let languages = [
-        "Spanish", "French", "German", "Japanese", "Chinese", "Arabic", "Portuguese", "Korean"
-    ]
-
-    var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    InspectorSectionLabel("Note actions")
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                        ForEach(Self.actions, id: \.title) { item in
-                            Button {
-                                onDispatch(item.prompt)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    WebIconView(item.icon, size: 12.5)
-                                        .foregroundStyle(MacLook.Colors.secondary)
-                                    Text(item.title)
-                                        .font(EonFonts.smallMedium)
-                                        .foregroundStyle(MacLook.Colors.label)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 7)
-                                .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(MacLook.Colors.separator.opacity(0.35), lineWidth: 0.5)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    InspectorSectionLabel("Think it through")
-                    VStack(spacing: 3) {
-                        ForEach(Self.frameworks, id: \.title) { fw in
-                            Button {
-                                onDispatch(fw.prompt)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(fw.title)
-                                            .font(EonFonts.bodyMedium)
-                                            .foregroundStyle(MacLook.Colors.label)
-                                        Text(fw.hint)
-                                            .font(EonFonts.small)
-                                            .foregroundStyle(MacLook.Colors.secondary)
-                                    }
-                                    Spacer(minLength: 4)
-                                    MacSymbol("arrow.up.right", size: 10.5, weight: .semibold)
-                                        .foregroundStyle(MacLook.Colors.tertiary)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            }
-                            .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    InspectorSectionLabel("Translate")
-                    Menu {
-                        ForEach(Self.languages, id: \.self) { lang in
-                            Button(lang) {
-                                onDispatch("Translate this note into \(lang), keeping meaning and formatting intact.")
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            MacSymbol("globe", size: 13)
-                                .foregroundStyle(MacLook.Colors.secondary)
-                            Text("Translate note to…")
-                                .font(EonFonts.bodyMedium)
-                                .foregroundStyle(MacLook.Colors.label)
-                            Spacer(minLength: 4)
-                            MacSymbol("chevron.down", size: 10, weight: .semibold)
-                                .foregroundStyle(MacLook.Colors.tertiary)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(MacLook.Colors.separator.opacity(0.35), lineWidth: 0.5)
-                        )
-                    }
-                    .menuStyle(.borderlessButton)
-                }
-            }
-            .padding(.horizontal, MacLook.Space.m)
-            .padding(.top, MacLook.Space.m)
-            .padding(.bottom, MacLook.Space.xl)
-        }
-        .scrollIndicators(.never)
-        .eonSoftTopScrollEdge()
     }
 }
 

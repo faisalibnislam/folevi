@@ -4627,6 +4627,10 @@ export interface AiPendingResult {
   ask: string | null;
 }
 
+export interface TitleSetArgs {
+  title: string;
+}
+
 export interface EditorCommandMap {
   "note.prepare": { args: NotePrepareArgs; result: NoteShownResult };
   "note.show": { args: NoteShowArgs; result: NoteShownResult };
@@ -4663,6 +4667,7 @@ export interface EditorCommandMap {
   "note.tool": { args: NoteToolArgs; result: OkResult };
   "translation.apply": { args: TranslationApplyArgs; result: TranslationApplyResult };
   "ai.pending": { args: EmptyArgs; result: AiPendingResult };
+  "title.set": { args: TitleSetArgs; result: OkResult };
 }
 
 export interface EventMap {
@@ -4911,6 +4916,7 @@ const editorCommandNames = [
   "note.tool",
   "translation.apply",
   "ai.pending",
+  "title.set",
 ] as const;
 const eventNames = ["engine.ready", "gate.changed", "sync.status", "place.changed", "toast", "navigate.request", "note.ready", "note.meta", "editor.state", "editor.panel", "memory.relieved", "note.tools", "panes.change"] as const;
 

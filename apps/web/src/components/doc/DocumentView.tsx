@@ -1072,6 +1072,7 @@ export function DocumentView({ documentId }: { documentId: string }) {
       showEditors: canEditPage && meta && !meta.inTrash ? () => setShowEditors((on) => !on) : undefined,
       readImages: readImages && !readImages.busy ? readImages.run : undefined,
     },
+    setTitle: (title) => void engine?.updateDocument(documentId, { title }, meta?.document.revision ?? null),
     menuState: { related: Boolean(canRelate && meta && !meta.inTrash), showingEditors: showEditors, readImages: readImages?.count ?? 0, readingImages: readImages?.busy ?? false },
     scrollEl,
     locked: Boolean((meta?.document as { locked?: boolean } | undefined)?.locked),

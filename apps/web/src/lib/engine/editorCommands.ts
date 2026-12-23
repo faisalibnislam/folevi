@@ -47,6 +47,8 @@ export interface NativeNoteOptions {
   /** Revision 31: the rest of what the page's "..." menu shows (`editor.state`'s `menu`, with `menu`'s actions). */
   menuState?: Omit<NoteMenuState, "actions">;
   scrollEl: HTMLElement | null;
+  /** Names the note, as typing its title does. */
+  setTitle?: (title: string) => void;
   /** The note is always fully encrypted. */
   locked?: boolean;
   /** "Lock" is offered here: opens the Lock dialog over the note. */
@@ -448,6 +450,14 @@ export function runEditorCommand(o: NativeNoteOptions, name: EditorCommandName, 
     case "translation.apply":
       only(args, ["translations"]);
       return applyTranslation(editing(), readTranslations(text(args, "translations", { max: 5_000_000 }) as string));
+    case "title.set": {
+      only(args, ["title"]);
+      const title = (text(args, "title", { max: 300 }) as string).trim();
+      if (o.readOnly) throw new BridgeError("read_only", "You can only read this note.");
+      if (!o.setTitle) throw new BridgeError("no_note", "The note is still opening.");
+      o.setTitle(title);
+      return ok;
+    }
     case "ai.pending":
       only(args, []);
       return { ask: takeNoteAiFix() };

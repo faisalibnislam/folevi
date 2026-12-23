@@ -69,6 +69,14 @@ describe("markdown.insert", () => {
     editor.destroy();
   });
 
+  test("title.set names the note, and not one that can only be read", () => {
+    const named: string[] = [];
+    const o = { documentId: "doc_1", editor: null, readOnly: false, setTitle: (t: string) => named.push(t) };
+    expect(runEditorCommand(o as never, "title.set", { title: " Three days in Kyoto " })).toEqual({ ok: true });
+    expect(named).toEqual(["Three days in Kyoto"]);
+    expect(() => runEditorCommand({ ...o, readOnly: true } as never, "title.set", { title: "x" })).toThrow("only read");
+  });
+
   test("a change asked for in the note is handed over once", () => {
     const { editor, run } = open();
     leaveNoteAiFix("Fix the headings");

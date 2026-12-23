@@ -142,6 +142,8 @@ public final class FoliChatModel {
     @ObservationIgnored public var reduceMotion = false
     /// Opens a route (a cited note, a note made from an answer). The container also closes a covering sheet.
     @ObservationIgnored public var onOpen: @MainActor @Sendable (ScreenRoute) -> Void = { _ in }
+    /// Puts an answer in the open note, where there is one (the note's own chat).
+    public var onInsert: (@MainActor @Sendable (String) -> Void)?
     /// Closes the chat's container.
     @ObservationIgnored public var onClose: @MainActor @Sendable () -> Void = {}
     @ObservationIgnored private var lastSentMessageId: String?
@@ -263,6 +265,20 @@ public final class FoliChatModel {
     }
 
     public func job(for messageId: String) -> ResearchJob? { research?.value?.jobs.first { $0.messageId == messageId } }
+
+    /// "Make these changes": the last answer was to a request to change the note, so the agent can make them in it.
+    public func offersFix(_ m: ChatMessage) -> Bool {
+        (caps?.agent ?? true) && m.id == messages.last?.id && m.offersFix == true
+    }
+    /// (web editIntent.ts FIX_IN_NOTE.)
+    public func fixInNote() { send("Make these changes in the note itself.", mode: .agent) }
+
+    /// A change to the open note, asked for outside the chat: a chat of its own, which the agent answers.
+    public func changeNote(_ request: String) {
+        guard !isWorking else { return }
+        newChat()
+        send(request, mode: .agent)
+    }
 
     /// The Continue button: the last answer is an agent's that ran out of room.
     public func offersContinue(_ m: ChatMessage) -> Bool {

@@ -77,6 +77,9 @@ final class FakeEngine {
     /// Answers a watched view by name and args before `values` (views whose value depends on their args).
     var resolve: ((String, JSONValue) throws -> JSONValue?)?
     private(set) var commands: [(name: String, args: JSONValue)] = []
+    /// Editor commands sent to the note page, and what it answers.
+    private(set) var editors: [(name: String, args: JSONValue)] = []
+    var onEditor: (String, JSONValue) throws -> JSONValue = { _, _ in .object(["ok": .bool(true)]) }
     private(set) var watches: [String: JSONValue] = [:]
     private(set) var queries: [(name: String, args: JSONValue)] = []
     /// Answers `query` by view name (else the view's value).
@@ -153,6 +156,11 @@ final class FakeEngine {
             let args = m["args"] ?? .object([:])
             commands.append((name, args))
             return try onCommand(name, args)
+        case "editor":
+            let name = m["name"]?.string ?? ""
+            let args = m["args"] ?? .object([:])
+            editors.append((name, args))
+            return try onEditor(name, args)
         default:
             throw EngineFailure.engine(EngineError(code: "unknown_view", message: "No such thing."))
         }

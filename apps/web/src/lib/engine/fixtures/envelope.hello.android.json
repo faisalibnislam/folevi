@@ -11,7 +11,7 @@
         "version": "1.1.00",
         "build": "1100",
         "protocol": 1,
-        "schemaHash": "0c3fb288"
+        "schemaHash": "50726528"
       }
     }
   ],
@@ -24,7 +24,7 @@
         "protocol": 1,
         "revision": 40,
         "build": "dev",
-        "schemaHash": "0c3fb288",
+        "schemaHash": "50726528",
         "ready": true,
         "place": "acct:user_1",
         "features": [
@@ -310,7 +310,8 @@
           "markdown.insert",
           "note.tool",
           "translation.apply",
-          "ai.pending"
+          "ai.pending",
+          "title.set"
         ],
         "events": [
           "engine.ready",

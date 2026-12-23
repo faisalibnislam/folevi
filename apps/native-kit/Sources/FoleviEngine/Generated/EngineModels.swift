@@ -9323,3 +9323,11 @@ public struct AiPendingResult: Codable, Hashable, Sendable {
         try container.encode(self.ask, forKey: .ask)
     }
 }
+
+public struct TitleSetArgs: Codable, Hashable, Sendable {
+    public var title: String
+
+    public init(title: String) {
+        self.title = title
+    }
+}

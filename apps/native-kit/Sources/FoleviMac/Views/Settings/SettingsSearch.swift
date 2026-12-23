@@ -79,7 +79,9 @@ public enum SettingsSearch {
         card("ai", "Memory", ["remember", "tone", "language", "instruction", "term"]),
         // Plan & billing
         card("billing", "Your plan", ["plan", "subscription", "pro", "core", "storage", "upgrade", "billing", "payment"]),
+        card("billing", "AI credits", ["credits", "ai", "foli ai", "reset"]),
         card("billing", "Billing history", ["invoices", "payments", "receipts"]),
+        card("ai", "Usage", ["credits", "usage", "ai credits", "by day", "by feature"]),
         // Security
         card("security", "Sign-in methods", ["password", "google", "apple", "login"]),
         card("security", "Two-step verification", ["2fa", "two-factor", "mfa", "authenticator", "code"]),
@@ -93,6 +95,8 @@ public enum SettingsSearch {
         card("devices", "Connected devices", ["devices", "limit"]),
         card("devices", "Signed in", ["sessions", "sign out", "browsers", "log out"]),
         // Connected apps
+        card("connected-apps", "Use Folevi from other apps", ["mcp", "address", "claude", "chatgpt", "cursor", "ai apps", "connect"]),
+        card("connected-apps", "Review changes", ["review", "ask me", "changes", "accept", "reject"]),
         card("connected-apps", "Connected apps", ["mcp", "integrations", "disconnect", "claude", "chatgpt"]),
         card("connected-apps", "API tokens", ["api", "token", "scripts", "developer"]),
         card("connected-apps", "Webhooks", ["webhook", "post", "events", "developer"]),
@@ -132,9 +136,11 @@ public enum SettingsSearch {
         card("members", "Invite people", ["invite", "email", "add member", "team"]),
         card("members", "Members", ["people", "roles", "admin", "owner", "team"]),
         card("members", "Invitations", ["pending", "invites", "revoke"]),
+        card("workspace-privacy", "Foli AI", ["ai", "foli ai", "turn off", "disable"], anchor: "workspace-ai"),
         card("workspace-privacy", "End-to-end encryption", ["e2ee", "encrypt", "lock", "private"]),
         card("workspace-guests", "Guests", ["guests", "outside", "share", "make member"]),
-        card("workspace-billing", "Workspace plan", ["plan", "billing", "seats", "subscription"]),
+        card("workspace-billing", "Workspace plan", ["plan", "billing", "seats", "subscription", "cancel", "resume", "credits", "storage"]),
+        card("workspace-billing", "Billing history", ["invoices", "payments", "receipts"]),
         card("workspace-data", "Import", ["import", "markdown", "notion", "evernote", "obsidian"], anchor: "import"),
         card("workspace-data", "Export", ["export", "zip", "download", "backup"], anchor: "export"),
     ]

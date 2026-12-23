@@ -42,7 +42,14 @@ final class SettingsFixtureEngine {
     var encryption: JSONValue?
     var answers: [String: JSONValue] = [:]
 
-    init(local: Bool) { self.local = local }
+    /// The role in the open workspace (Personal is open when nil).
+    let role: String?
+
+    init(local: Bool, workspace role: String? = nil) {
+        self.local = local
+        self.role = role
+        if role != nil { demo.space = "ws_airly" }
+    }
 
     func client() -> EngineClient {
         EngineClient(transport: transport, place: demo.place, app: AppInfo(platform: .macos, version: "1.3.44", build: "test", protocol: EngineContract.protocolVersion, schemaHash: EngineContract.schemaHash))
@@ -78,6 +85,10 @@ final class SettingsFixtureEngine {
         case "session":
             var s = demo.session
             if local { s.mode = .local }
+            if let role, let i = s.spaces.firstIndex(where: { $0.id == "ws_airly" }) {
+                s.spaces[i].role = role
+                s.spaces[i].canManage = role != "member"
+            }
             return try .from(s)
         case "settings.appearance": return Self.json(#"{"appearance":"system","editorZoom":1.1,"editorZooms":[0.85,0.9,0.95,1,1.05,1.1,1.15,1.2,1.25,1.3,1.35]}"#)
         case "settings.account": return Self.json(#"{"name":"Sam Rivera","email":"sam@example.com","avatarUrl":null,"timeZone":"Asia/Dhaka"}"#)
@@ -127,10 +138,16 @@ final class SettingsFixtureEngine {
         case "convex":
             switch args["args"]?["fn"]?.string {
             case "aiMemory.list": return Self.json(#"{"on":true,"items":[{"id":"m1","kind":"tone","text":"Friendly and direct"},{"id":"m2","kind":"language","text":"Use British spelling"}],"max":50}"#)
-            case "billing.mine": return Self.json(#"{"storageUsedBytes":1200000000,"storageLimitBytes":100000000000,"payments":[{"id":"pay1","description":"Pro, monthly","at":1799000000000}]}"#)
-            case "mcp.listGrants": return Self.json(#"[{"id":"g1","name":"Claude","canWrite":true,"connectedAt":1799000000000}]"#)
-            case "apiTokens.list": return Self.json(#"[{"id":"t1","name":"Scripts","hint":"a1b2","lastUsedAt":1799500000000}]"#)
-            case "webhooks.list": return Self.json(#"[{"id":"w1","url":"https://example.com/hooks/folevi","enabled":true}]"#)
+            case "billing.mine": return Self.json(SettingsFixtures.billing)
+            case "billing.creditAccounts": return Self.json(SettingsFixtures.creditAccounts)
+            case "billing.aiUsage": return Self.json(SettingsFixtures.aiUsage)
+            case "workspaceBilling.summary": return Self.json(SettingsFixtures.workspaceBilling)
+            case "workspaces.mine": return Self.json(SettingsFixtures.workspaces(canManageBilling: role == "owner" || role == "admin"))
+            case "workspaces.members": return Self.json(SettingsFixtures.members(yourRole: role ?? "member"))
+            case "workspaces.guests": return Self.json(SettingsFixtures.guests)
+            case "mcp.listGrants": return Self.json(SettingsFixtures.grants)
+            case "apiTokens.list": return Self.json(SettingsFixtures.tokens)
+            case "webhooks.list": return Self.json(SettingsFixtures.webhooks)
             case "spelling.get": return Self.json(#"{"spellcheck":true,"predictions":null,"english":"en-GB","learnt":["Folevi","Macloving"],"ignored":["lorem"],"offNotes":[]}"#)
             default: return .null
             }
@@ -503,8 +520,8 @@ struct SettingsWindowTests {
 
     // MARK: helpers
 
-    static func makeWindow(local: Bool, section: String, size: CGSize, scheme: ColorScheme) async throws -> (NSWindow, MacSettingsState, NSView, FrameModel) {
-        let engine = SettingsFixtureEngine(local: local)
+    static func makeWindow(local: Bool, workspace role: String? = nil, section: String, size: CGSize, scheme: ColorScheme) async throws -> (NSWindow, MacSettingsState, NSView, FrameModel) {
+        let engine = SettingsFixtureEngine(local: local, workspace: role)
         let frame = FrameModel(client: engine.client())
         objc_setAssociatedObject(frame, &engineKey, engine, .OBJC_ASSOCIATION_RETAIN)
         await eventually("session", timeout: .seconds(5)) { frame.session.value != nil && (frame.session.value?.mode == .local) == local }

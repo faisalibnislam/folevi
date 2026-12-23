@@ -234,7 +234,11 @@ public final class MacSettingsModel {
     /// Create a workspace is offered: in Personal, with an account whose plan has workspaces.
     var canCreateWorkspace: Bool { !isLocal && workspace == nil && (session?.capabilities.workspaces ?? false) }
 
-    var canManageBilling: Bool { workspace?.role == "owner" }
+    /// Owners, and admins an owner chose (workspaces.mine); the owner's page shows before that has loaded.
+    var canManageBilling: Bool {
+        guard let w = workspace else { return false }
+        return workspaceDetails(w.id)["canManageBilling"].bool ?? (w.role == "owner")
+    }
 
     /// The section to show for an asked one (a section this mode lacks shows the first it has: the library).
     func shown(_ asked: MacSettingsSection?) -> MacSettingsSection {
@@ -460,7 +464,7 @@ struct SettingsContent: View {
     @ViewBuilder private var sectionBody: some View {
         switch section {
         case .library: LibrarySettings(model: model)
-        case .ai: if model.isLocal { LocalAiSettings(model: model) } else { AccountAiSettings(model: model) }
+        case .ai: if model.isLocal { LocalAiSettings(model: model) } else { VStack(alignment: .leading, spacing: 20) { AccountAiSettings(model: model); AiUsageCard(model: model) } }
         case .appearance: AppearanceSettingsView(model: model)
         case .writing: WritingSettings(model: model)
         case .data: DataSettings(model: model, workspace: nil)

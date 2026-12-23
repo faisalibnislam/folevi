@@ -22,3 +22,7 @@ Engine: new views and commands (see `apps/web/src/lib/engine/protocol.ts`) and a
 Checked on the combined branch: web 2,635 tests, Convex 1,757, `tsc`, native-kit `swift test` (one failure, a button with
 no hover, fixed and its suite rerun), Mac app `build.mjs --test`. Pages were looked at as offscreen pictures. Not checked:
 a real account or server, and nobody has clicked through the running app.
+
+iPhone and iPad: the app compiles. `FoleviScreensTests` ran in a headless iPhone 18 Pro simulator (Mac-only targets taken
+out of `Package.swift` for the run, then restored): 30 issues. 26 of them also fail on `main` (`df112e09a`) with identical
+pictures. The other four were Settings > Notifications, re-recorded for its new Vault row.

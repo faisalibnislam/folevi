@@ -195,7 +195,7 @@ struct SupportRequestsList: View {
                 .padding(.horizontal, 16).padding(.vertical, 12)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.webHover(radius: 12))
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             if expanded {
                 VStack(alignment: .leading, spacing: 12) {

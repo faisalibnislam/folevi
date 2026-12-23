@@ -244,7 +244,7 @@ struct OnboardingGate: View {
                         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
                         .background(card(on))
                     }
-                    .buttonStyle(GatePressStyle())
+                    .buttonStyle(.webHover(radius: 12, selected: on))
                     // Its pages are made already.
                     .disabled(added)
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -277,7 +277,7 @@ struct OnboardingGate: View {
                             Text(Self.styleName(id)).foleviFont(.callout).foregroundStyle(c(FoleviTokens.Chrome.ink)).lineLimit(1)
                         }
                     }
-                    .buttonStyle(GatePressStyle())
+                    .buttonStyle(.webHover(radius: 12, selected: on))
                     .accessibilityLabel(Self.styleName(id))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -307,7 +307,7 @@ struct OnboardingGate: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(card(on))
                     }
-                    .buttonStyle(GatePressStyle())
+                    .buttonStyle(.webHover(radius: 12, selected: on))
                     .accessibilityLabel(label)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }

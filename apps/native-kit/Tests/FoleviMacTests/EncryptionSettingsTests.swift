@@ -87,6 +87,10 @@ struct EncryptionSettingsTests {
         #expect(!EngineClient.longSettings.contains(.convexMutation))
     }
 
+    @Test func securityCodeReadsInFourGroups() {
+        #expect(MemberCodeDialog.groups("123456789012") == "123 456 789 012")
+    }
+
     @Test func pictures() async throws {
         guard let out = SettingsWindowTests.out else { return }
         _ = FoleviFonts.register()
@@ -110,6 +114,7 @@ struct EncryptionSettingsTests {
                     try await shot(EncryptionLowerDialog(model: m, space: "personal", level: .standard, kinds: [.passphrase, .recoveryKey]), "dialog-lower")
                     try await shot(EncryptionRemoveDeviceDialog(model: m, device: v.devices[1], hasPassphrase: true, hasPasskey: true), "dialog-device")
                     try await shot(EncryptionMeaningDialog(), "dialog-meaning")
+                    try await shot(EncryptionSidebarLine(model: m.frame).frame(width: 240), "sidebar-line")
                     try await shot(KeepNotesHereDialog(model: m), "keep-here")
                 }
                 m.frame.stop()

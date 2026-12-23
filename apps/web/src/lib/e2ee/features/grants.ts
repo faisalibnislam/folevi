@@ -35,6 +35,15 @@ const emit = () => {
   for (const l of [...listeners]) l();
 };
 
+/** The same for code outside React (the native apps' engine). */
+export const rotationStore = {
+  get: (scope: WireScope) => rotations.get(scopeKeyOf(scope)) ?? null,
+  subscribe(cb: () => void): () => void {
+    listeners.add(cb);
+    return () => void listeners.delete(cb);
+  },
+};
+
 /** A workspace's key change in progress on this device ("Changing the workspace key… 120 of 900 notes"). */
 export function useRotationProgress(scope: WireScope): { done: number; total: number } | null {
   const key = scopeKeyOf(scope);

@@ -4311,6 +4311,33 @@ data class E2eeSettingsValue(
     val progress: E2eeProgress?,
 )
 
+/** `e2ee.members`: an encrypted workspace's people and its key. */
+@Serializable
+data class E2eeMembersValue(
+    /** Whether the workspace is encrypted (nothing else here when it isn't). */
+    val encrypted: Boolean,
+    /** Profile ids of members an admin's device hasn't shared the key with yet. */
+    val waiting: List<String>,
+    /** The key change under way on this device, in words. */
+    val rotating: String?,
+)
+
+@Serializable
+data class E2eeMembersArgs(
+    val space: SpaceRef? = null,
+)
+
+@Serializable
+data class E2eeMemberCodeArgs(
+    val profileId: String,
+)
+
+/** 12 digits to compare with the member, or null when they have no keys. */
+@Serializable
+data class E2eeMemberCodeResult(
+    val code: String?,
+)
+
 @Serializable
 data class E2eeSettingsArgs(
     val space: SpaceRef? = null,

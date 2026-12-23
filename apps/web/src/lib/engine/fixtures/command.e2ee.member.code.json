@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "e2ee.member.code",
+  "description": "A member's security code (revision 41).",
+  "args": {
+    "profileId": "prof_2"
+  },
+  "result": {
+    "code": "123456789012"
+  }
+}

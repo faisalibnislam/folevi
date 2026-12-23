@@ -117,6 +117,7 @@ struct EonSidebarView: View {
             } else {
                 EonSidebarMainList(model: model, chrome: chrome, scrollDivider: scrollDivider)
             }
+            EncryptionSidebarLine(model: model)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: model.route.noteId) { _, _ in scrollDivider.update(false) }

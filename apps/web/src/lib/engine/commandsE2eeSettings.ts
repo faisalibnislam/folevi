@@ -7,11 +7,12 @@ import { formatBytes } from "@/lib/format";
 import { copy, e2eeErrorMessage } from "@/lib/e2ee/copy";
 import { passphraseProblem } from "@/lib/e2ee/keys/passphrase";
 import { getKeySession, type MethodSummary } from "@/lib/e2ee/keys/session";
+import { rotationStore } from "@/lib/e2ee/features/grants";
 import { progressOf, progressStore, type MigrationProgress, type ServerJobRow } from "@/lib/e2ee/migrate/progress";
 import { spaceArg, type CommandDef } from "./commands";
 import type { EngineDeps, EngineSpace } from "./context";
 import { QuerySource, signalOf, type Signal } from "./live";
-import type { CommandName, E2eeDeviceRow, E2eeLevel, E2eeLevelSetResult, E2eeMethodKind, E2eeProgress, E2eeRecoveryKeyResult, E2eeSettingsValue, E2eeSwitches, OkResult, ViewName } from "./protocol";
+import type { CommandName, E2eeDeviceRow, E2eeLevel, E2eeLevelSetResult, E2eeMemberCodeResult, E2eeMembersValue, E2eeMethodKind, E2eeProgress, E2eeRecoveryKeyResult, E2eeSettingsValue, E2eeSwitches, OkResult, ViewName } from "./protocol";
 import { bool, BridgeError, id, invalid, oneOf, only, optionalId, text } from "./validate";
 import type { ValueViewDef } from "./views";
 
@@ -121,7 +122,45 @@ const settings: ValueViewDef = {
   },
 };
 
-export const E2EE_SETTINGS_VALUE_VIEWS = { "e2ee.settings": settings } satisfies Partial<Record<ViewName, ValueViewDef>>;
+interface HoldersData {
+  pending: { profileId: string; reason: string }[];
+}
+
+/** Who in an encrypted workspace still waits for its key (MembersSection.tsx, useWorkspaceKeys). */
+const members: ValueViewDef = {
+  kind: "value",
+  parse: (args) => {
+    only(args, ["space"]);
+    const space = optionalId(args, "space");
+    return space === undefined ? {} : { space };
+  },
+  create: (ctx, args) => {
+    const space = spaceArg(ctx.deps(), args);
+    const account = ctx.deps().app.mode === "account";
+    const row = account ? new QuerySource<SpaceData>(ctx.deps().client, api.e2ee.spaces.get, { scope: space.scope }) : null;
+    const holders = account ? new QuerySource<HoldersData>(ctx.deps().client, api.e2ee.spaces.keyHolders, { scope: space.scope }) : null;
+    return {
+      signals: [signalOf(rotationStore.subscribe), ...([row, holders].filter(Boolean) as Signal[])],
+      compute: () => {
+        if (!row || !holders) return { value: { encrypted: false, waiting: [], rotating: null } satisfies E2eeMembersValue, stale: false, error: null };
+        const r = row.snapshot();
+        const h = holders.snapshot();
+        if (!r.value || !h.value) return { value: null, stale: r.stale || h.stale, error: r.error ?? h.error };
+        const encrypted = r.value.level !== "standard";
+        const turn = encrypted ? rotationStore.get(space.scope) : null;
+        const value: E2eeMembersValue = {
+          encrypted,
+          // (Someone given a single page isn't a member waiting.)
+          waiting: encrypted ? [...new Set(h.value.pending.filter((p) => p.reason !== "page").map((p) => p.profileId))] : [],
+          rotating: turn ? copy.members.rotating(turn.done, turn.total) : null,
+        };
+        return { value, stale: r.stale || h.stale, error: null };
+      },
+    };
+  },
+};
+
+export const E2EE_SETTINGS_VALUE_VIEWS = { "e2ee.settings": settings, "e2ee.members": members } satisfies Partial<Record<ViewName, ValueViewDef>>;
 
 /** Encryption's refusals in its own words (lib/e2ee/copy.ts), with their codes. */
 async function said<T>(run: () => Promise<T>): Promise<T> {
@@ -275,6 +314,17 @@ export const E2EE_SETTINGS_COMMANDS = {
       } catch (e) {
         throw new BridgeError("e2ee_key_unchanged", `The device was removed, but the encryption key didn't change. ${e2eeErrorMessage(e) ?? "Try again."}`);
       }
+    },
+  },
+
+  "e2ee.member.code": {
+    async run(deps, args): Promise<E2eeMemberCodeResult> {
+      only(args, ["profileId"]);
+      needAccount(deps);
+      const [keys] = (await deps.client.query(api.e2ee.keys.accountKeysOf, { profileIds: [id(args, "profileId")] as never })) as { ed25519Pub?: ArrayBuffer }[];
+      if (!keys?.ed25519Pub) return { code: null };
+      const { memberSecurityCode } = await import("@folevi/local-store/e2ee");
+      return { code: await memberSecurityCode(new Uint8Array(keys.ed25519Pub)) };
     },
   },
 

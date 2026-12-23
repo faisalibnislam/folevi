@@ -7297,6 +7297,59 @@ public struct E2eeSettingsValue: Codable, Hashable, Sendable {
     }
 }
 
+/// `e2ee.members`: an encrypted workspace's people and its key.
+public struct E2eeMembersValue: Codable, Hashable, Sendable {
+    /// Whether the workspace is encrypted (nothing else here when it isn't).
+    public var encrypted: Bool
+    /// Profile ids of members an admin's device hasn't shared the key with yet.
+    public var waiting: [String]
+    /// The key change under way on this device, in words.
+    public var rotating: String?
+
+    public init(encrypted: Bool, waiting: [String], rotating: String? = nil) {
+        self.encrypted = encrypted
+        self.waiting = waiting
+        self.rotating = rotating
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.encrypted, forKey: .encrypted)
+        try container.encode(self.waiting, forKey: .waiting)
+        try container.encode(self.rotating, forKey: .rotating)
+    }
+}
+
+public struct E2eeMembersArgs: Codable, Hashable, Sendable {
+    public var space: SpaceRef?
+
+    public init(space: SpaceRef? = nil) {
+        self.space = space
+    }
+}
+
+public struct E2eeMemberCodeArgs: Codable, Hashable, Sendable {
+    public var profileId: String
+
+    public init(profileId: String) {
+        self.profileId = profileId
+    }
+}
+
+/// 12 digits to compare with the member, or null when they have no keys.
+public struct E2eeMemberCodeResult: Codable, Hashable, Sendable {
+    public var code: String?
+
+    public init(code: String? = nil) {
+        self.code = code
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.code, forKey: .code)
+    }
+}
+
 public struct E2eeSettingsArgs: Codable, Hashable, Sendable {
     public var space: SpaceRef?
 

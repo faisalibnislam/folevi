@@ -9,9 +9,9 @@ the Mac app from the web"). Tick an item in the pull request that ships it. "Bro
 - [x] General: plan, storage bar, access, Go to Members, cancel a scheduled deletion
 - [ ] Broken: workspace billing seats show "…"; then status, storage, credits, history, cancel and resume, See plans
 - [ ] Members: Make owner, Can manage billing, make a member a guest, seats and price, invite access and expiry
-- [ ] Guests: their pages with access, waiting invitations, confirmations
+- [x] Guests: their pages with access, waiting invitations, confirmations
 - [ ] Foli AI on or off for the whole workspace
-- [ ] Encrypted workspaces: waiting members, changed keys, security code
+- [x] Encrypted workspaces: waiting members, changed keys, security code
 
 ## Settings: yours
 - [x] Broken: Delete account always failed (the typed email wasn't sent). iPhone too. Blockers, pending state and cancel
@@ -25,8 +25,8 @@ the Mac app from the web"). Tick an item in the pull request that ships it. "Bro
 - [ ] Email to Folevi
 - [ ] Foli AI: routines, digest schedule, usage and credits, export all conversations, memory for one workspace
 - [ ] Offline & sync: Sync now, conflicts. Touch ID for encrypted notes. Vault notifications. Muted notes hint
-- [ ] Encryption: turn on, levels, switches, ways to unlock, devices that hold the key, progress
-- [ ] Download a takeout file; Keep my notes on this Mac
+- [x] Encryption: turn on, levels, switches, ways to unlock, devices that hold the key, progress
+- [x] Download a takeout file; Keep my notes on this Mac
 
 ## Browsing
 - [ ] Columns: every bulk action, the selection's right-click menu, Select all, arranging, sync and deleted details, shared folders

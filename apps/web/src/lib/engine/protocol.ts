@@ -3423,6 +3423,25 @@ export interface E2eeSettingsValue {
   devices: E2eeDeviceRow[];
   progress: E2eeProgress | null;
 }
+/** `e2ee.members`: an encrypted workspace's people and its key. */
+export interface E2eeMembersValue {
+  /** Whether the workspace is encrypted (nothing else here when it isn't). */
+  encrypted: boolean;
+  /** Profile ids of members an admin's device hasn't shared the key with yet. */
+  waiting: string[];
+  /** The key change under way on this device, in words. */
+  rotating: string | null;
+}
+export interface E2eeMembersArgs {
+  space?: SpaceRef;
+}
+export interface E2eeMemberCodeArgs {
+  profileId: string;
+}
+/** 12 digits to compare with the member, or null when they have no keys. */
+export interface E2eeMemberCodeResult {
+  code: string | null;
+}
 export interface E2eeSettingsArgs {
   space?: SpaceRef;
 }
@@ -4306,6 +4325,7 @@ export interface ViewMap {
   "vault.shares": { args: VaultItemIdArgs; value: VaultSharesValue };
   "e2ee.state": { args: EmptyArgs; value: E2eeStateValue };
   "e2ee.settings": { args: E2eeSettingsArgs; value: E2eeSettingsValue };
+  "e2ee.members": { args: E2eeMembersArgs; value: E2eeMembersValue };
   "note.style": { args: NoteIdArgs; value: NoteStyleValue };
   "home.stats": { args: HomeStatsArgs; value: HomeStatsValue };
   "home.prefs": { args: EmptyArgs; value: HomePrefsValue };
@@ -4510,6 +4530,7 @@ export interface CommandMap {
   "e2ee.method.remove": { args: E2eeMethodRemoveArgs; result: OkResult };
   "e2ee.device.remove": { args: E2eeDeviceRemoveArgs; result: E2eeRecoveryKeyResult };
   "e2ee.progress.retry": { args: EmptyArgs; result: OkResult };
+  "e2ee.member.code": { args: E2eeMemberCodeArgs; result: E2eeMemberCodeResult };
   "note.style.set": { args: NoteStyleSetArgs; result: OkResult };
   "note.theme.set": { args: NoteThemeSetArgs; result: OkResult };
   "comment.create": { args: CommentCreateArgs; result: CommentCreateResult };
@@ -4595,7 +4616,7 @@ export type EventData<N extends EventName> = EventMap[N];
 // clauses below fail type checking when a name is missing from or extra to its map.
 type Exhaustive<Keys extends string, List extends readonly string[]> = [Exclude<Keys, List[number]>] extends [never] ? ([Exclude<List[number], Keys>] extends [never] ? List : never) : never;
 
-const viewNames = ["session", "places.list", "home", "folders.tree", "sync.status", "note.meta", "trash.summary", "templates.builtIn", "folders.cards", "shared.list", "changes", "notifications.list", "search", "tasks.list", "tasks.counts", "tasks.range", "calendars.events", "calendars.list", "members", "task.parse", "account.details", "settings.account", "settings.general", "settings.appearance", "settings.notifications", "settings.ai", "settings.security", "sharing.get", "invite.preview", "ai.conversations", "ai.conversation", "ai.stream", "ai.capabilities", "places.move.preview", "notes.meta", "ai.research", "calendar.feed", "tasks.unscheduled", "files.urls", "recent", "device.storage", "support.topics", "changes.diff", "folderSharing.get", "shared.folders", "sharedFolder.open", "notes.moveCheck", "settings.query", "graph", "graph.views", "reviews", "recent.viewed", "vault.summary", "vault.items", "vault.folders", "vault.health", "vault.activity", "vault.people", "vault.shares", "e2ee.state", "e2ee.settings", "note.style", "tags.index", "home.stats", "home.prefs"] as const;
+const viewNames = ["session", "places.list", "home", "folders.tree", "sync.status", "note.meta", "trash.summary", "templates.builtIn", "folders.cards", "shared.list", "changes", "notifications.list", "search", "tasks.list", "tasks.counts", "tasks.range", "calendars.events", "calendars.list", "members", "task.parse", "account.details", "settings.account", "settings.general", "settings.appearance", "settings.notifications", "settings.ai", "settings.security", "sharing.get", "invite.preview", "ai.conversations", "ai.conversation", "ai.stream", "ai.capabilities", "places.move.preview", "notes.meta", "ai.research", "calendar.feed", "tasks.unscheduled", "files.urls", "recent", "device.storage", "support.topics", "changes.diff", "folderSharing.get", "shared.folders", "sharedFolder.open", "notes.moveCheck", "settings.query", "graph", "graph.views", "reviews", "recent.viewed", "vault.summary", "vault.items", "vault.folders", "vault.health", "vault.activity", "vault.people", "vault.shares", "e2ee.state", "e2ee.settings", "e2ee.members", "note.style", "tags.index", "home.stats", "home.prefs"] as const;
 const listViewNames = ["notes.list"] as const;
 const commandNames = [
   "space.switch",
@@ -4749,6 +4770,7 @@ const commandNames = [
   "e2ee.method.remove",
   "e2ee.device.remove",
   "e2ee.progress.retry",
+  "e2ee.member.code",
   "note.style.set",
   "note.theme.set",
   "comment.create",

@@ -1,0 +1,15 @@
+{
+  "kind": "view",
+  "name": "e2ee.members",
+  "description": "An encrypted workspace where one member waits for the key while it changes (revision 41).",
+  "args": {
+    "space": "ws_airly"
+  },
+  "value": {
+    "encrypted": true,
+    "waiting": [
+      "prof_2"
+    ],
+    "rotating": "Changing the workspace key… 120 of 900 notes"
+  }
+}

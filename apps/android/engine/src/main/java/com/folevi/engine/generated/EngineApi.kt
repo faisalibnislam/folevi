@@ -22,7 +22,7 @@ object EngineContract {
     /** Bumps with every added view, command, editor command, event or field. */
     const val REVISION = 41
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "14b917d9"
+    const val SCHEMA_HASH = "01a94499"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -103,6 +103,7 @@ enum class ViewName(val value: String) {
     @SerialName("vault.shares") VAULT_SHARES("vault.shares"),
     @SerialName("e2ee.state") E2EE_STATE("e2ee.state"),
     @SerialName("e2ee.settings") E2EE_SETTINGS("e2ee.settings"),
+    @SerialName("e2ee.members") E2EE_MEMBERS("e2ee.members"),
     @SerialName("note.style") NOTE_STYLE("note.style"),
     @SerialName("tags.index") TAGS_INDEX("tags.index"),
     @SerialName("home.stats") HOME_STATS("home.stats"),
@@ -279,6 +280,7 @@ enum class CommandName(val value: String) {
     @SerialName("e2ee.method.remove") E2EE_METHOD_REMOVE("e2ee.method.remove"),
     @SerialName("e2ee.device.remove") E2EE_DEVICE_REMOVE("e2ee.device.remove"),
     @SerialName("e2ee.progress.retry") E2EE_PROGRESS_RETRY("e2ee.progress.retry"),
+    @SerialName("e2ee.member.code") E2EE_MEMBER_CODE("e2ee.member.code"),
     @SerialName("note.style.set") NOTE_STYLE_SET("note.style.set"),
     @SerialName("note.theme.set") NOTE_THEME_SET("note.theme.set"),
     @SerialName("comment.create") COMMENT_CREATE("comment.create"),
@@ -451,6 +453,7 @@ object Views {
     fun vaultShares(vaultId: String, itemId: String): ViewSpec<VaultItemIdArgs, VaultSharesValue> = ViewSpec("vault.shares", VaultItemIdArgs(vaultId = vaultId, itemId = itemId), VaultItemIdArgs.serializer(), VaultSharesValue.serializer())
     fun e2eeState(): ViewSpec<EmptyArgs, E2eeStateValue> = ViewSpec("e2ee.state", EmptyArgs, EmptyArgs.serializer(), E2eeStateValue.serializer())
     fun e2eeSettings(space: SpaceRef? = null): ViewSpec<E2eeSettingsArgs, E2eeSettingsValue> = ViewSpec("e2ee.settings", E2eeSettingsArgs(space = space), E2eeSettingsArgs.serializer(), E2eeSettingsValue.serializer())
+    fun e2eeMembers(space: SpaceRef? = null): ViewSpec<E2eeMembersArgs, E2eeMembersValue> = ViewSpec("e2ee.members", E2eeMembersArgs(space = space), E2eeMembersArgs.serializer(), E2eeMembersValue.serializer())
     fun noteStyle(id: String): ViewSpec<NoteIdArgs, NoteStyleValue> = ViewSpec("note.style", NoteIdArgs(id = id), NoteIdArgs.serializer(), NoteStyleValue.serializer())
     fun homeStats(space: SpaceRef? = null, todayStart: Long? = null): ViewSpec<HomeStatsArgs, HomeStatsValue> = ViewSpec("home.stats", HomeStatsArgs(space = space, todayStart = todayStart), HomeStatsArgs.serializer(), HomeStatsValue.serializer())
     fun homePrefs(): ViewSpec<EmptyArgs, HomePrefsValue> = ViewSpec("home.prefs", EmptyArgs, EmptyArgs.serializer(), HomePrefsValue.serializer())
@@ -618,6 +621,7 @@ object Commands {
     fun e2eeMethodRemove(id: String): CommandSpec<E2eeMethodRemoveArgs, OkResult> = CommandSpec("e2ee.method.remove", E2eeMethodRemoveArgs(id = id), E2eeMethodRemoveArgs.serializer(), OkResult.serializer())
     fun e2eeDeviceRemove(id: String, changeKey: Boolean, passphrase: String? = null): CommandSpec<E2eeDeviceRemoveArgs, E2eeRecoveryKeyResult> = CommandSpec("e2ee.device.remove", E2eeDeviceRemoveArgs(id = id, changeKey = changeKey, passphrase = passphrase), E2eeDeviceRemoveArgs.serializer(), E2eeRecoveryKeyResult.serializer())
     fun e2eeProgressRetry(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.progress.retry", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun e2eeMemberCode(profileId: String): CommandSpec<E2eeMemberCodeArgs, E2eeMemberCodeResult> = CommandSpec("e2ee.member.code", E2eeMemberCodeArgs(profileId = profileId), E2eeMemberCodeArgs.serializer(), E2eeMemberCodeResult.serializer())
     fun noteStyleSet(id: String, sheet: Patch<String> = Patch.Keep, text: Patch<String> = Patch.Keep, font: String? = null, separator: String? = null, width: String? = null, blur: Boolean? = null): CommandSpec<NoteStyleSetArgs, OkResult> = CommandSpec("note.style.set", NoteStyleSetArgs(id = id, sheet = sheet, text = text, font = font, separator = separator, width = width, blur = blur), NoteStyleSetArgs.serializer(), OkResult.serializer())
     fun noteThemeSet(id: String, theme: String): CommandSpec<NoteThemeSetArgs, OkResult> = CommandSpec("note.theme.set", NoteThemeSetArgs(id = id, theme = theme), NoteThemeSetArgs.serializer(), OkResult.serializer())
     fun commentCreate(noteId: String, text: String): CommandSpec<CommentCreateArgs, CommentCreateResult> = CommandSpec("comment.create", CommentCreateArgs(noteId = noteId, text = text), CommentCreateArgs.serializer(), CommentCreateResult.serializer())
@@ -733,6 +737,7 @@ object EngineCatalog {
         "vault.shares" to VaultItemIdArgs.serializer(),
         "e2ee.state" to EmptyArgs.serializer(),
         "e2ee.settings" to E2eeSettingsArgs.serializer(),
+        "e2ee.members" to E2eeMembersArgs.serializer(),
         "note.style" to NoteIdArgs.serializer(),
         "home.stats" to HomeStatsArgs.serializer(),
         "home.prefs" to EmptyArgs.serializer(),
@@ -800,6 +805,7 @@ object EngineCatalog {
         "vault.shares" to VaultSharesValue.serializer(),
         "e2ee.state" to E2eeStateValue.serializer(),
         "e2ee.settings" to E2eeSettingsValue.serializer(),
+        "e2ee.members" to E2eeMembersValue.serializer(),
         "note.style" to NoteStyleValue.serializer(),
         "home.stats" to HomeStatsValue.serializer(),
         "home.prefs" to HomePrefsValue.serializer(),
@@ -966,6 +972,7 @@ object EngineCatalog {
         "e2ee.method.remove" to E2eeMethodRemoveArgs.serializer(),
         "e2ee.device.remove" to E2eeDeviceRemoveArgs.serializer(),
         "e2ee.progress.retry" to EmptyArgs.serializer(),
+        "e2ee.member.code" to E2eeMemberCodeArgs.serializer(),
         "note.style.set" to NoteStyleSetArgs.serializer(),
         "note.theme.set" to NoteThemeSetArgs.serializer(),
         "comment.create" to CommentCreateArgs.serializer(),
@@ -1137,6 +1144,7 @@ object EngineCatalog {
         "e2ee.method.remove" to OkResult.serializer(),
         "e2ee.device.remove" to E2eeRecoveryKeyResult.serializer(),
         "e2ee.progress.retry" to OkResult.serializer(),
+        "e2ee.member.code" to E2eeMemberCodeResult.serializer(),
         "note.style.set" to OkResult.serializer(),
         "note.theme.set" to OkResult.serializer(),
         "comment.create" to CommentCreateResult.serializer(),

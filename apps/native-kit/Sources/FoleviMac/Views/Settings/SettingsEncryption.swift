@@ -92,7 +92,10 @@ extension MacSettingsModel {
 }
 
 @MainActor private var encryptionStores = NSMapTable<FrameModel, EncryptionStores>.weakToStrongObjects()
-private final class EncryptionStores { var bySpace: [String: ValueStore<E2eeSettingsValue>] = [:] }
+private final class EncryptionStores {
+    var bySpace: [String: ValueStore<E2eeSettingsValue>] = [:]
+    var members: [String: ValueStore<E2eeMembersValue>] = [:]
+}
 
 extension FrameModel {
     /// One subscription a space, shared by Settings' pages and the sidebar's progress line.
@@ -103,6 +106,51 @@ extension FrameModel {
         let s = client.watch(.e2eeSettings(space: space))
         stores.bySpace[space] = s
         return s
+    }
+
+    /// Who in an encrypted workspace still waits for its key.
+    func encryptionMembers(_ space: String) -> ValueStore<E2eeMembersValue> {
+        let stores = encryptionStores.object(forKey: self) ?? EncryptionStores()
+        encryptionStores.setObject(stores, forKey: self)
+        if let s = stores.members[space] { return s }
+        let s = client.watch(.e2eeMembers(space: space))
+        stores.members[space] = s
+        return s
+    }
+}
+
+/// The sidebar's one line while the open space is being encrypted or decrypted; it opens Settings > Privacy.
+public struct EncryptionSidebarLine: View {
+    let model: FrameModel
+    public init(model: FrameModel) { self.model = model }
+
+    public var body: some View {
+        if let session = model.session.value, session.mode == .account {
+            let workspace = session.spaces.first { $0.id == session.space && $0.kind == .workspace }
+            if let p = model.encryptionStore(workspace?.id ?? "personal").value?.progress {
+                Button { model.open(.web(workspace == nil ? "/settings/privacy" : "/settings/workspace-privacy")) } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            MacSymbol(p.paused ? "pause" : "lock", size: 11, weight: .medium)
+                            Text(p.paused ? "Paused. Open Folevi on a device to continue." : p.line).font(MacLook.Text.small).multilineTextAlignment(.leading)
+                        }
+                        GeometryReader { g in
+                            Capsule().fill(MacLook.Colors.label.opacity(0.1))
+                                .overlay(alignment: .leading) { Capsule().fill(MacLook.Colors.label).frame(width: max(g.size.width * min(1, p.fraction), 4)) }
+                        }
+                        .frame(height: 4)
+                    }
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .padding(.horizontal, MacLook.rowPadding).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous))))
+                .accessibilityLabel(p.line)
+                .accessibilityHint("Opens Privacy settings")
+                .padding(.horizontal, MacLook.sidebarInset).padding(.vertical, 6)
+            }
+        }
     }
 }
 

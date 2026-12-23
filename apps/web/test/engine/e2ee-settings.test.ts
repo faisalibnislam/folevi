@@ -63,6 +63,26 @@ beforeEach(() => {
 });
 afterEach(() => host.dispose());
 
+describe("e2ee.members", () => {
+  it("lists members waiting for the key once, and not people given one page", async () => {
+    space({ setUp: true, level: "full" });
+    r.client.answer("e2ee/spaces:keyHolders", { holders: [], pending: [{ profileId: "p2", reason: "member" }, { profileId: "p2", reason: "rotation" }, { profileId: "p3", reason: "page" }] });
+    expect(await ok("e2ee.members", {}, "query")).toEqual({ encrypted: true, waiting: ["p2"], rotating: null });
+  });
+
+  it("has nothing for a Standard space", async () => {
+    r.client.answer("e2ee/spaces:keyHolders", { holders: [], pending: [{ profileId: "p2", reason: "member" }] });
+    expect(await ok("e2ee.members", {}, "query")).toEqual({ encrypted: false, waiting: [], rotating: null });
+  });
+
+  it("a member's code is 12 digits, and none without keys", async () => {
+    r.client.answer("e2ee/keys:accountKeysOf", [{ profileId: "p2", ed25519Pub: new Uint8Array(32).fill(7).buffer }]);
+    expect(await ok("e2ee.member.code", { profileId: "p2" })).toEqual({ code: expect.stringMatching(/^\d{12}$/) });
+    r.client.answer("e2ee/keys:accountKeysOf", []);
+    expect(await ok("e2ee.member.code", { profileId: "p2" })).toEqual({ code: null });
+  });
+});
+
 describe("e2ee.settings", () => {
   it("shows the level, the ways to unlock, the devices with a key and what's running", async () => {
     space({ setUp: true, level: "selected", lockedCount: 2, keyHolders: 1 });

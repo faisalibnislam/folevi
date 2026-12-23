@@ -94,6 +94,7 @@ struct MembersSettings: View {
         if let w = model.workspace {
             let store = model.convex("workspaces.members", ["workspaceId": .string(w.id)])
             let d = J(store.value?.data)
+            let keys = w.encrypted ? model.frame.encryptionMembers(w.id).value : nil
             VStack(alignment: .leading, spacing: 20) {
                 if w.canManage {
                     SettingsCard("Invite people", description: "Members can open everything in this workspace that isn't restricted. Invitations are tied to the email address you enter and expire after 7 days.") {
@@ -111,8 +112,12 @@ struct MembersSettings: View {
                 SettingsCard("Members", description: SettingsRoles.seatLine(d["seats"])) {
                     VStack(alignment: .leading, spacing: 12) {
                         if !d.exists { SMuted("Loading members…") }
+                        if let line = keys?.rotating { SText(line, "row.label") }
+                        if w.canManage, let n = keys?.waiting.count, n > 0 {
+                            SText("\(n == 1 ? "1 person is" : "\(n) people are") waiting for the key. An admin's device shares the key automatically when it's open.", "row.hint")
+                        }
                         SettingsDivided(SettingsJRow.list(d["members"].array, key: "profileId"), gap: 10, line: "row") { r in
-                            MemberRow(model: model, w: w, id: r.id, m: r.j, owner: d["yourRole"].string == "owner")
+                            MemberRow(model: model, w: w, id: r.id, m: r.j, owner: d["yourRole"].string == "owner", encrypted: keys?.encrypted == true, waiting: keys?.waiting.contains(r.id) == true)
                         }
                         if let guests = d["guests"].number {
                             HStack(spacing: 8) {
@@ -187,6 +192,9 @@ private struct MemberRow: View {
     let m: J
     /// You own the workspace.
     let owner: Bool
+    /// The workspace is end-to-end encrypted, and this person still waits for its key.
+    var encrypted = false
+    var waiting = false
 
     var body: some View {
         let name = m["displayName"].string ?? m["email"].string ?? "This person"
@@ -199,6 +207,7 @@ private struct MemberRow: View {
                     SText(m["email"].string ?? "", "row.hint")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if waiting { SettingsChip("Waiting for the key") }
                 if admin, !owner, m["canManageBilling"].bool == true { SettingsChip("Can manage billing") }
                 if manage {
                     SettingsSelect(options: SettingsRoles.options(yourRole: owner ? "owner" : nil), value: SettingsRoles.choice(m), width: 176, save: { v in
@@ -218,8 +227,11 @@ private struct MemberRow: View {
                     SText("Can manage billing", "row.hint")
                 }
             }
+            let hasCode = encrypted && !waiting && m["isYou"].bool != true
+            if hasCode, !manage { SettingsButtons { securityCode(name) } }
             if manage {
                 SettingsButtons {
+                    if hasCode { securityCode(name) }
                     if owner { SButton("Make owner…", size: .sm) { makeOwner(name) } }
                     SButton("Convert to guest…", size: .sm) { makeGuest(name) }
                     SButton("Remove…", variant: .ghost, size: .sm) { remove(name) }
@@ -228,6 +240,13 @@ private struct MemberRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
+    }
+
+    private func securityCode(_ name: String) -> some View {
+        SButton("Security code", size: .sm) {
+            guard let window = NSApp.keyWindow else { return }
+            SettingsDialogWindow.show(over: window) { MemberCodeDialog(model: model, profileId: id, name: name) }
+        }
     }
 
     private func makeOwner(_ name: String) {
@@ -246,6 +265,37 @@ private struct MemberRow: View {
         settingsConfirm("Remove \(name)?", message: "\(name) will lose access to \(w.name) and any pages shared with them here. Their pages stay in the workspace, and their Personal isn't affected.", confirm: "Remove", in: NSApp.keyWindow) {
             Task { await model.mutate("workspaces.removeMember", ["workspaceId": .string(w.id), "profileId": .string(id)], done: "Removed \(name)") }
         }
+    }
+}
+
+/// 12 digits from a member's key, in four groups, to compare in person or on a call.
+struct MemberCodeDialog: View {
+    let model: MacSettingsModel
+    let profileId: String
+    let name: String
+    @State private var code: String?
+    @State private var note = "Loading…"
+
+    var body: some View {
+        SettingsDialogView(title: "Security code for \(name)", description: "Compare these numbers with \(name), in person or on a call. If they match, the key Folevi gave you is really theirs.", width: 400, close: { SettingsDialogWindow.closeCurrent() }) {
+            if let code {
+                Text(Self.groups(code)).font(.system(size: 22, weight: .semibold, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .accessibilityLabel(code.map(String.init).joined(separator: " "))
+            } else { SMuted(note) }
+        } footer: {
+            SButton("Close") { SettingsDialogWindow.closeCurrent() }
+        }
+        .task {
+            do {
+                code = try await model.client.command(.e2eeMemberCode(profileId: profileId)).code
+                if code == nil { note = "\(name) hasn't set up encryption yet." }
+            } catch { note = MacSettingsModel.message(error) }
+        }
+    }
+
+    static func groups(_ code: String) -> String {
+        stride(from: 0, to: code.count, by: 3).map { String(code.dropFirst($0).prefix(3)) }.joined(separator: " ")
     }
 }
 

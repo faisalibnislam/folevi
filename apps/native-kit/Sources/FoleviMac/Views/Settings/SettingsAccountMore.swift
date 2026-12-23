@@ -40,8 +40,8 @@ struct AccountMoreSettings: View {
 
     var body: some View {
         switch section {
-        case .privacy: PrivacySettings(model: model, workspace: nil)
-        case .workspacePrivacy: PrivacySettings(model: model, workspace: model.workspace)
+        case .privacy: EncryptionSettings(model: model, workspace: nil)
+        case .workspacePrivacy: EncryptionSettings(model: model, workspace: model.workspace)
         case .billing: BillingSettings(model: model)
         case .workspaceBilling: WorkspaceBillingSettings(model: model)
         case .connectedApps: ConnectedAppsSettings(model: model)
@@ -49,28 +49,6 @@ struct AccountMoreSettings: View {
         case .members: MembersSettings(model: model)
         case .workspaceGuests: GuestsSettings(model: model)
         default: EmptyView()
-        }
-    }
-}
-
-// MARK: Privacy
-
-private struct PrivacySettings: View {
-    let model: MacSettingsModel
-    let workspace: SpaceInfo?
-    var body: some View {
-        let space = workspace ?? model.session?.spaces.first { $0.kind == .personal }
-        VStack(alignment: .leading, spacing: 20) {
-            SMuted(workspace == nil ? "Choose how much of your Personal space Folevi's servers can read. Workspaces have their own setting, chosen by their admins." : "Choose how much of \(workspace!.name) Folevi's servers can read. Owners and admins change it; members see it here.")
-                .frame(maxWidth: 560, alignment: .leading)
-            SettingsCard("End-to-end encryption", description: space?.encrypted == true ? "This space is end-to-end encrypted: its notes are locked on your devices, and Folevi's servers can't read them." : "Notes here are encrypted in transit and at rest. Turn on end-to-end encryption so only your devices can read them.") {
-                VStack(alignment: .leading, spacing: 12) {
-                    SettingsTerms(rows: [("Level", space?.encrypted == true ? "End-to-end encrypted" : "Standard", nil), ("Status", space?.locked == true ? "Locked on this \(ThisDevice.noun)" : "Open on this \(ThisDevice.noun)", nil)])
-                    if space?.canLock == true || workspace == nil {
-                        SButton(space?.encrypted == true ? "Lock a folder…" : "Turn on end-to-end encryption…") { model.frame.open(.web(workspace == nil ? "/settings/privacy" : "/settings/workspace-privacy")); model.frame.toast("Choose a folder and Lock it from its menu, or set encryption up when Folevi asks.") }
-                    }
-                }
-            }
         }
     }
 }

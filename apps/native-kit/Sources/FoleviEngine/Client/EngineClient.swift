@@ -184,7 +184,9 @@ public final class EngineClient {
     /// Commands with no time limit: they go note by note (a whole place can take many minutes). Giving up would show
     /// an error while they still run, and trying again would copy everything twice. A page that goes away still
     /// ends them.
-    static let longCommands: Set<String> = ["places.move", "note.moveTo", "note.copyTo", "folder.moveTo", "folder.copyTo"]
+    static let longCommands: Set<String> = ["places.move", "note.moveTo", "note.copyTo", "folder.moveTo", "folder.copyTo",
+        // Encryption: making keys and stretching a passphrase take seconds, and a recovery key must reach its screen.
+        "e2ee.keys.create", "e2ee.level.set", "e2ee.recoveryKey.create", "e2ee.recoveryKey.confirm", "e2ee.passphrase.set", "e2ee.device.remove"]
 
     /// Commands a gate screen sends before the engine is ready.
     static let gateCommands: Set<String> = ["gate.act", "toast.action"]

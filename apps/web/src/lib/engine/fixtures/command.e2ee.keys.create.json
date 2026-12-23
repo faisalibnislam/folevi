@@ -1,0 +1,9 @@
+{
+  "kind": "command",
+  "name": "e2ee.keys.create",
+  "description": "The account's encryption keys, before its ways to unlock are added.",
+  "args": {},
+  "result": {
+    "ok": true
+  }
+}

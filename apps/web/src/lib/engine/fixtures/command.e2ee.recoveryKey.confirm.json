@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "name": "e2ee.recoveryKey.confirm",
+  "description": "Groups 3 and 7, from the saved key.",
+  "args": {
+    "group3": "CCCC",
+    "group7": "GGGG"
+  },
+  "result": {
+    "ok": true
+  }
+}

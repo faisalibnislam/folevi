@@ -4199,6 +4199,176 @@ data class E2eeUnlockResult(
     val message: String?,
 )
 
+/** A space's level: Folevi can read it, encrypted with the features picked, or encrypted with none. */
+@Serializable
+enum class E2eeLevel(val value: String) {
+    @SerialName("standard") STANDARD("standard"),
+    @SerialName("selected") SELECTED("selected"),
+    @SerialName("full") FULL("full"),
+    ;
+
+    companion object {
+        fun of(value: String): E2eeLevel? = entries.firstOrNull { it.value == value }
+    }
+}
+
+@Serializable
+enum class E2eeMethodKind(val value: String) {
+    @SerialName("recoveryKey") RECOVERY_KEY("recoveryKey"),
+    @SerialName("passphrase") PASSPHRASE("passphrase"),
+    @SerialName("passkey") PASSKEY("passkey"),
+    @SerialName("device") DEVICE("device"),
+    ;
+
+    companion object {
+        fun of(value: String): E2eeMethodKind? = entries.firstOrNull { it.value == value }
+    }
+}
+
+@Serializable
+enum class E2eeAiSwitch(val value: String) {
+    @SerialName("off") OFF("off"),
+    @SerialName("ask") ASK("ask"),
+    @SerialName("auto") AUTO("auto"),
+    ;
+
+    companion object {
+        fun of(value: String): E2eeAiSwitch? = entries.firstOrNull { it.value == value }
+    }
+}
+
+/** A recovery method typed again to prove it. */
+@Serializable
+enum class E2eeRecheckMethod(val value: String) {
+    @SerialName("passphrase") PASSPHRASE("passphrase"),
+    @SerialName("recovery") RECOVERY("recovery"),
+    ;
+
+    companion object {
+        fun of(value: String): E2eeRecheckMethod? = entries.firstOrNull { it.value == value }
+    }
+}
+
+/** The features that may read an encrypted space's notes. */
+@Serializable
+data class E2eeSwitches(
+    val foliAi: E2eeAiSwitch,
+    val backgroundAi: Boolean,
+    val searchEverywhere: Boolean,
+    val apps: Boolean,
+    val emailToNote: Boolean,
+    val webClipper: Boolean,
+    val notificationPreviews: Boolean,
+)
+
+@Serializable
+data class E2eeMethodRow(
+    val id: String,
+    val kind: E2eeMethodKind,
+    val label: String,
+    val createdAt: Double,
+)
+
+/** A device or browser that has a key of its own. */
+@Serializable
+data class E2eeDeviceRow(
+    val id: String,
+    val label: String,
+    /** "app", "browser" or "session" (a public one). */
+    val kind: String,
+    val canUnlock: Boolean,
+    val lastSeenAt: Double,
+    val current: Boolean,
+)
+
+/** Encrypting, decrypting or changing the key, while it runs. */
+@Serializable
+data class E2eeProgress(
+    /** "Encrypting your notes: 1,240 of 1,800". */
+    val line: String,
+    /** What's left, by phase. */
+    val details: String,
+    /** 0 to 1. */
+    val fraction: Double,
+    val paused: Boolean,
+    val failed: Long,
+)
+
+/** `e2ee.settings`: a space's encryption and the account's ways to unlock. */
+@Serializable
+data class E2eeSettingsValue(
+    val state: E2eeLockState,
+    val level: E2eeLevel,
+    val switches: E2eeSwitches,
+    /** Whether this person may change the space's level and switches. */
+    val canManage: Boolean,
+    val lockedCount: Long,
+    val keyHolders: Long,
+    val methods: List<E2eeMethodRow>,
+    /** Kinds of ways to unlock, of the two needed (devices count once there are two). */
+    val kinds: List<E2eeMethodKind>,
+    val devices: List<E2eeDeviceRow>,
+    val progress: E2eeProgress?,
+)
+
+@Serializable
+data class E2eeSettingsArgs(
+    val space: SpaceRef? = null,
+)
+
+@Serializable
+data class E2eeLevelSetArgs(
+    val space: SpaceRef? = null,
+    val level: E2eeLevel,
+    /** Lowering the level needs a recovery method typed again. */
+    val method: E2eeRecheckMethod? = null,
+    val secret: String? = null,
+)
+
+@Serializable
+data class E2eeSwitchesSetArgs(
+    val space: SpaceRef? = null,
+    val switches: E2eeSwitches,
+)
+
+/** A recovery key, shown once. */
+@Serializable
+data class E2eeRecoveryKeyResult(
+    val key: String?,
+)
+
+@Serializable
+data class E2eeRecoveryConfirmArgs(
+    val group3: String,
+    val group7: String,
+)
+
+@Serializable
+data class E2eePassphraseSetArgs(
+    val passphrase: String,
+)
+
+@Serializable
+data class E2eeMethodRemoveArgs(
+    val id: String,
+)
+
+@Serializable
+data class E2eeDeviceRemoveArgs(
+    val id: String,
+    /** Also make a new encryption key: the result has the new recovery key when there was one. */
+    val changeKey: Boolean,
+    /** The current passphrase, to keep it working with the new key. */
+    val passphrase: String? = null,
+)
+
+/** `status` "ok", or why the level stayed as it was. */
+@Serializable
+data class E2eeLevelSetResult(
+    val status: E2eeUnlockStatus,
+    val message: String?,
+)
+
 @Serializable
 data class VaultRecoveryResult(
     val recoveryKey: String,

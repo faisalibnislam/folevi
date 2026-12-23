@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "e2ee.passphrase.set",
+  "description": "The encryption passphrase, new or replaced.",
+  "args": {
+    "passphrase": "an example passphrase"
+  },
+  "result": {
+    "ok": true
+  }
+}

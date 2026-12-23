@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "e2ee.method.remove",
+  "description": "Remove a way to unlock.",
+  "args": {
+    "id": "wrap_1"
+  },
+  "result": {
+    "ok": true
+  }
+}

@@ -38,6 +38,10 @@ final class SettingsFixtureEngine {
     let local: Bool
     private(set) lazy var transport = ScriptedTransport { m in try await self.respond(m) }
 
+    /// `e2ee.settings`, when a test gives one, and a command's answer other than `{"ok":true}`.
+    var encryption: JSONValue?
+    var answers: [String: JSONValue] = [:]
+
     init(local: Bool) { self.local = local }
 
     func client() -> EngineClient {
@@ -63,7 +67,7 @@ final class SettingsFixtureEngine {
         case "unwatch", "window":
             return .object(["ok": .bool(true)])
         case "command":
-            return .object(["ok": .bool(true)])
+            return answers[name] ?? .object(["ok": .bool(true)])
         default:
             return try await demo.respond(m)
         }
@@ -88,6 +92,8 @@ final class SettingsFixtureEngine {
             return Self.json(#"{"sessions":[{"id":"s1","label":"Folevi for Mac","client":"macOS 26","current":true,"lastSeenAt":1800000000000},{"id":"s2","label":"Safari","client":"iPhone","current":false,"lastSeenAt":1799990000000}],"twoFactor":true,"passkeys":[{"id":"p1","name":"MacBook Air Touch ID","createdAt":null,"lastUsedAt":null}],"methods":["password","google"]}"#)
         case "device.storage":
             return Self.json(#"{"place":null,"keepAll":false,"available":true,"spaces":[],"notesKept":412,"attachmentsKept":38,"attachmentsBytes":52000000,"usedBytes":81000000,"freeBytes":120000000000,"attachmentLimitBytes":null,"waiting":0}"#)
+        case "e2ee.settings":
+            return encryption ?? Self.json(EncryptionSettingsTests.standard)
         case "settings.query":
             return .object(["data": settingsQuery(args)])
         default:

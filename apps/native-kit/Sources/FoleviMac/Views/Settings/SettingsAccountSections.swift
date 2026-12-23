@@ -364,6 +364,7 @@ struct DevicesSettingsView: View {
             SettingsCard("Connected devices") {
                 SettingsTerms(rows: [("Devices connected", d?.devicesActive.map { n in d?.deviceLimit.map { "\(n) of \($0)" } ?? "\(n)" } ?? "…", nil)])
             }
+            EncryptionDevicesCard(model: model)
             SettingsCard("Signed in", description: "Browsers and apps signed in to your account. Signing a device out ends its session right away; it asks for your password and code to sign in again.") {
                 VStack(alignment: .leading, spacing: 12) {
                     SettingsDivided(sessions, gap: 10, line: "row") { s in

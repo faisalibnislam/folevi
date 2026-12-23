@@ -1,0 +1,65 @@
+{
+  "kind": "view",
+  "name": "e2ee.settings",
+  "description": "Personal, encrypted with the features picked, while its notes are encrypted (revision 41).",
+  "args": {
+    "space": "personal"
+  },
+  "value": {
+    "state": "unlocked",
+    "level": "selected",
+    "switches": {
+      "foliAi": "ask",
+      "backgroundAi": false,
+      "searchEverywhere": false,
+      "apps": false,
+      "emailToNote": false,
+      "webClipper": false,
+      "notificationPreviews": false
+    },
+    "canManage": true,
+    "lockedCount": 2,
+    "keyHolders": 1,
+    "methods": [
+      {
+        "id": "wrap_1",
+        "kind": "recoveryKey",
+        "label": "Recovery key",
+        "createdAt": 1760000000000
+      },
+      {
+        "id": "wrap_2",
+        "kind": "passphrase",
+        "label": "Encryption passphrase",
+        "createdAt": 1760000100000
+      },
+      {
+        "id": "wrap_3",
+        "kind": "device",
+        "label": "This Mac",
+        "createdAt": 1760000000000
+      }
+    ],
+    "kinds": [
+      "recoveryKey",
+      "passphrase"
+    ],
+    "devices": [
+      {
+        "id": "dev_1",
+        "label": "Folevi on this Mac",
+        "kind": "app",
+        "canUnlock": true,
+        "lastSeenAt": 1760000200000,
+        "current": true
+      }
+    ],
+    "progress": {
+      "line": "Encrypting your notes: 1,240 of 1,800",
+      "details": "Notes: 1,240 of 1,800. History: done. Attachments: done.",
+      "fraction": 0.69,
+      "paused": false,
+      "failed": 0
+    }
+  }
+}

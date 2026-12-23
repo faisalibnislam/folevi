@@ -35,7 +35,7 @@
 export const PROTOCOL_VERSION = 1 as const;
 
 /** Bumps with every added view, command, editor command, event or field. */
-export const CONTRACT_REVISION = 40;
+export const CONTRACT_REVISION = 41;
 
 /** The `WKScriptMessageHandler` name the engine posts to. */
 export const MESSAGE_HANDLER = "foleviEngine";
@@ -3362,6 +3362,108 @@ export interface E2eeUnlockResult {
   message: string | null;
 }
 
+// ---- Revision 41: encryption settings (Settings > Privacy and Devices), what the web's PrivacyPanel shows ----
+
+/** A space's level: Folevi can read it, encrypted with the features picked, or encrypted with none. */
+export type E2eeLevel = "standard" | "selected" | "full";
+export type E2eeMethodKind = "recoveryKey" | "passphrase" | "passkey" | "device";
+export type E2eeAiSwitch = "off" | "ask" | "auto";
+/** A recovery method typed again to prove it. */
+export type E2eeRecheckMethod = "passphrase" | "recovery";
+
+/** The features that may read an encrypted space's notes. */
+export interface E2eeSwitches {
+  foliAi: E2eeAiSwitch;
+  backgroundAi: boolean;
+  searchEverywhere: boolean;
+  apps: boolean;
+  emailToNote: boolean;
+  webClipper: boolean;
+  notificationPreviews: boolean;
+}
+export interface E2eeMethodRow {
+  id: string;
+  kind: E2eeMethodKind;
+  label: string;
+  createdAt: number;
+}
+/** A device or browser that has a key of its own. */
+export interface E2eeDeviceRow {
+  id: string;
+  label: string;
+  /** "app", "browser" or "session" (a public one). */
+  kind: string;
+  canUnlock: boolean;
+  lastSeenAt: number;
+  current: boolean;
+}
+/** Encrypting, decrypting or changing the key, while it runs. */
+export interface E2eeProgress {
+  /** "Encrypting your notes: 1,240 of 1,800". */
+  line: string;
+  /** What's left, by phase. */
+  details: string;
+  /** 0 to 1. */
+  fraction: number;
+  paused: boolean;
+  failed: number;
+}
+/** `e2ee.settings`: a space's encryption and the account's ways to unlock. */
+export interface E2eeSettingsValue {
+  state: E2eeLockState;
+  level: E2eeLevel;
+  switches: E2eeSwitches;
+  /** Whether this person may change the space's level and switches. */
+  canManage: boolean;
+  lockedCount: number;
+  keyHolders: number;
+  methods: E2eeMethodRow[];
+  /** Kinds of ways to unlock, of the two needed (devices count once there are two). */
+  kinds: E2eeMethodKind[];
+  devices: E2eeDeviceRow[];
+  progress: E2eeProgress | null;
+}
+export interface E2eeSettingsArgs {
+  space?: SpaceRef;
+}
+export interface E2eeLevelSetArgs {
+  space?: SpaceRef;
+  level: E2eeLevel;
+  /** Lowering the level needs a recovery method typed again. */
+  method?: E2eeRecheckMethod;
+  secret?: string;
+}
+export interface E2eeSwitchesSetArgs {
+  space?: SpaceRef;
+  switches: E2eeSwitches;
+}
+/** A recovery key, shown once. */
+export interface E2eeRecoveryKeyResult {
+  key: string | null;
+}
+export interface E2eeRecoveryConfirmArgs {
+  group3: string;
+  group7: string;
+}
+export interface E2eePassphraseSetArgs {
+  passphrase: string;
+}
+export interface E2eeMethodRemoveArgs {
+  id: string;
+}
+export interface E2eeDeviceRemoveArgs {
+  id: string;
+  /** Also make a new encryption key: the result has the new recovery key when there was one. */
+  changeKey: boolean;
+  /** The current passphrase, to keep it working with the new key. */
+  passphrase?: string;
+}
+/** `status` "ok", or why the level stayed as it was. */
+export interface E2eeLevelSetResult {
+  status: E2eeUnlockStatus;
+  message: string | null;
+}
+
 export interface VaultRecoveryResult {
   recoveryKey: string;
 }
@@ -4200,6 +4302,7 @@ export interface ViewMap {
   "vault.people": { args: VaultIdArgs; value: VaultPeopleValue };
   "vault.shares": { args: VaultItemIdArgs; value: VaultSharesValue };
   "e2ee.state": { args: EmptyArgs; value: E2eeStateValue };
+  "e2ee.settings": { args: E2eeSettingsArgs; value: E2eeSettingsValue };
   "note.style": { args: NoteIdArgs; value: NoteStyleValue };
   "home.stats": { args: HomeStatsArgs; value: HomeStatsValue };
   "home.prefs": { args: EmptyArgs; value: HomePrefsValue };
@@ -4395,6 +4498,15 @@ export interface CommandMap {
   "e2ee.unlock": { args: E2eeUnlockArgs; result: E2eeUnlockResult };
   "e2ee.approval.start": { args: EmptyArgs; result: OkResult };
   "e2ee.approval.cancel": { args: EmptyArgs; result: OkResult };
+  "e2ee.keys.create": { args: EmptyArgs; result: OkResult };
+  "e2ee.level.set": { args: E2eeLevelSetArgs; result: E2eeLevelSetResult };
+  "e2ee.switches.set": { args: E2eeSwitchesSetArgs; result: OkResult };
+  "e2ee.recoveryKey.create": { args: EmptyArgs; result: E2eeRecoveryKeyResult };
+  "e2ee.recoveryKey.confirm": { args: E2eeRecoveryConfirmArgs; result: OkResult };
+  "e2ee.passphrase.set": { args: E2eePassphraseSetArgs; result: OkResult };
+  "e2ee.method.remove": { args: E2eeMethodRemoveArgs; result: OkResult };
+  "e2ee.device.remove": { args: E2eeDeviceRemoveArgs; result: E2eeRecoveryKeyResult };
+  "e2ee.progress.retry": { args: EmptyArgs; result: OkResult };
   "note.style.set": { args: NoteStyleSetArgs; result: OkResult };
   "note.theme.set": { args: NoteThemeSetArgs; result: OkResult };
   "comment.create": { args: CommentCreateArgs; result: CommentCreateResult };
@@ -4480,7 +4592,7 @@ export type EventData<N extends EventName> = EventMap[N];
 // clauses below fail type checking when a name is missing from or extra to its map.
 type Exhaustive<Keys extends string, List extends readonly string[]> = [Exclude<Keys, List[number]>] extends [never] ? ([Exclude<List[number], Keys>] extends [never] ? List : never) : never;
 
-const viewNames = ["session", "places.list", "home", "folders.tree", "sync.status", "note.meta", "trash.summary", "templates.builtIn", "folders.cards", "shared.list", "changes", "notifications.list", "search", "tasks.list", "tasks.counts", "tasks.range", "calendars.events", "calendars.list", "members", "task.parse", "account.details", "settings.account", "settings.general", "settings.appearance", "settings.notifications", "settings.ai", "settings.security", "sharing.get", "invite.preview", "ai.conversations", "ai.conversation", "ai.stream", "ai.capabilities", "places.move.preview", "notes.meta", "ai.research", "calendar.feed", "tasks.unscheduled", "files.urls", "recent", "device.storage", "support.topics", "changes.diff", "folderSharing.get", "shared.folders", "sharedFolder.open", "notes.moveCheck", "settings.query", "graph", "graph.views", "reviews", "recent.viewed", "vault.summary", "vault.items", "vault.folders", "vault.health", "vault.activity", "vault.people", "vault.shares", "e2ee.state", "note.style", "tags.index", "home.stats", "home.prefs"] as const;
+const viewNames = ["session", "places.list", "home", "folders.tree", "sync.status", "note.meta", "trash.summary", "templates.builtIn", "folders.cards", "shared.list", "changes", "notifications.list", "search", "tasks.list", "tasks.counts", "tasks.range", "calendars.events", "calendars.list", "members", "task.parse", "account.details", "settings.account", "settings.general", "settings.appearance", "settings.notifications", "settings.ai", "settings.security", "sharing.get", "invite.preview", "ai.conversations", "ai.conversation", "ai.stream", "ai.capabilities", "places.move.preview", "notes.meta", "ai.research", "calendar.feed", "tasks.unscheduled", "files.urls", "recent", "device.storage", "support.topics", "changes.diff", "folderSharing.get", "shared.folders", "sharedFolder.open", "notes.moveCheck", "settings.query", "graph", "graph.views", "reviews", "recent.viewed", "vault.summary", "vault.items", "vault.folders", "vault.health", "vault.activity", "vault.people", "vault.shares", "e2ee.state", "e2ee.settings", "note.style", "tags.index", "home.stats", "home.prefs"] as const;
 const listViewNames = ["notes.list"] as const;
 const commandNames = [
   "space.switch",
@@ -4625,6 +4737,15 @@ const commandNames = [
   "e2ee.unlock",
   "e2ee.approval.start",
   "e2ee.approval.cancel",
+  "e2ee.keys.create",
+  "e2ee.level.set",
+  "e2ee.switches.set",
+  "e2ee.recoveryKey.create",
+  "e2ee.recoveryKey.confirm",
+  "e2ee.passphrase.set",
+  "e2ee.method.remove",
+  "e2ee.device.remove",
+  "e2ee.progress.retry",
   "note.style.set",
   "note.theme.set",
   "comment.create",

@@ -20,9 +20,9 @@ object EngineContract {
     /** The envelope's major version (`v` on every message to the engine). */
     const val PROTOCOL_VERSION = 1
     /** Bumps with every added view, command, editor command, event or field. */
-    const val REVISION = 40
+    const val REVISION = 41
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "d329f1c3"
+    const val SCHEMA_HASH = "14b917d9"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -102,6 +102,7 @@ enum class ViewName(val value: String) {
     @SerialName("vault.people") VAULT_PEOPLE("vault.people"),
     @SerialName("vault.shares") VAULT_SHARES("vault.shares"),
     @SerialName("e2ee.state") E2EE_STATE("e2ee.state"),
+    @SerialName("e2ee.settings") E2EE_SETTINGS("e2ee.settings"),
     @SerialName("note.style") NOTE_STYLE("note.style"),
     @SerialName("tags.index") TAGS_INDEX("tags.index"),
     @SerialName("home.stats") HOME_STATS("home.stats"),
@@ -269,6 +270,15 @@ enum class CommandName(val value: String) {
     @SerialName("e2ee.unlock") E2EE_UNLOCK("e2ee.unlock"),
     @SerialName("e2ee.approval.start") E2EE_APPROVAL_START("e2ee.approval.start"),
     @SerialName("e2ee.approval.cancel") E2EE_APPROVAL_CANCEL("e2ee.approval.cancel"),
+    @SerialName("e2ee.keys.create") E2EE_KEYS_CREATE("e2ee.keys.create"),
+    @SerialName("e2ee.level.set") E2EE_LEVEL_SET("e2ee.level.set"),
+    @SerialName("e2ee.switches.set") E2EE_SWITCHES_SET("e2ee.switches.set"),
+    @SerialName("e2ee.recoveryKey.create") E2EE_RECOVERY_KEY_CREATE("e2ee.recoveryKey.create"),
+    @SerialName("e2ee.recoveryKey.confirm") E2EE_RECOVERY_KEY_CONFIRM("e2ee.recoveryKey.confirm"),
+    @SerialName("e2ee.passphrase.set") E2EE_PASSPHRASE_SET("e2ee.passphrase.set"),
+    @SerialName("e2ee.method.remove") E2EE_METHOD_REMOVE("e2ee.method.remove"),
+    @SerialName("e2ee.device.remove") E2EE_DEVICE_REMOVE("e2ee.device.remove"),
+    @SerialName("e2ee.progress.retry") E2EE_PROGRESS_RETRY("e2ee.progress.retry"),
     @SerialName("note.style.set") NOTE_STYLE_SET("note.style.set"),
     @SerialName("note.theme.set") NOTE_THEME_SET("note.theme.set"),
     @SerialName("comment.create") COMMENT_CREATE("comment.create"),
@@ -440,6 +450,7 @@ object Views {
     fun vaultPeople(vaultId: String): ViewSpec<VaultIdArgs, VaultPeopleValue> = ViewSpec("vault.people", VaultIdArgs(vaultId = vaultId), VaultIdArgs.serializer(), VaultPeopleValue.serializer())
     fun vaultShares(vaultId: String, itemId: String): ViewSpec<VaultItemIdArgs, VaultSharesValue> = ViewSpec("vault.shares", VaultItemIdArgs(vaultId = vaultId, itemId = itemId), VaultItemIdArgs.serializer(), VaultSharesValue.serializer())
     fun e2eeState(): ViewSpec<EmptyArgs, E2eeStateValue> = ViewSpec("e2ee.state", EmptyArgs, EmptyArgs.serializer(), E2eeStateValue.serializer())
+    fun e2eeSettings(space: SpaceRef? = null): ViewSpec<E2eeSettingsArgs, E2eeSettingsValue> = ViewSpec("e2ee.settings", E2eeSettingsArgs(space = space), E2eeSettingsArgs.serializer(), E2eeSettingsValue.serializer())
     fun noteStyle(id: String): ViewSpec<NoteIdArgs, NoteStyleValue> = ViewSpec("note.style", NoteIdArgs(id = id), NoteIdArgs.serializer(), NoteStyleValue.serializer())
     fun homeStats(space: SpaceRef? = null, todayStart: Long? = null): ViewSpec<HomeStatsArgs, HomeStatsValue> = ViewSpec("home.stats", HomeStatsArgs(space = space, todayStart = todayStart), HomeStatsArgs.serializer(), HomeStatsValue.serializer())
     fun homePrefs(): ViewSpec<EmptyArgs, HomePrefsValue> = ViewSpec("home.prefs", EmptyArgs, EmptyArgs.serializer(), HomePrefsValue.serializer())
@@ -598,6 +609,15 @@ object Commands {
     fun e2eeUnlock(method: E2eeUnlockMethod, secret: String): CommandSpec<E2eeUnlockArgs, E2eeUnlockResult> = CommandSpec("e2ee.unlock", E2eeUnlockArgs(method = method, secret = secret), E2eeUnlockArgs.serializer(), E2eeUnlockResult.serializer())
     fun e2eeApprovalStart(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.approval.start", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun e2eeApprovalCancel(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.approval.cancel", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun e2eeKeysCreate(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.keys.create", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun e2eeLevelSet(space: SpaceRef? = null, level: E2eeLevel, method: E2eeRecheckMethod? = null, secret: String? = null): CommandSpec<E2eeLevelSetArgs, E2eeLevelSetResult> = CommandSpec("e2ee.level.set", E2eeLevelSetArgs(space = space, level = level, method = method, secret = secret), E2eeLevelSetArgs.serializer(), E2eeLevelSetResult.serializer())
+    fun e2eeSwitchesSet(space: SpaceRef? = null, switches: E2eeSwitches): CommandSpec<E2eeSwitchesSetArgs, OkResult> = CommandSpec("e2ee.switches.set", E2eeSwitchesSetArgs(space = space, switches = switches), E2eeSwitchesSetArgs.serializer(), OkResult.serializer())
+    fun e2eeRecoveryKeyCreate(): CommandSpec<EmptyArgs, E2eeRecoveryKeyResult> = CommandSpec("e2ee.recoveryKey.create", EmptyArgs, EmptyArgs.serializer(), E2eeRecoveryKeyResult.serializer())
+    fun e2eeRecoveryKeyConfirm(group3: String, group7: String): CommandSpec<E2eeRecoveryConfirmArgs, OkResult> = CommandSpec("e2ee.recoveryKey.confirm", E2eeRecoveryConfirmArgs(group3 = group3, group7 = group7), E2eeRecoveryConfirmArgs.serializer(), OkResult.serializer())
+    fun e2eePassphraseSet(passphrase: String): CommandSpec<E2eePassphraseSetArgs, OkResult> = CommandSpec("e2ee.passphrase.set", E2eePassphraseSetArgs(passphrase = passphrase), E2eePassphraseSetArgs.serializer(), OkResult.serializer())
+    fun e2eeMethodRemove(id: String): CommandSpec<E2eeMethodRemoveArgs, OkResult> = CommandSpec("e2ee.method.remove", E2eeMethodRemoveArgs(id = id), E2eeMethodRemoveArgs.serializer(), OkResult.serializer())
+    fun e2eeDeviceRemove(id: String, changeKey: Boolean, passphrase: String? = null): CommandSpec<E2eeDeviceRemoveArgs, E2eeRecoveryKeyResult> = CommandSpec("e2ee.device.remove", E2eeDeviceRemoveArgs(id = id, changeKey = changeKey, passphrase = passphrase), E2eeDeviceRemoveArgs.serializer(), E2eeRecoveryKeyResult.serializer())
+    fun e2eeProgressRetry(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("e2ee.progress.retry", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun noteStyleSet(id: String, sheet: Patch<String> = Patch.Keep, text: Patch<String> = Patch.Keep, font: String? = null, separator: String? = null, width: String? = null, blur: Boolean? = null): CommandSpec<NoteStyleSetArgs, OkResult> = CommandSpec("note.style.set", NoteStyleSetArgs(id = id, sheet = sheet, text = text, font = font, separator = separator, width = width, blur = blur), NoteStyleSetArgs.serializer(), OkResult.serializer())
     fun noteThemeSet(id: String, theme: String): CommandSpec<NoteThemeSetArgs, OkResult> = CommandSpec("note.theme.set", NoteThemeSetArgs(id = id, theme = theme), NoteThemeSetArgs.serializer(), OkResult.serializer())
     fun commentCreate(noteId: String, text: String): CommandSpec<CommentCreateArgs, CommentCreateResult> = CommandSpec("comment.create", CommentCreateArgs(noteId = noteId, text = text), CommentCreateArgs.serializer(), CommentCreateResult.serializer())
@@ -712,6 +732,7 @@ object EngineCatalog {
         "vault.people" to VaultIdArgs.serializer(),
         "vault.shares" to VaultItemIdArgs.serializer(),
         "e2ee.state" to EmptyArgs.serializer(),
+        "e2ee.settings" to E2eeSettingsArgs.serializer(),
         "note.style" to NoteIdArgs.serializer(),
         "home.stats" to HomeStatsArgs.serializer(),
         "home.prefs" to EmptyArgs.serializer(),
@@ -778,6 +799,7 @@ object EngineCatalog {
         "vault.people" to VaultPeopleValue.serializer(),
         "vault.shares" to VaultSharesValue.serializer(),
         "e2ee.state" to E2eeStateValue.serializer(),
+        "e2ee.settings" to E2eeSettingsValue.serializer(),
         "note.style" to NoteStyleValue.serializer(),
         "home.stats" to HomeStatsValue.serializer(),
         "home.prefs" to HomePrefsValue.serializer(),
@@ -935,6 +957,15 @@ object EngineCatalog {
         "e2ee.unlock" to E2eeUnlockArgs.serializer(),
         "e2ee.approval.start" to EmptyArgs.serializer(),
         "e2ee.approval.cancel" to EmptyArgs.serializer(),
+        "e2ee.keys.create" to EmptyArgs.serializer(),
+        "e2ee.level.set" to E2eeLevelSetArgs.serializer(),
+        "e2ee.switches.set" to E2eeSwitchesSetArgs.serializer(),
+        "e2ee.recoveryKey.create" to EmptyArgs.serializer(),
+        "e2ee.recoveryKey.confirm" to E2eeRecoveryConfirmArgs.serializer(),
+        "e2ee.passphrase.set" to E2eePassphraseSetArgs.serializer(),
+        "e2ee.method.remove" to E2eeMethodRemoveArgs.serializer(),
+        "e2ee.device.remove" to E2eeDeviceRemoveArgs.serializer(),
+        "e2ee.progress.retry" to EmptyArgs.serializer(),
         "note.style.set" to NoteStyleSetArgs.serializer(),
         "note.theme.set" to NoteThemeSetArgs.serializer(),
         "comment.create" to CommentCreateArgs.serializer(),
@@ -1097,6 +1128,15 @@ object EngineCatalog {
         "e2ee.unlock" to E2eeUnlockResult.serializer(),
         "e2ee.approval.start" to OkResult.serializer(),
         "e2ee.approval.cancel" to OkResult.serializer(),
+        "e2ee.keys.create" to OkResult.serializer(),
+        "e2ee.level.set" to E2eeLevelSetResult.serializer(),
+        "e2ee.switches.set" to OkResult.serializer(),
+        "e2ee.recoveryKey.create" to E2eeRecoveryKeyResult.serializer(),
+        "e2ee.recoveryKey.confirm" to OkResult.serializer(),
+        "e2ee.passphrase.set" to OkResult.serializer(),
+        "e2ee.method.remove" to OkResult.serializer(),
+        "e2ee.device.remove" to E2eeRecoveryKeyResult.serializer(),
+        "e2ee.progress.retry" to OkResult.serializer(),
         "note.style.set" to OkResult.serializer(),
         "note.theme.set" to OkResult.serializer(),
         "comment.create" to CommentCreateResult.serializer(),

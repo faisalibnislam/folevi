@@ -86,7 +86,9 @@ public enum SettingsSearch {
         card("security", "Passkeys", ["touch id", "passkey", "face id"]),
         card("security", "Delete account", ["remove account", "close account", "delete"]),
         // Privacy
-        card("privacy", "End-to-end encryption", ["e2ee", "encrypt", "lock", "private"]),
+        card("privacy", "How private your notes are", ["e2ee", "encrypt", "encryption", "end-to-end encryption", "lock", "private"]),
+        card("privacy", "Ways to unlock", ["recovery key", "passphrase", "encryption"]),
+        card("devices", "Encrypted notes", ["encryption", "remove device", "key"]),
         // Devices
         card("devices", "Connected devices", ["devices", "limit"]),
         card("devices", "Signed in", ["sessions", "sign out", "browsers", "log out"]),

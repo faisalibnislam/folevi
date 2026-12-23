@@ -11,7 +11,7 @@
         "version": "1.1.00",
         "build": "1100",
         "protocol": 1,
-        "schemaHash": "d329f1c3"
+        "schemaHash": "14b917d9"
       }
     }
   ],
@@ -22,9 +22,9 @@
       "ok": true,
       "value": {
         "protocol": 1,
-        "revision": 40,
+        "revision": 41,
         "build": "dev",
-        "schemaHash": "d329f1c3",
+        "schemaHash": "14b917d9",
         "ready": true,
         "place": "acct:user_1",
         "features": [
@@ -95,6 +95,7 @@
           "vault.people",
           "vault.shares",
           "e2ee.state",
+          "e2ee.settings",
           "note.style",
           "tags.index",
           "home.stats",
@@ -246,6 +247,15 @@
           "e2ee.unlock",
           "e2ee.approval.start",
           "e2ee.approval.cancel",
+          "e2ee.keys.create",
+          "e2ee.level.set",
+          "e2ee.switches.set",
+          "e2ee.recoveryKey.create",
+          "e2ee.recoveryKey.confirm",
+          "e2ee.passphrase.set",
+          "e2ee.method.remove",
+          "e2ee.device.remove",
+          "e2ee.progress.retry",
           "note.style.set",
           "note.theme.set",
           "comment.create",

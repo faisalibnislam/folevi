@@ -7153,6 +7153,254 @@ public struct E2eeUnlockResult: Codable, Hashable, Sendable {
     }
 }
 
+/// A space's level: Folevi can read it, encrypted with the features picked, or encrypted with none.
+public enum E2eeLevel: String, Codable, Hashable, Sendable, CaseIterable {
+    case standard
+    case selected
+    case full
+}
+
+public enum E2eeMethodKind: String, Codable, Hashable, Sendable, CaseIterable {
+    case recoveryKey
+    case passphrase
+    case passkey
+    case device
+}
+
+public enum E2eeAiSwitch: String, Codable, Hashable, Sendable, CaseIterable {
+    case off
+    case ask
+    case auto
+}
+
+/// A recovery method typed again to prove it.
+public enum E2eeRecheckMethod: String, Codable, Hashable, Sendable, CaseIterable {
+    case passphrase
+    case recovery
+}
+
+/// The features that may read an encrypted space's notes.
+public struct E2eeSwitches: Codable, Hashable, Sendable {
+    public var foliAi: E2eeAiSwitch
+    public var backgroundAi: Bool
+    public var searchEverywhere: Bool
+    public var apps: Bool
+    public var emailToNote: Bool
+    public var webClipper: Bool
+    public var notificationPreviews: Bool
+
+    public init(foliAi: E2eeAiSwitch, backgroundAi: Bool, searchEverywhere: Bool, apps: Bool, emailToNote: Bool, webClipper: Bool, notificationPreviews: Bool) {
+        self.foliAi = foliAi
+        self.backgroundAi = backgroundAi
+        self.searchEverywhere = searchEverywhere
+        self.apps = apps
+        self.emailToNote = emailToNote
+        self.webClipper = webClipper
+        self.notificationPreviews = notificationPreviews
+    }
+}
+
+public struct E2eeMethodRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var kind: E2eeMethodKind
+    public var label: String
+    public var createdAt: Double
+
+    public init(id: String, kind: E2eeMethodKind, label: String, createdAt: Double) {
+        self.id = id
+        self.kind = kind
+        self.label = label
+        self.createdAt = createdAt
+    }
+}
+
+/// A device or browser that has a key of its own.
+public struct E2eeDeviceRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var label: String
+    /// "app", "browser" or "session" (a public one).
+    public var kind: String
+    public var canUnlock: Bool
+    public var lastSeenAt: Double
+    public var current: Bool
+
+    public init(id: String, label: String, kind: String, canUnlock: Bool, lastSeenAt: Double, current: Bool) {
+        self.id = id
+        self.label = label
+        self.kind = kind
+        self.canUnlock = canUnlock
+        self.lastSeenAt = lastSeenAt
+        self.current = current
+    }
+}
+
+/// Encrypting, decrypting or changing the key, while it runs.
+public struct E2eeProgress: Codable, Hashable, Sendable {
+    /// "Encrypting your notes: 1,240 of 1,800".
+    public var line: String
+    /// What's left, by phase.
+    public var details: String
+    /// 0 to 1.
+    public var fraction: Double
+    public var paused: Bool
+    public var failed: Int
+
+    public init(line: String, details: String, fraction: Double, paused: Bool, failed: Int) {
+        self.line = line
+        self.details = details
+        self.fraction = fraction
+        self.paused = paused
+        self.failed = failed
+    }
+}
+
+/// `e2ee.settings`: a space's encryption and the account's ways to unlock.
+public struct E2eeSettingsValue: Codable, Hashable, Sendable {
+    public var state: E2eeLockState
+    public var level: E2eeLevel
+    public var switches: E2eeSwitches
+    /// Whether this person may change the space's level and switches.
+    public var canManage: Bool
+    public var lockedCount: Int
+    public var keyHolders: Int
+    public var methods: [E2eeMethodRow]
+    /// Kinds of ways to unlock, of the two needed (devices count once there are two).
+    public var kinds: [E2eeMethodKind]
+    public var devices: [E2eeDeviceRow]
+    public var progress: E2eeProgress?
+
+    public init(state: E2eeLockState, level: E2eeLevel, switches: E2eeSwitches, canManage: Bool, lockedCount: Int, keyHolders: Int, methods: [E2eeMethodRow], kinds: [E2eeMethodKind], devices: [E2eeDeviceRow], progress: E2eeProgress? = nil) {
+        self.state = state
+        self.level = level
+        self.switches = switches
+        self.canManage = canManage
+        self.lockedCount = lockedCount
+        self.keyHolders = keyHolders
+        self.methods = methods
+        self.kinds = kinds
+        self.devices = devices
+        self.progress = progress
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.state, forKey: .state)
+        try container.encode(self.level, forKey: .level)
+        try container.encode(self.switches, forKey: .switches)
+        try container.encode(self.canManage, forKey: .canManage)
+        try container.encode(self.lockedCount, forKey: .lockedCount)
+        try container.encode(self.keyHolders, forKey: .keyHolders)
+        try container.encode(self.methods, forKey: .methods)
+        try container.encode(self.kinds, forKey: .kinds)
+        try container.encode(self.devices, forKey: .devices)
+        try container.encode(self.progress, forKey: .progress)
+    }
+}
+
+public struct E2eeSettingsArgs: Codable, Hashable, Sendable {
+    public var space: SpaceRef?
+
+    public init(space: SpaceRef? = nil) {
+        self.space = space
+    }
+}
+
+public struct E2eeLevelSetArgs: Codable, Hashable, Sendable {
+    public var space: SpaceRef?
+    public var level: E2eeLevel
+    /// Lowering the level needs a recovery method typed again.
+    public var method: E2eeRecheckMethod?
+    public var secret: String?
+
+    public init(space: SpaceRef? = nil, level: E2eeLevel, method: E2eeRecheckMethod? = nil, secret: String? = nil) {
+        self.space = space
+        self.level = level
+        self.method = method
+        self.secret = secret
+    }
+}
+
+public struct E2eeSwitchesSetArgs: Codable, Hashable, Sendable {
+    public var space: SpaceRef?
+    public var switches: E2eeSwitches
+
+    public init(space: SpaceRef? = nil, switches: E2eeSwitches) {
+        self.space = space
+        self.switches = switches
+    }
+}
+
+/// A recovery key, shown once.
+public struct E2eeRecoveryKeyResult: Codable, Hashable, Sendable {
+    public var key: String?
+
+    public init(key: String? = nil) {
+        self.key = key
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.key, forKey: .key)
+    }
+}
+
+public struct E2eeRecoveryConfirmArgs: Codable, Hashable, Sendable {
+    public var group3: String
+    public var group7: String
+
+    public init(group3: String, group7: String) {
+        self.group3 = group3
+        self.group7 = group7
+    }
+}
+
+public struct E2eePassphraseSetArgs: Codable, Hashable, Sendable {
+    public var passphrase: String
+
+    public init(passphrase: String) {
+        self.passphrase = passphrase
+    }
+}
+
+public struct E2eeMethodRemoveArgs: Codable, Hashable, Sendable {
+    public var id: String
+
+    public init(id: String) {
+        self.id = id
+    }
+}
+
+public struct E2eeDeviceRemoveArgs: Codable, Hashable, Sendable {
+    public var id: String
+    /// Also make a new encryption key: the result has the new recovery key when there was one.
+    public var changeKey: Bool
+    /// The current passphrase, to keep it working with the new key.
+    public var passphrase: String?
+
+    public init(id: String, changeKey: Bool, passphrase: String? = nil) {
+        self.id = id
+        self.changeKey = changeKey
+        self.passphrase = passphrase
+    }
+}
+
+/// `status` "ok", or why the level stayed as it was.
+public struct E2eeLevelSetResult: Codable, Hashable, Sendable {
+    public var status: E2eeUnlockStatus
+    public var message: String?
+
+    public init(status: E2eeUnlockStatus, message: String? = nil) {
+        self.status = status
+        self.message = message
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.status, forKey: .status)
+        try container.encode(self.message, forKey: .message)
+    }
+}
+
 public struct VaultRecoveryResult: Codable, Hashable, Sendable {
     public var recoveryKey: String
 

@@ -7,21 +7,21 @@ the Mac app from the web"). Tick an item in the pull request that ships it. "Bro
 - [x] Broken: Delete workspace always failed (the typed name wasn't sent). iPhone too.
 - [x] Workspace logo: upload, change, remove
 - [x] General: plan, storage bar, access, Go to Members, cancel a scheduled deletion
-- [ ] Broken: workspace billing seats show "…"; then status, storage, credits, history, cancel and resume, See plans
-- [ ] Members: Make owner, Can manage billing, make a member a guest, seats and price, invite access and expiry
+- [x] Broken: workspace billing seats show "…"; then status, storage, credits, history, cancel and resume, See plans
+- [x] Members: Make owner, Can manage billing, make a member a guest, seats and price, invite access and expiry
 - [x] Guests: their pages with access, waiting invitations, confirmations
-- [ ] Foli AI on or off for the whole workspace
+- [x] Foli AI on or off for the whole workspace
 - [x] Encrypted workspaces: waiting members, changed keys, security code
 
 ## Settings: yours
 - [x] Broken: Delete account always failed (the typed email wasn't sent). iPhone too. Blockers, pending state and cancel
-- [ ] Broken: webhooks lose their signing secret and send only one event; events, places, deliveries, confirm on remove
-- [ ] Broken: billing history rows all read "Payment"; plan status and trial days
+- [x] Broken: webhooks lose their signing secret and send only one event; events, places, deliveries, confirm on remove
+- [x] Broken: billing history rows all read "Payment"; plan status and trial days
 - [ ] Contact support form, and your support requests with replies
 - [ ] Change password; two-step verification: on, off, backup codes, new authenticator
 - [ ] Passkeys: rename, remove, dates. Sign-in methods: remove, date
 - [ ] Sign out all other devices
-- [ ] API tokens: scopes, places, expiry. Connected apps: address and steps, details, confirm, "Ask me before changes"
+- [x] API tokens: scopes, places, expiry. Connected apps: address and steps, details, confirm, "Ask me before changes"
 - [ ] Email to Folevi
 - [ ] Foli AI: routines, digest schedule, usage and credits, export all conversations, memory for one workspace
 - [ ] Offline & sync: Sync now, conflicts. Touch ID for encrypted notes. Vault notifications. Muted notes hint

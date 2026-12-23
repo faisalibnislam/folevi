@@ -1,0 +1,55 @@
+# Mac and web: what the Mac still lacks
+
+Made 2026-12-23 by reading every web screen against the Mac app (the owner: "make sure that no feature is missing on
+the Mac app from the web"). Tick an item in the pull request that ships it. "Broken" items are on the Mac but don't work.
+
+## Settings: workspace
+- [x] Broken: Delete workspace always failed (the typed name wasn't sent). iPhone too.
+- [x] Workspace logo: upload, change, remove
+- [x] General: plan, storage bar, access, Go to Members, cancel a scheduled deletion
+- [ ] Broken: workspace billing seats show "…"; then status, storage, credits, history, cancel and resume, See plans
+- [ ] Members: Make owner, Can manage billing, make a member a guest, seats and price, invite access and expiry
+- [ ] Guests: their pages with access, waiting invitations, confirmations
+- [ ] Foli AI on or off for the whole workspace
+- [ ] Encrypted workspaces: waiting members, changed keys, security code
+
+## Settings: yours
+- [x] Broken: Delete account always failed (the typed email wasn't sent). iPhone too. Blockers, pending state and cancel
+- [ ] Broken: webhooks lose their signing secret and send only one event; events, places, deliveries, confirm on remove
+- [ ] Broken: billing history rows all read "Payment"; plan status and trial days
+- [ ] Contact support form, and your support requests with replies
+- [ ] Change password; two-step verification: on, off, backup codes, new authenticator
+- [ ] Passkeys: rename, remove, dates. Sign-in methods: remove, date
+- [ ] Sign out all other devices
+- [ ] API tokens: scopes, places, expiry. Connected apps: address and steps, details, confirm, "Ask me before changes"
+- [ ] Email to Folevi
+- [ ] Foli AI: routines, digest schedule, usage and credits, export all conversations, memory for one workspace
+- [ ] Offline & sync: Sync now, conflicts. Touch ID for encrypted notes. Vault notifications. Muted notes hint
+- [ ] Encryption: turn on, levels, switches, ways to unlock, devices that hold the key, progress
+- [ ] Download a takeout file; Keep my notes on this Mac
+
+## Browsing
+- [ ] Columns: every bulk action, the selection's right-click menu, Select all, arranging, sync and deleted details, shared folders
+- [ ] Add tag to several notes
+- [ ] Search in all places, Created by, "PDF, page 3" labels
+- [ ] Open a note at the block (tasks, search matches, notifications, citations)
+- [ ] Changes: Undo this change
+- [ ] Reviews: choose the place; sidebar row; "later today"
+- [ ] Home: ask a follow-up on the summary
+- [ ] Notifications: Download on a finished export
+- [ ] Calendar: refresh subscriptions on open, "more events" notice
+- [ ] Empty Trash counts; middle-click a folder; drag from empty space to select; move dialog preselects the folder
+
+## Notes, Foli AI and Vault
+- [ ] Broken: saving a formatted Vault note strips its formatting; Discard changes?
+- [ ] Broken: first-run setup shows no choices
+- [ ] Vault: import and export, items shared with you, activity log tools, move a note out
+- [ ] Foli AI on a note: write, insert, replace; "Fix this note"; Insert into note; Make these changes
+- [ ] Foli AI: attach files, colleagues' shared conversations, research list, encrypted chat
+- [ ] Your own image as a theme or cover
+- [ ] Info: dates, author, counts, remove and create tags, activity. Related: reasons and disagreements. Study: quizzes, flashcards
+- [ ] Translate the whole note
+
+## Different on purpose
+Buying a Personal plan, adding a passkey and linking Apple or Google happen in the browser; the bookmarklet and web push
+are the browser's; `/search` opens the palette; Settings is its own window; crash reports are under About.

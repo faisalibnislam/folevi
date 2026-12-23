@@ -20,9 +20,9 @@ object EngineContract {
     /** The envelope's major version (`v` on every message to the engine). */
     const val PROTOCOL_VERSION = 1
     /** Bumps with every added view, command, editor command, event or field. */
-    const val REVISION = 39
+    const val REVISION = 40
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "2d65a19b"
+    const val SCHEMA_HASH = "d329f1c3"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -204,6 +204,7 @@ enum class CommandName(val value: String) {
     @SerialName("ai.agentDiscard") AI_AGENT_DISCARD("ai.agentDiscard"),
     @SerialName("ai.agentUndo") AI_AGENT_UNDO("ai.agentUndo"),
     @SerialName("settings.setAvatar") SETTINGS_SET_AVATAR("settings.setAvatar"),
+    @SerialName("workspace.setLogo") WORKSPACE_SET_LOGO("workspace.setLogo"),
     @SerialName("calendar.feedCreate") CALENDAR_FEED_CREATE("calendar.feedCreate"),
     @SerialName("calendar.feedRevoke") CALENDAR_FEED_REVOKE("calendar.feedRevoke"),
     @SerialName("calendar.feedWorkspaces") CALENDAR_FEED_WORKSPACES("calendar.feedWorkspaces"),
@@ -532,6 +533,7 @@ object Commands {
     fun aiAgentDiscard(runId: String): CommandSpec<AgentRunArgs, OkResult> = CommandSpec("ai.agentDiscard", AgentRunArgs(runId = runId), AgentRunArgs.serializer(), OkResult.serializer())
     fun aiAgentUndo(runId: String, force: AgentUndoArgs.Force? = null): CommandSpec<AgentUndoArgs, AgentUndoResult> = CommandSpec("ai.agentUndo", AgentUndoArgs(runId = runId, force = force), AgentUndoArgs.serializer(), AgentUndoResult.serializer())
     fun settingsSetAvatar(data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<AvatarArgs, OkResult> = CommandSpec("settings.setAvatar", AvatarArgs(data = data, bodyId = bodyId, mimeType = mimeType, name = name), AvatarArgs.serializer(), OkResult.serializer())
+    fun workspaceSetLogo(workspaceId: String, data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<WorkspaceLogoArgs, OkResult> = CommandSpec("workspace.setLogo", WorkspaceLogoArgs(workspaceId = workspaceId, data = data, bodyId = bodyId, mimeType = mimeType, name = name), WorkspaceLogoArgs.serializer(), OkResult.serializer())
     fun calendarFeedCreate(includeWorkspaces: Boolean? = null): CommandSpec<CalendarFeedCreateArgs, CalendarFeedCreateResult> = CommandSpec("calendar.feedCreate", CalendarFeedCreateArgs(includeWorkspaces = includeWorkspaces), CalendarFeedCreateArgs.serializer(), CalendarFeedCreateResult.serializer())
     fun calendarFeedRevoke(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("calendar.feedRevoke", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun calendarFeedWorkspaces(includeWorkspaces: Boolean): CommandSpec<CalendarFeedWorkspacesArgs, OkResult> = CommandSpec("calendar.feedWorkspaces", CalendarFeedWorkspacesArgs(includeWorkspaces = includeWorkspaces), CalendarFeedWorkspacesArgs.serializer(), OkResult.serializer())
@@ -868,6 +870,7 @@ object EngineCatalog {
         "ai.agentDiscard" to AgentRunArgs.serializer(),
         "ai.agentUndo" to AgentUndoArgs.serializer(),
         "settings.setAvatar" to AvatarArgs.serializer(),
+        "workspace.setLogo" to WorkspaceLogoArgs.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateArgs.serializer(),
         "calendar.feedRevoke" to EmptyArgs.serializer(),
         "calendar.feedWorkspaces" to CalendarFeedWorkspacesArgs.serializer(),
@@ -1029,6 +1032,7 @@ object EngineCatalog {
         "ai.agentDiscard" to OkResult.serializer(),
         "ai.agentUndo" to AgentUndoResult.serializer(),
         "settings.setAvatar" to OkResult.serializer(),
+        "workspace.setLogo" to OkResult.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateResult.serializer(),
         "calendar.feedRevoke" to OkResult.serializer(),
         "calendar.feedWorkspaces" to OkResult.serializer(),

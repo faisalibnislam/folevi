@@ -414,6 +414,10 @@ const QUERIES = {
   "mcp.listGrants": api.mcp.listGrants,
   "apiTokens.list": api.apiTokens.list,
   "webhooks.list": api.webhooks.list,
+  // Your workspaces with their plan, storage, access and any scheduled deletion (the workspace's General).
+  "workspaces.mine": api.workspaces.mine,
+  "users.me": api.users.me,
+  "users.deletionBlockers": api.users.deletionBlockers,
   "workspaces.members": api.workspaces.members,
   "workspaces.guests": api.workspaces.guests,
   // Writing: spell check and prediction settings and the personal dictionary (convex/spelling.ts).
@@ -437,7 +441,9 @@ const MUTATIONS = {
   "webhooks.setEnabled": api.webhooks.setEnabled,
   "webhooks.sendTest": api.webhooks.sendTest,
   "workspaces.rename": api.workspaces.rename,
+  "workspaces.removeLogo": api.workspaces.removeLogo,
   "workspaces.scheduleDeletion": api.workspaces.scheduleDeletion,
+  "workspaces.cancelDeletion": api.workspaces.cancelDeletion,
   "workspaces.removeMember": api.workspaces.removeMember,
   "workspaces.changeRole": api.workspaces.changeRole,
   "workspaces.invite": api.workspaces.invite,

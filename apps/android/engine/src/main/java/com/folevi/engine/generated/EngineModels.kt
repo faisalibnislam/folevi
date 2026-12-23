@@ -3300,6 +3300,17 @@ data class AvatarArgs(
     val name: String? = null,
 )
 
+/** Revision 40: a workspace's logo, sent as the profile picture is. Owners and admins (the server checks). */
+@Serializable
+data class WorkspaceLogoArgs(
+    val workspaceId: String,
+    val data: String? = null,
+    val bodyId: String? = null,
+    /** "image/jpeg", "image/png", "image/webp", "image/gif". */
+    val mimeType: String,
+    val name: String? = null,
+)
+
 /** R10.3: the calendar feed (tasks in another calendar app). */
 @Serializable
 data class CalendarFeedValue(

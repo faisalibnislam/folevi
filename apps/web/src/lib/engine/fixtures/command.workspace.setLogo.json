@@ -1,0 +1,14 @@
+{
+  "kind": "command",
+  "name": "workspace.setLogo",
+  "description": "A workspace's logo, sent as the profile picture is.",
+  "args": {
+    "workspaceId": "ws_studio",
+    "bodyId": "logo_1",
+    "mimeType": "image/png",
+    "name": "logo.png"
+  },
+  "result": {
+    "ok": true
+  }
+}

@@ -43,6 +43,21 @@ function bytesOf(base64: string): Uint8Array {
   return out;
 }
 
+/** A profile picture or logo's file: its bytes in the message (base64) or, when big, from the scheme's /_bridge/<bodyId> route. */
+async function pictureOf(args: Record<string, unknown>, fallbackName: string): Promise<File> {
+  const mimeType = oneOf(args, "mimeType", ["image/jpeg", "image/png", "image/webp", "image/gif"] as const);
+  let bytes: Uint8Array;
+  if (args.bodyId !== undefined) {
+    const res = await fetch(`/_bridge/${id(args, "bodyId")}`);
+    if (!res.ok) throw new BridgeError("not_found", "The picture didn't arrive. Try again.");
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } else bytes = bytesOf(text(args, "data", { max: 20_000_000 }) as string);
+  const file = new File([bytes as Uint8Array<ArrayBuffer>], (args.name as string | undefined) ?? fallbackName, { type: mimeType });
+  const problem = identityImageProblem(file);
+  if (problem) throw new BridgeError("invalid_args", problem);
+  return file;
+}
+
 export const MAC_COMMANDS = {
   // A tab's picture (the strip's preview, the Tab Overview): this device's copy of the note at once, else the
   // server's (given up after 3 s: the picture shows its placeholder meanwhile).
@@ -178,22 +193,22 @@ export const MAC_COMMANDS = {
   },
 
   "settings.setAvatar": {
-    // The bytes come in the message (base64) or, when big, from the scheme's /_bridge/<bodyId> route.
     async run(deps: EngineDeps, args) {
       only(args, ["data", "bodyId", "mimeType", "name"]);
-      const mimeType = oneOf(args, "mimeType", ["image/jpeg", "image/png", "image/webp", "image/gif"] as const);
-      let bytes: Uint8Array;
-      if (args.bodyId !== undefined) {
-        const res = await fetch(`/_bridge/${id(args, "bodyId")}`);
-        if (!res.ok) throw new BridgeError("not_found", "The picture didn't arrive. Try again.");
-        bytes = new Uint8Array(await res.arrayBuffer());
-      } else bytes = bytesOf(text(args, "data", { max: 20_000_000 }) as string);
-      const file = new File([bytes as Uint8Array<ArrayBuffer>], (args.name as string | undefined) ?? "avatar", { type: mimeType });
-      const problem = identityImageProblem(file);
-      if (problem) throw new BridgeError("invalid_args", problem);
-      const client = deps.client as unknown as ConvexReactClient;
-      const fileId = await uploadIdentityImage(client, { kind: "avatar", file });
+      const file = await pictureOf(args, "avatar");
+      const fileId = await uploadIdentityImage(deps.client as unknown as ConvexReactClient, { kind: "avatar", file });
       await deps.client.mutation(api.users.setAvatar, { fileId });
+      return { ok: true };
+    },
+  },
+
+  "workspace.setLogo": {
+    async run(deps: EngineDeps, args) {
+      only(args, ["workspaceId", "data", "bodyId", "mimeType", "name"]);
+      const workspaceId = id(args, "workspaceId");
+      const file = await pictureOf(args, "logo");
+      const fileId = await uploadIdentityImage(deps.client as unknown as ConvexReactClient, { kind: "logo", workspaceId, file });
+      await deps.client.mutation(api.workspaces.setLogo, { workspaceId, fileId });
       return { ok: true };
     },
   },

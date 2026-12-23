@@ -260,47 +260,7 @@ private struct ConnectedAppsSettings: View {
     }
 }
 
-// MARK: the workspace
-
-private struct WorkspaceGeneralSettings: View {
-    let model: MacSettingsModel
-    @State private var name: String?
-
-    var body: some View {
-        if let w = model.workspace {
-            let role = w.role == "owner" ? "the owner" : w.role == "admin" ? "an admin" : "a member"
-            VStack(alignment: .leading, spacing: 20) {
-                SettingsCard("Workspace", description: "You're \(role) of this workspace.") {
-                    VStack(alignment: .leading, spacing: 16) {
-                        SettingsLabelled(label: "Name") {
-                            SettingsField(placeholder: "", text: Binding(get: { name ?? w.name }, set: { name = $0 })).disabled(!w.canManage)
-                        }
-                        if w.canManage { SButton("Save", variant: .primary) { Task { await model.mutate("workspaces.rename", ["workspaceId": .string(w.id), "name": .string((name ?? w.name).trimmingCharacters(in: .whitespaces))], done: "Saved") } } }
-                    }
-                    .frame(maxWidth: 448, alignment: .leading)
-                }
-                if w.role == "owner" {
-                    SettingsCard("Leave workspace", description: "You own this workspace, so you can’t leave it. Make another member the owner first (Members → Make owner), or delete the workspace below.") { EmptyView() }
-                    SettingsCard("Delete workspace", description: "Deletes this workspace and everything in it (pages, folders, tasks, files and comments) for everyone, after a 7-day grace period. Export it first if you want to keep it.") {
-                        SButton("Delete workspace…", variant: .danger) {
-                            settingsConfirm("Delete \(w.name)?", message: "It's deleted for everyone after 7 days. Until then you can cancel.", confirm: "Delete workspace", in: NSApp.keyWindow) {
-                                Task { await model.mutate("workspaces.scheduleDeletion", ["workspaceId": .string(w.id)], done: "Deletion scheduled") }
-                            }
-                        }
-                    }
-                } else {
-                    SettingsCard("Leave workspace", description: "You’ll lose access to its pages, folders and tasks. Pages you wrote stay in the workspace. Your Personal isn’t affected.") {
-                        SButton("Leave workspace…", variant: .danger) {
-                            settingsConfirm("Leave \(w.name)?", message: nil, confirm: "Leave", in: NSApp.keyWindow) {
-                                Task { await model.mutate("workspaces.removeMember", ["workspaceId": .string(w.id), "profileId": .string(model.session?.profile.id ?? "")], done: "You left the workspace") }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+// MARK: the workspace's people
 
 private struct MembersSettings: View {
     let model: MacSettingsModel

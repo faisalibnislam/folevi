@@ -5578,6 +5578,24 @@ public struct AvatarArgs: Codable, Hashable, Sendable {
     }
 }
 
+/// Revision 40: a workspace's logo, sent as the profile picture is. Owners and admins (the server checks).
+public struct WorkspaceLogoArgs: Codable, Hashable, Sendable {
+    public var workspaceId: String
+    public var data: String?
+    public var bodyId: String?
+    /// "image/jpeg", "image/png", "image/webp", "image/gif".
+    public var mimeType: String
+    public var name: String?
+
+    public init(workspaceId: String, data: String? = nil, bodyId: String? = nil, mimeType: String, name: String? = nil) {
+        self.workspaceId = workspaceId
+        self.data = data
+        self.bodyId = bodyId
+        self.mimeType = mimeType
+        self.name = name
+    }
+}
+
 /// R10.3: the calendar feed (tasks in another calendar app).
 public struct CalendarFeedValue: Codable, Hashable, Sendable {
     /// A link exists.

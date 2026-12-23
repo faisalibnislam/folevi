@@ -945,6 +945,39 @@ func settingsConfirmAlert(_ title: String, message: String?, confirm: String, de
     return alert
 }
 
+/// A destructive action confirmed by typing a name (the web's "Type <name> to confirm"): `run` gets what was typed.
+@MainActor
+func settingsConfirmTyping(_ title: String, message: String, match: String, confirm: String, in window: NSWindow?, then run: @escaping (String) -> Void) {
+    guard let window = window ?? NSApp.keyWindow ?? NSApp.mainWindow else { return }
+    let typed = SettingsTypedConfirm(title, message: message, match: match, confirm: confirm)
+    typed.alert.beginSheetModal(for: window.sheetParent ?? window) { response in
+        if response == .alertSecondButtonReturn, typed.matches { run(typed.field.stringValue) }
+    }
+    typed.alert.window.makeFirstResponder(typed.field)
+}
+
+/// settingsConfirmTyping's alert: the action stays off until the field holds the name (tests read it).
+@MainActor
+final class SettingsTypedConfirm: NSObject, NSTextFieldDelegate {
+    let alert: NSAlert
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+    private let match: String
+
+    init(_ title: String, message: String, match: String, confirm: String) {
+        self.match = match
+        alert = settingsConfirmAlert(title, message: "\(message)\n\nType \(match) to confirm.", confirm: confirm, destructive: true)
+        super.init()
+        field.delegate = self
+        field.setAccessibilityLabel("Type \(match) to confirm")
+        alert.accessoryView = field
+        refresh()
+    }
+
+    var matches: Bool { SettingsTyped.matches(field.stringValue, match) }
+    func controlTextDidChange(_ obj: Notification) { refresh() }
+    func refresh() { alert.buttons[1].isEnabled = matches }
+}
+
 /// settingsConfirm's dialog: the title, what will happen, Cancel and the action.
 struct SettingsConfirmDialog: View {
     let title: String
@@ -1048,7 +1081,34 @@ func settingsConfirm(_ title: String, message: String?, confirm: String, destruc
     alert.addAction(UIAlertAction(title: confirm, style: destructive ? .destructive : .default) { _ in run() })
     presenter.present(alert, animated: true)
 }
+
+/// A destructive action confirmed by typing a name: the system's alert with a field.
+@MainActor
+func settingsConfirmTyping(_ title: String, message: String, match: String, confirm: String, in window: UIWindow?, then run: @escaping (String) -> Void) {
+    guard let presenter = (window ?? NSApp.keyWindow)?.rootViewController?.topmostPresented else { return }
+    let alert = UIAlertController(title: title, message: "\(message)\n\nType \(match) to confirm.", preferredStyle: .alert)
+    let action = UIAlertAction(title: confirm, style: .destructive) { [weak alert] _ in run(alert?.textFields?.first?.text ?? "") }
+    action.isEnabled = false
+    alert.addTextField { field in
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.accessibilityLabel = "Type \(match) to confirm"
+        field.addAction(UIAction { [weak field, weak action] _ in action?.isEnabled = SettingsTyped.matches(field?.text ?? "", match) }, for: .editingChanged)
+    }
+    alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+    alert.addAction(action)
+    presenter.present(alert, animated: true)
+}
 #endif
+
+/// Whether what was typed is the name asked for, as the server compares them (outer spaces and an email's case don't count).
+enum SettingsTyped {
+    static func matches(_ typed: String, _ name: String) -> Bool {
+        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines), n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return false }
+        return n.contains("@") ? t.lowercased() == n.lowercased() : t == n
+    }
+}
 
 // MARK: data
 

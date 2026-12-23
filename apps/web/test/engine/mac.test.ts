@@ -5,6 +5,7 @@ import { BridgeHost } from "@/lib/engine/host";
 import { registerNote, resetNoteHost, focusMode } from "@/lib/engine/noteHost";
 import { currentGate, resetGates } from "@/lib/engine/gates";
 import { snoozeUntil } from "@/lib/engine/commandsMac";
+import { SETTINGS_CONVEX } from "@/lib/engine/viewsSettings";
 import { onShareOrigin, publicLinkUrl } from "@/lib/env";
 import { runEditorCommand, type NativeNoteOptions } from "@/lib/engine/editorCommands";
 import type { NotesMetaValue, PlaceMovePreview, Reply, ResearchValue } from "@/lib/engine/protocol";
@@ -143,6 +144,26 @@ describe("the profile picture and encrypted links", () => {
   it("settings.setAvatar refuses what the web refuses, before uploading", async () => {
     expect(await code({ kind: "command", place: PLACE, name: "settings.setAvatar", args: { data: "", mimeType: "image/png" } })).toBe("invalid_args");
     expect(await code({ kind: "command", place: PLACE, name: "settings.setAvatar", args: { data: "AAAA", mimeType: "image/tiff" } })).toBe("invalid_args");
+  });
+
+  it("workspace.setLogo uploads the picture into the workspace and sets it; removeLogo is in Settings' list", async () => {
+    const send = (args: Record<string, unknown>) => ({ kind: "command", place: PLACE, name: "workspace.setLogo", args });
+    expect(await code(send({ workspaceId: "ws1", data: "", mimeType: "image/png" }))).toBe("invalid_args");
+    expect(await code(send({ workspaceId: "ws1", data: "AAAA", mimeType: "image/tiff" }))).toBe("invalid_args");
+    expect(await code(send({ data: "AAAA", mimeType: "image/gif" }))).toBe("invalid_args");
+    expect(r.client.mutations).toEqual([]);
+
+    r.client.mutate = (name) => (name === "files:generateUploadUrl" ? { uploadUrl: "https://upload.test/1", intentId: "i1" } : null);
+    r.client.act = (name) => (name === "files:finalize" ? { fileId: "f1" } : null);
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ storageId: "s1" })));
+    try {
+      expect(await command("workspace.setLogo", { workspaceId: "ws1", data: "R0lGODlh", mimeType: "image/gif", name: "logo.gif" })).toEqual({ ok: true });
+    } finally {
+      fetched.mockRestore();
+    }
+    expect(r.client.mutations[0]).toMatchObject({ name: "files:generateUploadUrl", args: { kind: "logo", scope: { kind: "workspace", workspaceId: "ws1" }, mimeType: "image/gif" } });
+    expect(r.client.mutations.at(-1)).toEqual({ name: "workspaces:setLogo", args: { workspaceId: "ws1", fileId: "f1" } });
+    expect(SETTINGS_CONVEX.mutations).toContain("workspaces.removeLogo");
   });
 
   it("public links use the real web address, folevi.com, not the app's own origin", () => {

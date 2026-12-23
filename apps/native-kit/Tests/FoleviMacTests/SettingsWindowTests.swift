@@ -357,6 +357,47 @@ struct SettingsWindowTests {
         #expect(plain.buttons.map(\.title) == ["Sign out", "Cancel"])
     }
 
+    // MARK: a workspace's General, and deleting
+
+    @Test func deletingAsksForTheNameAndStaysOffUntilItMatches() {
+        let ask = SettingsTypedConfirm("Delete Studio?", message: "Gone in 7 days.", match: "Studio", confirm: "Schedule deletion")
+        #expect(!ask.alert.buttons[1].isEnabled)
+        #expect(ask.alert.informativeText.contains("Type Studio to confirm."))
+        for (typed, ok) in [("studio", false), ("Studi", false), (" Studio ", true), ("", false)] {
+            ask.field.stringValue = typed
+            ask.refresh()
+            #expect(ask.alert.buttons[1].isEnabled == ok, "\(typed)")
+        }
+        #expect(SettingsTyped.matches("Sam@Example.com ", "sam@example.com"))
+        #expect(!SettingsTyped.matches("", ""))
+    }
+
+    /// What the server requires goes out: the typed name and email, and the logo's bytes with its workspace.
+    @Test func deletingAndTheLogoSendWhatTheServerNeeds() async {
+        let engine = SettingsFixtureEngine(local: false)
+        let frame = FrameModel(client: engine.client())
+        defer { frame.stop() }
+        let model = MacSettingsModel(frame: frame)
+        await model.deleteWorkspace("ws1", name: "Studio", confirmName: "Studio")
+        await model.deleteAccount(confirmEmail: "sam@example.com")
+        await model.setWorkspaceLogo("ws1", data: Data([1, 2, 3]), mimeType: "image/png", name: "logo.png")
+        let commands = engine.transport.sent.filter { $0["kind"]?.string == "command" }
+        let runs = commands.filter { $0["name"]?.string == "settings.run" }.compactMap { $0["args"]?["args"] }
+        #expect(runs.contains { $0["fn"]?.string == "workspaces.scheduleDeletion" && $0["args"]?["confirmName"]?.string == "Studio" && $0["args"]?["workspaceId"]?.string == "ws1" })
+        #expect(runs.contains { $0["fn"]?.string == "users.requestAccountDeletion" && $0["args"]?["confirmEmail"]?.string == "sam@example.com" })
+        let logo = commands.first { $0["name"]?.string == "workspace.setLogo" }?["args"]
+        #expect(logo?["workspaceId"]?.string == "ws1")
+        #expect(logo?["data"]?.string == "AQID")
+        #expect(logo?["mimeType"]?.string == "image/png")
+    }
+
+    @Test func aPictureIsCheckedBeforeItIsSent() {
+        #expect(SettingsPicture.problem(type: nil, bytes: 10) != nil)
+        #expect(SettingsPicture.problem(type: "image/png", bytes: 0) != nil)
+        #expect(SettingsPicture.problem(type: "image/png", bytes: SettingsPicture.maxBytes + 1) == "Images can be up to 2 MB.")
+        #expect(SettingsPicture.problem(type: "image/png", bytes: SettingsPicture.maxBytes) == nil)
+    }
+
     // MARK: the window
 
     /// The real window: its title bar band holds the traffic lights and the page title; the search field sits

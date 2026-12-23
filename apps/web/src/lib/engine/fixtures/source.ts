@@ -1368,6 +1368,7 @@ export const FIXTURES: Record<string, Fixture> = {
   "command.ai.agentDiscard": command({ name: "ai.agentDiscard", description: "Discard them.", args: { runId: "run_1" }, result: { ok: true } }),
   "command.ai.agentUndo": command({ name: "ai.agentUndo", description: "Undo applied changes; a note changed since is named.", args: { runId: "run_1" }, result: { status: "changed", changed: ["Kyoto in November"] } }),
   "command.settings.setAvatar": command({ name: "settings.setAvatar", description: "A new profile picture, POSTed to /_bridge first.", args: { bodyId: "av_1", mimeType: "image/jpeg", name: "me.jpg" }, result: { ok: true } }),
+  "command.workspace.setLogo": command({ name: "workspace.setLogo", description: "A workspace's logo, sent as the profile picture is.", args: { workspaceId: "ws_studio", bodyId: "logo_1", mimeType: "image/png", name: "logo.png" }, result: { ok: true } }),
   "editor.block.move": editor({ name: "block.move", description: "Move the block up.", args: { dir: "up" }, result: { ok: true } }),
   "editor.block.duplicate": editor({ name: "block.duplicate", description: "Duplicate the block.", args: {}, result: { ok: true } }),
   "editor.focus.toggle": editor({ name: "focus.toggle", description: "Focus Mode on or off (editor.state says which).", args: {}, result: { ok: true } }),

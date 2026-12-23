@@ -35,7 +35,7 @@
 export const PROTOCOL_VERSION = 1 as const;
 
 /** Bumps with every added view, command, editor command, event or field. */
-export const CONTRACT_REVISION = 39;
+export const CONTRACT_REVISION = 40;
 
 /** The `WKScriptMessageHandler` name the engine posts to. */
 export const MESSAGE_HANDLER = "foleviEngine";
@@ -2673,6 +2673,16 @@ export interface AvatarArgs {
   name?: string;
 }
 
+/** Revision 40: a workspace's logo, sent as the profile picture is. Owners and admins (the server checks). */
+export interface WorkspaceLogoArgs {
+  workspaceId: string;
+  data?: string;
+  bodyId?: string;
+  /** "image/jpeg", "image/png", "image/webp", "image/gif". */
+  mimeType: string;
+  name?: string;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Revision 9: the Tasks, Calendar, Search, Notifications and Places requests (R10.2 to R11.5)
 // ---------------------------------------------------------------------------------------------------------------
@@ -4320,6 +4330,7 @@ export interface CommandMap {
   "ai.agentDiscard": { args: AgentRunArgs; result: OkResult };
   "ai.agentUndo": { args: AgentUndoArgs; result: AgentUndoResult };
   "settings.setAvatar": { args: AvatarArgs; result: OkResult };
+  "workspace.setLogo": { args: WorkspaceLogoArgs; result: OkResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4549,6 +4560,7 @@ const commandNames = [
   "ai.agentDiscard",
   "ai.agentUndo",
   "settings.setAvatar",
+  "workspace.setLogo",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",

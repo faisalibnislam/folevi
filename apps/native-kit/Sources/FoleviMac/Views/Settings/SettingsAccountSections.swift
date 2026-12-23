@@ -117,13 +117,9 @@ struct AccountSettingsView: View {
     }
 
     private func pickAvatar() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.jpeg, .png, .webP, .gif]
-        panel.choose { response in
-            guard response == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
-            let types = ["jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"]
-            Task { await model.perform(.settingsSetAvatar(data: data.base64EncodedString(), mimeType: types[url.pathExtension.lowercased()] ?? "image/jpeg", name: url.lastPathComponent), done: "Saved") }
-        }
+        SettingsPicture.pick { data, type, name in
+            Task { await model.perform(.settingsSetAvatar(data: data.base64EncodedString(), mimeType: type, name: name), done: "Saved") }
+        } problem: { model.frame.toast($0, tone: .error) }
     }
 }
 
@@ -316,13 +312,39 @@ struct SecuritySettingsView: View {
 extension PasskeyRow: Identifiable {}
 extension SessionRow: Identifiable {}
 
+/// Delete account (DeleteAccountCard.tsx): typing the account's email schedules it, for 7 days it can be canceled,
+/// and workspaces other people use come first.
 struct DeleteAccountCard: View {
     let model: MacSettingsModel
+
     var body: some View {
+        let me = J(model.convex("users.me").value?.data)["profile"]
+        let email = me["email"].string ?? model.account.value?.email ?? ""
+        let pending = me["status"].string == "pending_deletion"
         SettingsCard("Delete account", description: "Deletes your account, your Personal and everything in it after a 7-day grace period, along with workspaces you own that nobody else is in. Export your data first if you want to keep it.") {
-            SButton("Delete account…", variant: .danger) {
-                settingsConfirm("Delete your account?", message: "Your account, your Personal and everything in it are deleted after 7 days. Sign in before then to cancel.", confirm: "Schedule deletion", in: NSApp.keyWindow) {
-                    Task { await model.mutate("users.requestAccountDeletion", done: "Deletion scheduled") }
+            if pending {
+                VStack(alignment: .leading, spacing: 12) {
+                    SMuted("Scheduled for \(settingsDateTime(me["deletionScheduledFor"].number) ?? "soon").")
+                    SButton("Cancel deletion") { Task { await model.mutate("users.cancelAccountDeletion", done: "Deletion canceled") } }
+                }
+            } else {
+                let blockers = J(model.convex("users.deletionBlockers").value?.data)["workspaces"].array
+                if !blockers.isEmpty {
+                    let one = blockers.count == 1
+                    VStack(alignment: .leading, spacing: 8) {
+                        SMuted("You own \(one ? "a workspace" : "workspaces") other people use. Your account can’t be deleted until you make another member the owner (Members → Make owner) or delete \(one ? "it" : "them") (General → Delete workspace):")
+                        ForEach(Array(blockers.enumerated()), id: \.offset) { _, w in
+                            let n = Int(w["otherMembers"].number ?? 0)
+                            SText("\(w["name"].string ?? "Workspace") · \(n) other \(n == 1 ? "member" : "members")", "row.label")
+                        }
+                    }
+                } else {
+                    SButton("Delete my account…", variant: .danger) {
+                        settingsConfirmTyping("Delete your account?", message: "You can cancel within 7 days by signing in. After that, deletion is permanent and cannot be undone. You'll get a confirmation email.", match: email, confirm: "Schedule deletion", in: NSApp.keyWindow) { typed in
+                            Task { await model.deleteAccount(confirmEmail: typed) }
+                        }
+                    }
+                    .disabled(email.isEmpty)
                 }
             }
         }

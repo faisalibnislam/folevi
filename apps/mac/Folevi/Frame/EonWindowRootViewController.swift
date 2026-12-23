@@ -603,6 +603,15 @@ final class EonWindowRootViewController: NSViewController {
         }
     }
 
+    /// "Fix the headings" typed in the note's own Foli AI box: the inspector's agent makes the change.
+    private func takeNoteChange() {
+        Task { [weak self] in
+            guard let self, let ask = try? await self.model.client.editor(.aiPending).ask else { return }
+            self.inspectorState.noteChange = ask
+            self.inspectorState.open(.ai)
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -623,6 +632,7 @@ final class EonWindowRootViewController: NSViewController {
             guard !self.model.tabs.active.isJoined else { return }
             guard let tab = EonInspectorTab(panel: panel) else { return }
             self.model.editor(.panelClose)
+            if tab == .ai { self.takeNoteChange() }
             let settled = self.model.drawnNote != nil
                 && self.model.drawnNote == self.model.route.noteId
                 && Date().timeIntervalSince(self.lastNoteDrawnAt) > 1.2

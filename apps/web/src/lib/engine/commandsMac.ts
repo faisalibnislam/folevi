@@ -36,7 +36,7 @@ export function snoozeUntil(action: string, now: Date = new Date()): number {
 
 const ACTIONS = ["reply", "read", "done", "complete", "snooze-hour", "snooze-evening", "snooze-tomorrow"] as const;
 
-function bytesOf(base64: string): Uint8Array {
+export function bytesOf(base64: string): Uint8Array {
   const bin = atob(base64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);

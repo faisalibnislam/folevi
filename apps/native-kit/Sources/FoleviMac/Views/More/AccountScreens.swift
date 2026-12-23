@@ -140,6 +140,7 @@ final class SharedWithMeModel {
 struct SharedWithMeScreen: View {
     let model: SharedWithMeModel
     let frame: FrameModel
+    @State private var vaultItems = 0
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -148,7 +149,14 @@ struct SharedWithMeScreen: View {
         } else {
             VStack(spacing: 0) {
                 WebFactsRow(title: "Shared with Me", subtitle: model.counts.map { "\($0) · from anyone" }) { EmptyView() }
-                WebPageColumn { content }
+                WebPageColumn {
+                    VStack(alignment: .leading, spacing: 0) {
+                        content
+                        #if os(macOS)
+                        VaultSharedSection(frame: frame) { vaultItems = $0 }.padding(.top, 24)
+                        #endif
+                    }
+                }
             }
             .accessibilityIdentifier("screen.shared")
         }
@@ -160,6 +168,8 @@ struct SharedWithMeScreen: View {
         let pages = model.pages.value?.rows ?? []
         if model.loading {
             RoundedRectangle(cornerRadius: 6, style: .circular).fill(moreVar("color-surface", scheme)).frame(height: 96).padding(.top, 24)
+        } else if folders.isEmpty, pages.isEmpty, vaultItems > 0 {
+            EmptyView()
         } else if folders.isEmpty, pages.isEmpty {
             MoreEmptyState(icon: .share2, title: "Nothing has been shared with you yet", message: "Folders and pages people share with you, from their Personal or from any workspace, show up here.")
         } else {

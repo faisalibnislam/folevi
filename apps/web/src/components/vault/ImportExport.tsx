@@ -10,13 +10,10 @@ import { api } from "@/lib/convex/api";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { useToast, errorMessage } from "@/components/ui/Toast";
-import { vaultSessions } from "@/lib/vault/keys";
-import { newItemId, openSecrets, openSummary, sealItem, type ItemContent } from "@/lib/vault/items";
-import { encryptedExport, itemsFromCsv, itemsToCsv, openEncryptedExport } from "@/lib/vault/importExport";
-import { passwordStrength } from "@/lib/vault/generator";
+import type { ItemContent } from "@/lib/vault/items";
+import { itemsFromCsv, openEncryptedExport } from "@/lib/vault/importExport";
+import { exportFile, importItems } from "@/lib/vault/transfer";
 import { SettingsGroup, SettingsRow } from "./SettingsRows";
-
-const BATCH = 100;
 
 function save(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -37,25 +34,8 @@ export function ImportExport({ vaultId, canExport }: { vaultId: string; canExpor
   const [ask, setAsk] = useState<Ask>(null);
   const [passphrase, setPassphrase] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const s = vaultSessions();
 
-  const send = async (source: string, items: ItemContent[]) => {
-    const version = s.currentVersion(vaultId)!;
-    const importId = newItemId();
-    for (let i = 0; i < items.length; i += BATCH) {
-      setBusy(`Encrypting ${Math.min(i + BATCH, items.length)} of ${items.length}…`);
-      const batch = await Promise.all(
-        items.slice(i, i + BATCH).map(async (c) => {
-          const pw = c.secrets.fields.password;
-          // Strength now; the breach check runs when each item is next saved (one request per password is too many here).
-          if (pw) c.summary.health = { strength: passwordStrength(pw).score, breached: "unknown", checkedAt: Date.now() };
-          const itemId = newItemId();
-          return { itemId, kind: c.kind, item: await sealItem(vaultId, itemId, version, s.keys(vaultId), c) };
-        }),
-      );
-      await importBatch({ vaultId, importId, source, items: batch, client: s.info(vaultId) });
-    }
-  };
+  const send = (source: string, items: ItemContent[]) => importItems(importBatch, vaultId, source, items, (done, of) => setBusy(`Encrypting ${done} of ${of}…`));
 
   const importFile = async (file: File) => {
     const text = await file.text();
@@ -72,23 +52,6 @@ export function ImportExport({ vaultId, canExport }: { vaultId: string; canExpor
     }
   };
 
-  const everything = async (format: "encrypted" | "csv"): Promise<ItemContent[]> => {
-    const out: ItemContent[] = [];
-    const keysOf = (v: number) => s.keys(vaultId, v);
-    let after: string | null = null;
-    for (;;) {
-      const page: Awaited<ReturnType<typeof exportPage>> = await exportPage({ vaultId, after, format, client: s.info(vaultId) });
-      for (const row of page.items) {
-        const summary = await openSummary(vaultId, row, keysOf);
-        const secrets = await openSecrets(vaultId, row, keysOf);
-        const { kind, ...rest } = summary;
-        out.push({ kind, summary: rest, secrets });
-      }
-      if (page.next === null) return out;
-      after = page.next;
-    }
-  };
-
   const finish = async () => {
     const current = ask;
     const phrase = passphrase;
@@ -99,13 +62,13 @@ export function ImportExport({ vaultId, canExport }: { vaultId: string; canExpor
         await send("Folevi backup", items);
         toast.show(`Imported ${items.length} from the backup`, { tone: "success" });
       } else if (current?.kind === "exportEncrypted") {
-        const items = await everything("encrypted");
-        save(`Folevi Vault backup ${new Date().toISOString().slice(0, 10)}.json`, await encryptedExport(vaultId, items, phrase), "application/json");
-        toast.show(`Exported ${items.length}, encrypted with your passphrase`);
+        const file = await exportFile(exportPage, vaultId, phrase);
+        save(file.name, file.text, file.mime);
+        toast.show(`Exported ${file.count}, encrypted with your passphrase`);
       } else if (current?.kind === "exportCsv") {
-        const items = await everything("csv");
-        save(`Folevi Vault passwords ${new Date().toISOString().slice(0, 10)}.csv`, itemsToCsv(items), "text/csv");
-        toast.show(`Exported ${items.length}. The file is readable: delete it when you're done.`);
+        const file = await exportFile(exportPage, vaultId, null);
+        save(file.name, file.text, file.mime);
+        toast.show(`Exported ${file.count}. The file is readable: delete it when you're done.`);
       }
       setAsk(null);
       setPassphrase("");

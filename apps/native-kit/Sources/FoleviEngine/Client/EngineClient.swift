@@ -187,7 +187,10 @@ public final class EngineClient {
     /// ends them.
     static let longCommands: Set<String> = ["places.move", "note.moveTo", "note.copyTo", "folder.moveTo", "folder.copyTo",
         // Encryption: making keys and stretching a passphrase take seconds, and a recovery key must reach its screen.
-        "e2ee.keys.create", "e2ee.level.set", "e2ee.recoveryKey.create", "e2ee.recoveryKey.confirm", "e2ee.passphrase.set", "e2ee.device.remove"]
+        "e2ee.keys.create", "e2ee.level.set", "e2ee.recoveryKey.create", "e2ee.recoveryKey.confirm", "e2ee.passphrase.set", "e2ee.device.remove",
+        // Foli AI writing or translating a whole note, files going up, and a Vault read or written item by item.
+        "ai.write", "ai.translate", "ai.attach", "ai.exportAll", "note.theme.image", "workspace.setLogo",
+        "vault.import", "vault.export", "vault.log.export", "vault.log.check", "vault.note.moveOut"]
 
     /// What `settings.run` does that takes as long as the notes and files are many (or a person takes to answer).
     static let longSettings: Set<SettingsRunKey> = [.takeoutImport, .takeoutMake, .libraryKeepHere, .libraryRemoveOldCopy, .dataImport, .dataImportAppleNotes, .libraryMove, .libraryCloudConnect, .librarySetPassphrase, .libraryChangePassphrase, .libraryRemovePassphrase, .libraryForget, .convexAction]

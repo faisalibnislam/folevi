@@ -11,7 +11,7 @@
         "version": "1.1.00",
         "build": "1100",
         "protocol": 1,
-        "schemaHash": "6cd29cfb"
+        "schemaHash": "4e0cb0d8"
       }
     }
   ],
@@ -24,7 +24,7 @@
         "protocol": 1,
         "revision": 41,
         "build": "dev",
-        "schemaHash": "6cd29cfb",
+        "schemaHash": "4e0cb0d8",
         "ready": true,
         "place": "acct:user_1",
         "features": [
@@ -196,6 +196,18 @@
           "security.removePasskey",
           "security.unlinkMethod",
           "ai.exportAll",
+          "vault.note.moveOut",
+          "vault.import",
+          "vault.export",
+          "vault.log.export",
+          "vault.log.check",
+          "vault.shared.list",
+          "vault.shared.open",
+          "vault.shared.save",
+          "ai.write",
+          "ai.translate",
+          "ai.attach",
+          "note.theme.image",
           "calendar.feedCreate",
           "calendar.feedRevoke",
           "calendar.feedWorkspaces",
@@ -319,7 +331,14 @@
           "task.toggle",
           "thread.open",
           "find",
-          "find.clear"
+          "find.clear",
+          "selection.get",
+          "markdown.insert",
+          "note.tool",
+          "translation.apply",
+          "ai.pending",
+          "title.set",
+          "study.items"
         ],
         "events": [
           "engine.ready",

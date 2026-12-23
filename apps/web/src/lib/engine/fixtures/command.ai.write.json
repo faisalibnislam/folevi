@@ -1,0 +1,33 @@
+{
+  "kind": "command",
+  "name": "ai.write",
+  "description": "Revise the selected text.",
+  "args": {
+    "noteId": "doc_00001",
+    "task": "prompt",
+    "text": "Book the ryokan",
+    "instruction": "Rewrite this more formally",
+    "streamId": "st_1"
+  },
+  "result": {
+    "task": "refine",
+    "text": "Reserve the ryokan",
+    "mindmap": null,
+    "changes": [
+      {
+        "kind": "removed",
+        "text": "Book"
+      },
+      {
+        "kind": "added",
+        "text": "Reserve"
+      },
+      {
+        "kind": "same",
+        "text": " the ryokan"
+      }
+    ],
+    "todos": false,
+    "people": null
+  }
+}

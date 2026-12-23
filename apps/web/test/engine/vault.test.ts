@@ -8,7 +8,7 @@ import { resetGates } from "@/lib/engine/gates";
 import { LocalBackend, LocalClient, MemoryStore } from "@/lib/local";
 import { setVaultFileLayer } from "@/lib/local/vault/files";
 import { resetVaultSessionsForTests } from "@/lib/vault/keys";
-import type { Reply, VaultFileValue, VaultFoldersValue, VaultHealthValue, VaultItemsValue, VaultItemValue, VaultNoteValue, VaultSummaryValue, VaultUnlockResult } from "@/lib/engine/protocol";
+import type { Reply, VaultExportedFile, VaultFileValue, VaultFoldersValue, VaultHealthValue, VaultItemsValue, VaultItemValue, VaultNoteValue, VaultSummaryValue, VaultUnlockResult } from "@/lib/engine/protocol";
 import type { EngineClient } from "@/lib/engine/live";
 import { Posts, rig } from "./fakes";
 
@@ -97,6 +97,25 @@ describe("the Vault over the bridge, in a library", () => {
     await command("vault.note.save", { vaultId, itemId: note.id, revision: opened.revision, text: "Code 4711\nBehind the painting" });
     expect((await command<VaultNoteValue>("vault.note.open", { vaultId, itemId: note.id })).text).toBe("Code 4711\nBehind the painting");
     expect((await until<VaultItemsValue>("vault.items", { vaultId, section: "files", folderId: folder.id }, (v) => v.items[0]?.revision === 2)).items).toMatchObject([{ kind: "note", title: "Safe", detail: "Code 4711 Behind the painting" }]);
+    // Formatting: the document itself goes both ways, and a client that only knows text can't strip it.
+    const formatted = {
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { id: "h1", depth: 0, level: 2 }, content: [{ type: "text", text: "Safe" }] },
+        { type: "todo", attrs: { id: "t1", depth: 1, checked: true }, content: [{ type: "text", text: "Code " }, { type: "text", text: "4711", marks: [{ type: "bold" }] }] },
+        { type: "divider", attrs: { id: "d1", depth: 0 } },
+      ],
+    };
+    await command("vault.note.save", { vaultId, itemId: note.id, revision: 2, doc: JSON.stringify(formatted) });
+    const rich = await command<VaultNoteValue>("vault.note.open", { vaultId, itemId: note.id });
+    expect(JSON.parse(rich.doc)).toEqual(formatted);
+    expect(rich.text).toBe("Safe\nCode 4711");
+    await command("vault.note.save", { vaultId, itemId: note.id, revision: rich.revision, text: "Safe\nCode 4712" });
+    const typed = JSON.parse((await command<VaultNoteValue>("vault.note.open", { vaultId, itemId: note.id })).doc) as typeof formatted;
+    expect(typed.content.map((b) => b.attrs)).toEqual(formatted.content.map((b) => b.attrs));
+    expect(typed.content[1]!.content).toEqual([{ type: "text", text: "Code " }, { type: "text", text: "4712", marks: [{ type: "bold" }] }]);
+    for (const bad of ["{", JSON.stringify({ type: "doc", content: [{ type: "image", attrs: { src: "https://example.com/x.png" } }] }), JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x", marks: [{ type: "link", attrs: { href: "https://example.com" } }] }] }] })])
+      expect(await code("command", "vault.note.save", { vaultId, itemId: note.id, revision: 4, doc: bad })).toBe("invalid_args");
     const csv = btoa("name,amount\nrent,1200\n");
     const file = await command<{ id: string }>("vault.file.upload", { vaultId, folderId: null, name: "budget.csv", mime: "text/csv", data: csv });
     expect((await until<VaultItemsValue>("vault.items", { vaultId, section: "files", folderId: null }, (v) => v.items.length > 0)).items).toMatchObject([{ id: file.id, kind: "file", title: "budget.csv", detail: "55 B" }]);
@@ -107,7 +126,22 @@ describe("the Vault over the bridge, in a library", () => {
     expect((await until<VaultItemsValue>("vault.items", { vaultId, section: "trash" }, (v) => v.items.length > 0)).items.map((i) => i.id)).toEqual([file.id]);
     await command("vault.item.restore", { vaultId, itemId: file.id });
 
-    // What a library's Vault doesn't have.
+    // Export and import, in the web's own formats.
+    const csvOut = await command<VaultExportedFile>("vault.export", { vaultId });
+    expect(csvOut).toMatchObject({ mime: "text/csv", count: 1 });
+    expect(csvOut.text).toContain("sam@example.com");
+    expect(await code("command", "vault.export", { vaultId, passphrase: "short" })).toBe("invalid_args");
+    const backup = await command<VaultExportedFile>("vault.export", { vaultId, passphrase: "a long passphrase" });
+    expect(backup.text).not.toContain("sam@example.com");
+    expect(await command("vault.import", { vaultId, file: backup.text })).toMatchObject({ status: "needsPassphrase" });
+    expect(await code("command", "vault.import", { vaultId, file: backup.text, passphrase: "not the one" })).toBe("forbidden");
+    expect(await command("vault.import", { vaultId, file: backup.text, passphrase: "a long passphrase" })).toEqual({ status: "done", source: "Folevi backup", imported: 1, skipped: 0 });
+    expect(await command("vault.import", { vaultId, file: "name,url,username,password\nForum,https://forum.example,kim,made-up-1\n" })).toMatchObject({ status: "done", imported: 1 });
+    expect((await until<VaultItemsValue>("vault.items", { vaultId, section: "passwords" }, (v) => v.items.length === 3)).items.map((i) => i.title).sort()).toEqual(["Bank", "Bank", "Forum"]);
+    expect(await command("vault.shared.list", {})).toEqual({ locked: false, items: [] });
+
+    // What a library's Vault doesn't have. (Nothing is written before moving out is refused.)
+    expect(await code("command", "vault.note.moveOut", { vaultId, itemId: note.id })).toBe("unavailable");
     expect(await code("query", "vault.activity", { vaultId })).toBe("unavailable");
     expect(await code("command", "vault.share.person", { vaultId, itemId: id, email: "a@example.com", days: 30, canEdit: false })).toBe("unavailable");
 

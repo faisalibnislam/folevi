@@ -1,0 +1,18 @@
+{
+  "kind": "command",
+  "name": "ai.write",
+  "description": "A change to the whole note: the chat's agent makes it.",
+  "args": {
+    "noteId": "doc_00001",
+    "task": "prompt",
+    "instruction": "Fix the headings"
+  },
+  "result": {
+    "task": "agent",
+    "text": "",
+    "mindmap": null,
+    "changes": null,
+    "todos": false,
+    "people": null
+  }
+}

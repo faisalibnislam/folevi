@@ -14,17 +14,13 @@ import { Switch } from "@/components/ui/Switch";
 import { useToast, errorMessage } from "@/components/ui/Toast";
 import { formatDateTime } from "@/lib/format";
 import { vaultSessions } from "@/lib/vault/keys";
+import { logFile, logVerdict } from "@/lib/vault/transfer";
 import { eventLabel } from "./events";
 import { ImportExport } from "./ImportExport";
 import { NewPasscode, PasscodeField } from "./PasscodeFields";
 import { ROW_TILE, SettingsGroup, SettingsRow } from "./SettingsRows";
 
 type Info = { id: string; personal: boolean; role: string; autoLockMinutes: number; custodiansNameCustodians: boolean };
-
-const csvCell = (s: unknown) => {
-  const t = s === null || s === undefined ? "" : typeof s === "string" ? s : JSON.stringify(s);
-  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-};
 
 function save(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -132,20 +128,8 @@ export function Activity({ info }: { info: Info }) {
 
   const doExport = async (format: "csv" | "json") => {
     try {
-      const all = [];
-      let after = 0;
-      for (;;) {
-        const page = await exportPage({ vaultId: info.id, after, format, client: vaultSessions().info(info.id) });
-        all.push({ entries: page.entries, signature: page.signature });
-        if (page.next === null) break;
-        after = page.next;
-      }
-      const entries = all.flatMap((p) => p.entries);
-      if (format === "json") save(`vault-activity-${Date.now()}.json`, JSON.stringify({ vaultId: info.id, exportedAt: new Date().toISOString(), pages: all }, null, 2), "application/json");
-      else {
-        const cols = ["seq", "at", "actorName", "actorEmail", "actorRole", "event", "outcome", "reason", "itemKind", "itemId", "detail", "device", "ip", "location", "sessionId", "source", "hash"] as const;
-        save(`vault-activity-${Date.now()}.csv`, [cols.join(","), ...entries.map((e) => cols.map((c) => csvCell(c === "at" ? new Date(e.at).toISOString() : e[c])).join(","))].join("\n"), "text/csv");
-      }
+      const file = await logFile(exportPage, info.id, format);
+      save(file.name, file.text, file.mime);
     } catch (e) {
       toast.show(errorMessage(e), { tone: "error" });
     }
@@ -186,7 +170,7 @@ export function Activity({ info }: { info: Info }) {
       </div>
       {verify ? (
         <p className={`mb-3 rounded-chip border p-3 text-subheadline ${verify.ok ? "border-line text-success" : "border-danger/40 text-danger"}`}>
-          {verify.ok ? `Log verified: ${verify.checked} entries, nothing changed or missing.` : `The log doesn't check out at entry ${verify.brokenAt} (${verify.why}). Contact support.`}
+          {logVerdict(verify)}
         </p>
       ) : null}
       {!data?.everything ? <p className="mb-3 text-footnote text-muted">You see your own activity. The owner and custodians see everyone's.</p> : null}

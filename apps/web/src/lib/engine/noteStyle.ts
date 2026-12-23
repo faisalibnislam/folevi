@@ -87,7 +87,7 @@ const noteStyle: ValueViewDef = {
   },
 };
 
-async function documentOf(deps: EngineDeps, noteId: string) {
+export async function documentOf(deps: EngineDeps, noteId: string) {
   const got = (await deps.client.query(api.documents.get, { documentId: noteId })) as DocumentGet;
   if (!got) throw new BridgeError("unavailable", "That note isn’t there any more.");
   if (!EDIT_ACCESS.has(got.access) || got.inTrash) throw new BridgeError("read_only", "You can only read this note.");

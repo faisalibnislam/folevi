@@ -433,8 +433,15 @@ const QUERIES = {
   "aiDigest.settings": api.aiDigest.settings,
   "aiChat.exportAll": api.aiChat.exportAll,
   "aiResearch.list": api.aiResearch.list,
+  "aiAttachments.noteFiles": api.aiAttachments.noteFiles,
+  // The Mac's note inspector: Info (dates, author, counts, activity, tags) and Related.
+  "documents.info": api.documents.info,
+  "documents.get": api.documents.get,
+  "aiGraph.related": api.aiGraph.related,
+  "aiGraph.contradictions": api.aiGraph.contradictions,
   "aiSharing.list": api.aiSharing.list,
   "aiSharing.get": api.aiSharing.get,
+  "ai.stream": api.ai.stream,
   "support.myRequests": api.support.myRequests,
   "mcp.listGrants": api.mcp.listGrants,
   "apiTokens.list": api.apiTokens.list,
@@ -451,6 +458,8 @@ const QUERIES = {
   "sidebarLayout.get": api.sidebarLayout.get,
 } as const;
 const MUTATIONS = {
+  "organization.setDocumentTags": api.organization.setDocumentTags,
+  "organization.createTag": api.organization.createTag,
   "aiMemory.add": api.aiMemory.add,
   "aiMemory.update": api.aiMemory.update,
   "aiMemory.remove": api.aiMemory.remove,
@@ -495,6 +504,9 @@ const MUTATIONS = {
   "spelling.setPrefs": api.spelling.setPrefs,
   "spelling.setWord": api.spelling.setWord,
   "sidebarLayout.set": api.sidebarLayout.set,
+  "ai.startStream": api.ai.startStream,
+  "ai.cancelStream": api.ai.cancelStream,
+  "aiStudy.versionBeforeReplace": api.aiStudy.versionBeforeReplace,
 } as const;
 const ACTIONS = {
   "exports.exportScope": api.exports.exportScope,

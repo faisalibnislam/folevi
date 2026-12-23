@@ -4,15 +4,18 @@
 // A refusal (out of credits, not included) is stored on the answer; anything else that fails is a toast.
 import { ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { wantsAgent } from "@/components/ai/editIntent";
+import { asksToChange, wantsAgent } from "@/components/ai/editIntent";
+import { aiDiff } from "@/components/ai/aiDiff";
+import { AI_LANGUAGES } from "@/components/ai/languages";
+import { hasTodoLines } from "@/lib/ai/actionItems";
 import type { EngineDeps } from "./context";
 import { spaceArg, type CommandDef } from "./commands";
 import { toBase64 } from "./commandsVault";
 import { nativeToast } from "./toasts";
 import { toEngineError } from "./live";
 import { ownKeyArgs } from "@/lib/ai/ownKey";
-import { BridgeError, bool, id, oneOf, only, text } from "./validate";
-import type { ChatSendResult, CommandName, SettingsAskOption, SettingsAskResult } from "./protocol";
+import { BridgeError, bool, id, invalid, oneOf, only, text } from "./validate";
+import type { AiPerson, AiTranslateResult, AiWriteResult, ChatSendResult, CommandName, SettingsAskOption, SettingsAskResult } from "./protocol";
 
 /** Runs an answer in the background; a failure the answer doesn't carry itself goes to native as a toast. */
 function background(p: Promise<unknown>): void {
@@ -24,7 +27,53 @@ const ownKeyFor = async (deps: EngineDeps) => (deps.app.mode === "account" ? awa
 
 type ConversationData = { conversation: { scope: { kind: string; workspaceId?: string } }; messages: { id: string; actions: unknown[] | null }[] } | null;
 
+/** Rewrites of the selected text shown as changes (a translation or a table reads better whole). */
+const SHOWS_CHANGES = new Set(["improve", "fix", "shorter", "longer", "simplify", "professional", "casual", "friendly", "confident", "direct", "academic", "toList", "toChecklist", "refine"]);
+
 export const AI_COMMANDS = {
+  "ai.write": {
+    async run(deps, args): Promise<AiWriteResult> {
+      only(args, ["noteId", "task", "text", "instruction", "language", "streamId"]);
+      if (!deps.app.capabilities.ai) throw new BridgeError("ai_unavailable", "Foli AI isn't on here.");
+      const documentId = id(args, "noteId");
+      const asked = text(args, "task", { max: 40 }) as string;
+      const selected = text(args, "text", { max: 200_000, optional: true, allowEmpty: true })?.trim() ? (args.text as string) : undefined;
+      const instruction = text(args, "instruction", { max: 4000, optional: true, allowEmpty: true })?.trim() || undefined;
+      const language = text(args, "language", { max: 60, optional: true });
+      const streamId = args.streamId === undefined ? undefined : id(args, "streamId");
+      let task = asked;
+      if (asked === "prompt") {
+        if (!instruction) throw invalid("Say what to write.");
+        // "Fix the headings" changes the note itself (the agent, reviewed first); on a selection it's a revision of it.
+        const change = asksToChange(instruction);
+        if (change && !selected) return { task: "agent", text: "", mindmap: null, changes: null, todos: false, people: null };
+        task = change ? "refine" : "draft";
+      }
+      const space = spaceArg(deps, {});
+      const out = (await deps.client.action(api.ai.write, { scope: space.scope, task, documentId, ...(selected ? { text: selected } : {}), ...(instruction ? { instruction } : {}), ...(language ? { language } : {}), ...(streamId ? { streamId } : {}), ...(await ownKeyFor(deps)) })) as { text: string; mindmap?: string };
+      const diff = selected && SHOWS_CHANGES.has(task) ? aiDiff(selected, out.text) : null;
+      return {
+        task,
+        text: out.text,
+        mindmap: out.mindmap ?? null,
+        changes: diff && diff.kept >= 0.3 && !diff.same ? diff.parts.map((p) => ({ kind: p.kind, text: p.text })) : null,
+        todos: (task === "meetingSummary" || task === "actions") && hasTodoLines(out.text),
+        // (The people are extra: without them the names stay words.)
+        people: task === "meetingSummary" && deps.app.mode === "account" ? await (deps.client.query(api.comments.mentionable, { documentId }) as Promise<AiPerson[]>).then((l) => l.map((p) => ({ profileId: p.profileId, displayName: p.displayName })), () => []) : null,
+      };
+    },
+  },
+
+  "ai.translate": {
+    async run(deps, args): Promise<AiTranslateResult> {
+      only(args, ["noteId", "language", "output"]);
+      if (!deps.app.capabilities.ai) throw new BridgeError("ai_unavailable", "Foli AI isn't on here.");
+      const space = spaceArg(deps, {});
+      const out = (await deps.client.action(api.aiStudy.translateNote, { scope: space.scope, documentId: id(args, "noteId"), language: oneOf(args, "language", AI_LANGUAGES), output: oneOf(args, "output", ["note", "replace"] as const), ...(await ownKeyFor(deps)) })) as { id?: string; title?: string; translations?: unknown[]; preview?: string; untranslated: number };
+      return { noteId: out.id ?? null, title: out.title ?? null, preview: out.preview ?? null, translations: out.translations ? JSON.stringify(out.translations) : null, untranslated: out.untranslated };
+    },
+  },
+
   "ai.send": {
     async run(deps, args): Promise<ChatSendResult> {
       only(args, ["conversationId", "text", "space", "context", "web", "attachments", "mode"]);

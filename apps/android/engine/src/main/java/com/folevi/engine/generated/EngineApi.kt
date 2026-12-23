@@ -22,7 +22,7 @@ object EngineContract {
     /** Bumps with every added view, command, editor command, event or field. */
     const val REVISION = 41
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "6cd29cfb"
+    const val SCHEMA_HASH = "4e0cb0d8"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -219,6 +219,18 @@ enum class CommandName(val value: String) {
     @SerialName("security.removePasskey") SECURITY_REMOVE_PASSKEY("security.removePasskey"),
     @SerialName("security.unlinkMethod") SECURITY_UNLINK_METHOD("security.unlinkMethod"),
     @SerialName("ai.exportAll") AI_EXPORT_ALL("ai.exportAll"),
+    @SerialName("vault.note.moveOut") VAULT_NOTE_MOVE_OUT("vault.note.moveOut"),
+    @SerialName("vault.import") VAULT_IMPORT("vault.import"),
+    @SerialName("vault.export") VAULT_EXPORT("vault.export"),
+    @SerialName("vault.log.export") VAULT_LOG_EXPORT("vault.log.export"),
+    @SerialName("vault.log.check") VAULT_LOG_CHECK("vault.log.check"),
+    @SerialName("vault.shared.list") VAULT_SHARED_LIST("vault.shared.list"),
+    @SerialName("vault.shared.open") VAULT_SHARED_OPEN("vault.shared.open"),
+    @SerialName("vault.shared.save") VAULT_SHARED_SAVE("vault.shared.save"),
+    @SerialName("ai.write") AI_WRITE("ai.write"),
+    @SerialName("ai.translate") AI_TRANSLATE("ai.translate"),
+    @SerialName("ai.attach") AI_ATTACH("ai.attach"),
+    @SerialName("note.theme.image") NOTE_THEME_IMAGE("note.theme.image"),
     @SerialName("calendar.feedCreate") CALENDAR_FEED_CREATE("calendar.feedCreate"),
     @SerialName("calendar.feedRevoke") CALENDAR_FEED_REVOKE("calendar.feedRevoke"),
     @SerialName("calendar.feedWorkspaces") CALENDAR_FEED_WORKSPACES("calendar.feedWorkspaces"),
@@ -351,6 +363,13 @@ enum class EditorCommandName(val value: String) {
     @SerialName("thread.open") THREAD_OPEN("thread.open"),
     @SerialName("find") FIND("find"),
     @SerialName("find.clear") FIND_CLEAR("find.clear"),
+    @SerialName("selection.get") SELECTION_GET("selection.get"),
+    @SerialName("markdown.insert") MARKDOWN_INSERT("markdown.insert"),
+    @SerialName("note.tool") NOTE_TOOL("note.tool"),
+    @SerialName("translation.apply") TRANSLATION_APPLY("translation.apply"),
+    @SerialName("ai.pending") AI_PENDING("ai.pending"),
+    @SerialName("title.set") TITLE_SET("title.set"),
+    @SerialName("study.items") STUDY_ITEMS("study.items"),
     ;
 
     companion object {
@@ -572,6 +591,18 @@ object Commands {
     fun securityRemovePasskey(id: String): CommandSpec<PasskeyIdArgs, OkResult> = CommandSpec("security.removePasskey", PasskeyIdArgs(id = id), PasskeyIdArgs.serializer(), OkResult.serializer())
     fun securityUnlinkMethod(method: UnlinkMethodArgs.Method): CommandSpec<UnlinkMethodArgs, OkResult> = CommandSpec("security.unlinkMethod", UnlinkMethodArgs(method = method), UnlinkMethodArgs.serializer(), OkResult.serializer())
     fun aiExportAll(): CommandSpec<EmptyArgs, ChatExportAllResult> = CommandSpec("ai.exportAll", EmptyArgs, EmptyArgs.serializer(), ChatExportAllResult.serializer())
+    fun vaultNoteMoveOut(vaultId: String, itemId: String, doc: String? = null): CommandSpec<VaultMoveOutArgs, VaultMoveOutResult> = CommandSpec("vault.note.moveOut", VaultMoveOutArgs(vaultId = vaultId, itemId = itemId, doc = doc), VaultMoveOutArgs.serializer(), VaultMoveOutResult.serializer())
+    fun vaultImport(vaultId: String, file: String, passphrase: String? = null): CommandSpec<VaultImportArgs, VaultImportResult> = CommandSpec("vault.import", VaultImportArgs(vaultId = vaultId, file = file, passphrase = passphrase), VaultImportArgs.serializer(), VaultImportResult.serializer())
+    fun vaultExport(vaultId: String, passphrase: String? = null): CommandSpec<VaultExportArgs, VaultExportedFile> = CommandSpec("vault.export", VaultExportArgs(vaultId = vaultId, passphrase = passphrase), VaultExportArgs.serializer(), VaultExportedFile.serializer())
+    fun vaultLogExport(vaultId: String, format: VaultLogExportArgs.Format): CommandSpec<VaultLogExportArgs, VaultExportedFile> = CommandSpec("vault.log.export", VaultLogExportArgs(vaultId = vaultId, format = format), VaultLogExportArgs.serializer(), VaultExportedFile.serializer())
+    fun vaultLogCheck(vaultId: String): CommandSpec<VaultIdArgs, VaultLogCheckResult> = CommandSpec("vault.log.check", VaultIdArgs(vaultId = vaultId), VaultIdArgs.serializer(), VaultLogCheckResult.serializer())
+    fun vaultSharedList(): CommandSpec<EmptyArgs, VaultSharedListResult> = CommandSpec("vault.shared.list", EmptyArgs, EmptyArgs.serializer(), VaultSharedListResult.serializer())
+    fun vaultSharedOpen(shareId: String): CommandSpec<VaultShareIdArgs, VaultSharedItem> = CommandSpec("vault.shared.open", VaultShareIdArgs(shareId = shareId), VaultShareIdArgs.serializer(), VaultSharedItem.serializer())
+    fun vaultSharedSave(shareId: String, revision: Long, doc: String): CommandSpec<VaultSharedSaveArgs, VaultRevisionResult> = CommandSpec("vault.shared.save", VaultSharedSaveArgs(shareId = shareId, revision = revision, doc = doc), VaultSharedSaveArgs.serializer(), VaultRevisionResult.serializer())
+    fun aiWrite(noteId: String, task: String, text: String? = null, instruction: String? = null, language: String? = null, streamId: String? = null): CommandSpec<AiWriteArgs, AiWriteResult> = CommandSpec("ai.write", AiWriteArgs(noteId = noteId, task = task, text = text, instruction = instruction, language = language, streamId = streamId), AiWriteArgs.serializer(), AiWriteResult.serializer())
+    fun aiTranslate(noteId: String, language: String, output: AiTranslateArgs.Output): CommandSpec<AiTranslateArgs, AiTranslateResult> = CommandSpec("ai.translate", AiTranslateArgs(noteId = noteId, language = language, output = output), AiTranslateArgs.serializer(), AiTranslateResult.serializer())
+    fun aiAttach(name: String, mimeType: String, size: Long, attached: List<AiAttachedFile>? = null, data: String? = null, space: SpaceRef? = null): CommandSpec<AiAttachArgs, AiAttachResult> = CommandSpec("ai.attach", AiAttachArgs(name = name, mimeType = mimeType, size = size, attached = attached, data = data, space = space), AiAttachArgs.serializer(), AiAttachResult.serializer())
+    fun noteThemeImage(id: String, data: String, mimeType: String, name: String? = null): CommandSpec<NoteThemeImageArgs, OkResult> = CommandSpec("note.theme.image", NoteThemeImageArgs(id = id, data = data, mimeType = mimeType, name = name), NoteThemeImageArgs.serializer(), OkResult.serializer())
     fun calendarFeedCreate(includeWorkspaces: Boolean? = null): CommandSpec<CalendarFeedCreateArgs, CalendarFeedCreateResult> = CommandSpec("calendar.feedCreate", CalendarFeedCreateArgs(includeWorkspaces = includeWorkspaces), CalendarFeedCreateArgs.serializer(), CalendarFeedCreateResult.serializer())
     fun calendarFeedRevoke(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("calendar.feedRevoke", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun calendarFeedWorkspaces(includeWorkspaces: Boolean): CommandSpec<CalendarFeedWorkspacesArgs, OkResult> = CommandSpec("calendar.feedWorkspaces", CalendarFeedWorkspacesArgs(includeWorkspaces = includeWorkspaces), CalendarFeedWorkspacesArgs.serializer(), OkResult.serializer())
@@ -620,7 +651,7 @@ object Commands {
     fun vaultFolderCreate(vaultId: String, parentId: Patch<String> = Patch.Keep, name: String): CommandSpec<VaultFolderCreateArgs, VaultIdResult> = CommandSpec("vault.folder.create", VaultFolderCreateArgs(vaultId = vaultId, parentId = parentId, name = name), VaultFolderCreateArgs.serializer(), VaultIdResult.serializer())
     fun vaultNoteCreate(vaultId: String, folderId: Patch<String> = Patch.Keep, title: String): CommandSpec<VaultNoteCreateArgs, VaultIdResult> = CommandSpec("vault.note.create", VaultNoteCreateArgs(vaultId = vaultId, folderId = folderId, title = title), VaultNoteCreateArgs.serializer(), VaultIdResult.serializer())
     fun vaultNoteOpen(vaultId: String, itemId: String): CommandSpec<VaultItemIdArgs, VaultNoteValue> = CommandSpec("vault.note.open", VaultItemIdArgs(vaultId = vaultId, itemId = itemId), VaultItemIdArgs.serializer(), VaultNoteValue.serializer())
-    fun vaultNoteSave(vaultId: String, itemId: String, revision: Long, text: String): CommandSpec<VaultNoteSaveArgs, VaultRevisionResult> = CommandSpec("vault.note.save", VaultNoteSaveArgs(vaultId = vaultId, itemId = itemId, revision = revision, text = text), VaultNoteSaveArgs.serializer(), VaultRevisionResult.serializer())
+    fun vaultNoteSave(vaultId: String, itemId: String, revision: Long, text: String? = null, doc: String? = null): CommandSpec<VaultNoteSaveArgs, VaultRevisionResult> = CommandSpec("vault.note.save", VaultNoteSaveArgs(vaultId = vaultId, itemId = itemId, revision = revision, text = text, doc = doc), VaultNoteSaveArgs.serializer(), VaultRevisionResult.serializer())
     fun vaultFileUpload(vaultId: String, folderId: Patch<String> = Patch.Keep, name: String, mime: String, data: String): CommandSpec<VaultUploadArgs, VaultIdResult> = CommandSpec("vault.file.upload", VaultUploadArgs(vaultId = vaultId, folderId = folderId, name = name, mime = mime, data = data), VaultUploadArgs.serializer(), VaultIdResult.serializer())
     fun vaultFileOpen(vaultId: String, itemId: String, purpose: VaultFileOpenArgs.Purpose): CommandSpec<VaultFileOpenArgs, VaultFileValue> = CommandSpec("vault.file.open", VaultFileOpenArgs(vaultId = vaultId, itemId = itemId, purpose = purpose), VaultFileOpenArgs.serializer(), VaultFileValue.serializer())
     fun vaultTrashEmpty(vaultId: String): CommandSpec<VaultIdArgs, VaultRemovedResult> = CommandSpec("vault.trash.empty", VaultIdArgs(vaultId = vaultId), VaultIdArgs.serializer(), VaultRemovedResult.serializer())
@@ -694,6 +725,13 @@ object EditorCommands {
     fun threadOpen(threadId: String): EditorSpec<ThreadOpenArgs, OkResult> = EditorSpec("thread.open", ThreadOpenArgs(threadId = threadId), ThreadOpenArgs.serializer(), OkResult.serializer())
     fun find(query: String, index: Long? = null): EditorSpec<FindArgs, FindResult> = EditorSpec("find", FindArgs(query = query, index = index), FindArgs.serializer(), FindResult.serializer())
     fun findClear(): EditorSpec<EmptyArgs, OkResult> = EditorSpec("find.clear", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun selectionGet(): EditorSpec<EmptyArgs, EditorSelection> = EditorSpec("selection.get", EmptyArgs, EmptyArgs.serializer(), EditorSelection.serializer())
+    fun markdownInsert(markdown: String, at: MarkdownInsertArgs.At, from: Long? = null, to: Long? = null, original: String? = null, mindmap: String? = null, todos: Boolean? = null, people: List<AiPerson>? = null): EditorSpec<MarkdownInsertArgs, MarkdownInsertResult> = EditorSpec("markdown.insert", MarkdownInsertArgs(markdown = markdown, at = at, from = from, to = to, original = original, mindmap = mindmap, todos = todos, people = people), MarkdownInsertArgs.serializer(), MarkdownInsertResult.serializer())
+    fun noteTool(tool: NoteToolArgs.Tool): EditorSpec<NoteToolArgs, OkResult> = EditorSpec("note.tool", NoteToolArgs(tool = tool), NoteToolArgs.serializer(), OkResult.serializer())
+    fun translationApply(translations: String): EditorSpec<TranslationApplyArgs, TranslationApplyResult> = EditorSpec("translation.apply", TranslationApplyArgs(translations = translations), TranslationApplyArgs.serializer(), TranslationApplyResult.serializer())
+    fun aiPending(): EditorSpec<EmptyArgs, AiPendingResult> = EditorSpec("ai.pending", EmptyArgs, EmptyArgs.serializer(), AiPendingResult.serializer())
+    fun titleSet(title: String): EditorSpec<TitleSetArgs, OkResult> = EditorSpec("title.set", TitleSetArgs(title = title), TitleSetArgs.serializer(), OkResult.serializer())
+    fun studyItems(all: Boolean? = null): EditorSpec<StudyItemsArgs, StudyItemsResult> = EditorSpec("study.items", StudyItemsArgs(all = all), StudyItemsArgs.serializer(), StudyItemsResult.serializer())
 }
 
 /** Every name with its serializers, for tools that work by name (the contract tests, a debug console). */
@@ -935,6 +973,18 @@ object EngineCatalog {
         "security.removePasskey" to PasskeyIdArgs.serializer(),
         "security.unlinkMethod" to UnlinkMethodArgs.serializer(),
         "ai.exportAll" to EmptyArgs.serializer(),
+        "vault.note.moveOut" to VaultMoveOutArgs.serializer(),
+        "vault.import" to VaultImportArgs.serializer(),
+        "vault.export" to VaultExportArgs.serializer(),
+        "vault.log.export" to VaultLogExportArgs.serializer(),
+        "vault.log.check" to VaultIdArgs.serializer(),
+        "vault.shared.list" to EmptyArgs.serializer(),
+        "vault.shared.open" to VaultShareIdArgs.serializer(),
+        "vault.shared.save" to VaultSharedSaveArgs.serializer(),
+        "ai.write" to AiWriteArgs.serializer(),
+        "ai.translate" to AiTranslateArgs.serializer(),
+        "ai.attach" to AiAttachArgs.serializer(),
+        "note.theme.image" to NoteThemeImageArgs.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateArgs.serializer(),
         "calendar.feedRevoke" to EmptyArgs.serializer(),
         "calendar.feedWorkspaces" to CalendarFeedWorkspacesArgs.serializer(),
@@ -1119,6 +1169,18 @@ object EngineCatalog {
         "security.removePasskey" to OkResult.serializer(),
         "security.unlinkMethod" to OkResult.serializer(),
         "ai.exportAll" to ChatExportAllResult.serializer(),
+        "vault.note.moveOut" to VaultMoveOutResult.serializer(),
+        "vault.import" to VaultImportResult.serializer(),
+        "vault.export" to VaultExportedFile.serializer(),
+        "vault.log.export" to VaultExportedFile.serializer(),
+        "vault.log.check" to VaultLogCheckResult.serializer(),
+        "vault.shared.list" to VaultSharedListResult.serializer(),
+        "vault.shared.open" to VaultSharedItem.serializer(),
+        "vault.shared.save" to VaultRevisionResult.serializer(),
+        "ai.write" to AiWriteResult.serializer(),
+        "ai.translate" to AiTranslateResult.serializer(),
+        "ai.attach" to AiAttachResult.serializer(),
+        "note.theme.image" to OkResult.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateResult.serializer(),
         "calendar.feedRevoke" to OkResult.serializer(),
         "calendar.feedWorkspaces" to OkResult.serializer(),
@@ -1239,6 +1301,13 @@ object EngineCatalog {
         "thread.open" to ThreadOpenArgs.serializer(),
         "find" to FindArgs.serializer(),
         "find.clear" to EmptyArgs.serializer(),
+        "selection.get" to EmptyArgs.serializer(),
+        "markdown.insert" to MarkdownInsertArgs.serializer(),
+        "note.tool" to NoteToolArgs.serializer(),
+        "translation.apply" to TranslationApplyArgs.serializer(),
+        "ai.pending" to EmptyArgs.serializer(),
+        "title.set" to TitleSetArgs.serializer(),
+        "study.items" to StudyItemsArgs.serializer(),
     )
     val editorResults: Map<String, KSerializer<*>> = mapOf(
         "note.prepare" to NoteShownResult.serializer(),
@@ -1271,6 +1340,13 @@ object EngineCatalog {
         "thread.open" to OkResult.serializer(),
         "find" to FindResult.serializer(),
         "find.clear" to OkResult.serializer(),
+        "selection.get" to EditorSelection.serializer(),
+        "markdown.insert" to MarkdownInsertResult.serializer(),
+        "note.tool" to OkResult.serializer(),
+        "translation.apply" to TranslationApplyResult.serializer(),
+        "ai.pending" to AiPendingResult.serializer(),
+        "title.set" to OkResult.serializer(),
+        "study.items" to StudyItemsResult.serializer(),
     )
     val events: Map<String, KSerializer<*>> = mapOf(
         "engine.ready" to EngineReadyEvent.serializer(),

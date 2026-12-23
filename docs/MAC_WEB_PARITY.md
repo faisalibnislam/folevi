@@ -41,14 +41,20 @@ the Mac app from the web"). Tick an item in the pull request that ships it. "Bro
 - [x] Empty Trash counts; middle-click a folder; drag from empty space to select; move dialog preselects the folder
 
 ## Notes, Foli AI and Vault
-- [ ] Broken: saving a formatted Vault note strips its formatting; Discard changes?
+- [x] Broken: saving a formatted Vault note strips its formatting; Discard changes?
 - [x] Broken: first-run setup shows no choices
-- [ ] Vault: import and export, items shared with you, activity log tools, move a note out
-- [ ] Foli AI on a note: write, insert, replace; "Fix this note"; Insert into note; Make these changes
-- [ ] Foli AI: attach files, colleagues' shared conversations, research list, encrypted chat
-- [ ] Your own image as a theme or cover
-- [ ] Info: dates, author, counts, remove and create tags, activity. Related: reasons and disagreements. Study: quizzes, flashcards
-- [ ] Translate the whole note
+- [x] Vault: import and export, items shared with you, activity log tools, move a note out
+- [x] Foli AI on a note: write, insert, replace; "Fix this note"; Insert into note; Make these changes
+- [x] Foli AI: attach files, colleagues' shared conversations, research list
+- [x] Your own image as a theme or cover
+- [x] Info: dates, author, counts, remove and create tags, activity. Related: reasons and disagreements. Study: quizzes, flashcards
+- [x] Translate the whole note
+
+## Still to do
+- [ ] Foli AI chat in an encrypted space
+- [ ] Google Search suggestions under web answers; download an answer in the inspector's Ask tab; change which notes a saved chat uses
+- [ ] First-run setup: the live preview beside the steps, your name in the heading
+- [ ] iPhone and iPad: a workspace's logo
 
 ## Different on purpose
 Buying a Personal plan, adding a passkey and linking Apple or Google happen in the browser; the bookmarklet and web push

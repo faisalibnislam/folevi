@@ -1,0 +1,15 @@
+{
+  "kind": "command",
+  "name": "vault.log.export",
+  "description": "The Vault's log as a CSV.",
+  "args": {
+    "vaultId": "01JVAULT000000000000000001",
+    "format": "csv"
+  },
+  "result": {
+    "name": "vault-activity-1.csv",
+    "mime": "text/csv",
+    "text": "seq,at\n1,2026-10-27T09:30:00.000Z",
+    "count": 1
+  }
+}

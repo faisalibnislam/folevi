@@ -116,6 +116,8 @@ public final class FoliChatModel {
 
     // Composer
     public var draft = ""
+    /// Files for the next message.
+    public let files: FoliAttachments
     public var mode: FoliChatMode {
         didSet { defaults.set(mode.rawValue, forKey: Self.modeKey) }
     }
@@ -142,6 +144,10 @@ public final class FoliChatModel {
     @ObservationIgnored public var reduceMotion = false
     /// Opens a route (a cited note, a note made from an answer). The container also closes a covering sheet.
     @ObservationIgnored public var onOpen: @MainActor @Sendable (ScreenRoute) -> Void = { _ in }
+    /// Opens a note at one of its blocks.
+    public var onOpenBlock: (@MainActor @Sendable (_ noteId: String, _ blockId: String) -> Void)?
+    /// Puts an answer in the open note, where there is one (the note's own chat).
+    public var onInsert: (@MainActor @Sendable (String) -> Void)?
     /// Closes the chat's container.
     @ObservationIgnored public var onClose: @MainActor @Sendable () -> Void = {}
     @ObservationIgnored private var lastSentMessageId: String?
@@ -155,6 +161,7 @@ public final class FoliChatModel {
 
     public init(client: EngineClient, about: FoliContext? = nil, feedback: ScreenFeedback = ScreenFeedback(), defaults: UserDefaults = .standard) {
         self.client = client
+        files = FoliAttachments(client: client)
         self.feedback = feedback
         self.defaults = defaults
         self.mode = FoliChatMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .chat
@@ -190,7 +197,7 @@ public final class FoliChatModel {
     public var isEmpty: Bool { messages.isEmpty && shownPending == nil && !isLoading }
     public var streamingMessage: ChatMessage? { messages.last { $0.role == .assistant && $0.status == "streaming" } }
     public var isWorking: Bool { sending || streamingMessage != nil || shownPending != nil }
-    public var canSend: Bool { available && !isWorking && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    public var canSend: Bool { available && !isWorking && !files.uploading && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     public var lastUserMessageId: String? { messages.last { $0.role == .user }?.id }
 
     public var suggestions: [String] {
@@ -264,6 +271,30 @@ public final class FoliChatModel {
 
     public func job(for messageId: String) -> ResearchJob? { research?.value?.jobs.first { $0.messageId == messageId } }
 
+    /// "Make these changes": the last answer was to a request to change the note, so the agent can make them in it.
+    public func offersFix(_ m: ChatMessage) -> Bool {
+        (caps?.agent ?? true) && m.id == messages.last?.id && m.offersFix == true
+    }
+    /// (web editIntent.ts FIX_IN_NOTE.)
+    public func fixInNote() { send("Make these changes in the note itself.", mode: .agent) }
+
+    /// A change to the open note, asked for outside the chat: a chat of its own, which the agent answers.
+    public func changeNote(_ request: String) {
+        guard !isWorking else { return }
+        newChat()
+        send(request, mode: .agent)
+    }
+
+    /// Someone else's conversation, shared with the workspace: read only.
+    public var sharedBy: String? { info?.by }
+    public var readOnly: Bool { sharedBy != nil }
+    /// (Not for Research; nor where Settings > Foli AI has files off.)
+    public var canAttach: Bool { available && (caps?.attachments ?? false) && effectiveMode != .research && !readOnly }
+    public func attach(_ urls: [URL]) {
+        let space = info?.space
+        Task { await files.add(urls, space: space) }
+    }
+
     /// The Continue button: the last answer is an agent's that ran out of room.
     public func offersContinue(_ m: ChatMessage) -> Bool {
         (caps?.agent ?? true) && m.id == messages.last?.id && m.agentMore && m.status == "done"
@@ -273,7 +304,7 @@ public final class FoliChatModel {
 
     public func send(_ text: String? = nil, mode forced: ChatSendArgs.Mode? = nil) {
         let q = (text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty, available, !isWorking else { return }
+        guard !q.isEmpty, available, !isWorking, !readOnly, !files.uploading else { return }
         if let editing = editingMessageId, let id = conversationId, text == nil {
             let submittedDraft = draft
             let web = webOn ? true : nil
@@ -291,8 +322,12 @@ public final class FoliChatModel {
         let ctx = isNew ? contextArgs : nil
         let id = conversationId
         let web = webOn && mode != .research ? true : nil
+        let attached = mode == .research ? [] : files.fileIds
         run(pendingText: q, after: messages.count, restoreDraft: submittedDraft) {
-            try await self.client.command(.aiSend(conversationId: id, text: q, context: ctx, web: web, mode: mode))
+            let sent = try await self.client.command(.aiSend(conversationId: id, text: q, context: ctx, web: web, attachments: attached.isEmpty ? nil : attached, mode: mode))
+            // (Kept until it's sent: a refusal leaves them for another try.)
+            if !attached.isEmpty { self.files.clear() }
+            return sent
         }
     }
 
@@ -428,6 +463,7 @@ public final class FoliChatModel {
     private func switchTo(_ id: String?) {
         conversationGeneration &+= 1
         sending = false
+        files.clear()
         if editingMessageId != nil { draft = "" }
         editingMessageId = nil
         problem = nil
@@ -546,7 +582,10 @@ public final class FoliChatModel {
         }
     }
 
-    public func openCitation(_ c: ChatCitation) { onOpen(.note(id: c.noteId)) }
+    /// Opens the note a source is in, at its block where the app can.
+    public func openCitation(_ c: ChatCitation) {
+        if let block = c.blockId, let onOpenBlock { onOpenBlock(c.noteId, block) } else { onOpen(.note(id: c.noteId)) }
+    }
 
     /// A link in an answer: a note's path opens natively; anything else is a web route.
     /// Whether a link in an answer (or a web source) may be handed to the system: web pages only. An answer is
@@ -709,6 +748,8 @@ public final class FoliHistoryModel {
     }
 
     public var pinned: [ChatConversationRow] { store.value?.pinned ?? [] }
+    public var shared: [ChatSharedRow] { store.value?.sharedWithYou ?? [] }
+    public var research: [ChatResearchRow] { store.value?.research ?? [] }
     public var recent: [ChatConversationRow] { store.value?.recent ?? [] }
     public var isLoading: Bool { store.value == nil }
     public var isEmpty: Bool { pinned.isEmpty && recent.isEmpty }

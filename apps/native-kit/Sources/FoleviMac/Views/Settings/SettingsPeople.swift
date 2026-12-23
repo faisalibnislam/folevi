@@ -367,7 +367,7 @@ struct GuestsSettings: View {
                     Button { model.frame.open(.note(p.id)) } label: {
                         SText("\(title)\(p.j["inTrash"].bool == true ? " (in Trash)" : "")", "row.hint", lines: 1).underline()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.webLink)
                     .foleviTooltip("Open \(title)")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     SettingsSelect(options: SettingsRoles.page, value: p.j["role"].string ?? "viewer", width: 144, save: { v in

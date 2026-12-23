@@ -2701,6 +2701,27 @@ data class ChatConversationsValue(
     val recent: List<ChatConversationRow>,
     /** More older conversations than these. */
     val more: Boolean,
+    /** Conversations others in this workspace shared (none while searching). */
+    val sharedWithYou: List<ChatSharedRow>? = null,
+    /** This person's research jobs here, latest first (none while searching). */
+    val research: List<ChatResearchRow>? = null,
+)
+
+@Serializable
+data class ChatSharedRow(
+    val id: String,
+    val title: String,
+    val by: String,
+    val lastMessageAt: Double,
+)
+
+@Serializable
+data class ChatResearchRow(
+    val id: String,
+    val conversationId: String,
+    val question: String,
+    val status: String,
+    val at: Double,
 )
 
 @Serializable
@@ -2781,6 +2802,8 @@ data class ChatMessage(
     val createdAt: Double,
     /** Revision 8: the agent's proposed changes, to approve (`ai.agentApprove`), discard, or undo once done. */
     val agentRun: ChatAgentRun?,
+    /** An answer to a request to change the note: offers "Make these changes" (the agent makes them in the note). */
+    val offersFix: Boolean? = null,
 ) {
     @Serializable
     enum class Role(val value: String) {
@@ -2850,6 +2873,8 @@ data class ChatConversationInfo(
     val canShare: Boolean,
     val createdAt: Double,
     val lastMessageAt: Double,
+    /** Someone else's, shared with the workspace: who shared it. It can only be read. */
+    val by: String? = null,
 )
 
 @Serializable
@@ -4651,7 +4676,7 @@ data class VaultNoteCreateArgs(
     val title: String,
 )
 
-/** A note's content as plain paragraphs (the editor's document, read on the Mac as text). */
+/** A note: its words as lines, and `doc`, the editor's own document as JSON (blocks and marks). */
 @Serializable
 data class VaultNoteValue(
     val id: String,
@@ -4659,6 +4684,7 @@ data class VaultNoteValue(
     val text: String,
     val canChange: Boolean,
     val revision: Long,
+    val doc: String,
 )
 
 @Serializable
@@ -4666,7 +4692,125 @@ data class VaultNoteSaveArgs(
     val vaultId: String,
     val itemId: String,
     val revision: Long,
+    /** The words only: every block and mark of the note stays as it was. */
+    val text: String? = null,
+    /** The whole document, as VaultNoteValue.doc. */
+    val doc: String? = null,
+)
+
+/** A note leaves the Vault for a regular note in the space on screen (custodians). */
+@Serializable
+data class VaultMoveOutArgs(
+    val vaultId: String,
+    val itemId: String,
+    /** The document as it's being edited; left out, the note as saved. */
+    val doc: String? = null,
+)
+
+@Serializable
+data class VaultMoveOutResult(
+    val documentId: String,
+)
+
+@Serializable
+data class VaultImportArgs(
+    val vaultId: String,
+    /** The file's text: a CSV from another app, or a Folevi Vault backup. */
+    val file: String,
+    /** A backup's passphrase. */
+    val passphrase: String? = null,
+)
+
+@Serializable
+data class VaultImportResult(
+    /** "done", "needsPassphrase" (a backup sent without one) or "empty". */
+    val status: String,
+    val source: String,
+    val imported: Long,
+    val skipped: Long,
+)
+
+@Serializable
+data class VaultExportArgs(
+    val vaultId: String,
+    /** For an encrypted backup (10 characters or more). Left out, the file is a readable CSV. */
+    val passphrase: String? = null,
+)
+
+@Serializable
+data class VaultLogExportArgs(
+    val vaultId: String,
+    val format: VaultLogExportArgs.Format,
+) {
+    @Serializable
+    enum class Format(val value: String) {
+        @SerialName("csv") CSV("csv"),
+        @SerialName("json") JSON("json"),
+        ;
+
+        companion object {
+            fun of(value: String): Format? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class VaultExportedFile(
+    val name: String,
+    val mime: String,
     val text: String,
+    val count: Long,
+)
+
+@Serializable
+data class VaultLogCheckResult(
+    val ok: Boolean,
+    val message: String,
+)
+
+/** Something shared with this person from someone else's Vault (Shared with Me, "From Vaults"). */
+@Serializable
+data class VaultSharedRow(
+    val shareId: String,
+    /** Null while this device's encryption is locked. */
+    val title: String?,
+    val kind: String,
+    val kindLabel: String,
+    val sharedBy: String,
+    val canEdit: Boolean,
+    val expiresAt: Double?,
+    val updatedAt: Double,
+)
+
+@Serializable
+data class VaultSharedListResult(
+    val locked: Boolean,
+    val items: List<VaultSharedRow>,
+)
+
+@Serializable
+data class VaultShareIdArgs(
+    val shareId: String,
+)
+
+@Serializable
+data class VaultSharedItem(
+    val shareId: String,
+    val title: String,
+    val kind: String,
+    val canEdit: Boolean,
+    val revision: Long,
+    /** A password item's fields with something in them. */
+    val fields: List<VaultFieldValue>,
+    /** A note's document, as VaultNoteValue.doc. */
+    val doc: String?,
+)
+
+@Serializable
+data class VaultSharedSaveArgs(
+    val shareId: String,
+    val revision: Long,
+    val doc: String,
 )
 
 @Serializable
@@ -5504,4 +5648,238 @@ data class TextLayoutArgs(
 data class TextLayoutResult(
     /** Each text's lines, as laid out, trailing spaces dropped; an empty line for each blank one. */
     val lines: List<List<String>>,
+)
+
+/**
+ * `ai.write`: the note's Foli AI, Write (components/ai/AiPanel.tsx). `task` is one of the web's tasks ("summarize",
+ * "flashcards", "refine", ...), or "prompt": what the person typed, which becomes a draft, a revision of the selected
+ * `text`, or a change to the note that the chat's agent makes.
+ */
+@Serializable
+data class AiWriteArgs(
+    val noteId: String,
+    val task: String,
+    /** The selected text it's about (left out: the note). */
+    val text: String? = null,
+    val instruction: String? = null,
+    val language: String? = null,
+    /** A stream from `ai.startStream`: the words so far are in its `ai.stream`. */
+    val streamId: String? = null,
+)
+
+@Serializable
+data class AiWriteChange(
+    /** "same", "added" or "removed". */
+    val kind: String,
+    val text: String,
+)
+
+/** Someone who can be mentioned in the note. */
+@Serializable
+data class AiPerson(
+    val profileId: String,
+    val displayName: String,
+)
+
+@Serializable
+data class AiWriteResult(
+    /** What was done ("draft", "refine", ...). "agent": nothing was written; send the words to the chat's agent. */
+    val task: String,
+    /** Markdown. */
+    val text: String,
+    /** A mind map's data, to hand back to `markdown.insert`. */
+    val mindmap: String?,
+    /** A rewrite that keeps most of the selected text: what it takes out and puts in. */
+    val changes: List<AiWriteChange>?,
+    /** The text has to-dos whose dates and people can be added (`markdown.insert` with `todos`). */
+    val todos: Boolean,
+    /** A meeting summary: who its "@Name" can become a mention of (hand it back to `markdown.insert`). */
+    val people: List<AiPerson>?,
+)
+
+@Serializable
+data class AiAttachedFile(
+    val kind: String,
+    val size: Long,
+)
+
+@Serializable
+data class AiAttachArgs(
+    val name: String,
+    val mimeType: String,
+    val size: Long,
+    /** What the message has already. */
+    val attached: List<AiAttachedFile>? = null,
+    /** Base64. Without it the file is only checked. */
+    val data: String? = null,
+    val space: SpaceRef? = null,
+)
+
+@Serializable
+data class AiAttachResult(
+    val fileId: String?,
+    val kind: String?,
+    /** Why it can't be attached. */
+    val problem: String?,
+)
+
+@Serializable
+data class NoteThemeImageArgs(
+    val id: String,
+    /** Base64. */
+    val data: String,
+    val mimeType: String,
+    val name: String? = null,
+)
+
+@Serializable
+data class AiTranslateArgs(
+    val noteId: String,
+    val language: String,
+    /** A new note beside it, or the note's own text (shown first, then `translation.apply`). */
+    val output: AiTranslateArgs.Output,
+) {
+    @Serializable
+    enum class Output(val value: String) {
+        @SerialName("note") NOTE("note"),
+        @SerialName("replace") REPLACE("replace"),
+        ;
+
+        companion object {
+            fun of(value: String): Output? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class AiTranslateResult(
+    /** The new note. */
+    val noteId: String?,
+    val title: String?,
+    /** Markdown of the translated text, to look at before it replaces the note's. */
+    val preview: String?,
+    /** JSON, for `translation.apply`. */
+    val translations: String?,
+    /** Pieces that kept their original text. */
+    val untranslated: Long,
+)
+
+/** `selection.get`: the text selected in the note ("" when nothing is) and where it is. */
+@Serializable
+data class EditorSelection(
+    val text: String,
+    val from: Long,
+    val to: Long,
+)
+
+/** `markdown.insert`: Markdown into the note as real blocks, as one undo step. */
+@Serializable
+data class MarkdownInsertArgs(
+    val markdown: String,
+    /** After the block with the caret, after the block at `to`, at the end, or in place of `from` to `to`. */
+    val at: MarkdownInsertArgs.At,
+    val from: Long? = null,
+    val to: Long? = null,
+    /** "replace": the text that was there. If it changed, nothing is replaced and the text goes in below. */
+    val original: String? = null,
+    val mindmap: String? = null,
+    /** Then opens Find to-dos on the to-dos in it, to add dates and people. */
+    val todos: Boolean? = null,
+    /** A meeting summary's `people`. */
+    val people: List<AiPerson>? = null,
+) {
+    @Serializable
+    enum class At(val value: String) {
+        @SerialName("cursor") CURSOR("cursor"),
+        @SerialName("below") BELOW("below"),
+        @SerialName("end") END("end"),
+        @SerialName("replace") REPLACE("replace"),
+        ;
+
+        companion object {
+            fun of(value: String): At? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class MarkdownInsertResult(
+    /** False: the selected text had changed, so it went in below. */
+    val replaced: Boolean,
+)
+
+@Serializable
+data class NoteToolArgs(
+    val tool: NoteToolArgs.Tool,
+) {
+    @Serializable
+    enum class Tool(val value: String) {
+        @SerialName("findTodos") FIND_TODOS("findTodos"),
+        @SerialName("flowchart") FLOWCHART("flowchart"),
+        ;
+
+        companion object {
+            fun of(value: String): Tool? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+/** `study.items`: the note's flashcards and quiz questions (the web's Study mode). */
+@Serializable
+data class StudyItemsArgs(
+    /** Every toggle with something inside, not only the ones Foli AI made as cards. */
+    val all: Boolean? = null,
+)
+
+@Serializable
+data class StudyItemRow(
+    val kind: StudyItemRow.Kind,
+    val id: String,
+    val question: String,
+    /** A card's answer; for a quiz question, why the right option is right. */
+    val answer: String,
+    val options: List<String>? = null,
+    /** The right option's index. */
+    val correct: Long? = null,
+) {
+    @Serializable
+    enum class Kind(val value: String) {
+        @SerialName("card") CARD("card"),
+        @SerialName("quiz") QUIZ("quiz"),
+        ;
+
+        companion object {
+            fun of(value: String): Kind? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class StudyItemsResult(
+    val items: List<StudyItemRow>,
+    /** Toggles that aren't marked as cards, which `all` would add. */
+    val others: Long,
+)
+
+@Serializable
+data class TranslationApplyArgs(
+    val translations: String,
+)
+
+@Serializable
+data class TranslationApplyResult(
+    val changed: Long,
+    /** Blocks edited meanwhile, kept as they are. */
+    val skipped: Long,
+)
+
+/** `ai.pending`: what the note page asked Foli AI to do to the note ("fix the headings"), once. */
+@Serializable
+data class AiPendingResult(
+    val ask: String?,
+)
+
+@Serializable
+data class TitleSetArgs(
+    val title: String,
 )

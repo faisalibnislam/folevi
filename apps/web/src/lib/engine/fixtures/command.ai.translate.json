@@ -1,0 +1,17 @@
+{
+  "kind": "command",
+  "name": "ai.translate",
+  "description": "Translate a note into a new note.",
+  "args": {
+    "noteId": "doc_00001",
+    "language": "Spanish",
+    "output": "note"
+  },
+  "result": {
+    "noteId": "doc_00091",
+    "title": "Kioto (Spanish)",
+    "preview": null,
+    "translations": null,
+    "untranslated": 0
+  }
+}

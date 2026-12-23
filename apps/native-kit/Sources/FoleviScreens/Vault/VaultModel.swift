@@ -31,7 +31,9 @@ public final class VaultModel {
     }
     /// Passwords: the item open (beside the list on the Mac, its own screen on the iPhone).
     public var selected: String?
-    public var dialog: VaultDialog?
+    public var dialog: VaultDialog? { didSet { if dialog?.id != oldValue?.id { mayClose = nil } } }
+    /// Asked before Escape closes the open dialog: false keeps it (a note with changes asks first).
+    @ObservationIgnored public var mayClose: (() -> Bool)?
     /// This device's encryption (`e2ee.state`), for the Vault's first step on a device without the account's keys.
     @ObservationIgnored public lazy var e2ee: ValueStore<E2eeStateValue> = client.watch(.e2eeState)
     /// This device started unlocking encryption on this screen: once it's unlocked, the passcode card offers Touch ID.
@@ -139,6 +141,8 @@ public enum VaultDialog: Identifiable {
     case preview(files: [VaultItemRow], index: Int)
     case emptyTrash
     case changePasscode
+    /// Import and export (the Mac's Settings).
+    case transfer(VaultTransfer)
 
     public var id: String {
         switch self {
@@ -152,6 +156,22 @@ public enum VaultDialog: Identifiable {
         case .preview(let f, let i): return "preview-\(f[i].id)"
         case .emptyTrash: return "emptyTrash"
         case .changePasscode: return "changePasscode"
+        case .transfer(let t): return "transfer-\(t.id)"
+        }
+    }
+}
+
+/// ImportExport.tsx's questions before a file is read or written.
+public enum VaultTransfer {
+    case openBackup(file: String)
+    case encryptedBackup
+    case readableCsv
+
+    var id: String {
+        switch self {
+        case .openBackup: return "openBackup"
+        case .encryptedBackup: return "encryptedBackup"
+        case .readableCsv: return "readableCsv"
         }
     }
 }

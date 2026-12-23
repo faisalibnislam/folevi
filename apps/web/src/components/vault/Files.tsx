@@ -23,6 +23,7 @@ import { NoteEditor } from "./NoteEditor";
 import { blocksFromVaultDoc, writeRegularNote } from "./moveNote";
 import { ShareDialog } from "./ShareDialog";
 import { FilePreview } from "./FilePreview";
+import { useBackendMode } from "@/lib/mode";
 import { useAppState } from "@/lib/app/state";
 import { useAppRouter } from "@/lib/app/router";
 
@@ -235,6 +236,8 @@ function NoteDialog({ vaultId, entry, custodian, onClose }: { vaultId: string; e
   const save = useMutation(api.vaultFiles.saveNote);
   const moveOut = useMutation(api.vaultFiles.moveOut);
   const { engine } = useAppState();
+  // A library's Vault has no way out: the note would be written outside it, then the Vault would refuse.
+  const local = useBackendMode() === "local";
   const { navigate } = useAppRouter();
   const toast = useToast();
   const [movingOut, setMovingOut] = useState<"ask" | "busy" | null>(null);
@@ -269,7 +272,7 @@ function NoteDialog({ vaultId, entry, custodian, onClose }: { vaultId: string; e
       size="lg"
       footer={
         <>
-          {custodian && engine && doc !== undefined ? (
+          {custodian && engine && !local && doc !== undefined ? (
             <Button variant="quiet" className="mr-auto" onClick={() => setMovingOut("ask")}>
               Move out of the Vault…
             </Button>

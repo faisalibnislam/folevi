@@ -799,6 +799,10 @@ public struct EonNoteColumnView: View {
             filterAndSortBar
             hairline
             columnListBody
+            // What others share with you from their Vaults (nothing shows without any).
+            if column.kind == .shared {
+                VaultSharedSection(frame: frame).padding(.horizontal, 10).padding(.bottom, 10)
+            }
         }
         .background(Color.clear)
         .overlay(alignment: .leading) {

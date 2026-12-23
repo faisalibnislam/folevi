@@ -2202,6 +2202,25 @@ export interface ChatConversationsValue {
   recent: ChatConversationRow[];
   /** More older conversations than these. */
   more: boolean;
+  /** Conversations others in this workspace shared (none while searching). */
+  sharedWithYou?: ChatSharedRow[];
+  /** This person's research jobs here, latest first (none while searching). */
+  research?: ChatResearchRow[];
+}
+
+export interface ChatSharedRow {
+  id: string;
+  title: string;
+  by: string;
+  lastMessageAt: number;
+}
+
+export interface ChatResearchRow {
+  id: string;
+  conversationId: string;
+  question: string;
+  status: string;
+  at: number;
 }
 
 export interface ChatCitation {
@@ -2276,6 +2295,8 @@ export interface ChatMessage {
   createdAt: number;
   /** Revision 8: the agent's proposed changes, to approve (`ai.agentApprove`), discard, or undo once done. */
   agentRun: ChatAgentRun | null;
+  /** An answer to a request to change the note: offers "Make these changes" (the agent makes them in the note). */
+  offersFix?: boolean;
 }
 
 export interface ChatAgentRun {
@@ -2329,6 +2350,8 @@ export interface ChatConversationInfo {
   canShare: boolean;
   createdAt: number;
   lastMessageAt: number;
+  /** Someone else's, shared with the workspace: who shared it. It can only be read. */
+  by?: string;
 }
 
 export interface ChatConversationValue {
@@ -3699,20 +3722,115 @@ export interface VaultNoteCreateArgs {
   title: string;
 }
 
-/** A note's content as plain paragraphs (the editor's document, read on the Mac as text). */
+/** A note: its words as lines, and `doc`, the editor's own document as JSON (blocks and marks). */
 export interface VaultNoteValue {
   id: string;
   title: string;
   text: string;
   canChange: boolean;
   revision: number;
+  doc: string;
 }
 
 export interface VaultNoteSaveArgs {
   vaultId: string;
   itemId: string;
   revision: number;
+  /** The words only: every block and mark of the note stays as it was. */
+  text?: string;
+  /** The whole document, as VaultNoteValue.doc. */
+  doc?: string;
+}
+
+/** A note leaves the Vault for a regular note in the space on screen (custodians). */
+export interface VaultMoveOutArgs {
+  vaultId: string;
+  itemId: string;
+  /** The document as it's being edited; left out, the note as saved. */
+  doc?: string;
+}
+
+export interface VaultMoveOutResult {
+  documentId: string;
+}
+
+export interface VaultImportArgs {
+  vaultId: string;
+  /** The file's text: a CSV from another app, or a Folevi Vault backup. */
+  file: string;
+  /** A backup's passphrase. */
+  passphrase?: string;
+}
+
+export interface VaultImportResult {
+  /** "done", "needsPassphrase" (a backup sent without one) or "empty". */
+  status: string;
+  source: string;
+  imported: number;
+  skipped: number;
+}
+
+export interface VaultExportArgs {
+  vaultId: string;
+  /** For an encrypted backup (10 characters or more). Left out, the file is a readable CSV. */
+  passphrase?: string;
+}
+
+export interface VaultLogExportArgs {
+  vaultId: string;
+  format: "csv" | "json";
+}
+
+export interface VaultExportedFile {
+  name: string;
+  mime: string;
   text: string;
+  count: number;
+}
+
+export interface VaultLogCheckResult {
+  ok: boolean;
+  message: string;
+}
+
+/** Something shared with this person from someone else's Vault (Shared with Me, "From Vaults"). */
+export interface VaultSharedRow {
+  shareId: string;
+  /** Null while this device's encryption is locked. */
+  title: string | null;
+  kind: string;
+  kindLabel: string;
+  sharedBy: string;
+  canEdit: boolean;
+  expiresAt: number | null;
+  updatedAt: number;
+}
+
+export interface VaultSharedListResult {
+  locked: boolean;
+  items: VaultSharedRow[];
+}
+
+export interface VaultShareIdArgs {
+  shareId: string;
+}
+
+export interface VaultSharedItem {
+  shareId: string;
+  title: string;
+  kind: string;
+  canEdit: boolean;
+  revision: number;
+  /** A password item's fields with something in them. */
+  fields: VaultFieldValue[];
+  /** A note's document, as VaultNoteValue.doc. */
+  doc: string | null;
+}
+
+export interface VaultSharedSaveArgs {
+  shareId: string;
+  revision: number;
+  doc: string;
 }
 
 export interface VaultRevisionResult {
@@ -4578,6 +4696,18 @@ export interface CommandMap {
   "security.removePasskey": { args: PasskeyIdArgs; result: OkResult };
   "security.unlinkMethod": { args: UnlinkMethodArgs; result: OkResult };
   "ai.exportAll": { args: EmptyArgs; result: ChatExportAllResult };
+  "vault.note.moveOut": { args: VaultMoveOutArgs; result: VaultMoveOutResult };
+  "vault.import": { args: VaultImportArgs; result: VaultImportResult };
+  "vault.export": { args: VaultExportArgs; result: VaultExportedFile };
+  "vault.log.export": { args: VaultLogExportArgs; result: VaultExportedFile };
+  "vault.log.check": { args: VaultIdArgs; result: VaultLogCheckResult };
+  "vault.shared.list": { args: EmptyArgs; result: VaultSharedListResult };
+  "vault.shared.open": { args: VaultShareIdArgs; result: VaultSharedItem };
+  "vault.shared.save": { args: VaultSharedSaveArgs; result: VaultRevisionResult };
+  "ai.write": { args: AiWriteArgs; result: AiWriteResult };
+  "ai.translate": { args: AiTranslateArgs; result: AiTranslateResult };
+  "ai.attach": { args: AiAttachArgs; result: AiAttachResult };
+  "note.theme.image": { args: NoteThemeImageArgs; result: OkResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4668,6 +4798,173 @@ export interface CommandMap {
   "home.setPinnedNote": { args: HomeSetPinnedNoteArgs; result: OkResult };
 }
 
+/**
+ * `ai.write`: the note's Foli AI, Write (components/ai/AiPanel.tsx). `task` is one of the web's tasks ("summarize",
+ * "flashcards", "refine", ...), or "prompt": what the person typed, which becomes a draft, a revision of the selected
+ * `text`, or a change to the note that the chat's agent makes.
+ */
+export interface AiWriteArgs {
+  noteId: string;
+  task: string;
+  /** The selected text it's about (left out: the note). */
+  text?: string;
+  instruction?: string;
+  language?: string;
+  /** A stream from `ai.startStream`: the words so far are in its `ai.stream`. */
+  streamId?: string;
+}
+
+export interface AiWriteChange {
+  /** "same", "added" or "removed". */
+  kind: string;
+  text: string;
+}
+
+/** Someone who can be mentioned in the note. */
+export interface AiPerson {
+  profileId: string;
+  displayName: string;
+}
+
+export interface AiWriteResult {
+  /** What was done ("draft", "refine", ...). "agent": nothing was written; send the words to the chat's agent. */
+  task: string;
+  /** Markdown. */
+  text: string;
+  /** A mind map's data, to hand back to `markdown.insert`. */
+  mindmap: string | null;
+  /** A rewrite that keeps most of the selected text: what it takes out and puts in. */
+  changes: AiWriteChange[] | null;
+  /** The text has to-dos whose dates and people can be added (`markdown.insert` with `todos`). */
+  todos: boolean;
+  /** A meeting summary: who its "@Name" can become a mention of (hand it back to `markdown.insert`). */
+  people: AiPerson[] | null;
+}
+
+export interface AiAttachedFile {
+  kind: string;
+  size: number;
+}
+
+export interface AiAttachArgs {
+  name: string;
+  mimeType: string;
+  size: number;
+  /** What the message has already. */
+  attached?: AiAttachedFile[];
+  /** Base64. Without it the file is only checked. */
+  data?: string;
+  space?: SpaceRef;
+}
+
+export interface AiAttachResult {
+  fileId: string | null;
+  kind: string | null;
+  /** Why it can't be attached. */
+  problem: string | null;
+}
+
+export interface NoteThemeImageArgs {
+  id: string;
+  /** Base64. */
+  data: string;
+  mimeType: string;
+  name?: string;
+}
+
+export interface AiTranslateArgs {
+  noteId: string;
+  language: string;
+  /** A new note beside it, or the note's own text (shown first, then `translation.apply`). */
+  output: "note" | "replace";
+}
+
+export interface AiTranslateResult {
+  /** The new note. */
+  noteId: string | null;
+  title: string | null;
+  /** Markdown of the translated text, to look at before it replaces the note's. */
+  preview: string | null;
+  /** JSON, for `translation.apply`. */
+  translations: string | null;
+  /** Pieces that kept their original text. */
+  untranslated: number;
+}
+
+/** `selection.get`: the text selected in the note ("" when nothing is) and where it is. */
+export interface EditorSelection {
+  text: string;
+  from: number;
+  to: number;
+}
+
+/** `markdown.insert`: Markdown into the note as real blocks, as one undo step. */
+export interface MarkdownInsertArgs {
+  markdown: string;
+  /** After the block with the caret, after the block at `to`, at the end, or in place of `from` to `to`. */
+  at: "cursor" | "below" | "end" | "replace";
+  from?: number;
+  to?: number;
+  /** "replace": the text that was there. If it changed, nothing is replaced and the text goes in below. */
+  original?: string;
+  mindmap?: string;
+  /** Then opens Find to-dos on the to-dos in it, to add dates and people. */
+  todos?: boolean;
+  /** A meeting summary's `people`. */
+  people?: AiPerson[];
+}
+
+export interface MarkdownInsertResult {
+  /** False: the selected text had changed, so it went in below. */
+  replaced: boolean;
+}
+
+export interface NoteToolArgs {
+  tool: "findTodos" | "flowchart";
+}
+
+/** `study.items`: the note's flashcards and quiz questions (the web's Study mode). */
+export interface StudyItemsArgs {
+  /** Every toggle with something inside, not only the ones Foli AI made as cards. */
+  all?: boolean;
+}
+
+export interface StudyItemRow {
+  kind: "card" | "quiz";
+  id: string;
+  question: string;
+  /** A card's answer; for a quiz question, why the right option is right. */
+  answer: string;
+  options?: string[];
+  /** The right option's index. */
+  correct?: number;
+}
+
+export interface StudyItemsResult {
+  items: StudyItemRow[];
+  /** Toggles that aren't marked as cards, which `all` would add. */
+  others: number;
+}
+
+export interface TranslationApplyArgs {
+  translations: string;
+}
+
+export interface TranslationApplyResult {
+  changed: number;
+  /** Blocks edited meanwhile, kept as they are. */
+  skipped: number;
+}
+
+/** `ai.pending`: what the note page asked Foli AI to do to the note ("fix the headings"), once. */
+export interface AiPendingResult {
+  ask: string | null;
+}
+
+export interface TitleSetArgs {
+  title: string;
+}
+
 export interface EditorCommandMap {
   "note.prepare": { args: NotePrepareArgs; result: NoteShownResult };
   "note.show": { args: NoteShowArgs; result: NoteShownResult };
@@ -4699,6 +4996,13 @@ export interface EditorCommandMap {
   "thread.open": { args: ThreadOpenArgs; result: OkResult };
   find: { args: FindArgs; result: FindResult };
   "find.clear": { args: EmptyArgs; result: OkResult };
+  "selection.get": { args: EmptyArgs; result: EditorSelection };
+  "markdown.insert": { args: MarkdownInsertArgs; result: MarkdownInsertResult };
+  "note.tool": { args: NoteToolArgs; result: OkResult };
+  "translation.apply": { args: TranslationApplyArgs; result: TranslationApplyResult };
+  "ai.pending": { args: EmptyArgs; result: AiPendingResult };
+  "title.set": { args: TitleSetArgs; result: OkResult };
+  "study.items": { args: StudyItemsArgs; result: StudyItemsResult };
 }
 
 export interface EventMap {
@@ -4830,6 +5134,18 @@ const commandNames = [
   "security.removePasskey",
   "security.unlinkMethod",
   "ai.exportAll",
+  "vault.note.moveOut",
+  "vault.import",
+  "vault.export",
+  "vault.log.export",
+  "vault.log.check",
+  "vault.shared.list",
+  "vault.shared.open",
+  "vault.shared.save",
+  "ai.write",
+  "ai.translate",
+  "ai.attach",
+  "note.theme.image",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",
@@ -4954,6 +5270,13 @@ const editorCommandNames = [
   "thread.open",
   "find",
   "find.clear",
+  "selection.get",
+  "markdown.insert",
+  "note.tool",
+  "translation.apply",
+  "ai.pending",
+  "title.set",
+  "study.items",
 ] as const;
 const eventNames = ["engine.ready", "gate.changed", "sync.status", "place.changed", "toast", "navigate.request", "note.ready", "note.meta", "editor.state", "editor.panel", "memory.relieved", "note.tools", "panes.change"] as const;
 

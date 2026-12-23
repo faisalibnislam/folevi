@@ -1,0 +1,30 @@
+{
+  "kind": "editor",
+  "name": "study.items",
+  "description": "The note's flashcards and quiz questions.",
+  "args": {
+    "all": true
+  },
+  "result": {
+    "items": [
+      {
+        "kind": "card",
+        "id": "blk_1",
+        "question": "When do the maples peak?",
+        "answer": "Late November"
+      },
+      {
+        "kind": "quiz",
+        "id": "blk_2",
+        "question": "Which temple is gold?",
+        "answer": "It's covered in gold leaf.",
+        "options": [
+          "Ginkaku-ji",
+          "Kinkaku-ji"
+        ],
+        "correct": 1
+      }
+    ],
+    "others": 0
+  }
+}

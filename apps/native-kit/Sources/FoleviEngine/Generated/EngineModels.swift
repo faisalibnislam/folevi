@@ -4479,11 +4479,47 @@ public struct ChatConversationsValue: Codable, Hashable, Sendable {
     public var recent: [ChatConversationRow]
     /// More older conversations than these.
     public var more: Bool
+    /// Conversations others in this workspace shared (none while searching).
+    public var sharedWithYou: [ChatSharedRow]?
+    /// This person's research jobs here, latest first (none while searching).
+    public var research: [ChatResearchRow]?
 
-    public init(pinned: [ChatConversationRow], recent: [ChatConversationRow], more: Bool) {
+    public init(pinned: [ChatConversationRow], recent: [ChatConversationRow], more: Bool, sharedWithYou: [ChatSharedRow]? = nil, research: [ChatResearchRow]? = nil) {
         self.pinned = pinned
         self.recent = recent
         self.more = more
+        self.sharedWithYou = sharedWithYou
+        self.research = research
+    }
+}
+
+public struct ChatSharedRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var title: String
+    public var by: String
+    public var lastMessageAt: Double
+
+    public init(id: String, title: String, by: String, lastMessageAt: Double) {
+        self.id = id
+        self.title = title
+        self.by = by
+        self.lastMessageAt = lastMessageAt
+    }
+}
+
+public struct ChatResearchRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var conversationId: String
+    public var question: String
+    public var status: String
+    public var at: Double
+
+    public init(id: String, conversationId: String, question: String, status: String, at: Double) {
+        self.id = id
+        self.conversationId = conversationId
+        self.question = question
+        self.status = status
+        self.at = at
     }
 }
 
@@ -4764,8 +4800,10 @@ public struct ChatConversationInfo: Codable, Hashable, Sendable {
     public var canShare: Bool
     public var createdAt: Double
     public var lastMessageAt: Double
+    /// Someone else's, shared with the workspace: who shared it. It can only be read.
+    public var by: String?
 
-    public init(id: String, title: String, pinned: Bool, ephemeral: Bool, space: SpaceRef, context: String, shared: Bool, canShare: Bool, createdAt: Double, lastMessageAt: Double) {
+    public init(id: String, title: String, pinned: Bool, ephemeral: Bool, space: SpaceRef, context: String, shared: Bool, canShare: Bool, createdAt: Double, lastMessageAt: Double, by: String? = nil) {
         self.id = id
         self.title = title
         self.pinned = pinned
@@ -4776,6 +4814,7 @@ public struct ChatConversationInfo: Codable, Hashable, Sendable {
         self.canShare = canShare
         self.createdAt = createdAt
         self.lastMessageAt = lastMessageAt
+        self.by = by
     }
 }
 
@@ -9175,6 +9214,71 @@ public struct AiWriteResult: Codable, Hashable, Sendable {
     }
 }
 
+public struct AiAttachedFile: Codable, Hashable, Sendable {
+    public var kind: String
+    public var size: Int
+
+    public init(kind: String, size: Int) {
+        self.kind = kind
+        self.size = size
+    }
+}
+
+public struct AiAttachArgs: Codable, Hashable, Sendable {
+    public var name: String
+    public var mimeType: String
+    public var size: Int
+    /// What the message has already.
+    public var attached: [AiAttachedFile]?
+    /// Base64. Without it the file is only checked.
+    public var data: String?
+    public var space: SpaceRef?
+
+    public init(name: String, mimeType: String, size: Int, attached: [AiAttachedFile]? = nil, data: String? = nil, space: SpaceRef? = nil) {
+        self.name = name
+        self.mimeType = mimeType
+        self.size = size
+        self.attached = attached
+        self.data = data
+        self.space = space
+    }
+}
+
+public struct AiAttachResult: Codable, Hashable, Sendable {
+    public var fileId: String?
+    public var kind: String?
+    /// Why it can't be attached.
+    public var problem: String?
+
+    public init(fileId: String? = nil, kind: String? = nil, problem: String? = nil) {
+        self.fileId = fileId
+        self.kind = kind
+        self.problem = problem
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.fileId, forKey: .fileId)
+        try container.encode(self.kind, forKey: .kind)
+        try container.encode(self.problem, forKey: .problem)
+    }
+}
+
+public struct NoteThemeImageArgs: Codable, Hashable, Sendable {
+    public var id: String
+    /// Base64.
+    public var data: String
+    public var mimeType: String
+    public var name: String?
+
+    public init(id: String, data: String, mimeType: String, name: String? = nil) {
+        self.id = id
+        self.data = data
+        self.mimeType = mimeType
+        self.name = name
+    }
+}
+
 public struct AiTranslateArgs: Codable, Hashable, Sendable {
     public enum Output: String, Codable, Hashable, Sendable, CaseIterable {
         case note
@@ -9288,6 +9392,52 @@ public struct NoteToolArgs: Codable, Hashable, Sendable {
 
     public init(tool: Tool) {
         self.tool = tool
+    }
+}
+
+/// `study.items`: the note's flashcards and quiz questions (the web's Study mode).
+public struct StudyItemsArgs: Codable, Hashable, Sendable {
+    /// Every toggle with something inside, not only the ones Foli AI made as cards.
+    public var all: Bool?
+
+    public init(all: Bool? = nil) {
+        self.all = all
+    }
+}
+
+public struct StudyItemRow: Codable, Hashable, Sendable {
+    public enum Kind: String, Codable, Hashable, Sendable, CaseIterable {
+        case card
+        case quiz
+    }
+
+    public var kind: Kind
+    public var id: String
+    public var question: String
+    /// A card's answer; for a quiz question, why the right option is right.
+    public var answer: String
+    public var options: [String]?
+    /// The right option's index.
+    public var correct: Int?
+
+    public init(kind: Kind, id: String, question: String, answer: String, options: [String]? = nil, correct: Int? = nil) {
+        self.kind = kind
+        self.id = id
+        self.question = question
+        self.answer = answer
+        self.options = options
+        self.correct = correct
+    }
+}
+
+public struct StudyItemsResult: Codable, Hashable, Sendable {
+    public var items: [StudyItemRow]
+    /// Toggles that aren't marked as cards, which `all` would add.
+    public var others: Int
+
+    public init(items: [StudyItemRow], others: Int) {
+        self.items = items
+        self.others = others
     }
 }
 

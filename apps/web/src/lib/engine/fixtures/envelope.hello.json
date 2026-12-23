@@ -11,7 +11,7 @@
         "version": "1.1.00",
         "build": "1100",
         "protocol": 1,
-        "schemaHash": "50726528"
+        "schemaHash": "b1b8da92"
       }
     }
   ],
@@ -24,7 +24,7 @@
         "protocol": 1,
         "revision": 40,
         "build": "dev",
-        "schemaHash": "50726528",
+        "schemaHash": "b1b8da92",
         "ready": true,
         "place": "acct:user_1",
         "features": [
@@ -192,6 +192,8 @@
           "vault.shared.save",
           "ai.write",
           "ai.translate",
+          "ai.attach",
+          "note.theme.image",
           "calendar.feedCreate",
           "calendar.feedRevoke",
           "calendar.feedWorkspaces",
@@ -311,7 +313,8 @@
           "note.tool",
           "translation.apply",
           "ai.pending",
-          "title.set"
+          "title.set",
+          "study.items"
         ],
         "events": [
           "engine.ready",

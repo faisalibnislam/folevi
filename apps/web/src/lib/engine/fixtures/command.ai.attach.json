@@ -1,0 +1,22 @@
+{
+  "kind": "command",
+  "name": "ai.attach",
+  "description": "Attach a file to the next message.",
+  "args": {
+    "name": "kyoto.pdf",
+    "mimeType": "application/pdf",
+    "size": 11,
+    "attached": [
+      {
+        "kind": "image",
+        "size": 2048
+      }
+    ],
+    "data": "JVBERi0xLjcK"
+  },
+  "result": {
+    "fileId": "file_31",
+    "kind": "pdf",
+    "problem": null
+  }
+}

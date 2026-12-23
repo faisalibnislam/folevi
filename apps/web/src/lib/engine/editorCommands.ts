@@ -13,6 +13,8 @@ import { requestSpecialInsert, type SpecialInsert } from "@/components/editor/Ed
 import { EDIT_LINK_EVENT } from "@/components/editor/EditorContextMenu";
 import { findState, setFind } from "@/components/editor/findReplace";
 import { AI_FOCUS_EVENT, askNoteAi, takeNoteAiFix } from "@/components/ai/chat/events";
+import { studyItems, unmarkedToggles } from "@/components/ai/study";
+import { studyLines } from "@/components/ai/studyLines";
 import { insertAiMarkdown, type AiPlacement } from "@/components/ai/insert";
 import type { MentionablePerson } from "@/components/ai/people";
 import { openFindTodos, scheduleResultTodos } from "@/components/ai/FindTodos";
@@ -446,6 +448,13 @@ export function runEditorCommand(o: NativeNoteOptions, name: EditorCommandName, 
       if (tool === "findTodos") openFindTodos(e.view.dom, { target: selected(e) });
       else if (!flowchartFromNoteWithAi(e, o.documentId)) throw new BridgeError("unavailable", "Couldn't add a flowchart here.");
       return ok;
+    }
+    case "study.items": {
+      only(args, ["all"]);
+      if (!editor || editor.isDestroyed) throw new BridgeError("no_note", "The note is still opening.");
+      const lines = studyLines(editor.state.doc);
+      const items = studyItems(lines, { all: bool(args, "all", false) });
+      return { items: items.map((i) => (i.kind === "card" ? { kind: i.kind, id: i.id, question: i.question, answer: i.answer } : { kind: i.kind, id: i.id, question: i.question, answer: i.explanation, options: i.options, correct: i.answer })), others: unmarkedToggles(lines) };
     }
     case "translation.apply":
       only(args, ["translations"]);

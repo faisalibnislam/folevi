@@ -68,7 +68,33 @@ describe("Foli AI chat", () => {
     expect(posts.updates("st").map((u) => (u.value as { text: string | null }).text)).toEqual(["Nov", "November is mild", null]);
     expect(r.kept.writes.filter((w) => w.name.startsWith("aiChat"))).toEqual([]);
     r.client.answer("aiChat:get", null);
+    r.client.answer("aiSharing:get", null);
     expect(await query("ai.conversation", { conversationId: "gone" })).toEqual({ found: false, conversation: null, messages: [] });
+  });
+
+  it("a colleague's shared conversation opens read-only, with who shared it", async () => {
+    r.client.answer("aiChat:get", null);
+    r.client.answer("aiSharing:get", { conversation: { id: "c9", title: "Plans", by: "Maya Chen", scope: { kind: "workspace", workspaceId: "ws1" }, context: { kind: "workspace", items: [] }, sharedAt: 5, lastMessageAt: 6 }, messages: [message("m1")] });
+    const v = (await query("ai.conversation", { conversationId: "c9" })) as ChatConversationValue;
+    expect(v.conversation).toMatchObject({ id: "c9", by: "Maya Chen", canShare: false });
+    expect(v.messages).toHaveLength(1);
+  });
+
+  it("research jobs come with the conversations, and not with a search", async () => {
+    r.client.answer("aiChat:pinned", []);
+    r.client.answer("aiChat:list", { page: [], isDone: true, continueCursor: "" });
+    r.client.answer("aiResearch:list", [{ id: "j1", conversationId: "c3", question: "Heat pumps", status: "done", createdAt: 1, finishedAt: 4 }]);
+    expect(((await query("ai.conversations")) as ChatConversationsValue).research).toEqual([{ id: "j1", conversationId: "c3", question: "Heat pumps", status: "done", at: 4 }]);
+    expect(((await query("ai.conversations", { search: "x" })) as ChatConversationsValue).research).toBeUndefined();
+  });
+
+  it("ai.attach checks a file before it's read, with the web's words", async () => {
+    r.client.answer("aiChat:capabilities", { vision: true, audioIn: true, searchGrounding: true, prefs: { history: true, attachments: true, webResearch: true } });
+    const check = (args: Record<string, unknown>) => ok({ kind: "command", place: PLACE, name: "ai.attach", args }) as Promise<{ fileId: string | null; kind: string | null; problem: string | null }>;
+    expect(await check({ name: "a.pdf", mimeType: "application/pdf", size: 100 })).toEqual({ fileId: null, kind: "pdf", problem: null });
+    expect((await check({ name: "a.xlsx", mimeType: "", size: 100 })).problem).toContain("save it as a .docx, PDF or CSV");
+    expect((await check({ name: "a.pdf", mimeType: "application/pdf", size: 15 * 1024 * 1024 })).problem).toContain("too large");
+    expect((await check({ name: "a.txt", mimeType: "text/plain", size: 1, attached: Array(5).fill({ kind: "text", size: 1 }) })).problem).toBe("Attach up to 5 files to one message.");
   });
 
   it("ai.send replies at once with the conversation; a request to change notes goes to the agent", async () => {

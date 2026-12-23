@@ -5,6 +5,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 import FoleviDesign
 import FoleviEngine
 import FoleviMac
@@ -584,6 +585,11 @@ struct EonNoteInspectorView: View {
             }
         }
         created.onClose = onClose
+        // A source in the note on screen: shown there, not opened again.
+        created.onOpenBlock = { [weak model] noteId, blockId in
+            guard let model else { return }
+            if model.route.noteId == noteId { model.editor(.blockJump(blockId: blockId)) } else { model.open(.note(noteId)) }
+        }
         created.onInsert = { [weak model] markdown in
             guard let model else { return }
             guard let id = model.route.noteId, model.noteTools[id]?.readOnly != true else { return model.toast("You can only read this note.") }
@@ -666,6 +672,7 @@ private struct EonStyleInspector: View {
     @State private var watchedId: String?
     @State private var showAllThemes = false
     @State private var themeSearch = ""
+    @State private var uploading = false
 
     private var value: NoteStyleValue? { store?.value }
 
@@ -809,6 +816,32 @@ private struct EonStyleInspector: View {
                     themeTile(id: theme.id, name: theme.name, thumbId: theme.id, locked: theme.locked, selected: v.current == theme.id, enabled: v.canEdit)
                 }
             }
+            Button { pickImage() } label: {
+                HStack(spacing: 6) {
+                    if uploading { ProgressView().controlSize(.mini) } else { WebIconView(.image, size: 13) }
+                    Text(uploading ? "Uploading…" : v.ownImage ? "Replace your image…" : "Use your own image…").font(EonFonts.body)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!v.canEdit || uploading)
+            .foleviTooltip("PNG, JPEG, WebP or GIF, up to 20 MB")
+        }
+    }
+
+    /// Your own picture as the note's theme (ThemeGallery.tsx): it's uploaded into the note.
+    private func pickImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .webP, .gif]
+        let id = noteId
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        // (Its size first: a huge file isn't read just to be refused.)
+        guard ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) <= 20 * 1024 * 1024 else { return model.toast("Images can be up to 20 MB.", tone: .error) }
+        guard let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType, let data = try? Data(contentsOf: url) else { return model.toast("That file couldn't be read.", tone: .error) }
+        uploading = true
+        model.perform {
+            defer { uploading = false }
+            _ = try await model.client.command(.noteThemeImage(id: id, data: data.base64EncodedString(), mimeType: type, name: url.lastPathComponent))
         }
     }
 
@@ -1651,6 +1684,7 @@ private struct EonAIInspector: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reviewModel: ReviewModel?
+    @State private var study: NoteStudyModel?
     @State private var writer: NoteWriteModel?
 
     var body: some View {
@@ -1696,6 +1730,7 @@ private struct EonAIInspector: View {
             writer = nil
             if mode == .study {
                 reviewModel = makeReviewModel(for: nextId)
+                study = NoteStudyModel(client: model.client, noteId: nextId)
             } else {
                 reviewModel = nil
             }
@@ -1704,12 +1739,14 @@ private struct EonAIInspector: View {
             if next == .study {
                 if reviewModel?.noteId != noteId {
                     reviewModel = makeReviewModel(for: noteId)
+                study = NoteStudyModel(client: model.client, noteId: noteId)
                 }
             }
         }
         .onAppear {
             if mode == .study && reviewModel?.noteId != noteId {
                 reviewModel = makeReviewModel(for: noteId)
+                study = NoteStudyModel(client: model.client, noteId: noteId)
             }
         }
         .onDisappear {
@@ -1789,8 +1826,14 @@ private struct EonAIInspector: View {
 
     @ViewBuilder
     private var studyBody: some View {
-        if let review = reviewModel {
-            EonAIStudyView(review: review, noteId: noteId, model: model)
+        if let review = reviewModel, let study, study.noteId == noteId {
+            EonAIStudyView(review: review, study: study, noteId: noteId, model: model, canMake: model.noteTools[noteId]?.readOnly == false && writer?.busy == nil) { task in
+                if writer == nil { writer = makeWriter() }
+                mode = .write
+                writer?.run(task)
+            }
+            // (Read again as the note changes, for cards just added.)
+            .task(id: model.noteTools[noteId]) { await study.load() }
         } else {
             ProgressView()
                 .controlSize(.small)
@@ -1834,8 +1877,11 @@ private struct EonAIInspector: View {
 @MainActor
 private struct EonAIStudyView: View {
     @Bindable var review: ReviewModel
+    let study: NoteStudyModel
     let noteId: String
     let model: FrameModel
+    let canMake: Bool
+    let onMake: (String) -> Void
 
     var body: some View {
         ScrollView(.vertical) {
@@ -1897,15 +1943,15 @@ private struct EonAIStudyView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(MacLook.Colors.accent)
                     }
-                } else {
+                } else if review.reviewed > 0 {
                     VStack(spacing: 8) {
                         WebIconView(.layers, size: 22)
                             .foregroundStyle(MacLook.Colors.tertiary)
-                        Text(review.reviewed > 0 ? "All caught up for this note" : "No study cards in this note")
+                        Text("All caught up for this note")
                             .font(EonFonts.headline)
                             .foregroundStyle(MacLook.Colors.label)
                             .multilineTextAlignment(.center)
-                        Text(review.reviewed > 0 ? "You reviewed \(ReviewModel.cardCount(review.reviewed)) this session." : "Add flashcards or a quiz block, or use Write to generate cards.")
+                        Text("You reviewed \(ReviewModel.cardCount(review.reviewed)) this session.")
                             .font(EonFonts.small)
                             .foregroundStyle(MacLook.Colors.secondary)
                             .multilineTextAlignment(.center)
@@ -1919,6 +1965,8 @@ private struct EonAIStudyView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 28)
                 }
+                if review.card != nil || review.reviewed > 0 { InspectorSectionLabel("Cards and quiz in this note") }
+                NoteStudyView(model: study, canMake: canMake, onMake: onMake)
             }
             .padding(.horizontal, MacLook.Space.m)
             .padding(.top, MacLook.Space.m)
@@ -1959,6 +2007,63 @@ private struct EonRelatedInspector: View {
 
     @State private var graphStore: ValueStore<GraphValue>?
     @State private var linkedTargets: Set<String> = []
+    @State private var details: NoteDetailsModel?
+
+    /// Notes that say something else (RelatedPanel.tsx), with the words, each opening its note.
+    private func clashList(_ clashes: [NoteDetailsModel.Clash]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            InspectorSectionLabel("Doesn't agree with")
+            ForEach(clashes) { c in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text((c.replaces ? "Replaces an earlier note" : "Says something different") + (c.reason.map { " · \($0)" } ?? ""))
+                        .font(EonFonts.small)
+                        .foregroundStyle(MacLook.Colors.secondary)
+                    ForEach(c.sides, id: \.blockId) { side in
+                        Button {
+                            if side.noteId == noteId { model.editor(.blockJump(blockId: side.blockId)) } else { model.open(.note(side.noteId)) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(side.title).font(EonFonts.smallStrong).foregroundStyle(MacLook.Colors.label).lineLimit(1)
+                                Text("“\(side.quote)”").font(EonFonts.small).foregroundStyle(MacLook.Colors.label).lineLimit(3)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(10)
+                .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.35), lineWidth: 0.5))
+            }
+        }
+    }
+
+    private func relatedList(_ related: [NoteDetailsModel.Related]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            InspectorSectionLabel("Related notes")
+            VStack(spacing: 3) {
+                ForEach(related) { r in
+                    Button { model.open(.note(r.id)) } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            WebIconView(.fileText, size: 13).foregroundStyle(MacLook.Colors.secondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(r.title).font(EonFonts.bodyMedium).foregroundStyle(MacLook.Colors.label).lineLimit(1)
+                                if !r.reasons.isEmpty {
+                                    Text(r.reasons.joined(separator: " · ")).font(EonFonts.small).foregroundStyle(MacLook.Colors.secondary).lineLimit(2)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
+                }
+            }
+        }
+    }
 
     var body: some View {
         let graph = graphStore?.value
@@ -1966,9 +2071,13 @@ private struct EonRelatedInspector: View {
 
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 18) {
+                if let details, !details.clashes.isEmpty { clashList(details.clashes) }
                 if let graph {
+                    let related = details?.related ?? []
                     let connectedIds = connectedNoteIds(in: graph)
-                    if !connectedIds.isEmpty {
+                    if !related.isEmpty {
+                        relatedList(related)
+                    } else if !connectedIds.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             InspectorSectionLabel("Connected notes")
                             VStack(spacing: 3) {
@@ -2085,7 +2194,7 @@ private struct EonRelatedInspector: View {
                         }
                     }
 
-                    if connectedIds.isEmpty && suggestions.isEmpty && duplicates.isEmpty {
+                    if related.isEmpty && connectedIds.isEmpty && suggestions.isEmpty && duplicates.isEmpty && details?.clashes.isEmpty != false {
                         VStack(spacing: 8) {
                             WebIconView(.waypoints, size: 22)
                                 .foregroundStyle(MacLook.Colors.tertiary)
@@ -2131,11 +2240,14 @@ private struct EonRelatedInspector: View {
         .scrollIndicators(.never)
         .eonSoftTopScrollEdge()
         .onAppear {
+            details = NoteDetailsModel(client: model.client, noteId: noteId, server: model.session.value?.mode != .local)
             graphStore = model.client.watch(.graph(center: noteId))
         }
         .onChange(of: noteId) { _, nextId in
             linkedTargets.removeAll()
             graphStore?.cancel()
+            details?.cancel()
+            details = NoteDetailsModel(client: model.client, noteId: nextId, server: model.session.value?.mode != .local)
             graphStore = model.client.watch(.graph(center: nextId))
         }
         .onDisappear {
@@ -2277,6 +2389,8 @@ private struct EonAIComposer: View {
                     }
                 }
 
+                AiAttachRow(model: chat)
+
                 TextField(chat.placeholder, text: $chat.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(EonFonts.body)
@@ -2308,7 +2422,7 @@ private struct EonAIComposer: View {
                 Text(chat.footnote)
                     .font(EonFonts.sans(size: 10.5, weight: 400))
                     .foregroundStyle(MacLook.Colors.tertiary)
-                if let url = URL(string: "https://folevi.com/ai") {
+                if let url = URL(string: "https://folevi.com/ai-policy") {
                     Button("AI policy") {
                         NSWorkspace.shared.open(url)
                     }
@@ -2433,6 +2547,7 @@ private struct EonAIComposer: View {
             }
 
             Spacer(minLength: 0)
+            if chat.canAttach { AiAttachButton(model: chat) }
 
             if chat.isWorking {
                 Button { chat.stop() } label: {
@@ -2748,6 +2863,8 @@ private struct EonInfoInspector: View {
     @State private var graphStore: ValueStore<GraphValue>?
     @State private var reviewsStore: ValueStore<ReviewsValue>?
     @State private var optimisticAddedTagIds: Set<String> = []
+    @State private var details: NoteDetailsModel?
+    @State private var newTag = ""
 
     private var meta: NoteMeta? { model.noteMeta[noteId] }
     private var tools: NoteToolsEvent? { model.noteTools[noteId] }
@@ -2767,6 +2884,7 @@ private struct EonInfoInspector: View {
                 metricsGrid
                 tagsGroup
                 propertiesGroup
+                if let info = details?.info { activityGroup(info) }
                 statusGroup
                 actionsGroup
             }
@@ -2778,6 +2896,7 @@ private struct EonInfoInspector: View {
         .eonSoftTopScrollEdge()
         .onAppear {
             slice.bind(model: model)
+            details = NoteDetailsModel(client: model.client, noteId: noteId, server: model.session.value?.mode != .local)
             graphStore = model.client.watch(.graph(center: noteId))
             reviewsStore = model.client.watch(.reviews(noteId: noteId))
         }
@@ -2785,6 +2904,8 @@ private struct EonInfoInspector: View {
             optimisticAddedTagIds.removeAll()
             graphStore?.cancel()
             reviewsStore?.cancel()
+            details?.cancel()
+            details = NoteDetailsModel(client: model.client, noteId: nextId, server: model.session.value?.mode != .local)
             graphStore = model.client.watch(.graph(center: nextId))
             reviewsStore = model.client.watch(.reviews(noteId: nextId))
         }
@@ -2848,6 +2969,8 @@ private struct EonInfoInspector: View {
     }
 
     private var currentTagIds: [String] {
+        // (The note's own tags once they're here; the graph's until then.)
+        if let tags = details?.tags { return tags.map(\.id) }
         let serverIds = graphStore?.value?.nodes.first(where: { $0.id == noteId })?.tagIds ?? []
         var merged = serverIds
         for id in optimisticAddedTagIds where !merged.contains(id) {
@@ -2859,7 +2982,7 @@ private struct EonInfoInspector: View {
     private var tagsGroup: some View {
         let allTags = model.folders.value?.tags ?? []
         let activeTagIds = currentTagIds
-        let assignedTags = activeTagIds.compactMap { tid in allTags.first { $0.id == tid } }
+        let assignedTags = details?.tags ?? activeTagIds.compactMap { tid in allTags.first { $0.id == tid } }.map { NoteDetailsModel.Tag(id: $0.id, name: $0.name) }
         let availableToAdd = allTags.filter { !activeTagIds.contains($0.id) }
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -2911,10 +3034,70 @@ private struct EonInfoInspector: View {
                                     .overlay(Capsule().strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
                             }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                if slice.state.canEdit, details?.tags != nil {
+                                    Button("Remove tag") { removeTag(tag.id) }
+                                }
+                            }
+                            if slice.state.canEdit, details?.tags != nil {
+                                Button { removeTag(tag.id) } label: {
+                                    WebIconView(.x, size: 10).foregroundStyle(MacLook.Colors.secondary).frame(width: 16, height: 22).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .foleviTooltip("Remove tag")
+                                .accessibilityLabel("Remove tag \(tag.name)")
+                            }
                         }
                     }
                 }
             }
+            if slice.state.canEdit, details?.tags != nil {
+                HStack(spacing: 6) {
+                    TextField("Add a tag", text: $newTag).textFieldStyle(.roundedBorder).onSubmit(addTag)
+                    Button("Add", action: addTag).disabled(newTag.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .controlSize(.small)
+            }
+        }
+    }
+
+    private func removeTag(_ id: String) {
+        optimisticAddedTagIds.remove(id)
+        model.perform { try await details?.removeTag(id) }
+    }
+
+    private func propertyRow(_ label: String, _ value: String, tip: String? = nil) -> some View {
+        HStack {
+            Text(label).font(EonFonts.small).foregroundStyle(MacLook.Colors.secondary)
+            Spacer(minLength: 8)
+            Text(value).font(EonFonts.smallMedium).foregroundStyle(MacLook.Colors.label).lineLimit(1).foleviTooltip(tip ?? value)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Who saved versions of the note, newest first.
+    private func activityGroup(_ info: NoteDetailsModel.Info) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            InspectorSectionLabel("Activity")
+            if info.activity.isEmpty {
+                Text("Versions are saved after a pause in editing.").font(EonFonts.small).foregroundStyle(MacLook.Colors.tertiary)
+            }
+            ForEach(Array(info.activity.enumerated()), id: \.offset) { _, a in
+                Text("\(Text(a.by).foregroundStyle(MacLook.Colors.label)) · \(a.what) · \(a.at.formatted(.relative(presentation: .named)))")
+                    .font(EonFonts.small)
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func addTag() {
+        let name = newTag
+        let all = (model.folders.value?.tags ?? []).map { NoteDetailsModel.Tag(id: $0.id, name: $0.name) }
+        model.perform {
+            try await details?.addTag(name, existing: all)
+            newTag = ""
         }
     }
 
@@ -2937,6 +3120,11 @@ private struct EonInfoInspector: View {
         return VStack(alignment: .leading, spacing: 8) {
             InspectorSectionLabel("Properties")
             VStack(spacing: 6) {
+                if let info = details?.info {
+                    propertyRow("Created", info.created.formatted(.relative(presentation: .named)), tip: info.created.formatted(date: .long, time: .shortened))
+                    propertyRow("Updated", "\(info.updated.formatted(.relative(presentation: .named))) by \(info.editor)", tip: info.updated.formatted(date: .long, time: .shortened))
+                    propertyRow("Author", info.author)
+                }
                 HStack {
                     Text("Access")
                         .font(EonFonts.small)
@@ -2990,6 +3178,11 @@ private struct EonInfoInspector: View {
                 MetricTile(label: "Tasks", value: totalTasks > 0 ? "\(doneTasks)/\(totalTasks)" : "0")
                 MetricTile(label: "Files & links", value: "\(attachments)")
                 MetricTile(label: "Comments", value: "\(comments)")
+                if let info = details?.info {
+                    MetricTile(label: "Words", value: info.words.formatted())
+                    MetricTile(label: "Characters", value: info.characters.formatted())
+                    if let blocks = info.blocks { MetricTile(label: "Blocks", value: blocks.formatted()) }
+                }
             }
         }
     }

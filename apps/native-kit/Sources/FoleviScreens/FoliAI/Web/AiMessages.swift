@@ -21,9 +21,12 @@ public struct AiUserMessage: View {
     /// The last question of a saved conversation: Edit puts it in a box here and sends it again.
     var onEdit: ((String) -> Void)?
     var disabled = false
+    /// The files sent with it.
+    var files: [ChatAttachment] = []
 
-    public init(text: String, onEdit: ((String) -> Void)? = nil, disabled: Bool = false) {
+    public init(text: String, files: [ChatAttachment] = [], onEdit: ((String) -> Void)? = nil, disabled: Bool = false) {
         self.text = text
+        self.files = files
         self.onEdit = onEdit
         self.disabled = disabled
     }
@@ -70,6 +73,16 @@ public struct AiUserMessage: View {
         } else if phone {
             // The iPhone: the ink at 7% on the right, 17/24, no small corner; Edit a small word under its end.
             VStack(alignment: .trailing, spacing: look.s("ai.user").gap) {
+                ForEach(files, id: \.id) { f in
+                    HStack(spacing: 6) {
+                        WebIconView(FoliAttachment.icon(f.kind), size: 12).foregroundStyle(look.muted)
+                        Text(f.name).webText(.role(.subheadline)).foregroundStyle(look.ink).lineLimit(1).truncationMode(.middle)
+                    }
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(look.glassHover))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Attached: \(f.name)")
+                }
                 Text(text)
                     .webText(bubble.text)
                     .foregroundStyle(bubble.color.color)
@@ -105,6 +118,16 @@ public struct AiUserMessage: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .trailing, spacing: look.s("ai.user").gap) {
+                ForEach(files, id: \.id) { f in
+                    HStack(spacing: 6) {
+                        WebIconView(FoliAttachment.icon(f.kind), size: 12).foregroundStyle(look.muted)
+                        Text(f.name).webText(.role(.subheadline)).foregroundStyle(look.ink).lineLimit(1).truncationMode(.middle)
+                    }
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(look.glassHover))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Attached: \(f.name)")
+                }
                 Text(text)
                     .webText(bubble.text)
                     .foregroundStyle(bubble.color.color)
@@ -238,10 +261,7 @@ public struct AiAssistantMessage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if !message.text.isEmpty { box { AiAnswerText(blocks: answer?.blocks ?? MarkdownBlocks.parse(message.text[...])) } }
                     AiProblemNotice(problem: AiProblem(error), purchases: purchases, onBilling: onBilling)
-                    if let insert = model.onInsert, !message.text.isEmpty, message.agentSteps.isEmpty, message.agentRun == nil {
-                AiRowButton(icon: .cornerDownLeft, title: "Insert into note") { insert(message.text) }
-            }
-            if last { AiRowButton(icon: .rotateCcw, title: "Try again") { model.regenerate() }.disabled(busy) }
+                    if last { AiRowButton(icon: .rotateCcw, title: "Try again") { model.regenerate() }.disabled(busy) }
                 }
             } else if streaming, !hasText, let job, job.status == "running" {
                 AiResearchProgress(job: job) { model.cancelResearch(job) }
@@ -324,8 +344,8 @@ public struct AiAssistantMessage: View {
                     } else {
                         AiAnswerText(blocks: MarkdownBlocks.parse(message.text[...]), cited: cited, onCite: cite, onLink: { model.openLink($0) })
                     }
-                    if let run = message.agentRun { AiAgentRunCard(model: model, run: run).padding(.top, 12) }
-                    if !message.actions.isEmpty { AiActionsCard(model: model, message: message).padding(.top, 12) }
+                    if let run = message.agentRun { AiAgentRunCard(model: model, run: run).disabled(model.readOnly).padding(.top, 12) }
+                    if !message.actions.isEmpty, !model.readOnly { AiActionsCard(model: model, message: message).padding(.top, 12) }
                     if let memory = message.memory, memory.status != "dismissed" { AiMemoryCard(model: model, message: message, memory: memory).padding(.top, 12) }
                     if !message.citations.isEmpty || !message.webCitations.isEmpty { sources(look: look) }
                     if model.offersFix(message) {
@@ -411,6 +431,9 @@ public struct AiAssistantMessage: View {
                     copied = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
                 }
+            }
+            if let insert = model.onInsert, !message.text.isEmpty, message.agentSteps.isEmpty, message.agentRun == nil {
+                AiRowButton(icon: .cornerDownLeft, title: "Insert into note") { insert(message.text) }
             }
             if last { AiRowButton(icon: .rotateCcw, title: "Regenerate") { model.regenerate() }.disabled(busy) }
             if let job {

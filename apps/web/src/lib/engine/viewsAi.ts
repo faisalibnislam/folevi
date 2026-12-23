@@ -10,7 +10,7 @@ import { requireSpace, type ValueViewDef } from "./views";
 import { asksToChange } from "@/components/ai/editIntent";
 import { id, only, optionalId, text } from "./validate";
 import type { EngineDeps } from "./context";
-import type { ChatAgentRun, ChatAction, ChatConversationRow, ChatConversationValue, ChatCredits, ChatMessage, EngineError, ViewName } from "./protocol";
+import type { ChatAgentRun, ChatAction, ChatConversationRow, ChatConversationValue, ChatConversationsValue, ChatSharedRow, ChatCredits, ChatMessage, EngineError, ViewName } from "./protocol";
 
 type Args = Record<string, unknown>;
 
@@ -40,8 +40,20 @@ const conversations: ValueViewDef = {
     const search = ((args.search as string | undefined) ?? "").trim();
     const pinned = search ? null : chatSource<RowData[]>(ctx, api.aiChat.pinned, { scope: space.scope });
     const list = chatSource<{ page: RowData[]; isDone: boolean }>(ctx, api.aiChat.list, { scope: space.scope, ...(search ? { search } : {}), paginationOpts: { numItems: RECENT, cursor: null } });
+    // Extras of the web's sidebar (SharedWithYou, ResearchList): they come when they come, and a failure leaves them out.
+    const account = ctx.deps().app.mode === "account" && !search;
+    const shared = account && space.scope.kind === "workspace" ? chatSource<ChatSharedRow[]>(ctx, api.aiSharing.list, { scope: space.scope }) : null;
+    const jobs = account ? chatSource<JobData[]>(ctx, api.aiResearch.list, { scope: space.scope }) : null;
+    const extras = (): Pick<ChatConversationsValue, "sharedWithYou" | "research"> => {
+      const s = shared?.snapshot().value;
+      const j = jobs?.snapshot().value;
+      return {
+        ...(s?.length ? { sharedWithYou: s.map((c) => ({ id: c.id, title: c.title ?? "", by: c.by, lastMessageAt: c.lastMessageAt })) } : {}),
+        ...(j?.length ? { research: j.map((r) => ({ id: r.id, conversationId: r.conversationId, question: r.question ?? "", status: r.status, at: r.finishedAt ?? r.createdAt })) } : {}),
+      };
+    };
     return {
-      signals: [list, ...(pinned ? [pinned] : [])],
+      signals: [list, ...(pinned ? [pinned] : []), ...(shared ? [shared] : []), ...(jobs ? [jobs] : [])],
       compute: () => {
         const l = list.snapshot();
         const p = pinned?.snapshot();
@@ -50,7 +62,7 @@ const conversations: ValueViewDef = {
         if (l.value === undefined || (p && p.value === undefined)) return { value: undefined, stale: true, error: null };
         const rows = l.value.page.map(conversationRow);
         return {
-          value: search ? { pinned: rows.filter((r) => r.pinned), recent: rows.filter((r) => !r.pinned), more: false } : { pinned: (p?.value ?? []).map(conversationRow), recent: rows, more: !l.value.isDone },
+          value: search ? { pinned: rows.filter((r) => r.pinned), recent: rows.filter((r) => !r.pinned), more: false } : { pinned: (p?.value ?? []).map(conversationRow), recent: rows, more: !l.value.isDone, ...extras() },
           stale: false,
           error: null,
         };
@@ -58,6 +70,8 @@ const conversations: ValueViewDef = {
     };
   },
 };
+
+type JobData = { id: string; conversationId: string; question?: string; status: string; createdAt: number; finishedAt?: number | null };
 
 type ActionData = { type: string; name?: string; title?: string; markdown?: string; folderId?: string; folderName?: string; noteId?: string; noteTitle?: string };
 
@@ -154,17 +168,37 @@ export function conversationValue(d: ConversationData): ChatConversationValue {
   };
 }
 
+type SharedData = { conversation: { id: string; title: string; by: string; scope: { kind: string; workspaceId?: string }; context: { kind: string }; sharedAt: number | null; lastMessageAt: number }; messages: MessageData[] } | null;
+
+/** One someone else shared (aiSharing.get): read-only, with who shared it. */
+export function sharedConversationValue(d: SharedData): ChatConversationValue {
+  if (!d) return { found: false, conversation: null, messages: [] };
+  const c = d.conversation;
+  return {
+    found: true,
+    conversation: { id: c.id, title: c.title ?? "", pinned: false, ephemeral: false, space: c.scope.workspaceId ?? "personal", context: c.context.kind, shared: true, canShare: false, createdAt: c.sharedAt ?? c.lastMessageAt, lastMessageAt: c.lastMessageAt, by: c.by },
+    messages: d.messages.map(chatMessage),
+  };
+}
+
 const conversation: ValueViewDef = {
   kind: "value",
   parse: (args) => (only(args, ["conversationId"]), { conversationId: id(args, "conversationId") }),
   create: (ctx, args) => {
     const src = chatSource<ConversationData>(ctx, api.aiChat.get, { conversationId: args.conversationId });
+    // Not this person's own: it may be one a colleague shared.
+    const shared = ctx.deps().app.mode === "account" ? chatSource<SharedData>(ctx, api.aiSharing.get, { conversationId: args.conversationId }) : null;
     return {
-      signals: [src],
+      signals: [src, ...(shared ? [shared] : [])],
       compute: () => {
         const s = src.snapshot();
         if (s.error) return { value: undefined, stale: false, error: s.error };
         if (s.value === undefined) return { value: undefined, stale: true, error: null };
+        if (s.value === null && shared) {
+          const o = shared.snapshot();
+          if (o.value === undefined && !o.error) return { value: undefined, stale: true, error: null };
+          return { value: sharedConversationValue(o.value ?? null), stale: false, error: null };
+        }
         return { value: conversationValue(s.value), stale: false, error: null };
       },
     };

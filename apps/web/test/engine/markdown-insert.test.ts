@@ -84,4 +84,22 @@ describe("markdown.insert", () => {
     expect(run("ai.pending")).toEqual({ ask: null });
     editor.destroy();
   });
+
+  test("study.items reads the note's cards and quiz, and other toggles when asked", () => {
+    const { editor, run } = open();
+    const block = (n: number, type: string, text: string, parentId: string | null = null, props = {}): WireBlock => ({ id: `${ID}${n}`, type, parentId, rank: `V${n}`, schemaVersion: 1, text: [{ type: "text", text }], props }) as WireBlock;
+    editor.commands.setContent(
+      blocksToDoc([
+        block(1, "toggle", "Which temple is gold?", null, { study: "quiz" }),
+        block(2, "bulleted", "A. Ginkaku-ji", `${ID}1`),
+        block(3, "bulleted", "B. Kinkaku-ji", `${ID}1`),
+        block(4, "paragraph", "Answer: B. It has gold leaf.", `${ID}1`),
+        block(5, "toggle", "When do maples peak?"),
+        block(6, "paragraph", "Late November", `${ID}5`),
+      ]),
+    );
+    expect(run("study.items")).toEqual({ items: [{ kind: "quiz", id: `${ID}1`, question: "Which temple is gold?", answer: "It has gold leaf.", options: ["Ginkaku-ji", "Kinkaku-ji"], correct: 1 }], others: 1 });
+    expect((run("study.items", { all: true }) as { items: unknown[] }).items).toHaveLength(2);
+    editor.destroy();
+  });
 });

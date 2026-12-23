@@ -2161,6 +2161,25 @@ export interface ChatConversationsValue {
   recent: ChatConversationRow[];
   /** More older conversations than these. */
   more: boolean;
+  /** Conversations others in this workspace shared (none while searching). */
+  sharedWithYou?: ChatSharedRow[];
+  /** This person's research jobs here, latest first (none while searching). */
+  research?: ChatResearchRow[];
+}
+
+export interface ChatSharedRow {
+  id: string;
+  title: string;
+  by: string;
+  lastMessageAt: number;
+}
+
+export interface ChatResearchRow {
+  id: string;
+  conversationId: string;
+  question: string;
+  status: string;
+  at: number;
 }
 
 export interface ChatCitation {
@@ -2290,6 +2309,8 @@ export interface ChatConversationInfo {
   canShare: boolean;
   createdAt: number;
   lastMessageAt: number;
+  /** Someone else's, shared with the workspace: who shared it. It can only be read. */
+  by?: string;
 }
 
 export interface ChatConversationValue {
@@ -4438,6 +4459,8 @@ export interface CommandMap {
   "vault.shared.save": { args: VaultSharedSaveArgs; result: VaultRevisionResult };
   "ai.write": { args: AiWriteArgs; result: AiWriteResult };
   "ai.translate": { args: AiTranslateArgs; result: AiTranslateResult };
+  "ai.attach": { args: AiAttachArgs; result: AiAttachResult };
+  "note.theme.image": { args: NoteThemeImageArgs; result: OkResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4561,6 +4584,37 @@ export interface AiWriteResult {
   people: AiPerson[] | null;
 }
 
+export interface AiAttachedFile {
+  kind: string;
+  size: number;
+}
+
+export interface AiAttachArgs {
+  name: string;
+  mimeType: string;
+  size: number;
+  /** What the message has already. */
+  attached?: AiAttachedFile[];
+  /** Base64. Without it the file is only checked. */
+  data?: string;
+  space?: SpaceRef;
+}
+
+export interface AiAttachResult {
+  fileId: string | null;
+  kind: string | null;
+  /** Why it can't be attached. */
+  problem: string | null;
+}
+
+export interface NoteThemeImageArgs {
+  id: string;
+  /** Base64. */
+  data: string;
+  mimeType: string;
+  name?: string;
+}
+
 export interface AiTranslateArgs {
   noteId: string;
   language: string;
@@ -4610,6 +4664,29 @@ export interface MarkdownInsertResult {
 
 export interface NoteToolArgs {
   tool: "findTodos" | "flowchart";
+}
+
+/** `study.items`: the note's flashcards and quiz questions (the web's Study mode). */
+export interface StudyItemsArgs {
+  /** Every toggle with something inside, not only the ones Foli AI made as cards. */
+  all?: boolean;
+}
+
+export interface StudyItemRow {
+  kind: "card" | "quiz";
+  id: string;
+  question: string;
+  /** A card's answer; for a quiz question, why the right option is right. */
+  answer: string;
+  options?: string[];
+  /** The right option's index. */
+  correct?: number;
+}
+
+export interface StudyItemsResult {
+  items: StudyItemRow[];
+  /** Toggles that aren't marked as cards, which `all` would add. */
+  others: number;
 }
 
 export interface TranslationApplyArgs {
@@ -4668,6 +4745,7 @@ export interface EditorCommandMap {
   "translation.apply": { args: TranslationApplyArgs; result: TranslationApplyResult };
   "ai.pending": { args: EmptyArgs; result: AiPendingResult };
   "title.set": { args: TitleSetArgs; result: OkResult };
+  "study.items": { args: StudyItemsArgs; result: StudyItemsResult };
 }
 
 export interface EventMap {
@@ -4797,6 +4875,8 @@ const commandNames = [
   "vault.shared.save",
   "ai.write",
   "ai.translate",
+  "ai.attach",
+  "note.theme.image",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",
@@ -4917,6 +4997,7 @@ const editorCommandNames = [
   "translation.apply",
   "ai.pending",
   "title.set",
+  "study.items",
 ] as const;
 const eventNames = ["engine.ready", "gate.changed", "sync.status", "place.changed", "toast", "navigate.request", "note.ready", "note.meta", "editor.state", "editor.panel", "memory.relieved", "note.tools", "panes.change"] as const;
 

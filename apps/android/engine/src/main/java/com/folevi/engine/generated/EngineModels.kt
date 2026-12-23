@@ -2671,6 +2671,27 @@ data class ChatConversationsValue(
     val recent: List<ChatConversationRow>,
     /** More older conversations than these. */
     val more: Boolean,
+    /** Conversations others in this workspace shared (none while searching). */
+    val sharedWithYou: List<ChatSharedRow>? = null,
+    /** This person's research jobs here, latest first (none while searching). */
+    val research: List<ChatResearchRow>? = null,
+)
+
+@Serializable
+data class ChatSharedRow(
+    val id: String,
+    val title: String,
+    val by: String,
+    val lastMessageAt: Double,
+)
+
+@Serializable
+data class ChatResearchRow(
+    val id: String,
+    val conversationId: String,
+    val question: String,
+    val status: String,
+    val at: Double,
 )
 
 @Serializable
@@ -2822,6 +2843,8 @@ data class ChatConversationInfo(
     val canShare: Boolean,
     val createdAt: Double,
     val lastMessageAt: Double,
+    /** Someone else's, shared with the workspace: who shared it. It can only be read. */
+    val by: String? = null,
 )
 
 @Serializable
@@ -5354,6 +5377,41 @@ data class AiWriteResult(
 )
 
 @Serializable
+data class AiAttachedFile(
+    val kind: String,
+    val size: Long,
+)
+
+@Serializable
+data class AiAttachArgs(
+    val name: String,
+    val mimeType: String,
+    val size: Long,
+    /** What the message has already. */
+    val attached: List<AiAttachedFile>? = null,
+    /** Base64. Without it the file is only checked. */
+    val data: String? = null,
+    val space: SpaceRef? = null,
+)
+
+@Serializable
+data class AiAttachResult(
+    val fileId: String?,
+    val kind: String?,
+    /** Why it can't be attached. */
+    val problem: String?,
+)
+
+@Serializable
+data class NoteThemeImageArgs(
+    val id: String,
+    /** Base64. */
+    val data: String,
+    val mimeType: String,
+    val name: String? = null,
+)
+
+@Serializable
 data class AiTranslateArgs(
     val noteId: String,
     val language: String,
@@ -5444,6 +5502,43 @@ data class NoteToolArgs(
         }
     }
 }
+
+/** `study.items`: the note's flashcards and quiz questions (the web's Study mode). */
+@Serializable
+data class StudyItemsArgs(
+    /** Every toggle with something inside, not only the ones Foli AI made as cards. */
+    val all: Boolean? = null,
+)
+
+@Serializable
+data class StudyItemRow(
+    val kind: StudyItemRow.Kind,
+    val id: String,
+    val question: String,
+    /** A card's answer; for a quiz question, why the right option is right. */
+    val answer: String,
+    val options: List<String>? = null,
+    /** The right option's index. */
+    val correct: Long? = null,
+) {
+    @Serializable
+    enum class Kind(val value: String) {
+        @SerialName("card") CARD("card"),
+        @SerialName("quiz") QUIZ("quiz"),
+        ;
+
+        companion object {
+            fun of(value: String): Kind? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class StudyItemsResult(
+    val items: List<StudyItemRow>,
+    /** Toggles that aren't marked as cards, which `all` would add. */
+    val others: Long,
+)
 
 @Serializable
 data class TranslationApplyArgs(

@@ -1,0 +1,14 @@
+{
+  "kind": "command",
+  "name": "note.theme.image",
+  "description": "Your own picture as the note's theme.",
+  "args": {
+    "id": "doc_00003",
+    "data": "iVBORw0KGgo=",
+    "mimeType": "image/png",
+    "name": "maples.png"
+  },
+  "result": {
+    "ok": true
+  }
+}

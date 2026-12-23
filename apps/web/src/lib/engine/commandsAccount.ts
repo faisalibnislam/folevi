@@ -12,14 +12,14 @@ import { AI_PREF_KEYS, type CommandName } from "./protocol";
 const THEMES = ["note", "article", "docs", "minimal"] as const;
 
 const ROLES = ["editor", "commenter", "viewer"] as const;
-const TOPICS = ["comments", "replies", "mentions", "shares", "access", "reminders"] as const;
+const TOPICS = ["comments", "replies", "mentions", "shares", "access", "reminders", "vault"] as const;
 
 const prefsOf = (deps: EngineDeps) => (deps.app.profileData.notificationPrefs ?? { mentions: true, comments: true, shares: true, invites: true, digest: "off", productEmail: false }) as NotificationPrefs;
 
 /** The prefs as the server stores them: every required field, the optional ones only when set. */
 function fullPrefs(p: NotificationPrefs): Record<string, unknown> {
   const out: Record<string, unknown> = { mentions: p.mentions, comments: p.comments, shares: p.shares, invites: p.invites, digest: p.digest, productEmail: p.productEmail };
-  for (const k of ["replies", "access", "reminders", "inApp"] as const) if (p[k] !== undefined) out[k] = p[k];
+  for (const k of ["replies", "access", "reminders", "vault", "inApp"] as const) if (p[k] !== undefined) out[k] = p[k];
   return out;
 }
 
@@ -59,6 +59,7 @@ export const ACCOUNT_COMMANDS = {
       only(args, ["topic", "inApp", "email"]);
       const topic = oneOf(args, "topic", TOPICS);
       const prefs = prefsOf(deps);
+      if (topic === "vault" && args.email !== undefined) throw new BridgeError("invalid_args", "Vault changes aren't emailed yet.");
       let next: NotificationPrefs = { ...prefs };
       if (args.inApp !== undefined) next = { ...next, inApp: { comments: true, replies: true, mentions: true, shares: true, access: true, reminders: true, ...prefs.inApp, [topic]: bool(args, "inApp") } };
       if (args.email !== undefined) next = { ...next, ...topicEmailPatch(topic, bool(args, "email")) };

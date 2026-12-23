@@ -114,7 +114,7 @@ export const NOTIFICATION_TOPICS: { id: string; label: string; hint: string }[] 
   { id: "reminders", label: "Task reminders", hint: "When a reminder you set on a to-do is due. The email shows that to-do line." },
 ];
 
-export type NotificationPrefs = { mentions: boolean; comments: boolean; shares: boolean; invites: boolean; digest: string; productEmail: boolean; replies?: boolean; access?: boolean; reminders?: boolean; inApp?: Record<string, boolean> };
+export type NotificationPrefs = { mentions: boolean; comments: boolean; shares: boolean; invites: boolean; digest: string; productEmail: boolean; replies?: boolean; access?: boolean; reminders?: boolean; vault?: boolean; inApp?: Record<string, boolean> };
 
 /** The email switch for a topic (replies and access changes follow comments and shares until set), as the web reads it. */
 export function topicEmail(prefs: NotificationPrefs, topic: string): boolean {
@@ -141,15 +141,29 @@ export function topicEmailPatch(topic: string, on: boolean): Partial<Notificatio
   return topic === "shares" ? { shares: on, invites: on } : { [topic]: on };
 }
 
-export function notificationSettings(prefs: NotificationPrefs): NotificationSettings {
+/** The Vault's topic, where there's a Vault: in the app and push only (NotificationsSection.tsx VAULT_HINT). */
+const VAULT_TOPIC = { id: "vault", label: "Vault", hint: "Items added, changed or shared, and people added. They never show what's in the Vault. Custodians always hear about security events." };
+
+export function notificationSettings(prefs: NotificationPrefs, hasVault = false): NotificationSettings {
   const topics: NotificationTopicSetting[] = NOTIFICATION_TOPICS.map((t) => ({ ...t, inApp: prefs.inApp?.[t.id] ?? true, email: topicEmail(prefs, t.id) }));
+  if (hasVault) topics.push({ ...VAULT_TOPIC, inApp: prefs.inApp?.vault ?? true, email: false, noEmail: true });
   return { topics, digest: prefs.digest ?? "off", productEmail: Boolean(prefs.productEmail) };
 }
 
 const settingsNotifications: ValueViewDef = {
   kind: "value",
   parse: noArgs,
-  create: (ctx) => fromDeps(ctx, (d) => notificationSettings((d.app.profileData.notificationPrefs ?? { mentions: true, comments: true, shares: true, invites: true, digest: "off", productEmail: false }) as NotificationPrefs)),
+  create: (ctx) => {
+    const app = ctx.deps().app;
+    const vault = app.mode === "local" ? null : source<{ id?: string } | null>(ctx, api.vault.get, { scope: app.spaces.find((x) => x.id === app.space)?.scope ?? { kind: "personal" } }, null);
+    return {
+      signals: [ctx.appSignal, ...(vault ? [vault] : [])],
+      compute: () => {
+        const prefs = (ctx.deps().app.profileData.notificationPrefs ?? { mentions: true, comments: true, shares: true, invites: true, digest: "off", productEmail: false }) as NotificationPrefs;
+        return { value: notificationSettings(prefs, Boolean(vault?.snapshot().value)), stale: false, error: null };
+      },
+    };
+  },
 };
 
 export function aiSettings(deps: EngineDeps): AiSettings {
@@ -173,9 +187,17 @@ export function aiSettings(deps: EngineDeps): AiSettings {
 
 const settingsAi: ValueViewDef = { kind: "value", parse: noArgs, create: (ctx) => fromDeps(ctx, aiSettings) };
 
-type SessionData = { id: string; label: string; client: string; current: boolean; lastSeenAt: number }[];
+type SessionData = { id: string; label: string; client: string; current: boolean; lastSeenAt: number; createdAt?: number }[];
 
-type AuthFacts = { twoFactor: boolean | null; passkeys: { id: string; name: string; createdAt: number | null }[]; methods: string[] };
+type AuthFacts = { twoFactor: boolean | null; passkeys: { id: string; name: string; createdAt: number | null; backedUp?: boolean }[]; methods: string[]; linked: Record<string, number | null> };
+
+/** Security commands (commandsAuth.ts) changed what the sign-in service says: open views ask it again. */
+let authVersion = 0;
+const authChanged = new Emitter();
+export function authFactsChanged(): void {
+  authVersion++;
+  authChanged.emit();
+}
 
 const toTime = (v: unknown): number | null => {
   const t = typeof v === "number" ? v : typeof v === "string" || v instanceof Date ? new Date(v).getTime() : NaN;
@@ -191,12 +213,13 @@ export async function authFacts(): Promise<AuthFacts> {
     authClient.listAccounts().catch(() => null),
   ]);
   const user = (session as { data?: { user?: { twoFactorEnabled?: boolean | null } } } | null)?.data?.user;
-  const keys = ((passkeys as { data?: unknown } | null)?.data ?? []) as { id: string; name?: string | null; createdAt?: unknown }[];
-  const linked = ((accounts as { data?: unknown } | null)?.data ?? []) as { providerId?: string }[];
+  const keys = ((passkeys as { data?: unknown } | null)?.data ?? []) as { id: string; name?: string | null; createdAt?: unknown; backedUp?: unknown }[];
+  const linked = ((accounts as { data?: unknown } | null)?.data ?? []) as { providerId?: string; createdAt?: unknown }[];
   return {
     twoFactor: user ? user.twoFactorEnabled === true : null,
-    passkeys: Array.isArray(keys) ? keys.map((k) => ({ id: k.id, name: k.name || "Passkey", createdAt: toTime(k.createdAt) })) : [],
+    passkeys: Array.isArray(keys) ? keys.map((k) => ({ id: k.id, name: k.name || "Passkey", createdAt: toTime(k.createdAt), ...(typeof k.backedUp === "boolean" ? { backedUp: k.backedUp } : {}) })) : [],
     methods: Array.isArray(linked) ? [...new Set(linked.map((a) => (a.providerId === "credential" ? "password" : (a.providerId ?? ""))).filter(Boolean))] : [],
+    linked: Array.isArray(linked) ? Object.fromEntries(linked.filter((a) => a.providerId && a.providerId !== "credential").map((a) => [a.providerId!, toTime(a.createdAt)])) : {},
   };
 }
 
@@ -204,31 +227,43 @@ const settingsSecurity: ValueViewDef = {
   kind: "value",
   parse: noArgs,
   create: (ctx) => {
-    if (ctx.deps().app.mode === "local") return { signals: [], compute: () => ({ value: { sessions: [], twoFactor: null, passkeys: [], methods: [] }, stale: false, error: null }) };
+    if (ctx.deps().app.mode === "local") return { signals: [], compute: () => ({ value: { sessions: [], twoFactor: null, passkeys: [], methods: [], methodRows: [] }, stale: false, error: null }) };
     const src = source<SessionData>(ctx, api.users.listSessions, {}, null);
+    const offered = source<{ google?: boolean; apple?: boolean }>(ctx, api.signInOptions.options, {}, null);
     const used = source<{ passkeyId: string; lastUsedAt: number }[]>(ctx, api.passkeyUsage.lastUsed, {}, null);
     let facts: AuthFacts | null = null;
     const answered = new Emitter();
-    void authFacts().then(
-      (f) => {
-        facts = f;
-        answered.emit();
-      },
-      () => undefined,
-    );
+    let asked = -1;
+    const ask = () => {
+      const version = (asked = authVersion);
+      void authFacts().then(
+        (f) => {
+          // (An answer from before a change is dropped: the newer ask is on its way.)
+          if (version !== authVersion) return;
+          facts = f;
+          answered.emit();
+        },
+        () => undefined,
+      );
+    };
     return {
-      signals: [src, used, answered],
+      signals: [src, used, offered, answered, authChanged],
       compute: () => {
+        if (asked !== authVersion) ask();
         const s = src.snapshot();
         if (s.error) return { value: undefined, stale: false, error: s.error };
         if (s.value === undefined) return { value: undefined, stale: true, error: null };
         const last = new Map((used.snapshot().value ?? []).map((u) => [u.passkeyId, u.lastUsedAt]));
         return {
           value: {
-            sessions: s.value.map((x) => ({ id: x.id, label: x.label, client: x.client, current: x.current, lastSeenAt: x.lastSeenAt })),
+            sessions: s.value.map((x) => ({ id: x.id, label: x.label, client: x.client, current: x.current, lastSeenAt: x.lastSeenAt, ...(typeof x.createdAt === "number" ? { createdAt: x.createdAt } : {}) })),
             twoFactor: facts?.twoFactor ?? null,
             passkeys: (facts?.passkeys ?? []).map((p) => ({ ...p, lastUsedAt: last.get(p.id) ?? null })),
             methods: facts?.methods ?? [],
+            // What this server offers, and anything already linked even if it no longer is (SignInMethods.tsx).
+            methodRows: facts
+              ? (["apple", "google"] as const).filter((p) => offered.snapshot().value?.[p] === true || p in facts!.linked).map((p) => ({ id: p, linked: p in facts!.linked, linkedAt: facts!.linked[p] ?? null }))
+              : [],
           },
           stale: s.stale || facts === null,
           error: null,

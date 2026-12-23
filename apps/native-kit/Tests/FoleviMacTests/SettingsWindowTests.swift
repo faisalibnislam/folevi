@@ -36,11 +36,15 @@ private final class SettingsHost: FrameHost {
 final class SettingsFixtureEngine {
     let demo = DemoEngine(now: Date(timeIntervalSince1970: 1_800_000_000))
     let local: Bool
+    /// Someone who works on Folevi.
+    var admin = false
+    /// What a command answers ({ok: true} otherwise), or the error it's refused with, by name.
+    var answers: [String: JSONValue] = [:]
+    var refusals: [String: EngineError] = [:]
     private(set) lazy var transport = ScriptedTransport { m in try await self.respond(m) }
 
-    /// `e2ee.settings`, when a test gives one, and a command's answer other than `{"ok":true}`.
+    /// `e2ee.settings`, when a test gives one.
     var encryption: JSONValue?
-    var answers: [String: JSONValue] = [:]
 
     /// The role in the open workspace (Personal is open when nil).
     let role: String?
@@ -74,6 +78,7 @@ final class SettingsFixtureEngine {
         case "unwatch", "window":
             return .object(["ok": .bool(true)])
         case "command":
+            if let refusal = refusals[name] { throw EngineFailure.engine(refusal) }
             return answers[name] ?? .object(["ok": .bool(true)])
         default:
             return try await demo.respond(m)
@@ -96,11 +101,14 @@ final class SettingsFixtureEngine {
         case "account.details":
             return Self.json(#"{"profile":{"id":"u_demo","name":"Sam Rivera","email":"sam@example.com","avatarUrl":null},"devicesActive":3,"deviceLimit":5,"spaces":[]}"#)
         case "settings.notifications":
-            return Self.json(#"{"topics":[{"id":"mentions","label":"Mentions","hint":"Someone mentions you in a note or a comment.","inApp":true,"email":true},{"id":"comments","label":"Comments and replies","hint":"New comments on notes you follow.","inApp":true,"email":false},{"id":"reminders","label":"Reminders","hint":"A to-do with a reminder is due.","inApp":true,"email":false}],"digest":"daily","productEmail":false}"#)
+            return Self.json(#"{"topics":[{"id":"mentions","label":"Mentions","hint":"Someone mentions you in a note or a comment.","inApp":true,"email":true},{"id":"comments","label":"Comments and replies","hint":"New comments on notes you follow.","inApp":true,"email":false},{"id":"reminders","label":"Reminders","hint":"A to-do with a reminder is due.","inApp":true,"email":false},{"id":"vault","label":"Vault","hint":"Something in your Vault needs you.","inApp":true,"email":false,"noEmail":true}],"digest":"daily","productEmail":false}"#)
         case "settings.ai":
             return Self.json(#"{"included":true,"enabled":true,"history":true,"memory":true,"suggestions":true,"attachments":false,"webResearch":true,"digests":false,"readImages":false,"deviceText":true}"#)
         case "settings.security":
-            return Self.json(#"{"sessions":[{"id":"s1","label":"Folevi for Mac","client":"macOS 26","current":true,"lastSeenAt":1800000000000},{"id":"s2","label":"Safari","client":"iPhone","current":false,"lastSeenAt":1799990000000}],"twoFactor":true,"passkeys":[{"id":"p1","name":"MacBook Air Touch ID","createdAt":null,"lastUsedAt":null}],"methods":["password","google"]}"#)
+            return Self.json(#"{"sessions":[{"id":"s1","label":"Folevi for Mac","client":"macOS 26","current":true,"lastSeenAt":1800000000000,"createdAt":1790000000000},{"id":"s2","label":"Safari","client":"iPhone","current":false,"lastSeenAt":1799990000000,"createdAt":1795000000000}],"twoFactor":true,"passkeys":[{"id":"p1","name":"MacBook Air Touch ID","createdAt":1795000000000,"lastUsedAt":null,"backedUp":true}],"methods":["password","google"],"methodRows":[{"id":"apple","linked":false,"linkedAt":null},{"id":"google","linked":true,"linkedAt":1795000000000}]}"#)
+        case "support.topics": return Self.json(#"{"topics":[{"id":"billing","label":"Billing"},{"id":"other","label":"Something else"}]}"#)
+        case "sync.status": return Self.json(#"{"state":"saved","label":"Saved","pending":0,"uploads":2,"conflicts":1,"online":true,"authRequired":false,"spaces":[]}"#)
+        case "e2ee.state": return Self.json(#"{"state":"unlocked","approval":"idle","approvalCode":null,"methods":[],"device":"this Mac"}"#)
         case "device.storage":
             return Self.json(#"{"place":null,"keepAll":false,"available":true,"spaces":[],"notesKept":412,"attachmentsKept":38,"attachmentsBytes":52000000,"usedBytes":81000000,"freeBytes":120000000000,"attachmentLimitBytes":null,"waiting":0}"#)
         case "e2ee.settings":
@@ -149,6 +157,11 @@ final class SettingsFixtureEngine {
             case "apiTokens.list": return Self.json(SettingsFixtures.tokens)
             case "webhooks.list": return Self.json(SettingsFixtures.webhooks)
             case "spelling.get": return Self.json(#"{"spellcheck":true,"predictions":null,"english":"en-GB","learnt":["Folevi","Macloving"],"ignored":["lorem"],"offNotes":[]}"#)
+            case "users.me": return Self.json(#"{"state":"ready","profile":{"email":"sam@example.com","status":"active"\#(admin ? ",\"platformRole\":\"admin\"" : "")}}"#)
+            case "emailNotes.status": return Self.json(#"{"address":"sam-k7qm2rtx@in.folevi.com","place":{"kind":"personal"},"ownAddress":"sam@example.com","extraSenders":["sam@studio.example"],"count":12,"lastReceivedAt":1799000000000,"rejectedCount":3}"#)
+            case "aiDigest.settings": return Self.json(#"{"enabled":true,"frequency":"weekly","weekday":1,"hour":8,"context":{"kind":"personal"},"nextAt":1800100000000,"timeZone":"Asia/Dhaka","lastNoteId":"n1"}"#)
+            case "routines.list": return Self.json(#"{"routines":[{"kind":"morning","name":"Morning brief","enabled":true,"available":true,"hour":7,"weekday":1,"context":{"kind":"personal"},"monthlyCap":60,"spent":12,"nextAt":1800100000000,"lastNoteId":"n2","estimate":{"perRun":2,"perMonth":62}},{"kind":"openLoops","name":"Open loops","enabled":false,"available":true,"hour":9,"weekday":5,"context":{"kind":"personal"},"monthlyCap":30,"spent":0,"nextAt":null,"lastNoteId":null,"estimate":{"perRun":5,"perMonth":25}}],"capChoices":[30,60,120],"timeZone":"Asia/Dhaka"}"#)
+            case "support.myRequests": return Self.json(#"[{"number":1042,"subject":"Sync stopped on my iPad","topicLabel":"Something else","status":"pending","createdAt":1799000000000,"lastMessageAt":1799500000000,"messages":[{"id":"m1","from":"you","body":"Notes from this morning never arrived.","createdAt":1799000000000},{"id":"m2","from":"support","body":"Thanks. Could you open Settings > Offline & sync and tell us what it says?","createdAt":1799500000000}]}]"#)
             default: return .null
             }
         default:
@@ -219,9 +232,9 @@ struct SettingsWindowTests {
         #expect(SettingsSearch.results("how do I turn on dark mode", categories: cats, local: false).first?.entry.anchor == SettingsAnchor.card("Theme"))
         let mail = cats + [("notifications", "Notifications")]
         #expect(SettingsSearch.results("stop emails about comments", categories: mail, local: false).contains { $0.entry.label == "Email delivery" })
-        // A library's Foli AI has keys; an account's doesn't.
+        // A library's Foli AI has a keys card; an account's has its own (Your own AI key).
         #expect(!SettingsSearch.results("api key", categories: cats, local: true).isEmpty)
-        #expect(SettingsSearch.results("your own keys", categories: cats, local: false).isEmpty)
+        #expect(SettingsSearch.results("your own keys", categories: cats, local: false).map(\.entry.label) == ["Your own AI key"])
         // Spell check and prediction are under Writing.
         let writing = cats + [("writing", "Writing")]
         #expect(SettingsSearch.results("spell check", categories: writing, local: false).first?.entry.section == "writing")

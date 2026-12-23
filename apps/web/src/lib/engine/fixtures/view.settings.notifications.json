@@ -46,6 +46,14 @@
         "hint": "When a reminder you set on a to-do is due. The email shows that to-do line.",
         "inApp": true,
         "email": true
+      },
+      {
+        "id": "vault",
+        "label": "Vault",
+        "hint": "Items added, changed or shared, and people added. They never show what's in the Vault. Custodians always hear about security events.",
+        "inApp": true,
+        "email": false,
+        "noEmail": true
       }
     ],
     "digest": "daily",

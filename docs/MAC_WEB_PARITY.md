@@ -17,14 +17,14 @@ the Mac app from the web"). Tick an item in the pull request that ships it. "Bro
 - [x] Broken: Delete account always failed (the typed email wasn't sent). iPhone too. Blockers, pending state and cancel
 - [x] Broken: webhooks lose their signing secret and send only one event; events, places, deliveries, confirm on remove
 - [x] Broken: billing history rows all read "Payment"; plan status and trial days
-- [ ] Contact support form, and your support requests with replies
-- [ ] Change password; two-step verification: on, off, backup codes, new authenticator
-- [ ] Passkeys: rename, remove, dates. Sign-in methods: remove, date
-- [ ] Sign out all other devices
+- [x] Contact support form, and your support requests with replies
+- [x] Change password; two-step verification: on, off, backup codes, new authenticator
+- [x] Passkeys: rename, remove, dates. Sign-in methods: remove, date
+- [x] Sign out all other devices
 - [x] API tokens: scopes, places, expiry. Connected apps: address and steps, details, confirm, "Ask me before changes"
-- [ ] Email to Folevi
-- [ ] Foli AI: routines, digest schedule, usage and credits, export all conversations, memory for one workspace
-- [ ] Offline & sync: Sync now, conflicts. Touch ID for encrypted notes. Vault notifications. Muted notes hint
+- [x] Email to Folevi
+- [x] Foli AI: routines, digest schedule, usage and credits, export all conversations, memory for one workspace
+- [x] Offline & sync: Sync now, conflicts. Touch ID for encrypted notes. Vault notifications. Muted notes hint
 - [x] Encryption: turn on, levels, switches, ways to unlock, devices that hold the key, progress
 - [x] Download a takeout file; Keep my notes on this Mac
 
@@ -42,7 +42,7 @@ the Mac app from the web"). Tick an item in the pull request that ships it. "Bro
 
 ## Notes, Foli AI and Vault
 - [ ] Broken: saving a formatted Vault note strips its formatting; Discard changes?
-- [ ] Broken: first-run setup shows no choices
+- [x] Broken: first-run setup shows no choices
 - [ ] Vault: import and export, items shared with you, activity log tools, move a note out
 - [ ] Foli AI on a note: write, insert, replace; "Fix this note"; Insert into note; Make these changes
 - [ ] Foli AI: attach files, colleagues' shared conversations, research list, encrypted chat

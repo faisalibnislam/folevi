@@ -1082,16 +1082,19 @@ public struct SyncStatusValue: Codable, Hashable, Sendable {
     public var label: String
     /// Changes on this device waiting for Folevi (page edits and other changes together).
     public var pending: Int
+    /// Revision 40: attachments waiting to upload.
+    public var uploads: Int?
     public var conflicts: Int
     public var online: Bool
     /// The session needs signing in again before anything more can be sent.
     public var authRequired: Bool
     public var spaces: [SpaceSyncInfo]
 
-    public init(state: SyncState, label: String, pending: Int, conflicts: Int, online: Bool, authRequired: Bool, spaces: [SpaceSyncInfo]) {
+    public init(state: SyncState, label: String, pending: Int, uploads: Int? = nil, conflicts: Int, online: Bool, authRequired: Bool, spaces: [SpaceSyncInfo]) {
         self.state = state
         self.label = label
         self.pending = pending
+        self.uploads = uploads
         self.conflicts = conflicts
         self.online = online
         self.authRequired = authRequired
@@ -3868,19 +3871,22 @@ public struct AppearanceSettings: Codable, Hashable, Sendable {
 
 /// One kind of notification: in the app (the bell) and by email.
 public struct NotificationTopicSetting: Codable, Hashable, Sendable {
-    /// "comments", "replies", "mentions", "shares", "access", "reminders".
+    /// "comments", "replies", "mentions", "shares", "access", "reminders"; "vault" where there's a Vault.
     public var id: String
     public var label: String
     public var hint: String
     public var inApp: Bool
     public var email: Bool
+    /// Revision 40: this topic isn't emailed (the Vault's): no email switch.
+    public var noEmail: Bool?
 
-    public init(id: String, label: String, hint: String, inApp: Bool, email: Bool) {
+    public init(id: String, label: String, hint: String, inApp: Bool, email: Bool, noEmail: Bool? = nil) {
         self.id = id
         self.label = label
         self.hint = hint
         self.inApp = inApp
         self.email = email
+        self.noEmail = noEmail
     }
 }
 
@@ -3934,13 +3940,16 @@ public struct SessionRow: Codable, Hashable, Sendable {
     public var client: String
     public var current: Bool
     public var lastSeenAt: Double
+    /// Revision 40: when it signed in.
+    public var createdAt: Double?
 
-    public init(id: String, label: String, client: String, current: Bool, lastSeenAt: Double) {
+    public init(id: String, label: String, client: String, current: Bool, lastSeenAt: Double, createdAt: Double? = nil) {
         self.id = id
         self.label = label
         self.client = client
         self.current = current
         self.lastSeenAt = lastSeenAt
+        self.createdAt = createdAt
     }
 }
 
@@ -3952,12 +3961,15 @@ public struct SecuritySettings: Codable, Hashable, Sendable {
     public var passkeys: [PasskeyRow]
     /// Ways to sign in: "password", "google", "apple" (open).
     public var methods: [String]
+    /// Revision 40: when each way was linked, and the ones this server offers that aren't ("apple", "google").
+    public var methodRows: [SignInMethodRow]?
 
-    public init(sessions: [SessionRow], twoFactor: Bool? = nil, passkeys: [PasskeyRow], methods: [String]) {
+    public init(sessions: [SessionRow], twoFactor: Bool? = nil, passkeys: [PasskeyRow], methods: [String], methodRows: [SignInMethodRow]? = nil) {
         self.sessions = sessions
         self.twoFactor = twoFactor
         self.passkeys = passkeys
         self.methods = methods
+        self.methodRows = methodRows
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -3966,6 +3978,27 @@ public struct SecuritySettings: Codable, Hashable, Sendable {
         try container.encode(self.twoFactor, forKey: .twoFactor)
         try container.encode(self.passkeys, forKey: .passkeys)
         try container.encode(self.methods, forKey: .methods)
+        try container.encodeIfPresent(self.methodRows, forKey: .methodRows)
+    }
+}
+
+/// Revision 40: Apple or Google, linked or not.
+public struct SignInMethodRow: Codable, Hashable, Sendable {
+    public var id: String
+    public var linked: Bool
+    public var linkedAt: Double?
+
+    public init(id: String, linked: Bool, linkedAt: Double? = nil) {
+        self.id = id
+        self.linked = linked
+        self.linkedAt = linkedAt
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.id, forKey: .id)
+        try container.encode(self.linked, forKey: .linked)
+        try container.encode(self.linkedAt, forKey: .linkedAt)
     }
 }
 
@@ -3974,12 +4007,15 @@ public struct PasskeyRow: Codable, Hashable, Sendable {
     public var name: String
     public var createdAt: Double?
     public var lastUsedAt: Double?
+    /// Revision 40: it syncs across the person's devices (iCloud Keychain and the like).
+    public var backedUp: Bool?
 
-    public init(id: String, name: String, createdAt: Double? = nil, lastUsedAt: Double? = nil) {
+    public init(id: String, name: String, createdAt: Double? = nil, lastUsedAt: Double? = nil, backedUp: Bool? = nil) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt
+        self.backedUp = backedUp
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -3988,6 +4024,7 @@ public struct PasskeyRow: Codable, Hashable, Sendable {
         try container.encode(self.name, forKey: .name)
         try container.encode(self.createdAt, forKey: .createdAt)
         try container.encode(self.lastUsedAt, forKey: .lastUsedAt)
+        try container.encodeIfPresent(self.backedUp, forKey: .backedUp)
     }
 }
 
@@ -5074,6 +5111,27 @@ public struct ChatMarkdownResult: Codable, Hashable, Sendable {
     }
 }
 
+/// Revision 40: every kept conversation in a .zip (Settings > Foli AI, Export); `data` is null when there are none.
+public struct ChatExportAllResult: Codable, Hashable, Sendable {
+    public var count: Int
+    public var filename: String
+    /// The .zip, base64.
+    public var data: String?
+
+    public init(count: Int, filename: String, data: String? = nil) {
+        self.count = count
+        self.filename = filename
+        self.data = data
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.count, forKey: .count)
+        try container.encode(self.filename, forKey: .filename)
+        try container.encode(self.data, forKey: .data)
+    }
+}
+
 public struct ChatActionsArgs: Codable, Hashable, Sendable {
     public var conversationId: String
     public var messageId: String
@@ -5638,6 +5696,96 @@ public struct ChangesPutBackArgs: Codable, Hashable, Sendable {
 
     public init(versionId: String) {
         self.versionId = versionId
+    }
+}
+
+/// `security.changePassword`: every other device is signed out.
+public struct ChangePasswordArgs: Codable, Hashable, Sendable {
+    public var current: String
+    public var password: String
+
+    public init(current: String, password: String) {
+        self.current = current
+        self.password = password
+    }
+}
+
+/// The account's current password, asked for before anything secret shows or two-step verification changes.
+public struct PasswordConfirmArgs: Codable, Hashable, Sendable {
+    public var password: String
+
+    public init(password: String) {
+        self.password = password
+    }
+}
+
+/// `security.twoFactorStart`: what an authenticator app needs, and the backup codes, shown once. Two-step
+/// verification isn't on until `security.twoFactorConfirm` gets a code.
+public struct TwoFactorEnrollment: Codable, Hashable, Sendable {
+    /// An `otpauth://` address, for the QR code; its `secret` is the key to type.
+    public var totpUri: String
+    public var codes: [String]
+
+    public init(totpUri: String, codes: [String]) {
+        self.totpUri = totpUri
+        self.codes = codes
+    }
+}
+
+public struct TwoFactorCodeArgs: Codable, Hashable, Sendable {
+    /// Six digits from the authenticator app.
+    public var code: String
+
+    public init(code: String) {
+        self.code = code
+    }
+}
+
+public struct BackupCodesResult: Codable, Hashable, Sendable {
+    public var codes: [String]
+
+    public init(codes: [String]) {
+        self.codes = codes
+    }
+}
+
+public struct TotpKeyResult: Codable, Hashable, Sendable {
+    public var totpUri: String
+
+    public init(totpUri: String) {
+        self.totpUri = totpUri
+    }
+}
+
+public struct PasskeyRenameArgs: Codable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+public struct PasskeyIdArgs: Codable, Hashable, Sendable {
+    public var id: String
+
+    public init(id: String) {
+        self.id = id
+    }
+}
+
+/// Removing a way to sign in needs a sign-in from the last 10 minutes: "session_not_fresh" otherwise.
+public struct UnlinkMethodArgs: Codable, Hashable, Sendable {
+    public enum Method: String, Codable, Hashable, Sendable, CaseIterable {
+        case apple
+        case google
+    }
+
+    public var method: Method
+
+    public init(method: Method) {
+        self.method = method
     }
 }
 

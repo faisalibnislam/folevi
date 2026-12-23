@@ -1051,8 +1051,11 @@ public final class FrameModel {
 public struct TouchIdHook {
     public let status: @MainActor () -> (on: Bool, available: Bool)
     public let turnOn: @MainActor () async throws -> Bool
-    public init(status: @escaping @MainActor () -> (on: Bool, available: Bool), turnOn: @escaping @MainActor () async throws -> Bool) {
+    /// Turning it off; answers whether it's on afterwards, as `turnOn` does.
+    public let turnOff: @MainActor () async throws -> Bool
+    public init(status: @escaping @MainActor () -> (on: Bool, available: Bool), turnOn: @escaping @MainActor () async throws -> Bool, turnOff: @escaping @MainActor () async throws -> Bool = { false }) {
         self.status = status
         self.turnOn = turnOn
+        self.turnOff = turnOff
     }
 }

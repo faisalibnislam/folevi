@@ -705,6 +705,8 @@ export interface SyncStatusValue {
   label: string;
   /** Changes on this device waiting for Folevi (page edits and other changes together). */
   pending: number;
+  /** Revision 40: attachments waiting to upload. */
+  uploads?: number;
   conflicts: number;
   online: boolean;
   /** The session needs signing in again before anything more can be sent. */
@@ -1898,12 +1900,14 @@ export interface AppearanceSettings {
 
 /** One kind of notification: in the app (the bell) and by email. */
 export interface NotificationTopicSetting {
-  /** "comments", "replies", "mentions", "shares", "access", "reminders". */
+  /** "comments", "replies", "mentions", "shares", "access", "reminders"; "vault" where there's a Vault. */
   id: string;
   label: string;
   hint: string;
   inApp: boolean;
   email: boolean;
+  /** Revision 40: this topic isn't emailed (the Vault's): no email switch. */
+  noEmail?: boolean;
 }
 
 /** Settings > Notifications. */
@@ -1937,6 +1941,8 @@ export interface SessionRow {
   client: string;
   current: boolean;
   lastSeenAt: number;
+  /** Revision 40: when it signed in. */
+  createdAt?: number;
 }
 
 /** Settings > Security, the basics: where this account is signed in. */
@@ -1947,6 +1953,15 @@ export interface SecuritySettings {
   passkeys: PasskeyRow[];
   /** Ways to sign in: "password", "google", "apple" (open). */
   methods: string[];
+  /** Revision 40: when each way was linked, and the ones this server offers that aren't ("apple", "google"). */
+  methodRows?: SignInMethodRow[];
+}
+
+/** Revision 40: Apple or Google, linked or not. */
+export interface SignInMethodRow {
+  id: string;
+  linked: boolean;
+  linkedAt: number | null;
 }
 
 export interface PasskeyRow {
@@ -1954,6 +1969,8 @@ export interface PasskeyRow {
   name: string;
   createdAt: number | null;
   lastUsedAt: number | null;
+  /** Revision 40: it syncs across the person's devices (iCloud Keychain and the like). */
+  backedUp?: boolean;
 }
 
 export interface SettingsUpdateArgs {
@@ -2443,6 +2460,14 @@ export interface ChatMarkdownResult {
   markdown: string;
 }
 
+/** Revision 40: every kept conversation in a .zip (Settings > Foli AI, Export); `data` is null when there are none. */
+export interface ChatExportAllResult {
+  count: number;
+  filename: string;
+  /** The .zip, base64. */
+  data: string | null;
+}
+
 export interface ChatActionsArgs {
   conversationId: string;
   messageId: string;
@@ -2716,6 +2741,55 @@ export interface ChangesUndoResult {
 /** Revision 40: undo the undo. */
 export interface ChangesPutBackArgs {
   versionId: string;
+}
+
+// Revision 40: Settings > Security from the native apps (commandsAuth.ts). Passwords, codes and keys are the
+// request's or the reply's only: neither side keeps or logs them.
+
+/** `security.changePassword`: every other device is signed out. */
+export interface ChangePasswordArgs {
+  current: string;
+  password: string;
+}
+
+/** The account's current password, asked for before anything secret shows or two-step verification changes. */
+export interface PasswordConfirmArgs {
+  password: string;
+}
+
+/** `security.twoFactorStart`: what an authenticator app needs, and the backup codes, shown once. Two-step
+ *  verification isn't on until `security.twoFactorConfirm` gets a code. */
+export interface TwoFactorEnrollment {
+  /** An `otpauth://` address, for the QR code; its `secret` is the key to type. */
+  totpUri: string;
+  codes: string[];
+}
+
+export interface TwoFactorCodeArgs {
+  /** Six digits from the authenticator app. */
+  code: string;
+}
+
+export interface BackupCodesResult {
+  codes: string[];
+}
+
+export interface TotpKeyResult {
+  totpUri: string;
+}
+
+export interface PasskeyRenameArgs {
+  id: string;
+  name: string;
+}
+
+export interface PasskeyIdArgs {
+  id: string;
+}
+
+/** Removing a way to sign in needs a sign-in from the last 10 minutes: "session_not_fresh" otherwise. */
+export interface UnlinkMethodArgs {
+  method: "apple" | "google";
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -4494,6 +4568,16 @@ export interface CommandMap {
   "workspace.setLogo": { args: WorkspaceLogoArgs; result: OkResult };
   "changes.undo": { args: NoteIdArgs; result: ChangesUndoResult };
   "changes.putBack": { args: ChangesPutBackArgs; result: OkResult };
+  "security.changePassword": { args: ChangePasswordArgs; result: OkResult };
+  "security.twoFactorStart": { args: PasswordConfirmArgs; result: TwoFactorEnrollment };
+  "security.twoFactorConfirm": { args: TwoFactorCodeArgs; result: OkResult };
+  "security.twoFactorOff": { args: PasswordConfirmArgs; result: OkResult };
+  "security.backupCodes": { args: PasswordConfirmArgs; result: BackupCodesResult };
+  "security.totpKey": { args: PasswordConfirmArgs; result: TotpKeyResult };
+  "security.renamePasskey": { args: PasskeyRenameArgs; result: OkResult };
+  "security.removePasskey": { args: PasskeyIdArgs; result: OkResult };
+  "security.unlinkMethod": { args: UnlinkMethodArgs; result: OkResult };
+  "ai.exportAll": { args: EmptyArgs; result: ChatExportAllResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4736,6 +4820,16 @@ const commandNames = [
   "workspace.setLogo",
   "changes.undo",
   "changes.putBack",
+  "security.changePassword",
+  "security.twoFactorStart",
+  "security.twoFactorConfirm",
+  "security.twoFactorOff",
+  "security.backupCodes",
+  "security.totpKey",
+  "security.renamePasskey",
+  "security.removePasskey",
+  "security.unlinkMethod",
+  "ai.exportAll",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",

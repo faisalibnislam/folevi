@@ -1,0 +1,14 @@
+{
+  "kind": "command",
+  "name": "security.backupCodes",
+  "description": "New backup codes; the old ones stop working.",
+  "args": {
+    "password": "correct horse battery"
+  },
+  "result": {
+    "codes": [
+      "ccccc-33333",
+      "ddddd-44444"
+    ]
+  }
+}

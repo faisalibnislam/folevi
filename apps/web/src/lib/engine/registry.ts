@@ -7,6 +7,7 @@ import { WORK_COMMANDS } from "./commandsWork";
 import { WORK_VALUE_VIEWS } from "./viewsWork";
 import { ACCOUNT_VALUE_VIEWS } from "./viewsAccount";
 import { ACCOUNT_COMMANDS } from "./commandsAccount";
+import { AUTH_COMMANDS } from "./commandsAuth";
 import { AI_VALUE_VIEWS } from "./viewsAi";
 import { AI_COMMANDS } from "./commandsAi";
 import { MAC_VALUE_VIEWS } from "./viewsMac";
@@ -35,4 +36,4 @@ export const VALUE_VIEWS: Record<ViewName, ValueViewDef> = { ...CORE_VALUE_VIEWS
 
 export { LIST_VIEWS };
 
-export const COMMANDS: Record<CommandName, CommandDef> = { ...CORE_COMMANDS, ...MORE_COMMANDS, ...WORK_COMMANDS, ...ACCOUNT_COMMANDS, ...AI_COMMANDS, ...MAC_COMMANDS, ...PLANNER_COMMANDS, ...DEVICE_COMMANDS, ...EXTRA_COMMANDS, ...FOLDER_COMMANDS, ...SETTINGS_COMMANDS, ...SCREEN_COMMANDS, ...VAULT_COMMANDS, ...E2EE_COMMANDS, ...E2EE_SETTINGS_COMMANDS, ...NOTE_STYLE_COMMANDS, ...COMMENT_COMMANDS, ...TEXT_COMMANDS };
+export const COMMANDS: Record<CommandName, CommandDef> = { ...CORE_COMMANDS, ...MORE_COMMANDS, ...WORK_COMMANDS, ...ACCOUNT_COMMANDS, ...AI_COMMANDS, ...MAC_COMMANDS, ...PLANNER_COMMANDS, ...DEVICE_COMMANDS, ...EXTRA_COMMANDS, ...FOLDER_COMMANDS, ...SETTINGS_COMMANDS, ...SCREEN_COMMANDS, ...VAULT_COMMANDS, ...E2EE_COMMANDS, ...E2EE_SETTINGS_COMMANDS, ...NOTE_STYLE_COMMANDS, ...COMMENT_COMMANDS, ...TEXT_COMMANDS, ...AUTH_COMMANDS };

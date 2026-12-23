@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "name": "security.renamePasskey",
+  "description": "Rename a passkey.",
+  "args": {
+    "id": "pk_1",
+    "name": "Work Mac"
+  },
+  "result": {
+    "ok": true
+  }
+}

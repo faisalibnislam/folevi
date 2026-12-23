@@ -72,6 +72,8 @@ private struct PhoneVaultDialogs: ViewModifier {
         case .note(let row): PhoneVaultNote(model: model, row: row)
         case .preview(let files, let index): PhoneVaultPreview(model: model, files: files, index: index)
         case .changePasscode: PhoneVaultChangePasscode(model: model)
+        // (Only the Mac's Settings offers these.)
+        case .transfer: EmptyView()
         case .emptyTrash: EmptyView()
         }
     }
@@ -517,7 +519,7 @@ private struct PhoneVaultNote: View {
         Task { @MainActor in
             do {
                 let r = try await model.client.command(.vaultNoteSave(vaultId: vaultId, itemId: row.id, revision: n.revision, text: body))
-                note = VaultNoteValue(id: n.id, title: n.title, text: body, canChange: n.canChange, revision: r.revision)
+                note = VaultNoteValue(id: n.id, title: n.title, text: body, canChange: n.canChange, revision: r.revision, doc: n.doc)
                 model.toast("Saved")
             } catch { model.toast(VaultModel.message(error), tone: .error) }
             busy = false

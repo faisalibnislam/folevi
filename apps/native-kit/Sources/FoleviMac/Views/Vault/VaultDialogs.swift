@@ -18,6 +18,8 @@ import FoleviScreens
 struct VaultDialogHost: View {
     @Bindable var model: VaultModel
     let dialog: VaultDialog
+    /// Opens a note by its id (one just moved out of the Vault).
+    var openNote: (String) -> Void = { _ in }
     @Environment(\.colorScheme) private var scheme
 
     /// Presented by the frame as every dialog is (FrameSheets: centred on the window under the bar, the page not
@@ -38,10 +40,11 @@ struct VaultDialogHost: View {
         case .editItem(let item): ItemDialog(model: model, existing: item)
         case .history(let id, let canChange): HistoryDialog(model: model, itemId: id, canChange: canChange)
         case .share(let id, let title, let note): ShareDialog(model: model, itemId: id, title: title, note: note)
-        case .note(let row): NoteDialog(model: model, row: row)
+        case .note(let row): NoteDialog(model: model, row: row, openNote: openNote)
         case .preview(let files, let index): PreviewDialog(model: model, files: files, index: index)
         case .emptyTrash: EmptyTrashDialog(model: model)
         case .changePasscode: ChangePasscodeDialog(model: model)
+        case .transfer(let what): VaultTransferDialog(model: model, what: what)
         }
     }
 }
@@ -537,67 +540,6 @@ private struct ShareDialog: View {
             do {
                 made = try await model.client.command(.vaultLinkCreate(vaultId: vaultId, itemId: itemId, maxViews: views, lastsMs: lasts, password: pw.isEmpty ? nil : pw)).url
                 password = ""
-            } catch { model.toast(VaultModel.message(error), tone: .error) }
-            busy = false
-        }
-    }
-}
-
-/// A vault note (Files.tsx NoteDialog): its text, editable by who may change it, each save keeping the version before.
-private struct NoteDialog: View {
-    /// The Mac's native look: interface text in the system font (WebFont.interface).
-    @Environment(\.nativeChrome) private var chrome
-    @Bindable var model: VaultModel
-    let row: VaultItemRow
-    @State private var note: VaultNoteValue?
-    @State private var text = ""
-    @State private var busy = false
-    @Environment(\.colorScheme) private var scheme
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        WebDialog(row.title, width: 640, close: { model.dialog = nil }) {
-            if note != nil {
-                // In the input's box, with the focus ring while it's being written in (MAC-40).
-                TextEditor(text: $text)
-                    .font(WebFont.interface(chrome, size: 15))
-                    .scrollContentBackground(.hidden)
-                    .disabled(note?.canChange != true)
-                    .focused($focused)
-                    .padding(6)
-                    .frame(minHeight: 260, maxHeight: 420)
-                    .webBox(focused ? webFocused(VS.pair("vault.gate.input")) : VS.pair("vault.gate.input"))
-            } else {
-                RoundedRectangle(cornerRadius: 6).fill(VS.color("surface", scheme)).frame(height: 160)
-            }
-        } footer: {
-            if note?.canChange == true {
-                WebButton("Share") { model.dialog = .share(itemId: row.id, title: row.title, note: true) }
-            }
-            WebButton("Close") { model.dialog = nil }
-            if note?.canChange == true {
-                WebButton("Save", variant: .primary) { save() }.disabled(busy || text == note?.text)
-            }
-        }
-        .task {
-            guard let vaultId = model.vaultId else { return }
-            do {
-                let n = try await model.client.command(.vaultNoteOpen(vaultId: vaultId, itemId: row.id))
-                note = n
-                text = n.text
-            } catch { model.toast(VaultModel.message(error), tone: .error) }
-        }
-    }
-
-    private func save() {
-        guard let vaultId = model.vaultId, let n = note else { return }
-        busy = true
-        let body = text
-        Task { @MainActor in
-            do {
-                let r = try await model.client.command(.vaultNoteSave(vaultId: vaultId, itemId: row.id, revision: n.revision, text: body))
-                note = VaultNoteValue(id: n.id, title: n.title, text: body, canChange: n.canChange, revision: r.revision)
-                model.toast("Saved")
             } catch { model.toast(VaultModel.message(error), tone: .error) }
             busy = false
         }

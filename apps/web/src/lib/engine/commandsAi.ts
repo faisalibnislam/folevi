@@ -7,6 +7,7 @@ import { api } from "@/lib/convex/api";
 import { wantsAgent } from "@/components/ai/editIntent";
 import type { EngineDeps } from "./context";
 import { spaceArg, type CommandDef } from "./commands";
+import { toBase64 } from "./commandsVault";
 import { nativeToast } from "./toasts";
 import { toEngineError } from "./live";
 import { ownKeyArgs } from "@/lib/ai/ownKey";
@@ -129,6 +130,17 @@ export const AI_COMMANDS = {
       only(args, ["conversationId", "messageId"]);
       const r = (await deps.client.query(api.aiChat.exportMarkdown, { conversationId: id(args, "conversationId"), ...(args.messageId !== undefined ? { messageId: id(args, "messageId") } : {}) })) as { filename: string; markdown: string };
       return { filename: r.filename, markdown: r.markdown };
+    },
+  },
+
+  "ai.exportAll": {
+    // The zip is made here, by the same code as the web's Export.
+    async run(deps, args) {
+      only(args, []);
+      if (deps.app.mode !== "account") throw new BridgeError("unavailable", "Sign in to Folevi to export your conversations.");
+      const { allConversations, conversationsZip, exportName } = await import("@/lib/ai/exportAll");
+      const files = await allConversations((cursor) => deps.client.query(api.aiChat.exportAll, { paginationOpts: { numItems: 10, cursor } }) as never);
+      return { count: files.length, filename: exportName(), data: files.length ? toBase64(conversationsZip(files)) : null };
     },
   },
 

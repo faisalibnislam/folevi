@@ -1379,6 +1379,7 @@ export const FIXTURES: Record<string, Fixture> = {
   "command.security.renamePasskey": command({ name: "security.renamePasskey", description: "Rename a passkey.", args: { id: "pk_1", name: "Work Mac" }, result: { ok: true } }),
   "command.security.removePasskey": command({ name: "security.removePasskey", description: "Remove a passkey.", args: { id: "pk_1" }, result: { ok: true } }),
   "command.security.unlinkMethod": command({ name: "security.unlinkMethod", description: "Stop signing in with Google.", args: { method: "google" }, result: { ok: true } }),
+  "command.ai.exportAll": command({ name: "ai.exportAll", description: "Every kept conversation in a .zip.", args: {}, result: { count: 2, filename: "foli-conversations-2026-10-31.zip", data: "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==" } }),
   "editor.block.move": editor({ name: "block.move", description: "Move the block up.", args: { dir: "up" }, result: { ok: true } }),
   "editor.block.duplicate": editor({ name: "block.duplicate", description: "Duplicate the block.", args: {}, result: { ok: true } }),
   "editor.focus.toggle": editor({ name: "focus.toggle", description: "Focus Mode on or off (editor.state says which).", args: {}, result: { ok: true } }),

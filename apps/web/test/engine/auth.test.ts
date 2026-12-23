@@ -127,3 +127,16 @@ describe("the Vault's notifications", () => {
     expect((await failed("settings.setNotificationTopic", { topic: "vault", email: true })).code).toBe("invalid_args");
   });
 });
+
+describe("exporting every conversation", () => {
+  it("gathers every page into one zip, or says there are none", async () => {
+    r.client.answer("aiChat:exportAll", { page: [{ folder: "Personal", name: "Kyoto", markdown: "# Kyoto" }, { folder: "Personal", name: "Kyoto", markdown: "# Again" }], isDone: true, continueCursor: "" });
+    const out = (await ok("ai.exportAll")) as { count: number; filename: string; data: string };
+    expect(out.count).toBe(2);
+    expect(out.filename).toMatch(/^foli-conversations-\d{4}-\d\d-\d\d\.zip$/);
+    const { unzipSync } = await import("fflate");
+    expect(Object.keys(unzipSync(Uint8Array.from(atob(out.data), (c) => c.charCodeAt(0))))).toEqual(["Personal/Kyoto.md", "Personal/Kyoto (2).md"]);
+    r.client.answer("aiChat:exportAll", { page: [], isDone: true, continueCursor: "" });
+    expect(await ok("ai.exportAll")).toMatchObject({ count: 0, data: null });
+  });
+});

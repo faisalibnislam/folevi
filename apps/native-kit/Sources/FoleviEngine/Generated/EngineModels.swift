@@ -1078,16 +1078,19 @@ public struct SyncStatusValue: Codable, Hashable, Sendable {
     public var label: String
     /// Changes on this device waiting for Folevi (page edits and other changes together).
     public var pending: Int
+    /// Revision 40: attachments waiting to upload.
+    public var uploads: Int?
     public var conflicts: Int
     public var online: Bool
     /// The session needs signing in again before anything more can be sent.
     public var authRequired: Bool
     public var spaces: [SpaceSyncInfo]
 
-    public init(state: SyncState, label: String, pending: Int, conflicts: Int, online: Bool, authRequired: Bool, spaces: [SpaceSyncInfo]) {
+    public init(state: SyncState, label: String, pending: Int, uploads: Int? = nil, conflicts: Int, online: Bool, authRequired: Bool, spaces: [SpaceSyncInfo]) {
         self.state = state
         self.label = label
         self.pending = pending
+        self.uploads = uploads
         self.conflicts = conflicts
         self.online = online
         self.authRequired = authRequired
@@ -5084,6 +5087,27 @@ public struct ChatMarkdownResult: Codable, Hashable, Sendable {
     public init(filename: String, markdown: String) {
         self.filename = filename
         self.markdown = markdown
+    }
+}
+
+/// Revision 40: every kept conversation in a .zip (Settings > Foli AI, Export); `data` is null when there are none.
+public struct ChatExportAllResult: Codable, Hashable, Sendable {
+    public var count: Int
+    public var filename: String
+    /// The .zip, base64.
+    public var data: String?
+
+    public init(count: Int, filename: String, data: String? = nil) {
+        self.count = count
+        self.filename = filename
+        self.data = data
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.count, forKey: .count)
+        try container.encode(self.filename, forKey: .filename)
+        try container.encode(self.data, forKey: .data)
     }
 }
 

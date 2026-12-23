@@ -700,6 +700,8 @@ export interface SyncStatusValue {
   label: string;
   /** Changes on this device waiting for Folevi (page edits and other changes together). */
   pending: number;
+  /** Revision 40: attachments waiting to upload. */
+  uploads?: number;
   conflicts: number;
   online: boolean;
   /** The session needs signing in again before anything more can be sent. */
@@ -2432,6 +2434,14 @@ export interface ChatSaveArgs {
 export interface ChatMarkdownResult {
   filename: string;
   markdown: string;
+}
+
+/** Revision 40: every kept conversation in a .zip (Settings > Foli AI, Export); `data` is null when there are none. */
+export interface ChatExportAllResult {
+  count: number;
+  filename: string;
+  /** The .zip, base64. */
+  data: string | null;
 }
 
 export interface ChatActionsArgs {
@@ -4404,6 +4414,7 @@ export interface CommandMap {
   "security.renamePasskey": { args: PasskeyRenameArgs; result: OkResult };
   "security.removePasskey": { args: PasskeyIdArgs; result: OkResult };
   "security.unlinkMethod": { args: UnlinkMethodArgs; result: OkResult };
+  "ai.exportAll": { args: EmptyArgs; result: ChatExportAllResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4643,6 +4654,7 @@ const commandNames = [
   "security.renamePasskey",
   "security.removePasskey",
   "security.unlinkMethod",
+  "ai.exportAll",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",

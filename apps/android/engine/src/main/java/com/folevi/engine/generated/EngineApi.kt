@@ -22,7 +22,7 @@ object EngineContract {
     /** Bumps with every added view, command, editor command, event or field. */
     const val REVISION = 40
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "0df8fe0c"
+    const val SCHEMA_HASH = "b3a267b5"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -214,6 +214,7 @@ enum class CommandName(val value: String) {
     @SerialName("security.renamePasskey") SECURITY_RENAME_PASSKEY("security.renamePasskey"),
     @SerialName("security.removePasskey") SECURITY_REMOVE_PASSKEY("security.removePasskey"),
     @SerialName("security.unlinkMethod") SECURITY_UNLINK_METHOD("security.unlinkMethod"),
+    @SerialName("ai.exportAll") AI_EXPORT_ALL("ai.exportAll"),
     @SerialName("calendar.feedCreate") CALENDAR_FEED_CREATE("calendar.feedCreate"),
     @SerialName("calendar.feedRevoke") CALENDAR_FEED_REVOKE("calendar.feedRevoke"),
     @SerialName("calendar.feedWorkspaces") CALENDAR_FEED_WORKSPACES("calendar.feedWorkspaces"),
@@ -552,6 +553,7 @@ object Commands {
     fun securityRenamePasskey(id: String, name: String): CommandSpec<PasskeyRenameArgs, OkResult> = CommandSpec("security.renamePasskey", PasskeyRenameArgs(id = id, name = name), PasskeyRenameArgs.serializer(), OkResult.serializer())
     fun securityRemovePasskey(id: String): CommandSpec<PasskeyIdArgs, OkResult> = CommandSpec("security.removePasskey", PasskeyIdArgs(id = id), PasskeyIdArgs.serializer(), OkResult.serializer())
     fun securityUnlinkMethod(method: UnlinkMethodArgs.Method): CommandSpec<UnlinkMethodArgs, OkResult> = CommandSpec("security.unlinkMethod", UnlinkMethodArgs(method = method), UnlinkMethodArgs.serializer(), OkResult.serializer())
+    fun aiExportAll(): CommandSpec<EmptyArgs, ChatExportAllResult> = CommandSpec("ai.exportAll", EmptyArgs, EmptyArgs.serializer(), ChatExportAllResult.serializer())
     fun calendarFeedCreate(includeWorkspaces: Boolean? = null): CommandSpec<CalendarFeedCreateArgs, CalendarFeedCreateResult> = CommandSpec("calendar.feedCreate", CalendarFeedCreateArgs(includeWorkspaces = includeWorkspaces), CalendarFeedCreateArgs.serializer(), CalendarFeedCreateResult.serializer())
     fun calendarFeedRevoke(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("calendar.feedRevoke", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun calendarFeedWorkspaces(includeWorkspaces: Boolean): CommandSpec<CalendarFeedWorkspacesArgs, OkResult> = CommandSpec("calendar.feedWorkspaces", CalendarFeedWorkspacesArgs(includeWorkspaces = includeWorkspaces), CalendarFeedWorkspacesArgs.serializer(), OkResult.serializer())
@@ -898,6 +900,7 @@ object EngineCatalog {
         "security.renamePasskey" to PasskeyRenameArgs.serializer(),
         "security.removePasskey" to PasskeyIdArgs.serializer(),
         "security.unlinkMethod" to UnlinkMethodArgs.serializer(),
+        "ai.exportAll" to EmptyArgs.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateArgs.serializer(),
         "calendar.feedRevoke" to EmptyArgs.serializer(),
         "calendar.feedWorkspaces" to CalendarFeedWorkspacesArgs.serializer(),
@@ -1069,6 +1072,7 @@ object EngineCatalog {
         "security.renamePasskey" to OkResult.serializer(),
         "security.removePasskey" to OkResult.serializer(),
         "security.unlinkMethod" to OkResult.serializer(),
+        "ai.exportAll" to ChatExportAllResult.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateResult.serializer(),
         "calendar.feedRevoke" to OkResult.serializer(),
         "calendar.feedWorkspaces" to OkResult.serializer(),

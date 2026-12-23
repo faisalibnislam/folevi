@@ -660,6 +660,8 @@ data class SyncStatusValue(
     val label: String,
     /** Changes on this device waiting for Folevi (page edits and other changes together). */
     val pending: Long,
+    /** Revision 40: attachments waiting to upload. */
+    val uploads: Long? = null,
     val conflicts: Long,
     val online: Boolean,
     /** The session needs signing in again before anything more can be sent. */
@@ -3009,6 +3011,15 @@ data class ChatSaveArgs(
 data class ChatMarkdownResult(
     val filename: String,
     val markdown: String,
+)
+
+/** Revision 40: every kept conversation in a .zip (Settings > Foli AI, Export); `data` is null when there are none. */
+@Serializable
+data class ChatExportAllResult(
+    val count: Long,
+    val filename: String,
+    /** The .zip, base64. */
+    val data: String?,
 )
 
 @Serializable

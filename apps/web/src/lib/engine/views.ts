@@ -188,6 +188,7 @@ export function syncStatusValue(deps: EngineDeps): SyncStatusValue {
     state,
     label: LABELS[state],
     pending: (s ? s.pending.length + s.inflight.length : 0) + (outbox?.entries.length ?? 0),
+    uploads: s?.uploads.length ?? 0,
     conflicts: s?.conflicts.length ?? 0,
     online,
     authRequired: Boolean(s?.authRequired || outbox?.authRequired),

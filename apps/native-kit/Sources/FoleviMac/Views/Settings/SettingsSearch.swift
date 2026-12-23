@@ -58,9 +58,11 @@ public enum SettingsSearch {
         row("desktop", "Menu bar icon", ["status", "menu bar", "tray"]),
         row("desktop", "Mac notifications", ["alerts", "dock", "badge", "unread"]),
         row("desktop", "Show notes in Spotlight", ["spotlight", "search", "index"]),
+        card("desktop", "Encrypted notes", ["touch id", "fingerprint", "unlock", "encryption"], local: false),
         // Account
         card("account", "Profile", ["name", "email", "picture", "avatar", "photo", "time zone", "timezone"]),
         card("account", "Foli AI", ["ai", "assistant", "google", "on", "off"], anchor: "Foli AI"),
+        card("account", "Email to Folevi", ["email", "forward", "inbox", "address", "save email"]),
         // Foli AI (an account's)
         card("ai", "Foli AI", ["ai", "assistant", "turn on", "turn off"], local: false),
         row("ai", "Keep conversations", ["conversations", "history", "chats"], local: false),
@@ -71,6 +73,10 @@ public enum SettingsSearch {
         row("ai", "Digests", ["summary", "daily", "weekly"], local: false),
         row("ai", "Read text on your devices", ["ocr", "handwriting", "images", "search in images"], local: false),
         row("ai", "Read images with Foli AI", ["ocr", "images", "search in images"], local: false),
+        card("ai", "Your own AI key", ["api key", "openai", "anthropic", "claude", "gemini"], local: false),
+        card("ai", "Digest", ["summary", "schedule", "daily", "weekly"], local: false),
+        card("ai", "Routines", ["schedule", "morning", "open loops", "automatic", "every day"], local: false),
+        card("ai", "Export", ["download", "conversations", "chats", "zip", "markdown"], anchor: "ai-export", local: false),
         // Foli AI (a library's)
         card("ai", "Foli AI", ["ai", "assistant", "turn on", "turn off"], local: true),
         card("ai", "Your own keys", ["api key", "openai", "anthropic", "claude", "gemini", "google", "key"], local: true),
@@ -81,6 +87,7 @@ public enum SettingsSearch {
         card("billing", "Your plan", ["plan", "subscription", "pro", "core", "storage", "upgrade", "billing", "payment"]),
         card("billing", "Billing history", ["invoices", "payments", "receipts"]),
         // Security
+        card("security", "Password", ["change password", "forgot password"]),
         card("security", "Sign-in methods", ["password", "google", "apple", "login"]),
         card("security", "Two-step verification", ["2fa", "two-factor", "mfa", "authenticator", "code"]),
         card("security", "Passkeys", ["touch id", "passkey", "face id"]),
@@ -89,7 +96,7 @@ public enum SettingsSearch {
         card("privacy", "End-to-end encryption", ["e2ee", "encrypt", "lock", "private"]),
         // Devices
         card("devices", "Connected devices", ["devices", "limit"]),
-        card("devices", "Signed in", ["sessions", "sign out", "browsers", "log out"]),
+        card("devices", "Signed in", ["sessions", "sign out", "browsers", "log out", "sign out everywhere", "all other devices"]),
         // Connected apps
         card("connected-apps", "Connected apps", ["mcp", "integrations", "disconnect", "claude", "chatgpt"]),
         card("connected-apps", "API tokens", ["api", "token", "scripts", "developer"]),
@@ -105,8 +112,9 @@ public enum SettingsSearch {
         card("notifications", "Notifications", ["bell", "email", "mentions", "comments", "replies", "reminders", "in app"]),
         card("notifications", "Notifications on this Mac", ["mac notifications", "desktop"], anchor: "notifications-device"),
         card("notifications", "Email delivery", ["digest", "daily", "comment emails"]),
+        card("notifications", "Muted notes", ["mute", "follow", "unfollow", "quiet"]),
         // Offline & sync
-        card("sync", "This \(ThisDevice.noun)", ["offline", "storage", "download", "keep all notes", "cache", "space used", "remove copy"]),
+        card("sync", "This \(ThisDevice.noun)", ["offline", "storage", "download", "keep all notes", "cache", "space used", "remove copy", "sync now", "conflicts", "uploads"]),
         row("sync", "Keep all notes on this Mac", ["offline", "download"]),
         // Library (a library's)
         card("library", "Where your library is", ["location", "folder", "sync now", "move library", "icloud", "dropbox", "google drive", "onedrive"]),

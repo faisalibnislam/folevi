@@ -160,17 +160,18 @@ struct HelpScreen: View {
             WebPrettyText(account ? "A person on the Folevi team reads every request and replies by email. Replies show here too." : "A person on the Folevi team reads every email and replies.", style: p.text)
                 .foregroundStyle(p.color.color)
                 .padding(.top, p.margin.top)
+            if account { SupportRequestsList(frame: model).padding(.top, 12) }
             #if os(macOS)
             // The Mac's one prominent push button (a capsule at the app's control size), as in its dialogs.
-            WebButton(account ? "Contact support" : "Email support", variant: .primary) { open("mailto:support@folevi.com") }
+            WebButton(account ? "Contact support" : "Email support", variant: .primary) { contact() }
                 .padding(.top, b.margin.top)
             #else
             if MacLook.padWide {
                 // (The iPad's wide layout: the Mac's.)
-                WebButton(account ? "Contact support" : "Email support", variant: .primary) { open("mailto:support@folevi.com") }
+                WebButton(account ? "Contact support" : "Email support", variant: .primary) { contact() }
                     .padding(.top, b.margin.top)
             } else {
-            Button { open("mailto:support@folevi.com") } label: {
+            Button { contact() } label: {
                 Text(account ? "Contact support" : "Email support").webText(b.text).lineLimit(1).fixedSize()
                     .webElement(button)
             }
@@ -179,6 +180,11 @@ struct HelpScreen: View {
             }
             #endif
         }
+    }
+
+    /// The form for an account; an email from a library.
+    private func contact() {
+        if account { SupportContact.show(model) } else { open("mailto:support@folevi.com") }
     }
 
     private var shortcuts: some View {

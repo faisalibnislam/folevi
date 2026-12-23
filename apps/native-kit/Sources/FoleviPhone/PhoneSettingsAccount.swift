@@ -317,7 +317,9 @@ struct PhoneAccountSettings: View {
             ForEach(n?.topics ?? [], id: \.id) { t in
                 PhoneSettingsGroup(t.label, footer: t.hint) {
                     PhoneSettingsSwitchRow("In the app", on: t.inApp, change: { on in Task { await model.perform(.settingsSetNotificationTopic(topic: t.id, inApp: on), done: "Saved") } }) { EmptyView() }
-                    PhoneSettingsSwitchRow("By email", on: t.email, change: { on in Task { await model.perform(.settingsSetNotificationTopic(topic: t.id, email: on), done: "Saved") } }) { EmptyView() }
+                    if t.noEmail != true {
+                        PhoneSettingsSwitchRow("By email", on: t.email, change: { on in Task { await model.perform(.settingsSetNotificationTopic(topic: t.id, email: on), done: "Saved") } }) { EmptyView() }
+                    }
                 }
             }
             PhoneSettingsGroup("Email delivery", footer: "Shares, invitations and access changes are always sent as they happen.") {

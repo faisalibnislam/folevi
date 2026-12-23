@@ -637,6 +637,8 @@ private struct KeyRow: View {
 struct MemoryCard: View {
     let model: MacSettingsModel
     @State private var kind = "instruction"
+    /// Where a new memory applies: everywhere, or one workspace.
+    @State private var place = SettingsPlaces.personal
     @State private var text = ""
     @State private var editing: String?
     @State private var editKind = ""
@@ -665,6 +667,13 @@ struct MemoryCard: View {
                             SettingsSelect(options: Self.kinds, value: kind, width: SettingsStyle.pair("memory.select").light.width, style: "memory.select") { kind = $0 }
                             SettingsField(placeholder: Self.placeholder[kind] ?? "", text: $text, onSubmit: add)
                             SButton("Add") { add() }.disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || m.items.count >= m.max)
+                        }
+                    }
+                    let places = SettingsPlaces.options(model, first: "Everywhere", prefix: "Only in ")
+                    if m.on, places.count > 1 {
+                        HStack(spacing: 8) {
+                            SText("Applies", "row.hint")
+                            SettingsSelect(options: places, value: place, width: 240) { place = $0 }
                         }
                     }
                     if m.items.isEmpty {
@@ -717,7 +726,8 @@ struct MemoryCard: View {
     private func add() {
         let v = text.trimmingCharacters(in: .whitespaces)
         guard !v.isEmpty else { return }
-        Task { if await model.mutate("aiMemory.add", ["kind": .string(kind), "text": .string(v)], done: "Remembered") != nil { text = "" } }
+        let only: [String: JSONValue] = place == SettingsPlaces.personal ? [:] : ["workspaceId": .string(place)]
+        Task { if await model.mutate("aiMemory.add", ["kind": .string(kind), "text": .string(v)].merging(only) { $1 }, done: "Remembered") != nil { text = "" } }
     }
 
     private func save(_ item: Memory.Item) {
@@ -881,6 +891,42 @@ struct AppearanceSettingsView: View {
     }
 }
 
+/// Touch ID before this Mac opens encrypted notes (components/e2ee/TouchIdCard.tsx): for an account with keys.
+struct TouchIdCard: View {
+    let model: MacSettingsModel
+    /// Counts the changes made here: the hook's status isn't observed.
+    @State private var changes = 0
+
+    var body: some View {
+        if let hook = model.frame.touchId, !model.isLocal, let state = model.e2ee.value?.state, state != .none {
+            let _ = changes
+            let status = hook.status()
+            SettingsCard("Encrypted notes") {
+                SettingsSwitchRow(
+                    label: "Ask for Touch ID to unlock encrypted notes",
+                    hint: status.available ? "This Mac asks for Touch ID before it opens your encrypted notes, each time Folevi opens." : "This Mac has no Touch ID, or it isn't set up in System Settings.",
+                    isOn: status.on, disabled: !status.available && !status.on
+                ) { on in await set(on, hook) }
+                .settingsRowWidth(SettingsStyle.pair("rows").light.width)
+            }
+        }
+    }
+
+    /// Touch ID canceled leaves the setting as it was, without a message.
+    private func set(_ on: Bool, _ hook: TouchIdHook) async -> Bool {
+        do {
+            let now = try await (on ? hook.turnOn() : hook.turnOff())
+            changes += 1
+            guard now == on else { return false }
+            model.frame.toast(on ? "Touch ID will be asked for" : "Touch ID won't be asked for")
+            return true
+        } catch {
+            changes += 1
+            return false
+        }
+    }
+}
+
 // MARK: Desktop app
 
 struct DesktopSettingsView: View {
@@ -908,6 +954,7 @@ struct DesktopSettingsView: View {
                     }
                     .settingsRowWidth(SettingsStyle.pair("rows").light.width)
                 }
+                TouchIdCard(model: model)
             }
         } else {
             SMuted("Loading…")

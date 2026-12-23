@@ -9,7 +9,8 @@
 //   loading         the page's background (the web shows nothing for its first moments, then the F loader)
 //   everything else lib/app/state.tsx FullPageMessage: the card with its title, text, fields and buttons (sign-in,
 //                   offline, update required, suspended, email unverified, setup failed, device limit, moves,
-//                   migration, encryption, onboarding)
+//                   migration, encryption)
+//   onboarding      components/app/Onboarding.tsx: the first-run setup (OnboardingGate.swift)
 //
 // The page's own screen stays mounted behind (components/engine NativeGate reports it); every button here is
 // `gate.act` on it, so the web's handlers do the work (library.setup opens the folder picker, sign-in opens the
@@ -42,6 +43,7 @@ public struct WebGateScreen: View {
             #if os(iOS)
             case .signedOut: PhoneSignInGate(model: model)
             #endif
+            case .onboarding: OnboardingGate(model: model)
             default: MessageCardGate(model: model)
             }
         }

@@ -342,8 +342,10 @@ struct NotificationSettingsSection: View {
                             Section {
                                 Toggle(isOn: Binding(get: { model.topicOn(t, email: false) }, set: { on in Task { await model.setTopic(t, email: false, on: on) } })) { label("In the app") }
                                     .accessibilityIdentifier("settings-topic-\(t.id)-inApp")
-                                Toggle(isOn: Binding(get: { model.topicOn(t, email: true) }, set: { on in Task { await model.setTopic(t, email: true, on: on) } })) { label("By email") }
-                                    .accessibilityIdentifier("settings-topic-\(t.id)-email")
+                                if t.noEmail != true {
+                                    Toggle(isOn: Binding(get: { model.topicOn(t, email: true) }, set: { on in Task { await model.setTopic(t, email: true, on: on) } })) { label("By email") }
+                                        .accessibilityIdentifier("settings-topic-\(t.id)-email")
+                                }
                             } footer: { footnote(t.hint) }
                         }
                         .formStyle(.grouped)

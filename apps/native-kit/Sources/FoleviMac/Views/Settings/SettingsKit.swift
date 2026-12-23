@@ -735,7 +735,8 @@ struct SettingsTerms: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                     GridRow {
                         Text(r.0).font(MacLook.Text.body).foregroundStyle(MacLook.Colors.secondary)
-                            .frame(width: MacSettingsLook.termWidth, alignment: .leading)
+                            .fixedSize()
+                            .frame(minWidth: MacSettingsLook.termWidth, alignment: .leading)
                         Text(r.1).font(MacLook.Text.body).foregroundStyle(r.2 ?? MacLook.Colors.label)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)

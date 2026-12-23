@@ -54,6 +54,8 @@ public enum MacSettingsCategories {
     /// The action rows' ids.
     public static let help = "help"
     public static let contact = "contact"
+    /// Folevi's own staff only: the admin console, in the browser.
+    public static let admin = "admin-console"
     /// The Workspace group's Create a workspace (in Personal, when workspaces are available).
     public static let createWorkspace = "create-workspace"
 
@@ -81,6 +83,7 @@ public enum MacSettingsCategories {
         case "this-device": "ipad"
         case help: "questionmark.circle"
         case contact: "lifepreserver"
+        case admin: "shield"
         case createWorkspace: "plus"
         default: "gearshape"
         }
@@ -130,8 +133,7 @@ public enum MacSettingsCategories {
         out.append(MacSettingsGroup(label: "Support", items: [
             MacSettingsCategory(id: help, title: "Help", symbol: symbol(help), action: true),
             MacSettingsCategory(id: contact, title: "Contact support…", symbol: symbol(contact), action: true),
-            item(.about),
-        ]))
+        ] + (model.isAdmin ? [MacSettingsCategory(id: admin, title: "Admin console", symbol: symbol(admin), action: true)] : []) + [item(.about)]))
         return out
     }
 }

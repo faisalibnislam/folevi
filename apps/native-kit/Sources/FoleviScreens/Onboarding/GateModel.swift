@@ -235,13 +235,13 @@ public final class GateModel {
 
     // MARK: Pressing
 
-    /// Presses a button with what's typed in the fields on screen.
-    public func act(_ actionId: String) async {
+    /// Presses a button with what's typed in the fields on screen, and `extra` (the setup's choices, which aren't fields).
+    public func act(_ actionId: String, extra: [String: String] = [:]) async {
         guard pending == nil, let gate, let action = gate.actions.first(where: { $0.id == actionId }) else { return }
         pending = actionId
         actError = nil
         defer { pending = nil }
-        var sent: [String: String] = [:]
+        var sent = extra
         for f in visibleFields {
             let v = values[f.id] ?? ""
             guard !v.isEmpty else { continue }

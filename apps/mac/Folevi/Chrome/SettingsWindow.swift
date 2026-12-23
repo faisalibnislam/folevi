@@ -263,7 +263,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         case MacSettingsCategories.help:
             if let host { host.frameOpenHelp() } else { WindowManager.shared.showMain(path: "/help") }
         case MacSettingsCategories.contact:
-            if state.local { NSWorkspace.shared.open(URL(string: "mailto:support@folevi.com")!) } else if let host { host.frameOpenHelp() } else { WindowManager.shared.showMain(path: "/help") }
+            if state.local { NSWorkspace.shared.open(URL(string: "mailto:support@folevi.com")!) } else if let frame = macModel?.frame ?? nativeFrame() { SupportContact.show(frame) } else { WindowManager.shared.showMain(path: "/help") }
+        case MacSettingsCategories.admin:
+            NSWorkspace.shared.open(URL(string: "https://folevi.com/admin")!)
         default:
             break
         }

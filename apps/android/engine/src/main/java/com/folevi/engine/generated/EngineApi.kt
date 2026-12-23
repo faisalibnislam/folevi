@@ -22,7 +22,7 @@ object EngineContract {
     /** Bumps with every added view, command, editor command, event or field. */
     const val REVISION = 40
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "51615675"
+    const val SCHEMA_HASH = "0c3fb288"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -213,6 +213,8 @@ enum class CommandName(val value: String) {
     @SerialName("vault.shared.list") VAULT_SHARED_LIST("vault.shared.list"),
     @SerialName("vault.shared.open") VAULT_SHARED_OPEN("vault.shared.open"),
     @SerialName("vault.shared.save") VAULT_SHARED_SAVE("vault.shared.save"),
+    @SerialName("ai.write") AI_WRITE("ai.write"),
+    @SerialName("ai.translate") AI_TRANSLATE("ai.translate"),
     @SerialName("calendar.feedCreate") CALENDAR_FEED_CREATE("calendar.feedCreate"),
     @SerialName("calendar.feedRevoke") CALENDAR_FEED_REVOKE("calendar.feedRevoke"),
     @SerialName("calendar.feedWorkspaces") CALENDAR_FEED_WORKSPACES("calendar.feedWorkspaces"),
@@ -335,6 +337,11 @@ enum class EditorCommandName(val value: String) {
     @SerialName("thread.open") THREAD_OPEN("thread.open"),
     @SerialName("find") FIND("find"),
     @SerialName("find.clear") FIND_CLEAR("find.clear"),
+    @SerialName("selection.get") SELECTION_GET("selection.get"),
+    @SerialName("markdown.insert") MARKDOWN_INSERT("markdown.insert"),
+    @SerialName("note.tool") NOTE_TOOL("note.tool"),
+    @SerialName("translation.apply") TRANSLATION_APPLY("translation.apply"),
+    @SerialName("ai.pending") AI_PENDING("ai.pending"),
     ;
 
     companion object {
@@ -550,6 +557,8 @@ object Commands {
     fun vaultSharedList(): CommandSpec<EmptyArgs, VaultSharedListResult> = CommandSpec("vault.shared.list", EmptyArgs, EmptyArgs.serializer(), VaultSharedListResult.serializer())
     fun vaultSharedOpen(shareId: String): CommandSpec<VaultShareIdArgs, VaultSharedItem> = CommandSpec("vault.shared.open", VaultShareIdArgs(shareId = shareId), VaultShareIdArgs.serializer(), VaultSharedItem.serializer())
     fun vaultSharedSave(shareId: String, revision: Long, doc: String): CommandSpec<VaultSharedSaveArgs, VaultRevisionResult> = CommandSpec("vault.shared.save", VaultSharedSaveArgs(shareId = shareId, revision = revision, doc = doc), VaultSharedSaveArgs.serializer(), VaultRevisionResult.serializer())
+    fun aiWrite(noteId: String, task: String, text: String? = null, instruction: String? = null, language: String? = null, streamId: String? = null): CommandSpec<AiWriteArgs, AiWriteResult> = CommandSpec("ai.write", AiWriteArgs(noteId = noteId, task = task, text = text, instruction = instruction, language = language, streamId = streamId), AiWriteArgs.serializer(), AiWriteResult.serializer())
+    fun aiTranslate(noteId: String, language: String, output: AiTranslateArgs.Output): CommandSpec<AiTranslateArgs, AiTranslateResult> = CommandSpec("ai.translate", AiTranslateArgs(noteId = noteId, language = language, output = output), AiTranslateArgs.serializer(), AiTranslateResult.serializer())
     fun calendarFeedCreate(includeWorkspaces: Boolean? = null): CommandSpec<CalendarFeedCreateArgs, CalendarFeedCreateResult> = CommandSpec("calendar.feedCreate", CalendarFeedCreateArgs(includeWorkspaces = includeWorkspaces), CalendarFeedCreateArgs.serializer(), CalendarFeedCreateResult.serializer())
     fun calendarFeedRevoke(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("calendar.feedRevoke", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun calendarFeedWorkspaces(includeWorkspaces: Boolean): CommandSpec<CalendarFeedWorkspacesArgs, OkResult> = CommandSpec("calendar.feedWorkspaces", CalendarFeedWorkspacesArgs(includeWorkspaces = includeWorkspaces), CalendarFeedWorkspacesArgs.serializer(), OkResult.serializer())
@@ -662,6 +671,11 @@ object EditorCommands {
     fun threadOpen(threadId: String): EditorSpec<ThreadOpenArgs, OkResult> = EditorSpec("thread.open", ThreadOpenArgs(threadId = threadId), ThreadOpenArgs.serializer(), OkResult.serializer())
     fun find(query: String, index: Long? = null): EditorSpec<FindArgs, FindResult> = EditorSpec("find", FindArgs(query = query, index = index), FindArgs.serializer(), FindResult.serializer())
     fun findClear(): EditorSpec<EmptyArgs, OkResult> = EditorSpec("find.clear", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
+    fun selectionGet(): EditorSpec<EmptyArgs, EditorSelection> = EditorSpec("selection.get", EmptyArgs, EmptyArgs.serializer(), EditorSelection.serializer())
+    fun markdownInsert(markdown: String, at: MarkdownInsertArgs.At, from: Long? = null, to: Long? = null, original: String? = null, mindmap: String? = null, todos: Boolean? = null, people: List<AiPerson>? = null): EditorSpec<MarkdownInsertArgs, MarkdownInsertResult> = EditorSpec("markdown.insert", MarkdownInsertArgs(markdown = markdown, at = at, from = from, to = to, original = original, mindmap = mindmap, todos = todos, people = people), MarkdownInsertArgs.serializer(), MarkdownInsertResult.serializer())
+    fun noteTool(tool: NoteToolArgs.Tool): EditorSpec<NoteToolArgs, OkResult> = EditorSpec("note.tool", NoteToolArgs(tool = tool), NoteToolArgs.serializer(), OkResult.serializer())
+    fun translationApply(translations: String): EditorSpec<TranslationApplyArgs, TranslationApplyResult> = EditorSpec("translation.apply", TranslationApplyArgs(translations = translations), TranslationApplyArgs.serializer(), TranslationApplyResult.serializer())
+    fun aiPending(): EditorSpec<EmptyArgs, AiPendingResult> = EditorSpec("ai.pending", EmptyArgs, EmptyArgs.serializer(), AiPendingResult.serializer())
 }
 
 /** Every name with its serializers, for tools that work by name (the contract tests, a debug console). */
@@ -895,6 +909,8 @@ object EngineCatalog {
         "vault.shared.list" to EmptyArgs.serializer(),
         "vault.shared.open" to VaultShareIdArgs.serializer(),
         "vault.shared.save" to VaultSharedSaveArgs.serializer(),
+        "ai.write" to AiWriteArgs.serializer(),
+        "ai.translate" to AiTranslateArgs.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateArgs.serializer(),
         "calendar.feedRevoke" to EmptyArgs.serializer(),
         "calendar.feedWorkspaces" to CalendarFeedWorkspacesArgs.serializer(),
@@ -1065,6 +1081,8 @@ object EngineCatalog {
         "vault.shared.list" to VaultSharedListResult.serializer(),
         "vault.shared.open" to VaultSharedItem.serializer(),
         "vault.shared.save" to VaultRevisionResult.serializer(),
+        "ai.write" to AiWriteResult.serializer(),
+        "ai.translate" to AiTranslateResult.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateResult.serializer(),
         "calendar.feedRevoke" to OkResult.serializer(),
         "calendar.feedWorkspaces" to OkResult.serializer(),
@@ -1175,6 +1193,11 @@ object EngineCatalog {
         "thread.open" to ThreadOpenArgs.serializer(),
         "find" to FindArgs.serializer(),
         "find.clear" to EmptyArgs.serializer(),
+        "selection.get" to EmptyArgs.serializer(),
+        "markdown.insert" to MarkdownInsertArgs.serializer(),
+        "note.tool" to NoteToolArgs.serializer(),
+        "translation.apply" to TranslationApplyArgs.serializer(),
+        "ai.pending" to EmptyArgs.serializer(),
     )
     val editorResults: Map<String, KSerializer<*>> = mapOf(
         "note.prepare" to NoteShownResult.serializer(),
@@ -1207,6 +1230,11 @@ object EngineCatalog {
         "thread.open" to OkResult.serializer(),
         "find" to FindResult.serializer(),
         "find.clear" to OkResult.serializer(),
+        "selection.get" to EditorSelection.serializer(),
+        "markdown.insert" to MarkdownInsertResult.serializer(),
+        "note.tool" to OkResult.serializer(),
+        "translation.apply" to TranslationApplyResult.serializer(),
+        "ai.pending" to AiPendingResult.serializer(),
     )
     val events: Map<String, KSerializer<*>> = mapOf(
         "engine.ready" to EngineReadyEvent.serializer(),

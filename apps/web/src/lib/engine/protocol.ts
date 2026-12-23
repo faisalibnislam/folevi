@@ -2235,6 +2235,8 @@ export interface ChatMessage {
   createdAt: number;
   /** Revision 8: the agent's proposed changes, to approve (`ai.agentApprove`), discard, or undo once done. */
   agentRun: ChatAgentRun | null;
+  /** An answer to a request to change the note: offers "Make these changes" (the agent makes them in the note). */
+  offersFix?: boolean;
 }
 
 export interface ChatAgentRun {
@@ -4434,6 +4436,8 @@ export interface CommandMap {
   "vault.shared.list": { args: EmptyArgs; result: VaultSharedListResult };
   "vault.shared.open": { args: VaultShareIdArgs; result: VaultSharedItem };
   "vault.shared.save": { args: VaultSharedSaveArgs; result: VaultRevisionResult };
+  "ai.write": { args: AiWriteArgs; result: AiWriteResult };
+  "ai.translate": { args: AiTranslateArgs; result: AiTranslateResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4514,6 +4518,115 @@ export interface CommandMap {
   "home.setPinnedNote": { args: HomeSetPinnedNoteArgs; result: OkResult };
 }
 
+/**
+ * `ai.write`: the note's Foli AI, Write (components/ai/AiPanel.tsx). `task` is one of the web's tasks ("summarize",
+ * "flashcards", "refine", ...), or "prompt": what the person typed, which becomes a draft, a revision of the selected
+ * `text`, or a change to the note that the chat's agent makes.
+ */
+export interface AiWriteArgs {
+  noteId: string;
+  task: string;
+  /** The selected text it's about (left out: the note). */
+  text?: string;
+  instruction?: string;
+  language?: string;
+  /** A stream from `ai.startStream`: the words so far are in its `ai.stream`. */
+  streamId?: string;
+}
+
+export interface AiWriteChange {
+  /** "same", "added" or "removed". */
+  kind: string;
+  text: string;
+}
+
+/** Someone who can be mentioned in the note. */
+export interface AiPerson {
+  profileId: string;
+  displayName: string;
+}
+
+export interface AiWriteResult {
+  /** What was done ("draft", "refine", ...). "agent": nothing was written; send the words to the chat's agent. */
+  task: string;
+  /** Markdown. */
+  text: string;
+  /** A mind map's data, to hand back to `markdown.insert`. */
+  mindmap: string | null;
+  /** A rewrite that keeps most of the selected text: what it takes out and puts in. */
+  changes: AiWriteChange[] | null;
+  /** The text has to-dos whose dates and people can be added (`markdown.insert` with `todos`). */
+  todos: boolean;
+  /** A meeting summary: who its "@Name" can become a mention of (hand it back to `markdown.insert`). */
+  people: AiPerson[] | null;
+}
+
+export interface AiTranslateArgs {
+  noteId: string;
+  language: string;
+  /** A new note beside it, or the note's own text (shown first, then `translation.apply`). */
+  output: "note" | "replace";
+}
+
+export interface AiTranslateResult {
+  /** The new note. */
+  noteId: string | null;
+  title: string | null;
+  /** Markdown of the translated text, to look at before it replaces the note's. */
+  preview: string | null;
+  /** JSON, for `translation.apply`. */
+  translations: string | null;
+  /** Pieces that kept their original text. */
+  untranslated: number;
+}
+
+/** `selection.get`: the text selected in the note ("" when nothing is) and where it is. */
+export interface EditorSelection {
+  text: string;
+  from: number;
+  to: number;
+}
+
+/** `markdown.insert`: Markdown into the note as real blocks, as one undo step. */
+export interface MarkdownInsertArgs {
+  markdown: string;
+  /** After the block with the caret, after the block at `to`, at the end, or in place of `from` to `to`. */
+  at: "cursor" | "below" | "end" | "replace";
+  from?: number;
+  to?: number;
+  /** "replace": the text that was there. If it changed, nothing is replaced and the text goes in below. */
+  original?: string;
+  mindmap?: string;
+  /** Then opens Find to-dos on the to-dos in it, to add dates and people. */
+  todos?: boolean;
+  /** A meeting summary's `people`. */
+  people?: AiPerson[];
+}
+
+export interface MarkdownInsertResult {
+  /** False: the selected text had changed, so it went in below. */
+  replaced: boolean;
+}
+
+export interface NoteToolArgs {
+  tool: "findTodos" | "flowchart";
+}
+
+export interface TranslationApplyArgs {
+  translations: string;
+}
+
+export interface TranslationApplyResult {
+  changed: number;
+  /** Blocks edited meanwhile, kept as they are. */
+  skipped: number;
+}
+
+/** `ai.pending`: what the note page asked Foli AI to do to the note ("fix the headings"), once. */
+export interface AiPendingResult {
+  ask: string | null;
+}
+
 export interface EditorCommandMap {
   "note.prepare": { args: NotePrepareArgs; result: NoteShownResult };
   "note.show": { args: NoteShowArgs; result: NoteShownResult };
@@ -4545,6 +4658,11 @@ export interface EditorCommandMap {
   "thread.open": { args: ThreadOpenArgs; result: OkResult };
   find: { args: FindArgs; result: FindResult };
   "find.clear": { args: EmptyArgs; result: OkResult };
+  "selection.get": { args: EmptyArgs; result: EditorSelection };
+  "markdown.insert": { args: MarkdownInsertArgs; result: MarkdownInsertResult };
+  "note.tool": { args: NoteToolArgs; result: OkResult };
+  "translation.apply": { args: TranslationApplyArgs; result: TranslationApplyResult };
+  "ai.pending": { args: EmptyArgs; result: AiPendingResult };
 }
 
 export interface EventMap {
@@ -4672,6 +4790,8 @@ const commandNames = [
   "vault.shared.list",
   "vault.shared.open",
   "vault.shared.save",
+  "ai.write",
+  "ai.translate",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",
@@ -4786,6 +4906,11 @@ const editorCommandNames = [
   "thread.open",
   "find",
   "find.clear",
+  "selection.get",
+  "markdown.insert",
+  "note.tool",
+  "translation.apply",
+  "ai.pending",
 ] as const;
 const eventNames = ["engine.ready", "gate.changed", "sync.status", "place.changed", "toast", "navigate.request", "note.ready", "note.meta", "editor.state", "editor.panel", "memory.relieved", "note.tools", "panes.change"] as const;
 

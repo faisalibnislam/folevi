@@ -1,0 +1,11 @@
+{
+  "kind": "editor",
+  "name": "note.tool",
+  "description": "Find to-dos in the note.",
+  "args": {
+    "tool": "findTodos"
+  },
+  "result": {
+    "ok": true
+  }
+}

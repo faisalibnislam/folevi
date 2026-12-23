@@ -11,7 +11,7 @@
         "version": "1.1.00",
         "build": "1100",
         "protocol": 1,
-        "schemaHash": "51615675"
+        "schemaHash": "0c3fb288"
       }
     }
   ],
@@ -24,7 +24,7 @@
         "protocol": 1,
         "revision": 40,
         "build": "dev",
-        "schemaHash": "51615675",
+        "schemaHash": "0c3fb288",
         "ready": true,
         "place": "acct:user_1",
         "features": [
@@ -190,6 +190,8 @@
           "vault.shared.list",
           "vault.shared.open",
           "vault.shared.save",
+          "ai.write",
+          "ai.translate",
           "calendar.feedCreate",
           "calendar.feedRevoke",
           "calendar.feedWorkspaces",
@@ -303,7 +305,12 @@
           "task.toggle",
           "thread.open",
           "find",
-          "find.clear"
+          "find.clear",
+          "selection.get",
+          "markdown.insert",
+          "note.tool",
+          "translation.apply",
+          "ai.pending"
         ],
         "events": [
           "engine.ready",

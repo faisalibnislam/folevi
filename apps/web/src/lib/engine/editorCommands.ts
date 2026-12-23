@@ -12,13 +12,19 @@ import { insertKind } from "@/components/doc/InsertPanel";
 import { requestSpecialInsert, type SpecialInsert } from "@/components/editor/EditorMenus";
 import { EDIT_LINK_EVENT } from "@/components/editor/EditorContextMenu";
 import { findState, setFind } from "@/components/editor/findReplace";
-import { AI_FOCUS_EVENT, askNoteAi } from "@/components/ai/chat/events";
+import { AI_FOCUS_EVENT, askNoteAi, takeNoteAiFix } from "@/components/ai/chat/events";
+import { insertAiMarkdown, type AiPlacement } from "@/components/ai/insert";
+import type { MentionablePerson } from "@/components/ai/people";
+import { openFindTodos, scheduleResultTodos } from "@/components/ai/FindTodos";
+import { applyTranslation, type BlockTranslation } from "@/components/ai/translateApply";
+import { insertAiMindmap } from "@/components/editor/mindmap/noteConvert";
+import { flowchartFromNoteWithAi } from "@/components/editor/flowchart/noteConvert";
 import { nativeChrome } from "@/lib/nativeApp";
 import { setNativeBars } from "@/lib/native/bars";
 import { desktop } from "@/lib/desktop";
 import { blockFullScreen, bridgeListening, emitNoteEvent, focusMode, markNoteReady, onNoteHost, registerNote, setFocusMode, type NoteHandle } from "./noteHost";
 import { clearMatches, findMatches, MAX_MATCHES, paintMatches, revealMatch } from "@/components/doc/findInNote";
-import { BridgeError, id, num, oneOf, only, text } from "./validate";
+import { BridgeError, bool, id, invalid, num, oneOf, only, text } from "./validate";
 import { EDITOR_BLOCKS, EDITOR_MARKS, EDITOR_PANELS, NOTE_MENU_ACTIONS, type BlockAlign, type CalloutTone, type EditorBlock, type EditorCommandName, type EditorFormatState, type EditorMark, type EditorPanel, type EditorStateEvent, type FindResult, type NoteMenuAction, type NoteMenuState, type TextStyleName } from "./protocol";
 
 const SPECIAL: readonly SpecialInsert[] = ["image", "unsplash", "file", "record", "scan", "scanPhotos", "page", "card", "bookmark", "embed", "collection", "gallery", "board", "calendarView", "date", "pickDate", "columns2", "columns3", "columns4", "tabs"];
@@ -213,6 +219,53 @@ function setBlock(editor: Editor, block: EditorBlock) {
   else turnInto(editor, block);
 }
 
+/** The text selected in the note, or null. */
+function selected(editor: Editor): { from: number; to: number; text: string } | null {
+  const { from, to, empty } = editor.state.selection;
+  const words = empty ? "" : editor.state.doc.textBetween(from, to, "\n");
+  return words.trim() ? { from, to, text: words } : null;
+}
+
+/** `markdown.insert`: what the web's panel does with a result (AiPanel.tsx `apply` and `schedule`). */
+function insertMarkdown(editor: Editor, args: Record<string, unknown>): { replaced: boolean } {
+  const markdown = text(args, "markdown", { max: 200_000 }) as string;
+  const at = oneOf(args, "at", ["cursor", "below", "end", "replace"] as const);
+  const end = editor.state.doc.content.size;
+  const pos = (key: "from" | "to") => Math.trunc(num(args, key, { min: 0, max: 100_000_000 }));
+  let placement: AiPlacement = { kind: at === "end" ? "end" : "cursor" };
+  if (at === "below") placement = { kind: "below", at: Math.min(pos("to"), end) };
+  if (at === "replace") {
+    const from = pos("from");
+    const to = pos("to");
+    if (from > to) throw invalid("“from” comes after “to”.");
+    placement = { kind: "replace", from, to, original: text(args, "original", { max: 200_000 }) as string };
+  }
+  const list = args.people;
+  if (list !== undefined && !(Array.isArray(list) && list.every((p) => typeof p?.profileId === "string" && typeof p?.displayName === "string"))) throw invalid("“people” must be a list of people.");
+  const people = list as MentionablePerson[] | undefined;
+  const mindmap = text(args, "mindmap", { max: 500_000, optional: true });
+  if (mindmap && insertAiMindmap(editor, mindmap, placement)) return { replaced: at === "replace" };
+  if (bool(args, "todos", false)) {
+    scheduleResultTodos(editor, markdown, placement.kind === "replace" ? { kind: "cursor" } : placement, { people, structured: people !== undefined });
+    return { replaced: false };
+  }
+  if (insertAiMarkdown(editor, markdown, placement, { people })) return { replaced: at === "replace" };
+  // The selection changed since it was sent: nothing is overwritten, it goes in below.
+  insertAiMarkdown(editor, markdown, { kind: "cursor" }, { people });
+  return { replaced: false };
+}
+
+function readTranslations(json: string): BlockTranslation[] {
+  let list: unknown;
+  try {
+    list = JSON.parse(json);
+  } catch {
+    list = null;
+  }
+  if (!Array.isArray(list) || !list.every((t) => t && typeof t === "object" && typeof (t as { id?: unknown }).id === "string")) throw invalid("“translations” isn't a translation.");
+  return list as BlockTranslation[];
+}
+
 /** Runs one editor command against the note (pure over its options; exported for tests). */
 export function runEditorCommand(o: NativeNoteOptions, name: EditorCommandName, args: Record<string, unknown>): unknown {
   const editor = o.editor;
@@ -376,6 +429,28 @@ export function runEditorCommand(o: NativeNoteOptions, name: EditorCommandName, 
       only(args, []);
       clearMatches();
       return ok;
+    case "selection.get": {
+      only(args, []);
+      if (!editor || editor.isDestroyed) throw new BridgeError("no_note", "The note is still opening.");
+      return selected(editor) ?? { text: "", from: 0, to: 0 };
+    }
+    case "markdown.insert":
+      only(args, ["markdown", "at", "from", "to", "original", "mindmap", "todos", "people"]);
+      return insertMarkdown(editing(), args);
+    case "note.tool": {
+      only(args, ["tool"]);
+      const tool = oneOf(args, "tool", ["findTodos", "flowchart"] as const);
+      const e = editing();
+      if (tool === "findTodos") openFindTodos(e.view.dom, { target: selected(e) });
+      else if (!flowchartFromNoteWithAi(e, o.documentId)) throw new BridgeError("unavailable", "Couldn't add a flowchart here.");
+      return ok;
+    }
+    case "translation.apply":
+      only(args, ["translations"]);
+      return applyTranslation(editing(), readTranslations(text(args, "translations", { max: 5_000_000 }) as string));
+    case "ai.pending":
+      only(args, []);
+      return { ask: takeNoteAiFix() };
     default:
       // note.prepare, note.show and note.close are the host's.
       throw new BridgeError("unknown_editor_command", `The note page doesn't run “${name}”.`);

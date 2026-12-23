@@ -120,4 +120,35 @@ describe("Foli AI chat", () => {
     const bad = await send({ kind: "command", place: PLACE, name: "ai.settingsSearch", args: { query: "x", options: [{ key: 1 }] } });
     expect(bad.ok).toBe(false);
   });
+
+  it("Write: a prompt becomes a draft, a revision of the selection, or a change for the agent", async () => {
+    r.client.act = () => ({ text: "Reserve the ryokan" });
+    expect(await command("ai.write", { noteId: "doc_1", task: "prompt", instruction: "Fix the headings" })).toMatchObject({ task: "agent", text: "" });
+    expect(r.client.actions).toEqual([]);
+    const v = (await command("ai.write", { noteId: "doc_1", task: "prompt", text: "Book the ryokan", instruction: "Make this shorter", streamId: "st_1" })) as { task: string; changes: { kind: string }[] };
+    expect(v.task).toBe("refine");
+    expect(v.changes.some((c) => c.kind === "added")).toBe(true);
+    expect(r.client.actions.at(-1)).toMatchObject({ name: "ai:write", args: { task: "refine", documentId: "doc_1", text: "Book the ryokan", streamId: "st_1" } });
+    expect(await command("ai.write", { noteId: "doc_1", task: "prompt", instruction: "A haiku about rain" })).toMatchObject({ task: "draft", changes: null });
+    expect((await send({ kind: "command", place: PLACE, name: "ai.write", args: { noteId: "doc_1", task: "prompt" } })).ok).toBe(false);
+  });
+
+  it("Write: a meeting summary comes with its people, and says it has to-dos", async () => {
+    r.client.act = () => ({ text: "- [ ] Send the deck @Mia" });
+    r.client.answer("comments:mentionable", [{ profileId: "p1", displayName: "Mia", avatar: null }]);
+    expect(await command("ai.write", { noteId: "doc_1", task: "meetingSummary" })).toMatchObject({ todos: true, people: [{ profileId: "p1", displayName: "Mia" }] });
+  });
+
+  it("Translate gives the new note, or the translation to look at first", async () => {
+    r.client.act = (_n, a) => ((a as { output: string }).output === "note" ? { id: "doc_2", title: "Kioto (Spanish)", untranslated: 1 } : { translations: [{ id: "b1" }], preview: "Hola", untranslated: 0 });
+    expect(await command("ai.translate", { noteId: "doc_1", language: "Spanish", output: "note" })).toEqual({ noteId: "doc_2", title: "Kioto (Spanish)", preview: null, translations: null, untranslated: 1 });
+    expect(await command("ai.translate", { noteId: "doc_1", language: "Spanish", output: "replace" })).toMatchObject({ noteId: null, preview: "Hola", translations: '[{"id":"b1"}]' });
+  });
+
+  it("an answer to a request to change the note offers to make the changes", async () => {
+    const conv = (asked: string) => ({ conversation: { id: "c1", title: "", pinned: false, ephemeral: false, scope: { kind: "personal" }, context: { kind: "note" }, shared: false, canShare: true, createdAt: 1, lastMessageAt: 1 }, messages: [message("m0", { role: "user", text: asked }), message("m1")] });
+    r.client.answer("aiChat:get", (a: { conversationId: string }) => conv(a.conversationId === "c1" ? "Fix the headings" : "What is this about?"));
+    expect(((await query("ai.conversation", { conversationId: "c1" })) as ChatConversationValue).messages[1]!.offersFix).toBe(true);
+    expect(((await query("ai.conversation", { conversationId: "c2" })) as ChatConversationValue).messages[1]!.offersFix).toBeUndefined();
+  });
 });

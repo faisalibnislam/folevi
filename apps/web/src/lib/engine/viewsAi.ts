@@ -7,6 +7,7 @@ import { api } from "@/lib/convex/api";
 import type { ViewContext } from "./context";
 import { QuerySource } from "./live";
 import { requireSpace, type ValueViewDef } from "./views";
+import { asksToChange } from "@/components/ai/editIntent";
 import { id, only, optionalId, text } from "./validate";
 import type { EngineDeps } from "./context";
 import type { ChatAgentRun, ChatAction, ChatConversationRow, ChatConversationValue, ChatCredits, ChatMessage, EngineError, ViewName } from "./protocol";
@@ -144,7 +145,12 @@ export function conversationValue(d: ConversationData): ChatConversationValue {
   return {
     found: true,
     conversation: { id: c.id, title: c.title ?? "", pinned: c.pinned, ephemeral: c.ephemeral, space: c.scope.kind === "personal" ? "personal" : (c.scope.workspaceId ?? "personal"), context: c.context.kind, shared: c.shared, canShare: c.canShare, createdAt: c.createdAt, lastMessageAt: c.lastMessageAt },
-    messages: d.messages.map(chatMessage),
+    messages: d.messages.map((m, i) => {
+      const asked = i === d.messages.length - 1 ? d.messages[i - 1] : undefined;
+      const about = c.context.kind === "note" || c.context.kind === "notes" || c.context.kind === "selection";
+      const fix = about && m.role === "assistant" && m.status === "done" && !m.agent && asked?.role === "user" && asksToChange(asked.text);
+      return fix ? { ...chatMessage(m), offersFix: true } : chatMessage(m);
+    }),
   };
 }
 

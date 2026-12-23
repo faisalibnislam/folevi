@@ -2751,6 +2751,8 @@ data class ChatMessage(
     val createdAt: Double,
     /** Revision 8: the agent's proposed changes, to approve (`ai.agentApprove`), discard, or undo once done. */
     val agentRun: ChatAgentRun?,
+    /** An answer to a request to change the note: offers "Make these changes" (the agent makes them in the note). */
+    val offersFix: Boolean? = null,
 ) {
     @Serializable
     enum class Role(val value: String) {
@@ -5302,4 +5304,161 @@ data class TextLayoutArgs(
 data class TextLayoutResult(
     /** Each text's lines, as laid out, trailing spaces dropped; an empty line for each blank one. */
     val lines: List<List<String>>,
+)
+
+/**
+ * `ai.write`: the note's Foli AI, Write (components/ai/AiPanel.tsx). `task` is one of the web's tasks ("summarize",
+ * "flashcards", "refine", ...), or "prompt": what the person typed, which becomes a draft, a revision of the selected
+ * `text`, or a change to the note that the chat's agent makes.
+ */
+@Serializable
+data class AiWriteArgs(
+    val noteId: String,
+    val task: String,
+    /** The selected text it's about (left out: the note). */
+    val text: String? = null,
+    val instruction: String? = null,
+    val language: String? = null,
+    /** A stream from `ai.startStream`: the words so far are in its `ai.stream`. */
+    val streamId: String? = null,
+)
+
+@Serializable
+data class AiWriteChange(
+    /** "same", "added" or "removed". */
+    val kind: String,
+    val text: String,
+)
+
+/** Someone who can be mentioned in the note. */
+@Serializable
+data class AiPerson(
+    val profileId: String,
+    val displayName: String,
+)
+
+@Serializable
+data class AiWriteResult(
+    /** What was done ("draft", "refine", ...). "agent": nothing was written; send the words to the chat's agent. */
+    val task: String,
+    /** Markdown. */
+    val text: String,
+    /** A mind map's data, to hand back to `markdown.insert`. */
+    val mindmap: String?,
+    /** A rewrite that keeps most of the selected text: what it takes out and puts in. */
+    val changes: List<AiWriteChange>?,
+    /** The text has to-dos whose dates and people can be added (`markdown.insert` with `todos`). */
+    val todos: Boolean,
+    /** A meeting summary: who its "@Name" can become a mention of (hand it back to `markdown.insert`). */
+    val people: List<AiPerson>?,
+)
+
+@Serializable
+data class AiTranslateArgs(
+    val noteId: String,
+    val language: String,
+    /** A new note beside it, or the note's own text (shown first, then `translation.apply`). */
+    val output: AiTranslateArgs.Output,
+) {
+    @Serializable
+    enum class Output(val value: String) {
+        @SerialName("note") NOTE("note"),
+        @SerialName("replace") REPLACE("replace"),
+        ;
+
+        companion object {
+            fun of(value: String): Output? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class AiTranslateResult(
+    /** The new note. */
+    val noteId: String?,
+    val title: String?,
+    /** Markdown of the translated text, to look at before it replaces the note's. */
+    val preview: String?,
+    /** JSON, for `translation.apply`. */
+    val translations: String?,
+    /** Pieces that kept their original text. */
+    val untranslated: Long,
+)
+
+/** `selection.get`: the text selected in the note ("" when nothing is) and where it is. */
+@Serializable
+data class EditorSelection(
+    val text: String,
+    val from: Long,
+    val to: Long,
+)
+
+/** `markdown.insert`: Markdown into the note as real blocks, as one undo step. */
+@Serializable
+data class MarkdownInsertArgs(
+    val markdown: String,
+    /** After the block with the caret, after the block at `to`, at the end, or in place of `from` to `to`. */
+    val at: MarkdownInsertArgs.At,
+    val from: Long? = null,
+    val to: Long? = null,
+    /** "replace": the text that was there. If it changed, nothing is replaced and the text goes in below. */
+    val original: String? = null,
+    val mindmap: String? = null,
+    /** Then opens Find to-dos on the to-dos in it, to add dates and people. */
+    val todos: Boolean? = null,
+    /** A meeting summary's `people`. */
+    val people: List<AiPerson>? = null,
+) {
+    @Serializable
+    enum class At(val value: String) {
+        @SerialName("cursor") CURSOR("cursor"),
+        @SerialName("below") BELOW("below"),
+        @SerialName("end") END("end"),
+        @SerialName("replace") REPLACE("replace"),
+        ;
+
+        companion object {
+            fun of(value: String): At? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class MarkdownInsertResult(
+    /** False: the selected text had changed, so it went in below. */
+    val replaced: Boolean,
+)
+
+@Serializable
+data class NoteToolArgs(
+    val tool: NoteToolArgs.Tool,
+) {
+    @Serializable
+    enum class Tool(val value: String) {
+        @SerialName("findTodos") FIND_TODOS("findTodos"),
+        @SerialName("flowchart") FLOWCHART("flowchart"),
+        ;
+
+        companion object {
+            fun of(value: String): Tool? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class TranslationApplyArgs(
+    val translations: String,
+)
+
+@Serializable
+data class TranslationApplyResult(
+    val changed: Long,
+    /** Blocks edited meanwhile, kept as they are. */
+    val skipped: Long,
+)
+
+/** `ai.pending`: what the note page asked Foli AI to do to the note ("fix the headings"), once. */
+@Serializable
+data class AiPendingResult(
+    val ask: String?,
 )

@@ -1,0 +1,9 @@
+{
+  "kind": "editor",
+  "name": "ai.pending",
+  "description": "A change to the note asked for in its text.",
+  "args": {},
+  "result": {
+    "ask": "Fix the headings"
+  }
+}

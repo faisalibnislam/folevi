@@ -420,6 +420,7 @@ const QUERIES = {
   "aiResearch.list": api.aiResearch.list,
   "aiSharing.list": api.aiSharing.list,
   "aiSharing.get": api.aiSharing.get,
+  "ai.stream": api.ai.stream,
   "support.myRequests": api.support.myRequests,
   "mcp.listGrants": api.mcp.listGrants,
   "apiTokens.list": api.apiTokens.list,
@@ -480,6 +481,9 @@ const MUTATIONS = {
   "spelling.setPrefs": api.spelling.setPrefs,
   "spelling.setWord": api.spelling.setWord,
   "sidebarLayout.set": api.sidebarLayout.set,
+  "ai.startStream": api.ai.startStream,
+  "ai.cancelStream": api.ai.cancelStream,
+  "aiStudy.versionBeforeReplace": api.aiStudy.versionBeforeReplace,
 } as const;
 const ACTIONS = {
   "exports.exportScope": api.exports.exportScope,

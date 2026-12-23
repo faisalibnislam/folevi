@@ -1,0 +1,12 @@
+{
+  "kind": "editor",
+  "name": "translation.apply",
+  "description": "Replace the note's text with its translation.",
+  "args": {
+    "translations": "[{\"id\":\"blk_1\",\"text\":[{\"type\":\"text\",\"text\":\"Hola\"}]}]"
+  },
+  "result": {
+    "changed": 1,
+    "skipped": 0
+  }
+}

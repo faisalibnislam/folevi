@@ -22,6 +22,20 @@ export function takeNoteAiAsk(): string | null {
   return p;
 }
 
+let pendingFix: string | null = null;
+
+/** The Mac's own Foli AI panel, not the page's, makes this change to the note ("fix the headings"). */
+export function leaveNoteAiFix(request: string): void {
+  pendingFix = request;
+}
+
+/** The change waiting for the Mac's panel, once (the editor command `ai.pending`). */
+export function takeNoteAiFix(): string | null {
+  const p = pendingFix;
+  pendingFix = null;
+  return p;
+}
+
 // Every note opens with its tools panel on Foli AI. A panel that came up with the note was not asked for: its
 // composer leaves the keyboard where it is (a new note's title has the caret then, and it used to lose it to
 // the composer, so what was typed went into Foli AI's field). Asked for (its button, ⌘J, a tab chosen), the

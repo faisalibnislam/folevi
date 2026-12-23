@@ -4619,8 +4619,10 @@ public struct ChatMessage: Codable, Hashable, Sendable {
     public var createdAt: Double
     /// Revision 8: the agent's proposed changes, to approve (`ai.agentApprove`), discard, or undo once done.
     public var agentRun: ChatAgentRun?
+    /// An answer to a request to change the note: offers "Make these changes" (the agent makes them in the note).
+    public var offersFix: Bool?
 
-    public init(id: String, role: Role, text: String, status: String, live: Bool, phase: String? = nil, error: EngineError? = nil, citations: [ChatCitation], webCitations: [ChatWebCitation], suggestions: [String], credits: Int? = nil, attachments: [ChatAttachment], actions: [ChatAction], actionsOutcome: String? = nil, agentSteps: [ChatAgentStep], agentMore: Bool, memory: ChatMemoryOffer? = nil, createdAt: Double, agentRun: ChatAgentRun? = nil) {
+    public init(id: String, role: Role, text: String, status: String, live: Bool, phase: String? = nil, error: EngineError? = nil, citations: [ChatCitation], webCitations: [ChatWebCitation], suggestions: [String], credits: Int? = nil, attachments: [ChatAttachment], actions: [ChatAction], actionsOutcome: String? = nil, agentSteps: [ChatAgentStep], agentMore: Bool, memory: ChatMemoryOffer? = nil, createdAt: Double, agentRun: ChatAgentRun? = nil, offersFix: Bool? = nil) {
         self.id = id
         self.role = role
         self.text = text
@@ -4640,6 +4642,7 @@ public struct ChatMessage: Codable, Hashable, Sendable {
         self.memory = memory
         self.createdAt = createdAt
         self.agentRun = agentRun
+        self.offersFix = offersFix
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -4663,6 +4666,7 @@ public struct ChatMessage: Codable, Hashable, Sendable {
         try container.encode(self.memory, forKey: .memory)
         try container.encode(self.createdAt, forKey: .createdAt)
         try container.encode(self.agentRun, forKey: .agentRun)
+        try container.encodeIfPresent(self.offersFix, forKey: .offersFix)
     }
 }
 
@@ -9089,5 +9093,233 @@ public struct TextLayoutResult: Codable, Hashable, Sendable {
 
     public init(lines: [[String]]) {
         self.lines = lines
+    }
+}
+
+/// `ai.write`: the note's Foli AI, Write (components/ai/AiPanel.tsx). `task` is one of the web's tasks ("summarize",
+/// "flashcards", "refine", ...), or "prompt": what the person typed, which becomes a draft, a revision of the selected
+/// `text`, or a change to the note that the chat's agent makes.
+public struct AiWriteArgs: Codable, Hashable, Sendable {
+    public var noteId: String
+    public var task: String
+    /// The selected text it's about (left out: the note).
+    public var text: String?
+    public var instruction: String?
+    public var language: String?
+    /// A stream from `ai.startStream`: the words so far are in its `ai.stream`.
+    public var streamId: String?
+
+    public init(noteId: String, task: String, text: String? = nil, instruction: String? = nil, language: String? = nil, streamId: String? = nil) {
+        self.noteId = noteId
+        self.task = task
+        self.text = text
+        self.instruction = instruction
+        self.language = language
+        self.streamId = streamId
+    }
+}
+
+public struct AiWriteChange: Codable, Hashable, Sendable {
+    /// "same", "added" or "removed".
+    public var kind: String
+    public var text: String
+
+    public init(kind: String, text: String) {
+        self.kind = kind
+        self.text = text
+    }
+}
+
+/// Someone who can be mentioned in the note.
+public struct AiPerson: Codable, Hashable, Sendable {
+    public var profileId: String
+    public var displayName: String
+
+    public init(profileId: String, displayName: String) {
+        self.profileId = profileId
+        self.displayName = displayName
+    }
+}
+
+public struct AiWriteResult: Codable, Hashable, Sendable {
+    /// What was done ("draft", "refine", ...). "agent": nothing was written; send the words to the chat's agent.
+    public var task: String
+    /// Markdown.
+    public var text: String
+    /// A mind map's data, to hand back to `markdown.insert`.
+    public var mindmap: String?
+    /// A rewrite that keeps most of the selected text: what it takes out and puts in.
+    public var changes: [AiWriteChange]?
+    /// The text has to-dos whose dates and people can be added (`markdown.insert` with `todos`).
+    public var todos: Bool
+    /// A meeting summary: who its "@Name" can become a mention of (hand it back to `markdown.insert`).
+    public var people: [AiPerson]?
+
+    public init(task: String, text: String, mindmap: String? = nil, changes: [AiWriteChange]? = nil, todos: Bool, people: [AiPerson]? = nil) {
+        self.task = task
+        self.text = text
+        self.mindmap = mindmap
+        self.changes = changes
+        self.todos = todos
+        self.people = people
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.task, forKey: .task)
+        try container.encode(self.text, forKey: .text)
+        try container.encode(self.mindmap, forKey: .mindmap)
+        try container.encode(self.changes, forKey: .changes)
+        try container.encode(self.todos, forKey: .todos)
+        try container.encode(self.people, forKey: .people)
+    }
+}
+
+public struct AiTranslateArgs: Codable, Hashable, Sendable {
+    public enum Output: String, Codable, Hashable, Sendable, CaseIterable {
+        case note
+        case replace
+    }
+
+    public var noteId: String
+    public var language: String
+    /// A new note beside it, or the note's own text (shown first, then `translation.apply`).
+    public var output: Output
+
+    public init(noteId: String, language: String, output: Output) {
+        self.noteId = noteId
+        self.language = language
+        self.output = output
+    }
+}
+
+public struct AiTranslateResult: Codable, Hashable, Sendable {
+    /// The new note.
+    public var noteId: String?
+    public var title: String?
+    /// Markdown of the translated text, to look at before it replaces the note's.
+    public var preview: String?
+    /// JSON, for `translation.apply`.
+    public var translations: String?
+    /// Pieces that kept their original text.
+    public var untranslated: Int
+
+    public init(noteId: String? = nil, title: String? = nil, preview: String? = nil, translations: String? = nil, untranslated: Int) {
+        self.noteId = noteId
+        self.title = title
+        self.preview = preview
+        self.translations = translations
+        self.untranslated = untranslated
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.noteId, forKey: .noteId)
+        try container.encode(self.title, forKey: .title)
+        try container.encode(self.preview, forKey: .preview)
+        try container.encode(self.translations, forKey: .translations)
+        try container.encode(self.untranslated, forKey: .untranslated)
+    }
+}
+
+/// `selection.get`: the text selected in the note ("" when nothing is) and where it is.
+public struct EditorSelection: Codable, Hashable, Sendable {
+    public var text: String
+    public var from: Int
+    public var to: Int
+
+    public init(text: String, from: Int, to: Int) {
+        self.text = text
+        self.from = from
+        self.to = to
+    }
+}
+
+/// `markdown.insert`: Markdown into the note as real blocks, as one undo step.
+public struct MarkdownInsertArgs: Codable, Hashable, Sendable {
+    public enum At: String, Codable, Hashable, Sendable, CaseIterable {
+        case cursor
+        case below
+        case end
+        case replace
+    }
+
+    public var markdown: String
+    /// After the block with the caret, after the block at `to`, at the end, or in place of `from` to `to`.
+    public var at: At
+    public var from: Int?
+    public var to: Int?
+    /// "replace": the text that was there. If it changed, nothing is replaced and the text goes in below.
+    public var original: String?
+    public var mindmap: String?
+    /// Then opens Find to-dos on the to-dos in it, to add dates and people.
+    public var todos: Bool?
+    /// A meeting summary's `people`.
+    public var people: [AiPerson]?
+
+    public init(markdown: String, at: At, from: Int? = nil, to: Int? = nil, original: String? = nil, mindmap: String? = nil, todos: Bool? = nil, people: [AiPerson]? = nil) {
+        self.markdown = markdown
+        self.at = at
+        self.from = from
+        self.to = to
+        self.original = original
+        self.mindmap = mindmap
+        self.todos = todos
+        self.people = people
+    }
+}
+
+public struct MarkdownInsertResult: Codable, Hashable, Sendable {
+    /// False: the selected text had changed, so it went in below.
+    public var replaced: Bool
+
+    public init(replaced: Bool) {
+        self.replaced = replaced
+    }
+}
+
+public struct NoteToolArgs: Codable, Hashable, Sendable {
+    public enum Tool: String, Codable, Hashable, Sendable, CaseIterable {
+        case findTodos
+        case flowchart
+    }
+
+    public var tool: Tool
+
+    public init(tool: Tool) {
+        self.tool = tool
+    }
+}
+
+public struct TranslationApplyArgs: Codable, Hashable, Sendable {
+    public var translations: String
+
+    public init(translations: String) {
+        self.translations = translations
+    }
+}
+
+public struct TranslationApplyResult: Codable, Hashable, Sendable {
+    public var changed: Int
+    /// Blocks edited meanwhile, kept as they are.
+    public var skipped: Int
+
+    public init(changed: Int, skipped: Int) {
+        self.changed = changed
+        self.skipped = skipped
+    }
+}
+
+/// `ai.pending`: what the note page asked Foli AI to do to the note ("fix the headings"), once.
+public struct AiPendingResult: Codable, Hashable, Sendable {
+    public var ask: String?
+
+    public init(ask: String? = nil) {
+        self.ask = ask
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.ask, forKey: .ask)
     }
 }

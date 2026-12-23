@@ -70,7 +70,7 @@ import { setBlockHighlight } from "@/components/editor/blockHighlight";
 import { usePageBreakMask } from "./usePageBreakMask";
 import { Editor, type EditorHandle } from "@/components/editor/Editor";
 import { focusEndOfNote } from "@/components/editor/commands";
-import { AI_FOCUS_EVENT, noteAiAsked, noteAiOpensQuietly } from "@/components/ai/chat/events";
+import { AI_FOCUS_EVENT, leaveNoteAiFix, noteAiAsked, noteAiOpensQuietly } from "@/components/ai/chat/events";
 import type { DecorationInputs } from "@/components/editor/plugins";
 import { coverArtOf, coverArtThumbUrl, coverBackground, pageBackdrop, sheetProps, styleColorsOf } from "@/lib/cover";
 import { themeFontVars } from "@/lib/themes";
@@ -130,7 +130,7 @@ import { useMacNoteCommands } from "@/components/app/MacCommands";
 import { saveNoteView, useNoteViewState } from "@/lib/app/noteViewState";
 import { applyNoteCarry, CARRY_MS, keepNoteCarry, takeNoteCarry, type NoteCarry } from "@/lib/app/noteCarry";
 import { useLockMenuItem } from "@/components/e2ee/LockDialog";
-import { usePrimaryPane } from "@/lib/app/panes";
+import { usePane } from "@/lib/app/panes";
 import { noteFolderIdOf, shareIndicatorLabel, shareIndicatorOf } from "./noteStatus";
 import { TrashBanner } from "./TrashBanner";
 import { PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, clampPanelWidth, narrowWindowQuery, panelCoversAtOpen, toolsPanelOverlays } from "./panelLayout";
@@ -225,9 +225,12 @@ export function DocumentView({ documentId }: { documentId: string }) {
     [setInspectorWanted],
   );
   // Joined notes: only the pane with focus answers the keyboard shortcuts and Foli AI's requests.
-  const primary = usePrimaryPane();
+  const pane = usePane();
+  const primary = pane.primary;
   const primaryRef = useRef(primary);
   primaryRef.current = primary;
+  const joinedRef = useRef(false);
+  joinedRef.current = Boolean(pane.joined);
   // The iPhone app: the note fills the screen under a glass bar, its tools in floating bars and sheets.
   const iphone = useIphoneApp();
   // The native iPad's wide layout: its frame draws no note tools, so the page keeps the floating dock (IPAD-11).
@@ -870,7 +873,10 @@ export function DocumentView({ documentId }: { documentId: string }) {
     if (!aiOn) return;
     const onRun = (e: Event) => {
       if (!primaryRef.current) return;
-      setAiRun({ ...(e as CustomEvent<AiRunDetail>).detail, id: Date.now() });
+      const detail = (e as CustomEvent<AiRunDetail>).detail;
+      // (On the Mac a note on its own has the app's Foli AI panel, which takes the request itself.)
+      if (detail.fix && macNativeFrame && !joinedRef.current && !floating) leaveNoteAiFix(detail.fix);
+      else setAiRun({ ...detail, id: Date.now() });
       openAi();
     };
     const onOpen = () => {

@@ -223,7 +223,7 @@ struct SettingsWorkspaceTests {
         guard let out = SettingsWindowTests.out else { return }
         _ = FoleviFonts.register()
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        for (role, page) in [("owner", "members"), ("member", "members"), ("owner", "workspace-guests"), ("owner", "workspace-billing"), ("owner", "workspace-privacy"), (nil, "billing"), (nil, "connected-apps"), (nil, "ai")] as [(String?, String)] {
+        for (role, page) in [("owner", "workspace"), ("owner", "members"), ("member", "members"), ("owner", "workspace-guests"), ("owner", "workspace-billing"), ("owner", "workspace-privacy"), (nil, "billing"), (nil, "connected-apps"), (nil, "ai")] as [(String?, String)] {
             for scheme in [ColorScheme.light, .dark] {
                 let (window, _, _, frame) = try await SettingsWindowTests.makeWindow(local: false, workspace: role, section: page, size: CGSize(width: 880, height: 1500), scheme: scheme)
                 SettingsWindowTests.write(window, to: out.appendingPathComponent("ws-\(page)-\(role ?? "personal")-\(scheme == .dark ? "dark" : "light").png"))

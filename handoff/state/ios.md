@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- Delete workspace and Delete account work again (2026-12-23; the typed name or email was never sent). Not on TestFlight yet. A workspace logo still can't be changed here; the engine command (`workspace.setLogo`) exists.
 - Move or copy to workspace (2026-12-21, `MoveOrCopySheet`): notes and folders, on iPhone and iPad. Not on TestFlight yet, not tried on a device.
 - The owner's decision of 2026-11-25: iPhone and iPad go native SwiftUI for everything but the note's writing area, matching today's look, iOS 26 or later (`docs/claude-context/memory/native-apps-today-ui-2026-11-25.md`). That is `apps/ios` (PR 129, merged 2026-11-26), on TestFlight as 1.7.78 (107).
 - The Capacitor app (`apps/mobile`, one project for iPhone, iPad and Android) went to TestFlight as 1.7.78 (103); the native 107 has the same bundle ID and replaces it for testers. From 1.8.79 only the native app goes to TestFlight for iPhone and iPad (the release session builds it with `apps/ios/scripts/release.mjs`).

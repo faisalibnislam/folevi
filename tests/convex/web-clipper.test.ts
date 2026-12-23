@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import { api, components } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { originAllowed } from "../../convex/mcpServer";
+import { OAUTH_SCOPES } from "../../convex/lib/mcp/config";
 import { checkArgs, TOOL_BY_NAME } from "../../convex/lib/mcp/tools";
 import { person, setup, teamWorkspace, ulid, type T, textOf } from "./helpers";
 
@@ -31,7 +32,7 @@ async function connect(t: T, who: Person, grant: { scopes?: string[]; personal?:
   const exists = await t.run(async (ctx) => await ctx.runQuery(components.betterAuth.adapter.findOne, { model: "oauthClient", where: [{ field: "clientId", value: CLIENT_ID }] }));
   if (!exists) {
     await t.run(async (ctx) => {
-      await ctx.runMutation(components.betterAuth.adapter.create, { input: { model: "oauthClient", data: { clientId: CLIENT_ID, name: "Folevi Web Clipper", redirectUris: [REDIRECT], createdAt: Date.now(), updatedAt: Date.now() } } });
+      await ctx.runMutation(components.betterAuth.adapter.create, { input: { model: "oauthClient", data: { clientId: CLIENT_ID, name: "Folevi Web Clipper", redirectUris: [REDIRECT], scopes: [...OAUTH_SCOPES], createdAt: Date.now(), updatedAt: Date.now() } } });
     });
   }
   const scopes = grant.scopes ?? ["notes:write"];
@@ -60,11 +61,14 @@ async function rpc(t: T, bearer: string, method: string, params: Record<string, 
 const call = async (t: T, bearer: string, name: string, args: Record<string, unknown>) => (await rpc(t, bearer, "tools/call", { name, arguments: args })).result!;
 
 describe("registration", () => {
-  test("an extension registers with its https://<id>.chromiumapp.org/ redirect and only notes:write", async () => {
+  test("an extension registers with its https://<id>.chromiumapp.org/ redirect", async () => {
     const t = setup();
     const ok = await register(t, { client_name: "Folevi Web Clipper", redirect_uris: [REDIRECT], scope: "notes:write offline_access" });
-    expect(ok.status).toBe(200);
-    expect(ok.body).toMatchObject({ redirect_uris: [REDIRECT], scope: "notes:write offline_access", token_endpoint_auth_method: "none", public: true });
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({ redirect_uris: [REDIRECT], token_endpoint_auth_method: "none", application_type: "web" });
+    expect(ok.body.client_secret).toBeUndefined();
+    // Since Better Auth 1.7 the registration lists everything an app may ask for. What it gets is still only what it
+    // asks for and the person allows, which the write-only tests below check with a client registered this way.
     // Plain http is for loopback only, and scopes Folevi doesn't have are refused.
     expect((await register(t, { client_name: "x", redirect_uris: [`http://${EXTENSION_ID}.chromiumapp.org/`], scope: "notes:write" })).status).toBe(400);
     expect((await register(t, { client_name: "x", redirect_uris: [REDIRECT], scope: "notes:delete" })).status).toBe(400);

@@ -23,20 +23,7 @@ overrides:
   # GHSA-37g9-w4hg-h9qr (high, 2026-12-02): memory exhaustion through automatic pong replies; ws comes in through convex.
   ws: ">=8.23.0 <9"
   # High advisory (2026-12-12): stream and paginator cursors can bypass index range constraints; convex-helpers comes in through @convex-dev/better-auth.
-  convex-helpers: "0.1.127"
+  # GHSA-wpxp-gqx6-4p5w (moderate, 2026-12-23): fixed in 0.1.132.
+  convex-helpers: "0.1.132"
   # GHSA-mc5p-3gj7-h877 (high, 2026-12-23): code injection in compat template; es-toolkit comes in through mermaid.
   es-toolkit: ">=1.53.1 <2"
-# Advisories reviewed and not reachable in Folevi (2026-10-29). The fixes are in better-auth 1.7.7, which
-# @convex-dev/better-auth (0.12.6, better-auth <1.7.0) doesn't support yet: upgrade both when it does, and drop these.
-auditConfig:
-  ignoreGhsas:
-    # Critical, Magic Link sign-in through OAuth state: Folevi has no magicLink plugin.
-    - GHSA-965c-763c-88jm
-    # High, OAuth Proxy sign-in as another user: Folevi has no oAuthProxy plugin.
-    - GHSA-r4xp-prcw-77qf
-    # High, device login approval: Folevi has no deviceAuthorization plugin.
-    - GHSA-q84f-53jg-9ppm
-    # Moderate, OAuth provider audiences: Folevi sets one audience (the MCP resource), so no token for another.
-    - GHSA-p2fr-6hmx-4528
-    # High, phone numbers claimed before they are verified (2026-12-23): Folevi has no phoneNumber plugin.
-    - GHSA-q747-mqgr-4gh7

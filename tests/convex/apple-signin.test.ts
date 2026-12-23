@@ -252,6 +252,12 @@ async function passwordAccount(t: T, email: string, opts: { verified?: boolean; 
   });
 }
 
+/** The id Better Auth removes someone's Apple account by. */
+async function appleAccountId(t: T, userId: string): Promise<string> {
+  const row = await t.run(async (ctx) => await ctx.runQuery(components.betterAuth.adapter.findOne, { model: "account", where: [{ field: "userId", value: userId }, { field: "providerId", value: "apple" }] }));
+  return (row as { _id: string })._id;
+}
+
 async function accountsOf(t: T, userId: string) {
   return await t.run(async (ctx) => {
     const res = (await ctx.runQuery(components.betterAuth.adapter.findMany, { model: "account", where: [{ field: "userId", value: userId }], paginationOpts: { numItems: 20, cursor: null } })) as {
@@ -408,9 +414,9 @@ describe("signing in with Apple", () => {
     expect((await userByEmail(t, "linker@example.com"))?._id).toBe(userId);
 
     // Removing it needs a sign-in from the last 10 minutes.
-    const stale = await t.fetch("/api/auth/unlink-account", { method: "POST", headers: authed(await sessionToken(t, userId, 20 * 60_000)), body: JSON.stringify({ providerId: "apple" }) });
+    const stale = await t.fetch("/api/auth/unlink-account", { method: "POST", headers: authed(await sessionToken(t, userId, 20 * 60_000)), body: JSON.stringify({ accountId: await appleAccountId(t, userId) }) });
     expect(((await stale.json()) as { code?: string }).code).toBe("SESSION_NOT_FRESH");
-    const removed = await t.fetch("/api/auth/unlink-account", { method: "POST", headers: authed(token), body: JSON.stringify({ providerId: "apple" }) });
+    const removed = await t.fetch("/api/auth/unlink-account", { method: "POST", headers: authed(token), body: JSON.stringify({ accountId: await appleAccountId(t, userId) }) });
     expect(removed.status).toBe(200);
     expect(await accountsOf(t, userId)).toEqual(["credential:-"]);
   });
@@ -420,7 +426,7 @@ describe("signing in with Apple", () => {
     apple.signInAs({ sub: "001234.apple-only", email: "only@example.com" });
     await finish(t, await startSignIn(t));
     const user = await userByEmail(t, "only@example.com");
-    const res = await t.fetch("/api/auth/unlink-account", { method: "POST", headers: authed(await sessionToken(t, user!._id)), body: JSON.stringify({ providerId: "apple" }) });
+    const res = await t.fetch("/api/auth/unlink-account", { method: "POST", headers: authed(await sessionToken(t, user!._id)), body: JSON.stringify({ accountId: await appleAccountId(t, user!._id) }) });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { code?: string }).code).toBe("FAILED_TO_UNLINK_LAST_ACCOUNT");
   });
@@ -444,7 +450,7 @@ describe("signing in with Apple", () => {
     backgroundTimers();
     const t = setup();
     const { userId, token } = await linkedWithApple(t, "revoke-unlink@example.com", "001234.apple-unlink");
-    const removed = await t.fetch("/api/auth/unlink-account", { method: "POST", headers: authed(token), body: JSON.stringify({ providerId: "apple" }) });
+    const removed = await t.fetch("/api/auth/unlink-account", { method: "POST", headers: authed(token), body: JSON.stringify({ accountId: await appleAccountId(t, userId) }) });
     expect(removed.status).toBe(200);
     expect(await accountsOf(t, userId)).toEqual(["credential:-"]);
     expect((await queued(t)).map((r) => [r.hint, r.clientId])).toEqual([["refresh_token", SERVICES_ID]]);

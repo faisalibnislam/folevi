@@ -280,8 +280,9 @@ The ones most likely to be broken:
 - The iOS page must stay on `capacitor://localhost` or existing installs lose their data; `pnpm upgrade-test` guards it.
 - Sending email through Resend was blocked in October by pending SPF records (memory note); check before relying on it.
 - Notary profile name differs from the global convention (`folevi-notary`, not `airly-notary`).
-- `pnpm audit` ignores four better-auth GHSAs on purpose (`pnpm-workspace.yaml`); upgrade better-auth and
-  `@convex-dev/better-auth` together when supported, then drop the ignores.
+- Upgrade `better-auth`, its plugins and `@convex-dev/better-auth` together, then regenerate the component's types
+  (`convex dev --once` against a local backend). If a local backend answers every push with a 500, its temporary folder
+  path is too long: set a short `TMPDIR`.
 - zsh doesn't word-split a variable of file names: use `git diff --name-only -z | xargs -0 git commit ...`.
 - Debug iPad: `FOLEVI_IPAD_TOOL=style|format|insert|ai` opens that tool in the inspector at launch.
 - Driving a simulator headlessly: `FOLEVI_REBUILD_OPEN=/notes` (via `SIMCTL_CHILD_`), the `folevi.rebuild` default

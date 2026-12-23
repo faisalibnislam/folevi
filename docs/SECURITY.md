@@ -5,7 +5,7 @@ are not implemented. Report vulnerabilities to security@folevi.com.
 
 ## Accounts and sessions
 
-Accounts are built into Folevi: Better Auth 1.6 running inside Convex (`convex/auth.ts`); the reasons
+Accounts are built into Folevi: Better Auth 1.7 running inside Convex (`convex/auth.ts`); the reasons
 and the full list of properties and gaps are in `docs/AUTH_DECISION.md`.
 
 - Email + password only (10–128 characters). There is no social, passwordless, passkey or anonymous

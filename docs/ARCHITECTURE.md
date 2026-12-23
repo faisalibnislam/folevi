@@ -40,7 +40,7 @@ safe for the service worker to keep a copy for offline boot.
 
 ## Identity
 
-- **Built-in accounts** on Better Auth 1.6, running inside Convex as a local component
+- **Built-in accounts** on Better Auth 1.7, running inside Convex as a local component
   (`@convex-dev/better-auth`; configuration in `convex/auth.ts`, component schema in `convex/betterAuth/`).
   Why this replaced Auth0, and the security properties and known gaps: `docs/AUTH_DECISION.md`.
 - Methods: email + password only (10–128 characters), a confirmed email address (links valid 24 h; the

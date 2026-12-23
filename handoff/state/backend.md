@@ -5,6 +5,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 ## Current state
 
 - Moving between Personal and workspaces (2026-12-21, `convex/moves.ts`, `convex/lib/moveScope.ts`): a note keeps its ID, comments, versions and sub-pages; sharing ends. A folder moves or copies (`copies:copyFolder`) in batches that go on in the background. Refused: encrypted notes and places, notes over 80 pages or about 3,000 rows (Convex allows 4,096 database calls in one function; `callsToMove` was counted on a real local deployment). Sub-pages in Trash stay. Block numbers are renumbered above both places' heads, so open devices notice later edits.
+- Sign-in: Better Auth 1.7.31 with `@convex-dev/better-auth` 0.13.1 (2026-12-23, `convex/auth.ts`). Connected apps share one `oauthResource` row, the `/mcp` address.
 - Production is `fastidious-clownfish-123` (never `--prod`; `handoff/guide.md` section 8). A merge to `main` deploys it with the website.
 - Note text lives in `documentText` (PR 93). The owner ran `migrations:narrowDocumentText` on production on 2026-11-25; its first answer was `{ cleared: 100, done: false }` and it schedules its own next pages. Nobody checked that every page finished.
 - Foli AI: Folevi Cloud routes each feature to Gemini, OpenAI or Anthropic (`convex/aiConfig.ts`, `convex/lib/ai/provider.ts`); a Folevi Server takes its provider from the server's settings (`serverRoute`, `convex/lib/ai/openaiCompatible.ts`).

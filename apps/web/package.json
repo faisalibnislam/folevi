@@ -16,9 +16,9 @@
     "test:shell": "node scripts/build-shell.mjs --no-copy && playwright test --config playwright.shell.config.ts"
   },
   "dependencies": {
-    "@better-auth/oauth-provider": "1.6.33",
-    "@better-auth/passkey": "1.6.33",
-    "@convex-dev/better-auth": "0.12.5",
+    "@better-auth/oauth-provider": "1.7.31",
+    "@better-auth/passkey": "1.7.31",
+    "@convex-dev/better-auth": "0.13.1",
     "@folevi/design-tokens": "workspace:*",
     "@folevi/editor-schema": "workspace:*",
     "@folevi/local-store": "workspace:*",
@@ -28,7 +28,7 @@
     "@tiptap/extensions": "3.31.3",
     "@tiptap/pm": "3.31.3",
     "@tiptap/react": "3.31.3",
-    "better-auth": "1.6.33",
+    "better-auth": "1.7.31",
     "chrono-node": "2.10.1",
     "convex": "1.48.0",
     "fake-indexeddb": "6.2.5",

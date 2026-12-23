@@ -87,8 +87,10 @@ export function SignInMethodsCard() {
 
   async function unlink(p: SocialProvider) {
     setRemoving(null);
+    const account = linked(p);
+    if (!account) return;
     setBusy(p);
-    const { error } = await authClient.unlinkAccount({ providerId: p });
+    const { error } = await authClient.unlinkAccount({ accountId: account.id });
     setBusy(null);
     if (error) {
       if ((error as { code?: string }).code === "SESSION_NOT_FRESH") setSignInAgain(true);

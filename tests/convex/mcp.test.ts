@@ -7,7 +7,6 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { decodeHeaderValue, parseMessage } from "../../convex/lib/mcp/protocol";
 import { checkArgs, TOOL_BY_NAME, withoutTitleHeading } from "../../convex/lib/mcp/tools";
 import { mcpResourceUrl } from "../../convex/lib/mcp/config";
-import { refreshTokenRevokeTarget } from "../../convex/lib/authAdapter";
 import { join, para, person, PERSONAL, setup, teamWorkspace, ulid, type T } from "./helpers";
 
 type Person = Awaited<ReturnType<typeof person>>;
@@ -294,7 +293,7 @@ async function connectWithRefresh(t: T, who: Person) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ client_name: "Claude", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], scope: "notes:read tasks:read offline_access" }),
   });
-  expect(reg.status).toBe(200);
+  expect(reg.status).toBe(201);
   const { client_id: clientId } = (await reg.json()) as { client_id: string };
   await who.as.mutation(api.mcp.saveGrant, { clientId, scopes: ["notes:read", "tasks:read"], personal: true, workspaceIds: [], includeShared: false, createOnly: false });
   const raw = `rt${ulid()}`;
@@ -351,21 +350,62 @@ describe("staying connected", () => {
     const t = setup();
     const a = await person(t, "mcp-refresh-race@example.com");
     const { clientId, refreshToken } = await connectWithRefresh(t, a);
-    const row = await t.run(async (ctx) => (await ctx.runQuery(components.betterAuth.adapter.findOne, { model: "oauthRefreshToken", where: [{ field: "token", value: await hashed(refreshToken.slice(5)) }] })) as { _id: string });
-    const mark = () => t.mutation(components.betterAuth.refreshTokens.markRevoked, { id: row._id, revoked: Date.now() });
-    expect(await mark()).toMatchObject({ _id: row._id, revoked: expect.any(Number) });
-    expect(await mark()).toBeNull();
-    expect(await t.mutation(components.betterAuth.refreshTokens.markRevoked, { id: "not-an-id", revoked: 1 })).toBeNull();
+    const both = await Promise.all([refresh(t, clientId, refreshToken), refresh(t, clientId, refreshToken)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+    expect(both.find((r) => r.status === 400)!.body.error).toBe("invalid_grant");
   });
 
-  test("only the provider's guarded refresh-token update is rerouted", () => {
-    const at = new Date(1_700_000_000_000);
-    const guarded = { model: "oauthRefreshToken", where: [{ field: "id", value: "r1" }, { field: "revoked", operator: "eq", value: null }], increment: {}, set: { revoked: at } };
-    expect(refreshTokenRevokeTarget(guarded)).toEqual({ id: "r1", revoked: at.getTime() });
-    expect(refreshTokenRevokeTarget({ ...guarded, model: "rateLimit" })).toBeNull();
-    expect(refreshTokenRevokeTarget({ ...guarded, increment: { count: 1 } })).toBeNull();
-    expect(refreshTokenRevokeTarget({ ...guarded, where: [guarded.where[0]!] })).toBeNull();
-    expect(refreshTokenRevokeTarget({ ...guarded, set: { revoked: at, scopes: [] } })).toBeNull();
+  test("an app connected before Better Auth 1.7 stays connected", async () => {
+    const t = setup();
+    const a = await person(t, "mcp-before-1-7@example.com");
+    // The rows as 1.6 wrote them: `public` and `type`, and none of 1.7's fields or resource links.
+    const clientId = "registered-with-1-6";
+    const raw = `rt${ulid()}`;
+    await t.run(async (ctx) => {
+      await ctx.runMutation(components.betterAuth.adapter.create, {
+        input: { model: "oauthClient", data: { clientId, name: "Claude", redirectUris: ["https://claude.ai/api/mcp/auth_callback"], scopes: ["notes:read", "tasks:read", "offline_access"], tokenEndpointAuthMethod: "none", grantTypes: ["authorization_code", "refresh_token"], responseTypes: ["code"], public: true, type: "native", requirePKCE: true, createdAt: Date.now(), updatedAt: Date.now() } },
+      });
+      await ctx.runMutation(components.betterAuth.adapter.create, {
+        input: { model: "oauthRefreshToken", data: { token: await hashed(raw), clientId, userId: a.userId, sessionId: a.sessionId, scopes: ["notes:read", "tasks:read", "offline_access"], expiresAt: Date.now() + 30 * 86_400_000, createdAt: Date.now() } },
+      });
+    });
+    await a.as.mutation(api.mcp.saveGrant, { clientId, scopes: ["notes:read", "tasks:read"], personal: true, workspaceIds: [], includeShared: false, createOnly: false });
+    const first = await refresh(t, clientId, `fvrt_${raw}`);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect((await call(t, first.body.access_token!, "list_places")).status).toBe(200);
+    expect((await refresh(t, clientId, first.body.refresh_token!)).status).toBe(200);
+  });
+
+  test("a token is only for Folevi's own endpoint", async () => {
+    const t = setup();
+    const a = await person(t, "mcp-other-resource@example.com");
+    const { clientId, refreshToken } = await connectWithRefresh(t, a);
+    const res = await t.fetch("/api/auth/oauth2/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: clientId, resource: "https://elsewhere.example/mcp" }).toString(),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error?: string }).error).toBe("invalid_target");
+  });
+
+  test.each([
+    ["Claude Code", "http://localhost:51234/callback"],
+    ["Codex", "http://127.0.0.1:47619/callback"],
+    ["Cursor", "cursor://anysphere.cursor-retrieval/oauth/user-agent/oauth_callback"],
+    ["Claude", "https://claude.ai/api/mcp/auth_callback"],
+  ])("%s registers without saying what kind of app it is", async (name, redirect) => {
+    const t = setup();
+    const res = await t.fetch("/api/auth/oauth2/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_name: name, redirect_uris: [redirect], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+    });
+    const body = (await res.json()) as { client_id?: string; client_secret?: string; application_type?: string };
+    expect(res.status, JSON.stringify(body)).toBe(201);
+    expect(body.client_id).toBeTruthy();
+    expect(body.client_secret).toBeUndefined();
+    expect(body.application_type).toBe(redirect.startsWith("https:") ? "web" : "native");
   });
 
   test("an app revoking its refresh token (RFC 7009) ends it", async () => {

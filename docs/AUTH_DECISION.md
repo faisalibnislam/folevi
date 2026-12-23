@@ -5,7 +5,7 @@
 - **Scope:** sign-up, sign-in, email confirmation, password reset, two-step verification, sessions and
   the admin identity actions for the web app and backend, and browser sign-in endpoints for native apps
   (see "Native apps").
-- **Versions:** `better-auth` 1.6.33, `@convex-dev/better-auth` 0.12.5 (local-install component).
+- **Versions:** `better-auth` 1.7.31, `@convex-dev/better-auth` 0.13.1 (local-install component), since 2026-12-23.
 - **Code:** `convex/auth.ts` (all configuration), `convex/betterAuth/` (component schema and adapter),
   `convex/http.ts` (route registration), `convex/auth.config.ts` (the one trusted issuer),
   `convex/lib/auth.ts` + `convex/lib/authStore.ts` (per-call checks), `convex/authEmails.ts` (identity
@@ -204,7 +204,7 @@ So **replacing it outright** would sign everyone out, invalidate outstanding con
 every stored TOTP secret and backup code unreadable (locking every account out of two-step
 verification) and break issuing Convex tokens until the signing key is replaced.
 
-Better Auth 1.6 also supports versioned secrets (`BETTER_AUTH_SECRETS="2:<new>,1:<old>"`, first entry
+Better Auth (since 1.6) also supports versioned secrets (`BETTER_AUTH_SECRETS="2:<new>,1:<old>"`, first entry
 current) that keep decrypting data encrypted under older secrets while encrypting new data with the
 current one. Folevi has **not tested** this path, and cookies would still be signed with the new
 secret only (so people sign in again). Rehearse any rotation on a preview deployment with real accounts

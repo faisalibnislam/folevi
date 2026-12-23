@@ -53,6 +53,11 @@ final class WebCalendarState {
 
     var today: String { base.today }
 
+    /// The Calendar is open: subscribed calendars not read for a while are read again.
+    func viewed() {
+        Task { [client] in _ = try? await client.command(.settingsRun(key: .convexMutation, args: ["fn": .string("externalCalendars.viewed"), "args": .object([:])])) }
+    }
+
     /// The days the layout shows.
     var weekDays: [String] { (0..<7).map { TaskDates.add(TaskDates.startOfWeek(anchor), days: $0) } }
     var monthDays: [String] { PlannerDates.monthGrid(month) }
@@ -202,6 +207,7 @@ struct WebCalendarScreen: View {
         .onAppear {
             state.base.setVisible(true)
             state.fetch()
+            state.viewed()
         }
         .onDisappear { state.base.setVisible(false) }
         .onChange(of: state.tasks.value) { _, v in if let v { state.base.edits.reconcile(v.tasks) } }

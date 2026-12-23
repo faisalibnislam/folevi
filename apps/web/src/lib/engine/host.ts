@@ -567,16 +567,24 @@ export class BridgeHost {
     switch (msg.name) {
       case "note.prepare":
       case "note.show": {
-        only(args, msg.name === "note.show" ? ["id", "focus", "panes", "sizes", "tabs"] : ["id"]);
+        only(args, msg.name === "note.show" ? ["id", "focus", "panes", "sizes", "tabs", "blockId", "threadId"] : ["id"]);
         const noteId = idArg(args, "id");
         const focus = msg.name === "note.show" ? bool(args, "focus", false) : false;
         if (msg.name === "note.show") setNativePanes(paneArgs(args, noteId));
+        const threadId = args.threadId === undefined ? null : idArg(args, "threadId");
+        const blockId = args.blockId === undefined ? null : idArg(args, "blockId");
+        // The web's own deep links (DocumentView follows them once the editor and its comments are here).
+        const place = threadId ? `#comment-${encodeURIComponent(threadId)}` : blockId ? `#block-${encodeURIComponent(blockId)}` : "";
         const deps = this.ctx.deps();
         const note = activeNote();
         if (note?.noteId !== noteId) {
           // (A joined note already on the page says it's ready again once it has focus.)
           resetNoteReady(noteId);
-          deps.navigate(`/d/${encodeURIComponent(noteId)}${focus ? "?new=1" : ""}`);
+          deps.navigate(`/d/${encodeURIComponent(noteId)}${focus ? "?new=1" : ""}${place}`);
+        } else if (place) {
+          // Already on screen: the address changes in place, and the note follows it again even when it's the same one.
+          deps.navigate(`/d/${encodeURIComponent(noteId)}${place}`);
+          if (typeof window !== "undefined") window.dispatchEvent(new Event("hashchange"));
         } else if (focus) {
           await note.run("focus", {});
         }

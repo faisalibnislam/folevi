@@ -22,7 +22,7 @@ object EngineContract {
     /** Bumps with every added view, command, editor command, event or field. */
     const val REVISION = 41
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "01a94499"
+    const val SCHEMA_HASH = "25212b1f"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -207,6 +207,8 @@ enum class CommandName(val value: String) {
     @SerialName("ai.agentUndo") AI_AGENT_UNDO("ai.agentUndo"),
     @SerialName("settings.setAvatar") SETTINGS_SET_AVATAR("settings.setAvatar"),
     @SerialName("workspace.setLogo") WORKSPACE_SET_LOGO("workspace.setLogo"),
+    @SerialName("changes.undo") CHANGES_UNDO("changes.undo"),
+    @SerialName("changes.putBack") CHANGES_PUT_BACK("changes.putBack"),
     @SerialName("calendar.feedCreate") CALENDAR_FEED_CREATE("calendar.feedCreate"),
     @SerialName("calendar.feedRevoke") CALENDAR_FEED_REVOKE("calendar.feedRevoke"),
     @SerialName("calendar.feedWorkspaces") CALENDAR_FEED_WORKSPACES("calendar.feedWorkspaces"),
@@ -548,6 +550,8 @@ object Commands {
     fun aiAgentUndo(runId: String, force: AgentUndoArgs.Force? = null): CommandSpec<AgentUndoArgs, AgentUndoResult> = CommandSpec("ai.agentUndo", AgentUndoArgs(runId = runId, force = force), AgentUndoArgs.serializer(), AgentUndoResult.serializer())
     fun settingsSetAvatar(data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<AvatarArgs, OkResult> = CommandSpec("settings.setAvatar", AvatarArgs(data = data, bodyId = bodyId, mimeType = mimeType, name = name), AvatarArgs.serializer(), OkResult.serializer())
     fun workspaceSetLogo(workspaceId: String, data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<WorkspaceLogoArgs, OkResult> = CommandSpec("workspace.setLogo", WorkspaceLogoArgs(workspaceId = workspaceId, data = data, bodyId = bodyId, mimeType = mimeType, name = name), WorkspaceLogoArgs.serializer(), OkResult.serializer())
+    fun changesUndo(id: String): CommandSpec<NoteIdArgs, ChangesUndoResult> = CommandSpec("changes.undo", NoteIdArgs(id = id), NoteIdArgs.serializer(), ChangesUndoResult.serializer())
+    fun changesPutBack(versionId: String): CommandSpec<ChangesPutBackArgs, OkResult> = CommandSpec("changes.putBack", ChangesPutBackArgs(versionId = versionId), ChangesPutBackArgs.serializer(), OkResult.serializer())
     fun calendarFeedCreate(includeWorkspaces: Boolean? = null): CommandSpec<CalendarFeedCreateArgs, CalendarFeedCreateResult> = CommandSpec("calendar.feedCreate", CalendarFeedCreateArgs(includeWorkspaces = includeWorkspaces), CalendarFeedCreateArgs.serializer(), CalendarFeedCreateResult.serializer())
     fun calendarFeedRevoke(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("calendar.feedRevoke", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun calendarFeedWorkspaces(includeWorkspaces: Boolean): CommandSpec<CalendarFeedWorkspacesArgs, OkResult> = CommandSpec("calendar.feedWorkspaces", CalendarFeedWorkspacesArgs(includeWorkspaces = includeWorkspaces), CalendarFeedWorkspacesArgs.serializer(), OkResult.serializer())
@@ -641,7 +645,7 @@ object Commands {
 /** Editor commands. */
 object EditorCommands {
     fun notePrepare(id: String): EditorSpec<NotePrepareArgs, NoteShownResult> = EditorSpec("note.prepare", NotePrepareArgs(id = id), NotePrepareArgs.serializer(), NoteShownResult.serializer())
-    fun noteShow(id: String, focus: Boolean? = null, panes: List<String>? = null, sizes: List<Double>? = null, tabs: List<PaneTab>? = null): EditorSpec<NoteShowArgs, NoteShownResult> = EditorSpec("note.show", NoteShowArgs(id = id, focus = focus, panes = panes, sizes = sizes, tabs = tabs), NoteShowArgs.serializer(), NoteShownResult.serializer())
+    fun noteShow(id: String, focus: Boolean? = null, panes: List<String>? = null, sizes: List<Double>? = null, tabs: List<PaneTab>? = null, blockId: String? = null, threadId: String? = null): EditorSpec<NoteShowArgs, NoteShownResult> = EditorSpec("note.show", NoteShowArgs(id = id, focus = focus, panes = panes, sizes = sizes, tabs = tabs, blockId = blockId, threadId = threadId), NoteShowArgs.serializer(), NoteShownResult.serializer())
     fun noteClose(): EditorSpec<EmptyArgs, OkResult> = EditorSpec("note.close", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun format(mark: EditorMark? = null, block: EditorBlock? = null): EditorSpec<FormatArgs, OkResult> = EditorSpec("format", FormatArgs(mark = mark, block = block), FormatArgs.serializer(), OkResult.serializer())
     fun formatSet(textStyle: TextStyleName? = null, textColor: Patch<String> = Patch.Keep, highlight: Patch<String> = Patch.Keep, align: BlockAlign? = null, group: FormatSetArgs.Group? = null, decoration: Patch<String> = Patch.Keep, calloutTone: CalloutTone? = null, codeLanguage: String? = null, clear: Boolean? = null): EditorSpec<FormatSetArgs, OkResult> = EditorSpec("format.set", FormatSetArgs(textStyle = textStyle, textColor = textColor, highlight = highlight, align = align, group = group, decoration = decoration, calloutTone = calloutTone, codeLanguage = codeLanguage, clear = clear), FormatSetArgs.serializer(), OkResult.serializer())
@@ -899,6 +903,8 @@ object EngineCatalog {
         "ai.agentUndo" to AgentUndoArgs.serializer(),
         "settings.setAvatar" to AvatarArgs.serializer(),
         "workspace.setLogo" to WorkspaceLogoArgs.serializer(),
+        "changes.undo" to NoteIdArgs.serializer(),
+        "changes.putBack" to ChangesPutBackArgs.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateArgs.serializer(),
         "calendar.feedRevoke" to EmptyArgs.serializer(),
         "calendar.feedWorkspaces" to CalendarFeedWorkspacesArgs.serializer(),
@@ -1071,6 +1077,8 @@ object EngineCatalog {
         "ai.agentUndo" to AgentUndoResult.serializer(),
         "settings.setAvatar" to OkResult.serializer(),
         "workspace.setLogo" to OkResult.serializer(),
+        "changes.undo" to ChangesUndoResult.serializer(),
+        "changes.putBack" to OkResult.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateResult.serializer(),
         "calendar.feedRevoke" to OkResult.serializer(),
         "calendar.feedWorkspaces" to OkResult.serializer(),

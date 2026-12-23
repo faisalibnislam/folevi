@@ -42,8 +42,7 @@ extension SidebarItemID {
         case .ai: return caps?.ai ?? false
         case .dna: return caps?.graph ?? false
         case .reviews:
-            let due = model.home.value?.rows.first { $0.id == .reviews }?.count ?? 0
-            return due > 0 || model.route.tabKey == FrameRoute.web("/review").tabKey
+            return model.home.value?.hasReviewCards == true || model.route.tabKey == FrameRoute.web("/review").tabKey
         case .shared: return caps?.sharing ?? false
         case .vault:
             guard let v = VaultSidebarStores.summary(model.client).value else { return false }

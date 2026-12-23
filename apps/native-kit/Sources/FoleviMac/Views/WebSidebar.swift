@@ -247,7 +247,7 @@ public struct WebSidebar: View {
             item(.tasks(.today), icon: .squareCheckBig, title: "Tasks", count: tasks.value?.today)
             item(.calendar(nil), icon: .calendarDays, title: "Calendar")
             // Listed once there's something to study, and while Reviews is open (Sidebar.tsx).
-            if (count(.reviews) ?? 0) > 0 || model.route.tabKey == FrameRoute.web("/review").tabKey { item(.web("/review"), icon: .layers, title: "Reviews", count: count(.reviews)) }
+            if model.home.value?.hasReviewCards == true || model.route.tabKey == FrameRoute.web("/review").tabKey { item(.web("/review"), icon: .layers, title: "Reviews", count: count(.reviews)) }
             if caps?.sharing ?? false { item(.shared, icon: .share2, title: "Shared with Me") }
             // The Vault where there's one for this person (vault.summary; a library's own Vault too, plan 5.6).
             VaultSidebarRow(model: model) { item(.web("/vault"), icon: .lock, title: "Vault") }

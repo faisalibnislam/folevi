@@ -13,77 +13,40 @@ import FoleviDesign
 import FoleviEngine
 import FoleviScreens
 
-@MainActor
-@Observable
-final class PlaceMoveModel {
-    let frame: FrameModel
-    var preview: PlaceMovePreview?
-    var destination: String?
-    var copy = false
-    var running = false
-    var error: String?
-
-    init(frame: FrameModel) { self.frame = frame }
-
-    func load() async {
-        do {
-            let p = try await frame.client.query(.placesMovePreview(to: destination))
-            preview = p
-            if destination == nil { destination = p.destinations.first?.value }
-            if let d = destination, p.to?.value != d { preview = try await frame.client.query(.placesMovePreview(to: d)) }
-            error = nil
-        } catch let f as EngineFailure {
-            error = f.message
-        } catch {
-            self.error = "Something went wrong. Try again."
-        }
-    }
-
-    func run(close: @escaping () -> Void) async {
-        guard let d = destination else { return }
-        running = true
-        defer { running = false }
-        do {
-            let r = try await frame.client.command(.placesMove(to: d, copy: copy))
-            close()
-            switch r.status {
-            case "switched": frame.toast("The move continues in the other place.")
-            case "done": frame.toast("\(copy ? "Copied" : "Moved") \(r.notes) \(r.notes == 1 ? "note" : "notes")\(r.problems > 0 ? ", \(r.problems) couldn't" : "").", tone: r.problems > 0 ? .error : .success)
-            default: break
-            }
-        } catch let f as EngineFailure {
-            error = f.message
-        } catch {
-            self.error = "Something went wrong. Try again."
-        }
-    }
-}
-
 struct PlaceMoveSheet: View {
-    @State var model: PlaceMoveModel
+    /// The dialog's rules, shared with the iPhone's sheet: where to, what, copy or move, version history.
+    @State var model: MovePlacesModel
     let close: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             title
-            if let p = model.preview, p.destinations.isEmpty {
+            if model.loaded, model.destinations.isEmpty {
                 note(MovePlacesModel.noOtherPlace, danger: false)
-            } else if let p = model.preview {
-                Picker("To", selection: Binding(get: { model.destination ?? "" }, set: { v in
-                    model.destination = v
-                    Task { await model.load() }
-                })) {
-                    ForEach(p.destinations, id: \.value) { d in Text(d.label).tag(d.value) }
+            } else if model.loaded {
+                Form {
+                    Picker("To", selection: Binding(get: { model.destination ?? "" }, set: { v in Task { await model.choose(destination: v) } })) {
+                        ForEach(model.destinations, id: \.value) { d in Text(d.label).tag(d.value) }
+                    }
+                    .accessibilityIdentifier("move.destination")
+                    // (A folder's menu picks the folder; from the account menu it's everything here.)
+                    if model.hasPick {
+                        Picker("What", selection: Binding(get: { model.everything }, set: { v in Task { await model.setEverything(v) } })) {
+                            Text("Everything in \(model.here)").tag(true)
+                            Text("Folders and notes I pick").tag(false)
+                        }
+                        .accessibilityIdentifier("move.what")
+                    }
+                    Picker("How", selection: $model.copy) {
+                        Text(MovePlacesModel.howLabel(copy: true)).tag(true)
+                        Text(MovePlacesModel.howLabel(copy: false)).tag(false)
+                    }
+                    .accessibilityIdentifier("move.how")
+                    Toggle("Bring version history", isOn: $model.versions)
                 }
-                .accessibilityIdentifier("move.destination")
-                Picker("", selection: $model.copy) {
-                    Text("Move").tag(false)
-                    Text("Copy").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                note(summary(p), danger: false)
-                if p.fits == false {
+                note(model.summary, danger: false)
+                if let s = model.switchNote { note(s, danger: false) }
+                if model.preview?.fits == false {
                     note("It doesn't fit in that account's storage.", danger: true)
                 }
             } else if model.error == nil {
@@ -93,9 +56,9 @@ struct PlaceMoveSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-                Button(model.copy ? "Copy" : "Move") { Task { await model.run(close: close) } }
+                Button(model.actionTitle) { Task { if await model.run() { close() } } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(model.running || model.destination == nil || model.preview?.fits == false)
+                    .disabled(!model.canRun)
                     .accessibilityIdentifier("move.run")
             }
         }
@@ -121,10 +84,14 @@ struct PlaceMoveSheet: View {
         Text(text).foleviFont(.callout).foregroundStyle(danger ? Folevi.color.coralInk : Folevi.color.inkMuted).fixedSize(horizontal: false, vertical: true)
         #endif
     }
+}
 
-    private func summary(_ p: PlaceMovePreview) -> String {
-        let what = p.everything ? "Everything here" : "\(p.notes) \(p.notes == 1 ? "note" : "notes") and \(p.folders) \(p.folders == 1 ? "folder" : "folders")"
-        return model.copy ? "\(what) will be copied. The originals stay here." : "\(what) will move. They leave this place once they've arrived."
+extension FrameModel {
+    /// The shared screens' messages as this window's toasts.
+    var screenFeedback: ScreenFeedback {
+        ScreenFeedback(toast: { [weak self] t in
+            self?.toast(t.message, tone: t.tone == .error ? .error : t.tone == .success ? .success : .info, actionTitle: t.actionTitle, action: t.action)
+        })
     }
 }
 
@@ -132,9 +99,9 @@ struct PlaceMoveSheet: View {
 public enum PlaceMove {
 #if os(macOS)
     /// Shows the sheet over a window's frame.
-    public static func present(from controller: NSViewController, model frame: FrameModel) {
+    public static func present(from controller: NSViewController, model frame: FrameModel, request: MovePlacesRequest = MovePlacesRequest()) {
         var host: NSHostingController<PlaceMoveSheet>?
-        let sheet = PlaceMoveSheet(model: PlaceMoveModel(frame: frame)) { [weak controller] in
+        let sheet = PlaceMoveSheet(model: MovePlacesModel(client: frame.client, request: request, feedback: frame.screenFeedback)) { [weak controller] in
             if let h = host { controller?.dismiss(h) }
         }
         let h = NSHostingController(rootView: sheet)
@@ -143,9 +110,9 @@ public enum PlaceMove {
     }
 #else
     /// Shows the sheet over a window's frame.
-    public static func present(from controller: UIViewController, model frame: FrameModel) {
+    public static func present(from controller: UIViewController, model frame: FrameModel, request: MovePlacesRequest = MovePlacesRequest()) {
         var host: UIHostingController<PlaceMoveSheet>?
-        let sheet = PlaceMoveSheet(model: PlaceMoveModel(frame: frame)) {
+        let sheet = PlaceMoveSheet(model: MovePlacesModel(client: frame.client, request: request, feedback: frame.screenFeedback)) {
             host?.dismiss(animated: true)
         }
         let h = UIHostingController(rootView: sheet)

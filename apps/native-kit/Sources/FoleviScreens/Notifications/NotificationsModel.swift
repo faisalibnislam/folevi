@@ -152,7 +152,13 @@ public final class NotificationsModel {
     public func intent(for r: NotificationRow) -> ScreenIntent? {
         if let route = r.route, !route.isEmpty { return .openRoute(route) }
         if let id = r.noteId { return .openNote(id: id, blockId: nil) }
-        return nil
+        return download(r)
+    }
+
+    /// The file a notification delivers (an export prepared at your request), for its Download button.
+    public func download(_ r: NotificationRow) -> ScreenIntent? {
+        guard let id = r.fileId, !id.isEmpty else { return nil }
+        return .downloadFile(id: id)
     }
 
     /// A tap: says where to go at once and marks it read in the background (its dot goes at once, `shownRead`). It

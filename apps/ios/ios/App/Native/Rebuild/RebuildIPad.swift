@@ -305,6 +305,10 @@ extension RebuildFrameController: FrameHost {
         PlaceMove.present(from: self, model: desk)
     }
 
+    func frameMoveOrCopy(folders: [String], notes: [String]) {
+        PlaceMove.present(from: self, model: desk, request: MovePlacesRequest(folders: folders, notes: notes))
+    }
+
     func frameOpenHelp() { desk.open(FrameRoute(path: "/help")) }
 
     func frameOpenExternal(_ url: URL) { openExternal(url) }

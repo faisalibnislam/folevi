@@ -140,6 +140,24 @@ describe("Foli AI: research and the agent's changes", () => {
   });
 });
 
+describe("Changes: undo, and the undo's undo", () => {
+  it("goes through the page's client, so a sealed note is undone on this device", async () => {
+    r.client.mutate = (name) => (name === "changes:undo" ? { undoVersionId: "v9", reverted: 2 } : null);
+    expect(await command("changes.undo", { id: "d1" })).toEqual({ undoVersionId: "v9" });
+    expect(await command("changes.putBack", { versionId: "v9" })).toEqual({ ok: true });
+    expect(r.client.mutations).toEqual([
+      { name: "changes:undo", args: { documentId: "d1" } },
+      { name: "documents:restoreSnapshot", args: { snapshotId: "v9" } },
+    ]);
+  });
+
+  it("offers no Undo when nothing was undone", async () => {
+    r.client.mutate = () => ({ undoVersionId: null, reverted: 0 });
+    expect(await command("changes.undo", { id: "d1" })).toEqual({ undoVersionId: null });
+    expect(await code({ kind: "command", place: PLACE, name: "changes.undo", args: {} })).toBe("invalid_args");
+  });
+});
+
 describe("the profile picture and encrypted links", () => {
   it("settings.setAvatar refuses what the web refuses, before uploading", async () => {
     expect(await code({ kind: "command", place: PLACE, name: "settings.setAvatar", args: { data: "", mimeType: "image/png" } })).toBe("invalid_args");

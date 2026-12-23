@@ -28,7 +28,8 @@
         "spaceName": "Personal",
         "matchIn": "text",
         "blockId": null,
-        "page": null
+        "page": null,
+        "source": null
       },
       {
         "id": "doc_00005",
@@ -43,7 +44,8 @@
         "spaceName": "Personal",
         "matchIn": "file",
         "blockId": "blk_pdf",
-        "page": 3
+        "page": 3,
+        "source": null
       },
       {
         "id": "doc_00009",
@@ -58,7 +60,8 @@
         "spaceName": "Personal",
         "matchIn": "meaning",
         "blockId": null,
-        "page": null
+        "page": null,
+        "source": null
       }
     ]
   }

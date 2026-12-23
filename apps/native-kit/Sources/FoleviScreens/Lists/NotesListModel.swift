@@ -231,11 +231,52 @@ public final class NotesListModel {
     /// `copying` go to it instead of the sheets (NotesListSheets).
     public var presentMove: (@MainActor ([String]) -> Void)?
     public var presentCopy: (@MainActor (PlaceItems) -> Void)?
+    /// The same for Add tag (`tagging`) and Empty Trash (`confirmation`).
+    public var presentTags: (@MainActor ([TagTarget]) -> Void)?
+    public var presentEmptyTrash: (@MainActor () -> Void)?
     /// The Generate with Foli AI sheet (Templates).
     public var generating: GenerateModel?
 
     public func startGenerating() { generating = GenerateModel(kind: .template, client: client, space: space) }
-    public var confirmation: ListConfirmation?
+    public var confirmation: ListConfirmation? {
+        didSet {
+            // Empty Trash says how many notes go, and how many stay: the server's count, not the rows loaded here.
+            if case .emptyTrash = confirmation {
+                if trashSummary == nil { trashSummary = client.watch(.trashSummary(space: space)) }
+            } else if let s = trashSummary {
+                s.cancel()
+                trashSummary = nil
+            }
+        }
+    }
+    public private(set) var trashSummary: ValueStore<TrashSummaryValue>?
+    /// The confirmation's button waits for the count, and has nothing to do when none of the notes can be deleted.
+    public func canConfirm(_ c: ListConfirmation) -> Bool {
+        guard case .emptyTrash = c else { return true }
+        return (trashSummary?.value?.deletable ?? 0) > 0
+    }
+
+    /// The list couldn't load and has nothing to show (the web's LoadFailed).
+    public var loadFailed: Bool { store.error != nil && store.total == 0 }
+    public var loadFailedTitle: String {
+        let what = switch kind.view {
+        case .all: "your notes"
+        case .starred: "your bookmarks"
+        case .archive: "the archive"
+        case .trash: "the trash"
+        case .templates: "your templates"
+        case .unsorted: "your drafts"
+        case .folder: "this folder"
+        case .tag: "this tag"
+        }
+        return "Couldn’t load \(what)"
+    }
+    public static let loadFailedMessage = "Folevi will keep trying. Check your connection, or try again now."
+    /// Try again: asks for the list anew.
+    public func retry() {
+        store.cancel()
+        restart()
+    }
     /// The folder menu's open dialog (a folder's screen: its own menu and its subfolders' menus).
     public let dialogs = FolderDialogState()
     public private(set) var refreshing = false
@@ -820,11 +861,16 @@ public final class NotesListModel {
             return ("Delete \(name ?? ListSelection.noun(notes: 0, folders: ids.count))?",
                     "The folders are removed. Their notes are kept and move to Drafts; folders inside them move up a level, with everything inside.",
                     "Delete folders")
-        case .emptyTrash(let n):
-            return ("Empty Trash?",
-                    "\(notesText(n)) will be deleted for everyone, with their nested pages, attachments and version history. This can’t be undone.",
-                    "Delete permanently")
+        case .emptyTrash:
+            return ("Empty Trash?", Self.emptyTrashText(trashSummary?.value), "Delete permanently")
         }
+    }
+
+    static func emptyTrashText(_ s: TrashSummaryValue?) -> String {
+        guard let s else { return "Counting the notes in Trash…" }
+        let kept = s.total - s.deletable
+        return "\(s.deletable.formatted())\(s.more ? "+" : "") \(s.deletable == 1 && !s.more ? "note" : "notes") will be permanently deleted, including attachments and version history. This can’t be undone."
+            + (kept > 0 ? " \(kept.formatted()) you don’t have permission to delete will stay in Trash." : "")
     }
 
     // MARK: Manual order

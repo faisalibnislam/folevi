@@ -253,8 +253,7 @@ private struct EonDestinationsSection: View {
         case .ai: return caps?.ai ?? false
         case .dna: return caps?.graph ?? false
         case .reviews:
-            let due = model.home.value?.rows.first { $0.id == .reviews }?.count ?? 0
-            return due > 0 || model.route.tabKey == FrameRoute.web("/review").tabKey
+            return model.home.value?.hasReviewCards == true || model.route.tabKey == FrameRoute.web("/review").tabKey
         case .shared: return caps?.sharing ?? false
         case .vault:
             guard let v = vaultStore?.value else { return false }
@@ -741,6 +740,11 @@ private struct EonFoldersSection: View {
         .overlay { EonFolderDropOverlayView(folderId: f.id, depth: f.depth, dropState: dropState) }
         .onDrop(of: [.foleviNoteRef, .foleviFolderRef], delegate: dropDelegate)
         .draggable(FolderDragItem(id: f.id, name: f.name, parentId: f.parentId))
+        // A middle click opens it in a tab behind this one (Columns has no tabs to open it in).
+        .onMiddleClick {
+            guard !chrome.columnsOn else { return }
+            model.openInBackground(route, title: f.name, fromPage: false)
+        }
         .contextMenu {
             if !chrome.columnsOn {
                 Button("Open in New Tab") { model.openInBackground(route, title: f.name, fromPage: false) }
@@ -769,7 +773,7 @@ private struct EonFoldersSection: View {
                     }
                 }
                 if hasMultiplePlaces {
-                    Button("Move to Another Place…") { model.host?.frameMoveOrCopy() }
+                    Button("Move to Another Place…") { model.host?.frameMoveOrCopy(folders: [f.id], notes: []) }
                 }
             }
             if !folderContext.spaces.isEmpty {
@@ -2093,6 +2097,46 @@ private struct EonSidebarAnchor: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
+/// Reads the notes of a drop.
+enum EonNoteDrops {
+    @MainActor
+    static func load(_ info: DropInfo, done: @escaping @MainActor ([NoteDragItem]) -> Void) -> Bool {
+        let providers = info.itemProviders(for: [.foleviNoteRef])
+        guard !providers.isEmpty else { return false }
+        let total = providers.count
+        final class Collector: @unchecked Sendable {
+            let lock = NSLock()
+            var items: [NoteDragItem] = []
+            var seen = 0
+            let total: Int
+            let done: @MainActor ([NoteDragItem]) -> Void
+            init(total: Int, done: @escaping @MainActor ([NoteDragItem]) -> Void) {
+                self.total = total
+                self.done = done
+            }
+            func add(_ item: NoteDragItem?) {
+                lock.lock()
+                if let item { items.append(item) }
+                seen += 1
+                let finished = seen == total
+                let snapshot = items
+                lock.unlock()
+                if finished {
+                    Task { @MainActor in done(snapshot) }
+                }
+            }
+        }
+        let collector = Collector(total: total, done: done)
+        for p in providers {
+            _ = p.loadDataRepresentation(forTypeIdentifier: UTType.foleviNoteRef.identifier) { data, _ in
+                let item = data.flatMap { try? JSONDecoder().decode(NoteDragItem.self, from: $0) }
+                collector.add(item)
+            }
+        }
+        return true
+    }
+}
+
 /// DropDelegate for macOS sidebar rows accepting dragged Folevi notes (Drafts, Bookmarks, Archive, Trash).
 /// Uses `.copy` proposal and `loadDataRepresentation` so SwiftUI `.draggable` drops always decode reliably on macOS.
 private struct EonNoteActionDrop: DropDelegate {
@@ -2119,39 +2163,7 @@ private struct EonNoteActionDrop: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         if dropState.targetId == targetId { dropState.targetId = nil }
-        let providers = info.itemProviders(for: [.foleviNoteRef])
-        guard !providers.isEmpty else { return false }
-        let total = providers.count
-        final class Collector: @unchecked Sendable {
-            let lock = NSLock()
-            var items: [NoteDragItem] = []
-            var seen = 0
-            let total: Int
-            let done: @MainActor ([NoteDragItem]) -> Void
-            init(total: Int, done: @escaping @MainActor ([NoteDragItem]) -> Void) {
-                self.total = total
-                self.done = done
-            }
-            func add(_ item: NoteDragItem?) {
-                lock.lock()
-                if let item { items.append(item) }
-                seen += 1
-                let finished = seen == total
-                let snapshot = items
-                lock.unlock()
-                if finished {
-                    Task { @MainActor in done(snapshot) }
-                }
-            }
-        }
-        let collector = Collector(total: total, done: onNotes)
-        for p in providers {
-            _ = p.loadDataRepresentation(forTypeIdentifier: UTType.foleviNoteRef.identifier) { data, _ in
-                let item = data.flatMap { try? JSONDecoder().decode(NoteDragItem.self, from: $0) }
-                collector.add(item)
-            }
-        }
-        return true
+        return EonNoteDrops.load(info, done: onNotes)
     }
 }
 

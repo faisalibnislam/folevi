@@ -1,6 +1,6 @@
 // The bridge host (src/lib/engine/host.ts): the handshake, errors, place routing, live views with windowed lists
 // and diffs, commands, editor commands, events, and that decrypted answers never reach the device.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeHost } from "@/lib/engine/host";
 import { registerNote, markNoteReady, resetNoteHost } from "@/lib/engine/noteHost";
 import { nativeToast } from "@/lib/engine/toasts";
@@ -391,6 +391,24 @@ describe("commands", () => {
 
 describe("editor commands and events", () => {
   beforeEach(() => host.attach(r.deps()));
+
+  it("note.show follows a block or a comment thread, also in the note already on screen", async () => {
+    await ok({ kind: "editor", name: "note.show", args: { id: "doc_1", blockId: "b7" } });
+    expect(r.navigations.at(-1)).toBe("/d/doc_1#block-b7");
+    registerNote({ noteId: "doc_1", run: () => ({ ok: true }), state: () => ({}) as never, panel: () => null });
+    const heard = vi.fn();
+    const w = new EventTarget();
+    w.addEventListener("hashchange", heard);
+    vi.stubGlobal("window", w);
+    try {
+      await ok({ kind: "editor", name: "note.show", args: { id: "doc_1", blockId: "b7" } });
+      await ok({ kind: "editor", name: "note.show", args: { id: "doc_1", blockId: "b7", threadId: "t1" } });
+      expect(heard).toHaveBeenCalledTimes(2);
+      expect(r.navigations.slice(-2)).toEqual(["/d/doc_1#block-b7", "/d/doc_1#comment-t1"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("note.show opens the note page and replies whether it's ready; note.ready follows", async () => {
     expect(await ok({ kind: "editor", name: "note.show", args: { id: "doc_1" } })).toEqual({ id: "doc_1", ready: false });

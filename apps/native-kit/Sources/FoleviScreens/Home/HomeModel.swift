@@ -144,6 +144,13 @@ public final class HomeModel {
 
     /// The rows under the recents: All notes, Drafts, Shared with Me, Changes, Reviews (the engine leaves out
     /// what this place doesn't offer; counts of zero show none, as the web does).
+    /// "3 cards to review, 2 more later today.", "All caught up. 2 cards later today." or "All caught up for today."
+    public static func reviewsText(waiting: Int, later: Int) -> String {
+        func cards(_ n: Int) -> String { n == 1 ? "1 card" : "\(n.formatted()) cards" }
+        if waiting > 0 { return "\(cards(waiting)) to review\(later > 0 ? ", \(later.formatted()) more later today" : "")." }
+        return later > 0 ? "All caught up. \(cards(later)) later today." : "All caught up for today."
+    }
+
     public var rows: [HomeRow] { home.value?.rows ?? [] }
 
     public func count(_ row: HomeRow) -> Int? {

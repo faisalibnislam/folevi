@@ -95,6 +95,41 @@ public enum FrameDialogs {
         }
     }
 
+    /// Add tag… for a selection's notes: the space's tags, one click adds it.
+    public static func addTag(_ frame: FrameModel, tags: [TagRow], count: Int, pick: @escaping @MainActor (TagRow) -> Void) {
+        FrameSheets.present(frame) { close in
+            AddTagSheet(tags: tags, count: count, close: close) { tag in
+                close()
+                pick(tag)
+            }
+        }
+    }
+
+    /// Empty Trash?, with the server's count of what goes and what stays.
+    public static func emptyTrash(_ frame: FrameModel, _ list: NotesListModel) {
+        FrameSheets.present(frame) { close in
+            EmptyListTrashSheet(list: list, close: {
+                list.confirmation = nil
+                close()
+            }, run: {
+                close()
+                Task { await list.confirm(.emptyTrash(0)) }
+            })
+        }
+    }
+
+    /// The dialogs a list's selection and menus open, in this window's own sheets.
+    public static func presentTagsAndTrash(_ list: NotesListModel, in frame: FrameModel) {
+        list.presentTags = { [weak list, weak frame] targets in
+            guard let list, let frame else { return }
+            addTag(frame, tags: list.tagChoices, count: targets.count) { tag in Task { await list.addTag(tag, to: targets) } }
+        }
+        list.presentEmptyTrash = { [weak list, weak frame] in
+            guard let list, let frame else { return }
+            emptyTrash(frame, list)
+        }
+    }
+
     /// Delete folders… for a selection's folders (their notes go to Drafts), after asking.
     static func deleteFolders(_ frame: FrameModel, _ folders: [(id: String, name: String)], done: @escaping @MainActor () -> Void = {}) {
         guard !folders.isEmpty else { return }
@@ -326,6 +361,62 @@ struct FolderColorSheet: View {
 struct FolderTarget {
     let id: String?
     let name: String
+}
+
+struct AddTagSheet: View {
+    let tags: [TagRow]
+    let count: Int
+    let close: @MainActor () -> Void
+    let pick: @MainActor (TagRow) -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        WebSheetDialog(title: "Add tag", description: "Pick a tag for \(ListSelection.noun(notes: count, folders: 0)).", close: close) {
+            if tags.isEmpty {
+                Text("No tags yet. Add tags to a note from its Info panel.").webText(.role(.subheadline)).foregroundStyle(moreVar("color-ink-muted", scheme))
+            } else {
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(tags, id: \.id) { tag in
+                            Button { pick(tag) } label: {
+                                HStack(spacing: 10) {
+                                    WebIconView(.hash, size: 14).foregroundStyle(moreVar("color-ink-muted", scheme))
+                                    Text(verbatim: tag.name).webText(.role(.body)).lineLimit(1).foregroundStyle(moreVar("color-ink", scheme))
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.webHover(radius: FoleviTokens.Radius.chip))
+                        }
+                    }
+                }
+                .frame(height: min(320, CGFloat(tags.count) * 34))
+            }
+        }
+    }
+}
+
+struct EmptyListTrashSheet: View {
+    let list: NotesListModel
+    let close: @MainActor () -> Void
+    let run: @MainActor () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let words = list.confirmationText(.emptyTrash(0))
+        let actions = moreStyle("more.prompt.actions", scheme)
+        WebSheetDialog(title: words.title, description: words.message, close: close) {
+            HStack(spacing: actions.gap) {
+                Spacer(minLength: 0)
+                WebSheetButton(title: "Cancel", action: close)
+                WebSheetButton(title: words.button, danger: true, enabled: list.canConfirm(.emptyTrash(0)), action: run)
+            }
+            .padding(.top, actions.margin.top)
+            .nativeDialogContent()
+        }
+    }
 }
 
 /// The folder search and list (FolderPicker): Drafts or the top level first, then the tree; while searching

@@ -29,16 +29,16 @@ the Mac app from the web"). Tick an item in the pull request that ships it. "Bro
 - [x] Download a takeout file; Keep my notes on this Mac
 
 ## Browsing
-- [ ] Columns: every bulk action, the selection's right-click menu, Select all, arranging, sync and deleted details, shared folders
-- [ ] Add tag to several notes
-- [ ] Search in all places, Created by, "PDF, page 3" labels
-- [ ] Open a note at the block (tasks, search matches, notifications, citations)
-- [ ] Changes: Undo this change
-- [ ] Reviews: choose the place; sidebar row; "later today"
-- [ ] Home: ask a follow-up on the summary
-- [ ] Notifications: Download on a finished export
-- [ ] Calendar: refresh subscriptions on open, "more events" notice
-- [ ] Empty Trash counts; middle-click a folder; drag from empty space to select; move dialog preselects the folder
+- [x] Columns: every bulk action, the selection's right-click menu, Select all, arranging, sync and deleted details, shared folders
+- [x] Add tag to several notes
+- [x] Search in all places, Created by, "PDF, page 3" labels
+- [x] Open a note at the block (tasks, search matches, notifications, citations)
+- [x] Changes: Undo this change
+- [x] Reviews: choose the place; sidebar row; "later today"
+- [x] Home: ask a follow-up on the summary
+- [x] Notifications: Download on a finished export
+- [x] Calendar: refresh subscriptions on open, "more events" notice
+- [x] Empty Trash counts; middle-click a folder; drag from empty space to select; move dialog preselects the folder
 
 ## Notes, Foli AI and Vault
 - [ ] Broken: saving a formatted Vault note strips its formatting; Discard changes?

@@ -33,7 +33,7 @@ enum WebFolderMenu {
             out.append(WebMenuEntry(.item("Change color…", icon: .palette)) { if let node { FrameDialogs.folderColor(frame, node) } })
             out.append(WebMenuEntry(.item("Move folder…", icon: .folderInput)) { if let node { FrameDialogs.moveFolder(frame, node) } })
             if context.otherPlaces {
-                out.append(WebMenuEntry(.item("Move to another place…", icon: .arrowRightLeft)) { frame.host?.frameMoveOrCopy() })
+                out.append(WebMenuEntry(.item("Move to another place…", icon: .arrowRightLeft)) { frame.host?.frameMoveOrCopy(folders: [folder.id], notes: []) })
             }
             if folder.parentId != nil {
                 out.append(WebMenuEntry(.item("Move to top level", icon: .undo2)) {

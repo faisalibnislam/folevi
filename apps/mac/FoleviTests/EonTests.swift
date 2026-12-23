@@ -808,6 +808,99 @@ final class EonTests: XCTestCase {
         XCTAssertEqual(map.count, EonColumnsLogic.maxRememberedLists)
     }
 
+    func testColumnsManualOrderIsOneList() {
+        let rows = [(id: "a", starred: false, ts: 3.0), (id: "p", starred: true, ts: 1.0), (id: "b", starred: false, ts: 2.0)]
+        let groups = EonColumnsLogic.groupNotes(rows, isStarred: \.starred, timestampMs: \.ts, includePinned: true, byDate: false)
+        XCTAssertEqual(groups.map(\.title), ["Pinned", "Notes"])
+        XCTAssertEqual(groups[1].items.map(\.id), ["a", "b"])
+        let plain = EonColumnsLogic.groupNotes(rows, isStarred: \.starred, timestampMs: \.ts, includePinned: false, byDate: false)
+        XCTAssertEqual(plain.map(\.title), [""])
+    }
+
+    func testColumnsDropSendsEachMovedNoteAndWhatItFollows() {
+        let order = ["a", "b", "c", "d"]
+        func steps(_ ids: [String], _ target: String, _ below: Bool) -> [String] {
+            EonColumnsLogic.arrangeSteps(moving: ids, target: target, below: below, order: order).map { "\($0.id)>\($0.after ?? "-")" }
+        }
+        XCTAssertEqual(steps(["d"], "a", false), ["d>-"])
+        XCTAssertEqual(steps(["a"], "c", true), ["a>c"])
+        XCTAssertEqual(steps(["d", "a"], "c", false), ["a>b", "d>a"], "several keep their order")
+        XCTAssertEqual(steps(["b"], "a", true), [], "dropped where it was")
+        XCTAssertEqual(steps(["b"], "b", true), [])
+        XCTAssertEqual(steps(["elsewhere"], "b", true), [])
+    }
+
+    func testColumnsKeys() {
+        XCTAssertEqual(EonColumnKey(keyCode: 0, characters: "a", modifiers: .command), .selectAll)
+        XCTAssertNil(EonColumnKey(keyCode: 0, characters: "a", modifiers: []))
+        XCTAssertNil(EonColumnKey(keyCode: 0, characters: "A", modifiers: [.command, .shift]))
+        XCTAssertEqual(EonColumnKey(keyCode: 53, characters: "\u{1b}", modifiers: []), .clear)
+        XCTAssertEqual(EonColumnKey(keyCode: 125, characters: nil, modifiers: []), .step(1))
+        XCTAssertEqual(EonColumnKey(keyCode: 126, characters: nil, modifiers: []), .step(-1))
+        XCTAssertNil(EonColumnKey(keyCode: 126, characters: nil, modifiers: .option))
+    }
+
+    @MainActor
+    func testColumnsSelectAllAndEveryAction() async throws {
+        let defaults = UserDefaults(suiteName: "folevi.columns.select.tests")!
+        defaults.removePersistentDomain(forName: "folevi.columns.select.tests")
+        let frame = FrameModel(client: DemoEngine().client())
+        defer { frame.stop() }
+        let column = EonNoteColumnModel(kind: .all, frame: frame, defaults: defaults)
+        defer { column.tearDown() }
+        for _ in 0..<200 where !column.canSelectAll { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(column.canSelectAll)
+        XCTAssertFalse(column.allSelected)
+        column.selectAll()
+        XCTAssertTrue(column.allSelected)
+        XCTAssertEqual(column.notesModel?.selection, Set(column.orderedIds))
+        XCTAssertTrue(column.bulkActions.contains(.tags))
+        XCTAssertTrue(column.bulkActions.contains(.move))
+        XCTAssertTrue(column.bulkActions.contains(.trash))
+        XCTAssertFalse(column.bulkActions.contains(.openTabs), "Columns has no tab strip")
+    }
+
+    @MainActor
+    func testColumnsSayWhenATrashedNoteWasDeleted() {
+        var item = EonColumnRowItem(id: "n", title: "Plan", icon: nil, excerpt: "", timestampMs: Date().timeIntervalSince1970 * 1000, folderChip: nil, starred: false, encrypted: false, archived: false, inTrash: true, sharedBy: nil, noteRow: nil)
+        XCTAssertFalse(EonColumnTime.text(item).hasPrefix("Deleted"))
+        item.deletedAtMs = (Date().timeIntervalSince1970 - 7200) * 1000
+        XCTAssertTrue(EonColumnTime.text(item).hasPrefix("Deleted "))
+    }
+
+    @MainActor
+    func testPaletteAsksEveryPlaceWithoutFilters() {
+        let frame = FrameModel(client: DemoEngine().client())
+        defer { frame.stop() }
+        let search = EonPaletteSearch(frame: frame)
+        search.folderId = "f1"
+        search.creatorId = "u2"
+        let here = search.args("plan", meaning: true)
+        XCTAssertEqual(here.scope, .place)
+        XCTAssertEqual(here.folderId, "f1")
+        XCTAssertEqual(here.creatorId, "u2")
+        XCTAssertEqual(here.meaning, true)
+        XCTAssertTrue(search.hasFilters)
+        search.everywhere = true
+        let all = search.args("plan", meaning: true)
+        XCTAssertEqual(all.scope, .everywhere)
+        XCTAssertNil(all.folderId)
+        XCTAssertNil(all.creatorId)
+        XCTAssertNil(all.meaning)
+        XCTAssertFalse(search.hasFilters)
+        search.clearFilters()
+        XCTAssertNil(search.creatorId)
+    }
+
+    func testPaletteSaysWhereTheWordsAre() {
+        XCTAssertEqual(EonPaletteFound.fileLabel("pdf", page: 3), "In PDF, page 3")
+        XCTAssertEqual(EonPaletteFound.fileLabel("pdf", page: nil), "In PDF")
+        XCTAssertEqual(EonPaletteFound.fileLabel("image", page: nil), "In image")
+        XCTAssertEqual(EonPaletteFound.fileLabel("handwriting", page: nil), "In handwriting")
+        XCTAssertEqual(EonPaletteFound(place: "Studio", file: "In image").line(snippet: "receipt"), "Studio · In image · receipt")
+        XCTAssertNil(EonPaletteFound().line(snippet: "receipt"))
+    }
+
     @MainActor
     func testColumnsKeepTheOpenNoteWhenItsRowIsntLoaded() {
         XCTAssertEqual(EonColumnsLogic.noteToShow(openId: "older", orderedIds: ["n1", "n2"], rememberedId: "n2"), "older")

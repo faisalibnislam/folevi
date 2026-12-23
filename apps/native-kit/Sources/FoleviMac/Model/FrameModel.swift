@@ -27,6 +27,8 @@ public protocol FrameHost: AnyObject {
     /// A file a notification delivers (an export).
     func frameDownloadFile(_ id: String)
     func frameMoveOrCopy()
+    /// "Move to another place…": the same dialog with these folders and notes picked.
+    func frameMoveOrCopy(folders: [String], notes: [String])
     func frameOpenHelp()
     func frameOpenExternal(_ url: URL)
     func frameOpenInNewWindow(_ route: FrameRoute)
@@ -42,6 +44,7 @@ public protocol FrameHost: AnyObject {
 }
 
 public extension FrameHost {
+    func frameMoveOrCopy(folders: [String], notes: [String]) { frameMoveOrCopy() }
     var frameCanFloatNotes: Bool { false }
     func frameFloatNote(_ id: String) {}
     var frameDeviceLock: FrameDeviceLock? { nil }
@@ -189,6 +192,8 @@ public final class FrameModel {
     public private(set) var drawnNote: String?
     /// What the page was last told of the shown note's tab.
     private var shownPanes: ShownNote?
+    /// Where in the note being opened to go; told to the page once, with the note.
+    @ObservationIgnored private var noteSpot: FrameNoteSpot?
     private struct ShownNote: Equatable {
         var id: String
         var panes: [String]?
@@ -406,6 +411,20 @@ public final class FrameModel {
         routeChanged()
     }
 
+    /// Opens a note at a block (a task's to-do, a search match, a citation) or a comment thread, as the web's
+    /// `/d/<id>#block-<id>` links do. With neither it's `open(.note(id))`.
+    public func openNote(_ id: String, blockId: String? = nil, threadId: String? = nil, _ opening: TabsModel.Opening = .newTab) {
+        let block = blockId.flatMap { $0.isEmpty ? nil : $0 }, thread = threadId.flatMap { $0.isEmpty ? nil : $0 }
+        noteSpot = block == nil && thread == nil ? nil : FrameNoteSpot(noteId: id, blockId: block, threadId: thread)
+        open(.note(id), opening)
+    }
+
+    /// Opens a web path, at the block or comment it names if it names one.
+    public func open(path: String) {
+        if let spot = FrameNoteSpot(path: path) { return openNote(spot.noteId, blockId: spot.blockId, threadId: spot.threadId) }
+        open(FrameRoute(path: path))
+    }
+
     /// Whether Settings open apart from the tabs (the Mac's window, the iPad's wide layout's sheet), not in a tab.
     static var settingsApart: Bool {
         #if os(macOS)
@@ -578,19 +597,23 @@ public final class FrameModel {
             let others = tabs.tabs.filter { !$0.isHome && !$0.isJoined && $0.route.noteId != nil && $0.id != tab.id }
                 .prefix(50).map { PaneTab(id: $0.route.noteId!, title: tabs.label($0)) }
             let shown = ShownNote(id: id, panes: tab.isJoined ? tab.panes : nil, sizes: tab.isJoined ? tab.sizes : nil, tabs: Array(others))
-            guard shownNote != id || shownPanes != shown else { return }
+            let spot = noteSpot?.noteId == id ? noteSpot : nil
+            noteSpot = nil
+            guard shownNote != id || shownPanes != shown || spot != nil else { return }
             shownNote = id
             shownPanes = shown
             Task { [weak self] in
                 guard let self else { return }
                 do {
-                    let reply = try await self.client.editor(.noteShow(id: id, panes: shown.panes, sizes: shown.sizes, tabs: shown.tabs.isEmpty ? nil : shown.tabs))
+                    let reply = try await self.client.editor(.noteShow(id: id, panes: shown.panes, sizes: shown.sizes, tabs: shown.tabs.isEmpty ? nil : shown.tabs, blockId: spot?.blockId, threadId: spot?.threadId))
                     if reply.ready, self.drawnNote != reply.id { self.drawnNote = reply.id }
                     if let meta = try? await self.client.query(.noteMeta(id: id)) { self.took(meta) }
                 } catch let f as EngineFailure {
                     // (Only for the note still asked for: one the person already left says nothing.)
                     guard self.shownNote == id else { return }
                     self.shownNote = nil
+                    // (Shown again once the page is back: still at its block.)
+                    if self.noteSpot == nil { self.noteSpot = spot }
                     if f.code != BridgeErrorCode.engineNotReady.rawValue, f.code != BridgeErrorCode.pageGone.rawValue { self.toast(f.message, tone: .error) }
                 } catch {}
             }
@@ -700,7 +723,12 @@ public final class FrameModel {
             } else {
                 // A link inside a note replaces the note's tab; a link to a screen opens its tab.
                 let r = FrameRoute(path: e.noteId.map { "/d/\($0)" } ?? e.route)
-                open(r, r.isNote && route.isNote && !e.newTab ? .replace : .newTab)
+                let opening: TabsModel.Opening = r.isNote && route.isNote && !e.newTab ? .replace : .newTab
+                if let spot = FrameNoteSpot(path: e.route), r.noteId == spot.noteId {
+                    openNote(spot.noteId, blockId: spot.blockId, threadId: spot.threadId, opening)
+                } else {
+                    open(r, opening)
+                }
             }
         case .toast(let e):
             var action: FrameToast.Action?

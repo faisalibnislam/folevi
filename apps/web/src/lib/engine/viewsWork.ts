@@ -277,7 +277,7 @@ const calendarsList: ValueViewDef = {
         signals: [],
         compute: () => ({ value: { calendars: [] }, stale: false, error: null }),
       };
-    const src = source<(CalendarSubscription & { truncated?: boolean })[]>(
+    const src = source<(Omit<CalendarSubscription, "truncated"> & { truncated?: boolean })[]>(
       ctx,
       api.externalCalendars.list,
       {},
@@ -296,6 +296,7 @@ const calendarsList: ValueViewDef = {
           lastError: c.lastError ?? null,
           eventCount: c.eventCount ?? null,
           loading: Boolean(c.loading),
+          truncated: Boolean(c.truncated),
         })),
       })),
     };

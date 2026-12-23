@@ -1,0 +1,13 @@
+{
+  "kind": "editor",
+  "name": "note.show",
+  "description": "Show a note at one of its blocks (revision 40).",
+  "args": {
+    "id": "doc_00001",
+    "blockId": "blk_7"
+  },
+  "result": {
+    "id": "doc_00001",
+    "ready": false
+  }
+}

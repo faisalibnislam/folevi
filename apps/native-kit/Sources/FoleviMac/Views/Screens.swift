@@ -81,6 +81,7 @@ final class ScreenModels {
             guard let m else { return }
             FrameDialogs.moveOrCopy(frame, items, spaces: m.copyTargets, actions: m.actions) { m.selecting = false }
         }
+        FrameDialogs.presentTagsAndTrash(m, in: frame)
         lists[kind] = m
         return m
     }
@@ -235,10 +236,13 @@ enum FrameNavigation {
             switch intent {
             case .openTasks(let v): frame.open(.tasks(v))
             case .openCalendar(let d): frame.open(.calendar(d))
-            case .openNote(let id, _):
-                // The block (a task's to-do, a match in a file) needs note.show { blockId } (requested, R8.10).
-                frame.open(.note(id))
-            case .openRoute(let r): frame.open(webRoute(r))
+            case .openNote(let id, let blockId): frame.openNote(id, blockId: blockId)
+            case .openRoute(let r):
+                if let spot = FrameNoteSpot(path: r) {
+                    frame.openNote(spot.noteId, blockId: spot.blockId, threadId: spot.threadId)
+                } else {
+                    frame.open(webRoute(r))
+                }
             case .openSettings(let section): frame.host?.frameOpenSettings(section: section)
             case .help: frame.host?.frameOpenHelp()
             case .switchPlace(let id, let ws): frame.host?.frameSwitchPlace(id, space: ws)
@@ -269,7 +273,7 @@ enum FrameNavigation {
                 return
             }
             switch r {
-            case .movePlaces: frame.host?.frameMoveOrCopy()
+            case .movePlaces(let folders, let notes): frame.host?.frameMoveOrCopy(folders: folders, notes: notes)
             case .invite: frame.host?.frameOpenSettings(section: "members")
             case .shareFolder(let id, let name): FrameDialogs.folderShare(frame, folderId: id, name: name)
             case .places, .notifications: frame.toast("They're at the bottom of the sidebar: the account button and the bell.")

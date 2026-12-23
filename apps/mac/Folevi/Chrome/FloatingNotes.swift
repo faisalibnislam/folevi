@@ -343,6 +343,7 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
     func frameSignOutConfirmed(place: String) { main?.frameSignOutConfirmed(place: place) }
     func frameDownloadFile(_ id: String) { main?.frameDownloadFile(id) }
     func frameMoveOrCopy() { main?.frameMoveOrCopy() }
+    func frameMoveOrCopy(folders: [String], notes: [String]) { main?.frameMoveOrCopy(folders: folders, notes: notes) }
     func frameOpenHelp() { WindowManager.shared.showMain(path: "/help") }
 
     func frameOpenExternal(_ url: URL) {

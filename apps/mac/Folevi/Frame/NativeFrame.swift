@@ -567,6 +567,10 @@ final class FrameController: FrameHost {
         PlaceMove.present(from: root, model: model)
     }
 
+    func frameMoveOrCopy(folders: [String], notes: [String]) {
+        PlaceMove.present(from: root, model: model, request: MovePlacesRequest(folders: folders, notes: notes))
+    }
+
     func frameOpenHelp() {
         model.open(.web("/help"))
         window?.makeKeyAndOrderFront(nil)

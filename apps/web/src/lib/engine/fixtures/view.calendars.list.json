@@ -14,7 +14,8 @@
         "lastFetchedAt": 1792831800000,
         "lastError": null,
         "eventCount": 120,
-        "loading": false
+        "loading": false,
+        "truncated": false
       },
       {
         "id": "cal2",
@@ -25,7 +26,8 @@
         "lastFetchedAt": 1792746000000,
         "lastError": "The calendar's server didn't answer.",
         "eventCount": 40,
-        "loading": false
+        "loading": false,
+        "truncated": true
       }
     ]
   }

@@ -202,6 +202,23 @@ export const MAC_COMMANDS = {
     },
   },
 
+  // Through the page's own client, as the Changes screen: a sealed note's undo is composed on this device.
+  "changes.undo": {
+    async run(deps: EngineDeps, args) {
+      only(args, ["id"]);
+      const r = (await deps.client.mutation(api.changes.undo, { documentId: id(args, "id") })) as { undoVersionId?: string | null } | null;
+      return { undoVersionId: r?.undoVersionId ?? null };
+    },
+  },
+
+  "changes.putBack": {
+    async run(deps: EngineDeps, args) {
+      only(args, ["versionId"]);
+      await deps.client.mutation(api.documents.restoreSnapshot, { snapshotId: id(args, "versionId") });
+      return { ok: true };
+    },
+  },
+
   "workspace.setLogo": {
     async run(deps: EngineDeps, args) {
       only(args, ["workspaceId", "data", "bodyId", "mimeType", "name"]);

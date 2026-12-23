@@ -542,6 +542,11 @@ export interface HomeRow {
   title: string;
   /** The number shown at the row's end; null shows none. */
   count: number | null;
+  /**
+   * Revision 40, "reviews" only: the cards coming up later today ("3 more later today").
+   * @default 0
+   */
+  later: number;
   /** The web route it stands for (`/drafts`), for native's own router. */
   route: string;
 }
@@ -924,6 +929,10 @@ export interface NoteShowArgs {
   sizes?: number[];
   /** The other notes open in tabs, for the Join picker (open tabs first, then search). */
   tabs?: PaneTab[];
+  /** Revision 40: scroll to this block once the note is drawn (a task, a search match, a citation, a reminder). */
+  blockId?: string;
+  /** Revision 40: open this comment thread once the note is drawn (a comment's notification). It wins over blockId. */
+  threadId?: string;
 }
 
 /** A note open in a tab of its own (the Join picker lists them first). */
@@ -1371,6 +1380,11 @@ export interface TrashSummaryValue {
   total: number;
   /** The ones this person may delete for good. */
   deletable: number;
+  /**
+   * Revision 40: there are more than were counted ("200+").
+   * @default false
+   */
+  more: boolean;
 }
 
 export interface BuiltInTemplate {
@@ -1565,6 +1579,11 @@ export interface SearchHit {
   /** A match in a file: the block that holds it, and its page (PDFs). */
   blockId: string | null;
   page: number | null;
+  /**
+   * Revision 40: a match in a file, what kind: "pdf", "image" or "handwriting".
+   * @default null
+   */
+  source: string | null;
 }
 
 export interface SearchValue {
@@ -1684,6 +1703,11 @@ export interface CalendarSubscription {
   lastError: string | null;
   eventCount: number | null;
   loading: boolean;
+  /**
+   * Revision 40: it has more events than Folevi shows (the earliest 1,500 are here).
+   * @default false
+   */
+  truncated: boolean;
 }
 
 export interface CalendarsValue {
@@ -2681,6 +2705,17 @@ export interface WorkspaceLogoArgs {
   /** "image/jpeg", "image/png", "image/webp", "image/gif". */
   mimeType: string;
   name?: string;
+}
+
+/** Revision 40: `changes.undo`, a note's lines others changed put back to how they were when you last looked. */
+export interface ChangesUndoResult {
+  /** The version from before the undo, for `changes.putBack`; null when nothing was undone. */
+  undoVersionId: string | null;
+}
+
+/** Revision 40: undo the undo. */
+export interface ChangesPutBackArgs {
+  versionId: string;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -4331,6 +4366,8 @@ export interface CommandMap {
   "ai.agentUndo": { args: AgentUndoArgs; result: AgentUndoResult };
   "settings.setAvatar": { args: AvatarArgs; result: OkResult };
   "workspace.setLogo": { args: WorkspaceLogoArgs; result: OkResult };
+  "changes.undo": { args: NoteIdArgs; result: ChangesUndoResult };
+  "changes.putBack": { args: ChangesPutBackArgs; result: OkResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4561,6 +4598,8 @@ const commandNames = [
   "ai.agentUndo",
   "settings.setAvatar",
   "workspace.setLogo",
+  "changes.undo",
+  "changes.putBack",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",

@@ -479,6 +479,8 @@ data class HomeRow(
     val title: String,
     /** The number shown at the row's end; null shows none. */
     val count: Long?,
+    /** Revision 40, "reviews" only: the cards coming up later today ("3 more later today"). */
+    @EncodeDefault val later: Long = 0,
     /** The web route it stands for (`/drafts`), for native's own router. */
     val route: String,
 ) {
@@ -986,6 +988,10 @@ data class NoteShowArgs(
     val sizes: List<Double>? = null,
     /** The other notes open in tabs, for the Join picker (open tabs first, then search). */
     val tabs: List<PaneTab>? = null,
+    /** Revision 40: scroll to this block once the note is drawn (a task, a search match, a citation, a reminder). */
+    val blockId: String? = null,
+    /** Revision 40: open this comment thread once the note is drawn (a comment's notification). It wins over blockId. */
+    val threadId: String? = null,
 )
 
 /** A note open in a tab of its own (the Join picker lists them first). */
@@ -1606,6 +1612,8 @@ data class TrashSummaryValue(
     val total: Long,
     /** The ones this person may delete for good. */
     val deletable: Long,
+    /** Revision 40: there are more than were counted ("200+"). */
+    @EncodeDefault val more: Boolean = false,
 )
 
 @Serializable
@@ -1832,6 +1840,8 @@ data class SearchHit(
     /** A match in a file: the block that holds it, and its page (PDFs). */
     val blockId: String?,
     val page: Long?,
+    /** Revision 40: a match in a file, what kind: "pdf", "image" or "handwriting". */
+    @EncodeDefault val source: String? = null,
 )
 
 @Serializable
@@ -1983,6 +1993,8 @@ data class CalendarSubscription(
     val lastError: String?,
     val eventCount: Long?,
     val loading: Boolean,
+    /** Revision 40: it has more events than Folevi shows (the earliest 1,500 are here). */
+    @EncodeDefault val truncated: Boolean = false,
 )
 
 @Serializable
@@ -3309,6 +3321,19 @@ data class WorkspaceLogoArgs(
     /** "image/jpeg", "image/png", "image/webp", "image/gif". */
     val mimeType: String,
     val name: String? = null,
+)
+
+/** Revision 40: `changes.undo`, a note's lines others changed put back to how they were when you last looked. */
+@Serializable
+data class ChangesUndoResult(
+    /** The version from before the undo, for `changes.putBack`; null when nothing was undone. */
+    val undoVersionId: String?,
+)
+
+/** Revision 40: undo the undo. */
+@Serializable
+data class ChangesPutBackArgs(
+    val versionId: String,
 )
 
 /** R10.3: the calendar feed (tasks in another calendar app). */

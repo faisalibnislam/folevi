@@ -123,6 +123,11 @@ describe("views", () => {
     r.client.answer("search:everywhere", [{ id: "d5", title: "Launch", icon: null, kind: "document", updatedAt: 1, snippet: "", match: null, archived: false, homeFolder: null, place: { id: "ws1", name: "Studio" } }]);
     const all = (await query("search", { text: "launch", scope: "everywhere" })) as SearchValue;
     expect(all.hits[0]).toMatchObject({ id: "d5", space: "ws1", spaceName: "Studio" });
+    // Words found in a file: the block it's in, its page and what kind of file it is.
+    r.client.answer("search:everywhere", [{ id: "d6", title: "Receipts", icon: null, kind: "document", updatedAt: 1, snippet: "", match: { blockId: "b3", page: 3, source: "pdf" }, archived: false, homeFolder: null, place: { id: "ws1", name: "Studio" } }]);
+    const file = (await query("search", { text: "total", scope: "everywhere" })) as SearchValue;
+    expect(file.hits[0]).toMatchObject({ matchIn: "file", blockId: "b3", page: 3, source: "pdf" });
+    expect(all.hits[0]!.source).toBeNull();
     const empty = (await query("search", { text: "  " })) as SearchValue;
     expect(empty.hits).toEqual([]);
   });

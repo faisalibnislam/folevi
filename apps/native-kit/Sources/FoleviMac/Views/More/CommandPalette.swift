@@ -117,7 +117,7 @@ final class PaletteModel {
 
     func run(_ item: Item) {
         switch item {
-        case .note(let id, _, _, _, _, _): frame.open(.note(id), .newTab)
+        case .note(let id, _, _, _, let blockId, _): frame.openNote(id, blockId: blockId, .newTab)
         case .action(_, _, _, _, _, let run): run()
         }
     }

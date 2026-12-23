@@ -5,6 +5,7 @@
   "args": {},
   "value": {
     "total": 14,
-    "deletable": 12
+    "deletable": 12,
+    "more": false
   }
 }

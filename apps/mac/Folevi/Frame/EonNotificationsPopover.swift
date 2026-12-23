@@ -409,6 +409,7 @@ private struct EonNotificationsContent: View {
                                 onRemove: {
                                     Task { await model.remove(item) }
                                 },
+                                onDownload: model.download(item).map { intent in { open(intent) } },
                                 onAccept: { accept(item) },
                                 onDecline: { decline(item) }
                             )
@@ -457,13 +458,9 @@ private struct EonNotificationsContent: View {
         case .openCalendar(let date):
             frame.open(.calendar(date))
         case .openNote(let id, let blockId):
-            if let blockId, !blockId.isEmpty {
-                frame.open(FrameRoute(path: "/d/\(id)#block-\(blockId)"))
-            } else {
-                frame.open(.note(id))
-            }
+            frame.openNote(id, blockId: blockId)
         case .openRoute(let path):
-            frame.open(FrameRoute(path: path))
+            frame.open(path: path)
         case .openSettings(let section):
             frame.host?.frameOpenSettings(section: section)
         case .switchPlace(let id, let workspaceId):
@@ -495,6 +492,8 @@ private struct EonNotificationRowView: View {
     let onTap: () -> Void
     let onToggleRead: () -> Void
     let onRemove: () -> Void
+    /// The file it delivers (an export prepared for you), or nil.
+    let onDownload: (() -> Void)?
     let onAccept: () -> Void
     let onDecline: () -> Void
 
@@ -570,6 +569,20 @@ private struct EonNotificationRowView: View {
                 .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
             .buttonStyle(.plain)
+
+            if let onDownload {
+                Button(action: onDownload) {
+                    Text("Download")
+                        .font(EonFonts.smallMedium)
+                        .foregroundStyle(MacLook.Colors.label)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Capsule().fill(MacLook.Colors.hover))
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 46)
+                .padding(.bottom, 6)
+            }
 
             if hasInvite {
                 HStack(spacing: 6) {

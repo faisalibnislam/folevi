@@ -228,6 +228,9 @@ struct SubscriptionRow: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(PV("color-danger").c(scheme).opacity(0.1)))
                     .padding(.top, 6)
             }
+            if cal.truncated {
+                Text("This calendar has more events than Folevi shows; the earliest 1,500 are here.").webText(.role(.footnote)).foregroundStyle(PV("color-ink-muted").c(scheme)).padding(.top, 6)
+            }
             if editing {
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {

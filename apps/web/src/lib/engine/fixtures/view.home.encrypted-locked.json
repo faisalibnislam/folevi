@@ -21,6 +21,7 @@
         "id": "notes",
         "title": "All notes",
         "count": null,
+        "later": 0,
         "route": "/notes"
       }
     ],

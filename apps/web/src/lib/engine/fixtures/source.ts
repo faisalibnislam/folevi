@@ -438,11 +438,11 @@ export const FIXTURES: Record<string, Fixture> = {
       recentsLoaded: true,
       catchUp: CATCH_UP_READY,
       rows: [
-        { id: "notes", title: "All notes", count: null, route: "/notes" },
-        { id: "drafts", title: "Drafts", count: 4, route: "/drafts" },
-        { id: "shared", title: "Shared with Me", count: null, route: "/shared" },
-        { id: "changes", title: "Changes", count: 3, route: "/changes" },
-        { id: "reviews", title: "Reviews", count: 12, route: "/review" },
+        { id: "notes", title: "All notes", count: null, later: 0, route: "/notes" },
+        { id: "drafts", title: "Drafts", count: 4, later: 0, route: "/drafts" },
+        { id: "shared", title: "Shared with Me", count: null, later: 0, route: "/shared" },
+        { id: "changes", title: "Changes", count: 3, later: 0, route: "/changes" },
+        { id: "reviews", title: "Reviews", count: 12, later: 3, route: "/review" },
       ],
       starred: { rows: [seedRow(0), seedRow(6), seedRow(12)], more: false },
       folders: [folderCard(0), folderCard(1), folderCard(2)],
@@ -460,10 +460,10 @@ export const FIXTURES: Record<string, Fixture> = {
       recentsLoaded: true,
       catchUp: { available: false, state: "idle", brief: null, error: null },
       rows: [
-        { id: "notes", title: "All notes", count: null, route: "/notes" },
-        { id: "drafts", title: "Drafts", count: null, route: "/drafts" },
-        { id: "shared", title: "Shared with Me", count: null, route: "/shared" },
-        { id: "changes", title: "Changes", count: null, route: "/changes" },
+        { id: "notes", title: "All notes", count: null, later: 0, route: "/notes" },
+        { id: "drafts", title: "Drafts", count: null, later: 0, route: "/drafts" },
+        { id: "shared", title: "Shared with Me", count: null, later: 0, route: "/shared" },
+        { id: "changes", title: "Changes", count: null, later: 0, route: "/changes" },
       ],
       starred: { rows: [], more: false },
       folders: [],
@@ -482,8 +482,8 @@ export const FIXTURES: Record<string, Fixture> = {
       recentsLoaded: true,
       catchUp: CATCH_UP_IDLE,
       rows: [
-        { id: "notes", title: "All notes", count: null, route: "/notes" },
-        { id: "drafts", title: "Drafts", count: 5, route: "/drafts" },
+        { id: "notes", title: "All notes", count: null, later: 0, route: "/notes" },
+        { id: "drafts", title: "Drafts", count: 5, later: 0, route: "/drafts" },
       ],
       starred: { rows: [seedRow(0)], more: false },
       folders: [folderCard(0, { sync: "waiting" })],
@@ -500,7 +500,7 @@ export const FIXTURES: Record<string, Fixture> = {
       recents: [],
       recentsLoaded: false,
       catchUp: { available: true, state: "idle", brief: null, error: null },
-      rows: [{ id: "notes", title: "All notes", count: null, route: "/notes" }],
+      rows: [{ id: "notes", title: "All notes", count: null, later: 0, route: "/notes" }],
       starred: { rows: [], more: false },
       folders: [],
       tags: [],
@@ -667,7 +667,7 @@ export const FIXTURES: Record<string, Fixture> = {
 
 
   // ---- revision 4
-  "view.trash.summary": view({ name: "trash.summary", description: "Trash: 14 notes, 12 this person may delete for good.", args: {}, value: { total: 14, deletable: 12 } }),
+  "view.trash.summary": view({ name: "trash.summary", description: "Trash: 14 notes, 12 this person may delete for good.", args: {}, value: { total: 14, deletable: 12, more: false } }),
   "view.templates.builtIn": view({
     name: "templates.builtIn",
     description: "The built-in templates.",
@@ -790,7 +790,7 @@ export const FIXTURES: Record<string, Fixture> = {
           ],
           () => ({ space: "personal", name: "Personal" }),
         ),
-        { id: "doc_00009", title: "Temples to see", icon: null, snippet: "Fushimi Inari at dawn", folder: null, updatedAt: 0, archived: false, kind: "document", space: "personal", spaceName: "Personal", matchIn: "meaning", blockId: null, page: null },
+        { id: "doc_00009", title: "Temples to see", icon: null, snippet: "Fushimi Inari at dawn", folder: null, updatedAt: 0, archived: false, kind: "document", space: "personal", spaceName: "Personal", matchIn: "meaning", blockId: null, page: null, source: null },
       ],
     },
   }),
@@ -859,8 +859,8 @@ export const FIXTURES: Record<string, Fixture> = {
     args: {},
     value: {
       calendars: [
-        { id: "cal1", name: "Work", url: "https://calendar.example.com/work.ics", color: "accent", visible: true, lastFetchedAt: NOW - 600_000, lastError: null, eventCount: 120, loading: false },
-        { id: "cal2", name: "Holidays", url: "https://calendar.example.com/bd.ics", color: "moss", visible: false, lastFetchedAt: NOW - DAY, lastError: "The calendar's server didn't answer.", eventCount: 40, loading: false },
+        { id: "cal1", name: "Work", url: "https://calendar.example.com/work.ics", color: "accent", visible: true, lastFetchedAt: NOW - 600_000, lastError: null, eventCount: 120, loading: false, truncated: false },
+        { id: "cal2", name: "Holidays", url: "https://calendar.example.com/bd.ics", color: "moss", visible: false, lastFetchedAt: NOW - DAY, lastError: "The calendar's server didn't answer.", eventCount: 40, loading: false, truncated: true },
       ],
     },
   }),
@@ -1369,6 +1369,8 @@ export const FIXTURES: Record<string, Fixture> = {
   "command.ai.agentUndo": command({ name: "ai.agentUndo", description: "Undo applied changes; a note changed since is named.", args: { runId: "run_1" }, result: { status: "changed", changed: ["Kyoto in November"] } }),
   "command.settings.setAvatar": command({ name: "settings.setAvatar", description: "A new profile picture, POSTed to /_bridge first.", args: { bodyId: "av_1", mimeType: "image/jpeg", name: "me.jpg" }, result: { ok: true } }),
   "command.workspace.setLogo": command({ name: "workspace.setLogo", description: "A workspace's logo, sent as the profile picture is.", args: { workspaceId: "ws_studio", bodyId: "logo_1", mimeType: "image/png", name: "logo.png" }, result: { ok: true } }),
+  "command.changes.undo": command({ name: "changes.undo", description: "Put back the lines others changed since you last looked.", args: { id: "doc_00002" }, result: { undoVersionId: "ver_9" } }),
+  "command.changes.putBack": command({ name: "changes.putBack", description: "Undo the undo.", args: { versionId: "ver_9" }, result: { ok: true } }),
   "editor.block.move": editor({ name: "block.move", description: "Move the block up.", args: { dir: "up" }, result: { ok: true } }),
   "editor.block.duplicate": editor({ name: "block.duplicate", description: "Duplicate the block.", args: {}, result: { ok: true } }),
   "editor.focus.toggle": editor({ name: "focus.toggle", description: "Focus Mode on or off (editor.state says which).", args: {}, result: { ok: true } }),
@@ -1445,6 +1447,7 @@ export const FIXTURES: Record<string, Fixture> = {
   // ---- editor commands
   "editor.note.prepare": editor({ name: "note.prepare", description: "Touch-down on a card: render the note hidden.", args: { id: "doc_00001" }, result: { id: "doc_00001", ready: false } }),
   "editor.note.show": editor({ name: "note.show", description: "Show a new note ready to type in.", args: { id: "doc_00001", focus: true }, result: { id: "doc_00001", ready: true } }),
+  "editor.note.show.block": editor({ name: "note.show", description: "Show a note at one of its blocks (revision 40).", args: { id: "doc_00001", blockId: "blk_7" }, result: { id: "doc_00001", ready: false } }),
   "editor.note.show.panes": editor({ name: "note.show", description: "Show a note joined side by side with another (revision 20), with the other notes open in tabs.", args: { id: "doc_00002", panes: ["doc_00001", "doc_00002"], sizes: [0.4, 0.6], tabs: [{ id: "doc_00003", title: "Reading list" }] }, result: { id: "doc_00002", ready: false } }),
   "editor.note.close": editor({ name: "note.close", description: "Back on a list screen: the page goes idle.", args: {}, result: { ok: true } }),
   "editor.format.mark": editor({ name: "format", description: "Bold.", args: { mark: "bold" }, result: { ok: true } }),

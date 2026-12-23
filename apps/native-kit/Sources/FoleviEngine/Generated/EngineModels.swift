@@ -781,13 +781,16 @@ public struct HomeRow: Codable, Hashable, Sendable {
     public var title: String
     /// The number shown at the row's end; null shows none.
     public var count: Int?
+    /// Revision 40, "reviews" only: the cards coming up later today ("3 more later today").
+    public var later: Int
     /// The web route it stands for (`/drafts`), for native's own router.
     public var route: String
 
-    public init(id: Id, title: String, count: Int? = nil, route: String) {
+    public init(id: Id, title: String, count: Int? = nil, later: Int = 0, route: String) {
         self.id = id
         self.title = title
         self.count = count
+        self.later = later
         self.route = route
     }
 
@@ -796,6 +799,7 @@ public struct HomeRow: Codable, Hashable, Sendable {
         try container.encode(self.id, forKey: .id)
         try container.encode(self.title, forKey: .title)
         try container.encode(self.count, forKey: .count)
+        try container.encode(self.later, forKey: .later)
         try container.encode(self.route, forKey: .route)
     }
 }
@@ -1554,13 +1558,19 @@ public struct NoteShowArgs: Codable, Hashable, Sendable {
     public var sizes: [Double]?
     /// The other notes open in tabs, for the Join picker (open tabs first, then search).
     public var tabs: [PaneTab]?
+    /// Revision 40: scroll to this block once the note is drawn (a task, a search match, a citation, a reminder).
+    public var blockId: String?
+    /// Revision 40: open this comment thread once the note is drawn (a comment's notification). It wins over blockId.
+    public var threadId: String?
 
-    public init(id: String, focus: Bool? = nil, panes: [String]? = nil, sizes: [Double]? = nil, tabs: [PaneTab]? = nil) {
+    public init(id: String, focus: Bool? = nil, panes: [String]? = nil, sizes: [Double]? = nil, tabs: [PaneTab]? = nil, blockId: String? = nil, threadId: String? = nil) {
         self.id = id
         self.focus = focus
         self.panes = panes
         self.sizes = sizes
         self.tabs = tabs
+        self.blockId = blockId
+        self.threadId = threadId
     }
 }
 
@@ -2649,10 +2659,13 @@ public struct TrashSummaryValue: Codable, Hashable, Sendable {
     public var total: Int
     /// The ones this person may delete for good.
     public var deletable: Int
+    /// Revision 40: there are more than were counted ("200+").
+    public var more: Bool
 
-    public init(total: Int, deletable: Int) {
+    public init(total: Int, deletable: Int, more: Bool = false) {
         self.total = total
         self.deletable = deletable
+        self.more = more
     }
 }
 
@@ -3070,8 +3083,10 @@ public struct SearchHit: Codable, Hashable, Sendable {
     /// A match in a file: the block that holds it, and its page (PDFs).
     public var blockId: String?
     public var page: Int?
+    /// Revision 40: a match in a file, what kind: "pdf", "image" or "handwriting".
+    public var source: String?
 
-    public init(id: String, title: String, icon: String? = nil, snippet: String, folder: FolderChip? = nil, updatedAt: Double, archived: Bool, kind: String, space: SpaceRef? = nil, spaceName: String? = nil, matchIn: String, blockId: String? = nil, page: Int? = nil) {
+    public init(id: String, title: String, icon: String? = nil, snippet: String, folder: FolderChip? = nil, updatedAt: Double, archived: Bool, kind: String, space: SpaceRef? = nil, spaceName: String? = nil, matchIn: String, blockId: String? = nil, page: Int? = nil, source: String? = nil) {
         self.id = id
         self.title = title
         self.icon = icon
@@ -3085,6 +3100,7 @@ public struct SearchHit: Codable, Hashable, Sendable {
         self.matchIn = matchIn
         self.blockId = blockId
         self.page = page
+        self.source = source
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -3102,6 +3118,7 @@ public struct SearchHit: Codable, Hashable, Sendable {
         try container.encode(self.matchIn, forKey: .matchIn)
         try container.encode(self.blockId, forKey: .blockId)
         try container.encode(self.page, forKey: .page)
+        try container.encode(self.source, forKey: .source)
     }
 }
 
@@ -3344,8 +3361,10 @@ public struct CalendarSubscription: Codable, Hashable, Sendable {
     public var lastError: String?
     public var eventCount: Int?
     public var loading: Bool
+    /// Revision 40: it has more events than Folevi shows (the earliest 1,500 are here).
+    public var truncated: Bool
 
-    public init(id: String, name: String, url: String, color: String, visible: Bool, lastFetchedAt: Double? = nil, lastError: String? = nil, eventCount: Int? = nil, loading: Bool) {
+    public init(id: String, name: String, url: String, color: String, visible: Bool, lastFetchedAt: Double? = nil, lastError: String? = nil, eventCount: Int? = nil, loading: Bool, truncated: Bool = false) {
         self.id = id
         self.name = name
         self.url = url
@@ -3355,6 +3374,7 @@ public struct CalendarSubscription: Codable, Hashable, Sendable {
         self.lastError = lastError
         self.eventCount = eventCount
         self.loading = loading
+        self.truncated = truncated
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -3368,6 +3388,7 @@ public struct CalendarSubscription: Codable, Hashable, Sendable {
         try container.encode(self.lastError, forKey: .lastError)
         try container.encode(self.eventCount, forKey: .eventCount)
         try container.encode(self.loading, forKey: .loading)
+        try container.encode(self.truncated, forKey: .truncated)
     }
 }
 
@@ -5593,6 +5614,30 @@ public struct WorkspaceLogoArgs: Codable, Hashable, Sendable {
         self.bodyId = bodyId
         self.mimeType = mimeType
         self.name = name
+    }
+}
+
+/// Revision 40: `changes.undo`, a note's lines others changed put back to how they were when you last looked.
+public struct ChangesUndoResult: Codable, Hashable, Sendable {
+    /// The version from before the undo, for `changes.putBack`; null when nothing was undone.
+    public var undoVersionId: String?
+
+    public init(undoVersionId: String? = nil) {
+        self.undoVersionId = undoVersionId
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.undoVersionId, forKey: .undoVersionId)
+    }
+}
+
+/// Revision 40: undo the undo.
+public struct ChangesPutBackArgs: Codable, Hashable, Sendable {
+    public var versionId: String
+
+    public init(versionId: String) {
+        self.versionId = versionId
     }
 }
 

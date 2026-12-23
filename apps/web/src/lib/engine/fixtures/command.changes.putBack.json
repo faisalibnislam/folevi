@@ -1,0 +1,11 @@
+{
+  "kind": "command",
+  "name": "changes.putBack",
+  "description": "Undo the undo.",
+  "args": {
+    "versionId": "ver_9"
+  },
+  "result": {
+    "ok": true
+  }
+}

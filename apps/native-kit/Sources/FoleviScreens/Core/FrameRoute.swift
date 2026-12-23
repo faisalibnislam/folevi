@@ -7,6 +7,34 @@ import Foundation
 import FoleviDesign
 import FoleviEngine
 
+/// A place inside a note, as the web's links name it: `/d/<id>#block-<id>` or `/d/<id>#comment-<thread>`. A route only
+/// says which note (its tab is the note's, wherever in it you are); this goes along with it (`FrameModel.openNote`).
+public struct FrameNoteSpot: Hashable, Sendable {
+    public var noteId: String
+    public var blockId: String?
+    public var threadId: String?
+
+    public init(noteId: String, blockId: String? = nil, threadId: String? = nil) {
+        self.noteId = noteId
+        self.blockId = blockId
+        self.threadId = threadId
+    }
+
+    /// The spot a web path names; nil for one that names only a note, or no note.
+    public init?(path: String) {
+        guard let hash = path.firstIndex(of: "#"), let note = FrameRoute(path: String(path[..<hash])).noteId else { return nil }
+        let raw = String(path[path.index(after: hash)...])
+        let place = raw.removingPercentEncoding ?? raw
+        if place.hasPrefix("block-"), place.count > 6 {
+            self.init(noteId: note, blockId: String(place.dropFirst(6)))
+        } else if place.hasPrefix("comment-"), place.count > 8 {
+            self.init(noteId: note, threadId: String(place.dropFirst(8)))
+        } else {
+            return nil
+        }
+    }
+}
+
 public enum FrameRoute: Hashable, Sendable {
     case home
     /// Home's Catch me up / Your week card on its own screen.

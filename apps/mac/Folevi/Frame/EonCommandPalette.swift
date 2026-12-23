@@ -190,6 +190,24 @@ final class EonCommandPalette: NSObject, NSWindowDelegate {
         parentWindow = nil
     }
 
+    /// A result is being dragged out: the panel gets out of the way of the sidebar under it, and closes when the drag
+    /// ends. (It can't close at once: the drag comes from a view in it.)
+    func stepAside() {
+        guard let p = panel else { return }
+        if let m = mouseMonitor { NSEvent.removeMonitor(m) }
+        mouseMonitor = nil
+        p.delegate = nil
+        p.ignoresMouseEvents = true
+        // (After the drag has its picture of the row.)
+        Task { @MainActor [weak self, weak p] in
+            try? await Task.sleep(for: .milliseconds(60))
+            p?.alphaValue = 0
+            while NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(80)) }
+            guard let self, let p, self.panel === p else { return }
+            self.close(restoreFocus: true)
+        }
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         guard let resigned = notification.object as? NSWindow, resigned === panel else { return }
         if isShown { close(restoreFocus: false) }
@@ -253,21 +271,57 @@ enum EonPaletteFilterTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// Where a search result was found, beyond the note's own words: its place (All places) and the file inside it.
+struct EonPaletteFound: Equatable {
+    var place: String?
+    /// "In PDF, page 3", "In image", "In handwriting".
+    var file: String?
+    var blockId: String?
+
+    init(place: String? = nil, file: String? = nil, blockId: String? = nil) {
+        self.place = place
+        self.file = file
+        self.blockId = blockId
+    }
+
+    init(hit: SearchHit, everywhere: Bool) {
+        place = everywhere ? hit.spaceName : nil
+        blockId = hit.blockId
+        file = hit.matchIn == "file" ? Self.fileLabel(hit.source, page: hit.page) : nil
+    }
+
+    /// The web's words (fileTextLabel).
+    static func fileLabel(_ source: String?, page: Int?) -> String {
+        switch source {
+        case "image": "In image"
+        case "handwriting": "In handwriting"
+        case "pdf": page.map { "In PDF, page \($0)" } ?? "In PDF"
+        default: page.map { "In a file, page \($0)" } ?? "In a file"
+        }
+    }
+
+    /// The row's second line when there's something to say here, the matched text after it.
+    func line(snippet: String?) -> String? {
+        guard place != nil || file != nil else { return nil }
+        return [place, file, snippet].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
+    }
+}
+
 enum EonPaletteItem: Identifiable {
-    case note(id: String, title: String, snippet: String?, folderName: String?, folderColor: String?, updatedAt: Double?, tags: [String], starred: Bool, meaning: Bool)
+    case note(id: String, title: String, snippet: String?, folderName: String?, folderColor: String?, updatedAt: Double?, tags: [String], starred: Bool, meaning: Bool, found: EonPaletteFound = EonPaletteFound())
     case folder(id: String, name: String, color: String?, noteCount: Int)
     case action(id: String, title: String, subtitle: String, shortcut: String?, icon: WebIcon?, ai: Bool, run: @MainActor () -> Void)
 
     var id: String {
         switch self {
-        case .note(let id, _, _, _, _, _, _, _, let m): "n:\(id):\(m ? "m" : "p")"
+        case .note(let id, _, _, _, _, _, _, _, let m, _): "n:\(id):\(m ? "m" : "p")"
         case .folder(let id, _, _, _): "f:\(id)"
         case .action(let id, _, _, _, _, _, _): "a:\(id)"
         }
     }
 
     var isNote: Bool { if case .note = self { true } else { false } }
-    var isMeaning: Bool { if case .note(_, _, _, _, _, _, _, _, let m) = self { m } else { false } }
+    var isMeaning: Bool { if case .note(_, _, _, _, _, _, _, _, let m, _) = self { m } else { false } }
     var isFolder: Bool { if case .folder = self { true } else { false } }
 }
 
@@ -290,6 +344,13 @@ final class EonPaletteSearch {
     var tagId: String? { didSet { if tagId != oldValue { schedule(now: true) } } }
     var updated: SearchUpdated? { didSet { if updated != oldValue { schedule(now: true) } } }
 
+    /// Who made it (a workspace's member id); Personal has nobody else to choose.
+    var creatorId: String? { didSet { if creatorId != oldValue { schedule(now: true) } } }
+    /// All places: Personal and every workspace at once. The filters belong to one place, so they wait meanwhile.
+    var everywhere = false { didSet { if everywhere != oldValue { schedule(now: true) } } }
+    /// The open workspace's members, for Created by.
+    private(set) var members: ValueStore<MembersValue>?
+
     private(set) var result: SearchValue?
     private(set) var answeredText = ""
     private(set) var searching = false
@@ -299,11 +360,28 @@ final class EonPaletteSearch {
     init(frame: FrameModel, text: String = "") {
         self.frame = frame
         self.text = text
+        if let here = currentSpace, here.kind == .workspace { members = frame.client.watch(.members(space: here.id)) }
         if !trimmed.isEmpty { schedule(now: true) }
     }
 
+    private var currentSpace: SpaceInfo? {
+        frame.session.value.flatMap { s in s.spaces.first { $0.id == s.space } }
+    }
+    /// All places is offered with a workspace beside Personal.
+    var manyPlaces: Bool { (frame.session.value?.spaces ?? []).contains { $0.kind == .workspace } }
+    var people: [(id: String, name: String)] { (members?.value?.members ?? []).map { ($0.id, $0.isYou ? "Me" : $0.name) } }
+    var creatorName: String? { creatorId.flatMap { id in people.first { $0.id == id }?.name } }
+
+    /// What the engine is asked for: one place with its filters, or every place without them (and without the search
+    /// by meaning, which reads one place).
+    func args(_ q: String, meaning: Bool) -> SearchArgs {
+        if everywhere { return SearchArgs(text: q, scope: .everywhere, limit: 25) }
+        let after = updated.map { Int((ScreenClock.now().timeIntervalSince1970 - Double($0.days) * 86_400) / 3600) * 3600 * 1000 }
+        return SearchArgs(text: q, scope: .place, folderId: folderId, tagId: tagId, updatedAfter: after, creatorId: creatorId, meaning: meaning ? true : nil, limit: 25)
+    }
+
     var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var hasFilters: Bool { folderId != nil || tagId != nil || updated != nil }
+    var hasFilters: Bool { !everywhere && (folderId != nil || tagId != nil || updated != nil || creatorId != nil) }
     var folders: [FolderNode] { frame.folders.value?.folders ?? [] }
     var tags: [TagRow] { frame.home.value?.tags ?? [] }
     var folderName: String? { folderId.flatMap { id in folders.first { $0.id == id }?.name } }
@@ -320,12 +398,14 @@ final class EonPaletteSearch {
         folderId = nil
         tagId = nil
         updated = nil
+        creatorId = nil
     }
 
     func cancel() {
         pending?.cancel()
         pending = nil
         searching = false
+        members?.cancel()
     }
 
     private func schedule(now: Bool = false) {
@@ -338,25 +418,13 @@ final class EonPaletteSearch {
             return
         }
         searching = true
-        let activeFolder = folderId
-        let activeTag = tagId
-        let activeUpdated = updated
         let aiEnabled = frame.session.value?.capabilities.ai ?? false
         pending = Task { @MainActor [weak self] in
             if !now {
                 try? await Task.sleep(for: .milliseconds(120))
             }
             guard let self, !Task.isCancelled else { return }
-            let updatedAfter = activeUpdated.map { Int((ScreenClock.now().timeIntervalSince1970 - Double($0.days) * 86_400) / 3600) * 3600 * 1000 }
-            let answer = try? await self.frame.client.query(.search(
-                text: q,
-                scope: .place,
-                folderId: activeFolder,
-                tagId: activeTag,
-                updatedAfter: updatedAfter,
-                meaning: aiEnabled ? true : nil,
-                limit: 25
-            ))
+            let answer = try? await self.frame.client.query(Views.Search(self.args(q, meaning: aiEnabled)))
             guard !Task.isCancelled, self.trimmed == q else { return }
             if let answer {
                 self.result = answer
@@ -508,7 +576,7 @@ final class EonPaletteState {
                 let seen = Set(plain.map(\.id))
                 out += plain.map { h in
                     let rich = richPreview(for: h.id, lookup: lookup)
-                    return .note(id: h.id, title: h.title, snippet: h.snippet.isEmpty ? rich.excerpt : h.snippet, folderName: h.folder?.name ?? rich.folderName, folderColor: h.folder?.color ?? rich.folderColor, updatedAt: h.updatedAt, tags: rich.tags, starred: rich.starred, meaning: false)
+                    return .note(id: h.id, title: h.title, snippet: h.snippet.isEmpty ? rich.excerpt : h.snippet, folderName: h.folder?.name ?? rich.folderName, folderColor: h.folder?.color ?? rich.folderColor, updatedAt: h.updatedAt, tags: rich.tags, starred: rich.starred, meaning: false, found: EonPaletteFound(hit: h, everywhere: search.everywhere))
                 }
                 out += hits.filter { $0.matchIn == "meaning" && !seen.contains($0.id) }.map { h in
                     let rich = richPreview(for: h.id, lookup: lookup)
@@ -571,11 +639,12 @@ final class EonPaletteState {
 
     func run(_ item: EonPaletteItem, inBackground: Bool) {
         switch item {
-        case .note(let id, let title, _, _, _, _, _, _, _):
+        case .note(let id, let title, _, _, _, _, _, _, _, let found):
             if inBackground {
                 frame.openInBackground(.note(id), title: title)
             } else {
-                frame.open(.note(id), .newTab)
+                // (Found in a PDF, an image or handwriting: the note opens at that block.)
+                frame.openNote(id, blockId: found.blockId, .newTab)
             }
         case .folder(let id, let name, _, _):
             if inBackground {
@@ -743,15 +812,42 @@ private struct EonPaletteSearchHeader: View {
                 .accessibilityLabel("Clear search")
             }
 
-            Text(search.spaceName)
-                .font(EonFonts.smallMedium)
-                .foregroundStyle(MacLook.Colors.secondary)
+            if search.manyPlaces {
+                Menu {
+                    whereItem(search.spaceName, everywhere: false)
+                    whereItem("All places", everywhere: true)
+                } label: {
+                    (Text(search.everywhere ? "All places" : search.spaceName).font(EonFonts.smallMedium)
+                        + Text(" ") + Text(Image(systemName: "chevron.down")).font(.system(size: 8.5, weight: .semibold)))
+                        .lineLimit(1)
+                        .foregroundStyle(search.everywhere ? MacLook.Colors.label : MacLook.Colors.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .background(Capsule().fill(MacLook.Colors.hover.opacity(0.7)))
+                .background(Capsule().fill(search.everywhere ? MacLook.Colors.selection : MacLook.Colors.hover.opacity(0.7)))
+                .accessibilityLabel("Where")
+                .accessibilityValue(search.everywhere ? "All places" : search.spaceName)
+            } else {
+                Text(search.spaceName)
+                    .font(EonFonts.smallMedium)
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(MacLook.Colors.hover.opacity(0.7)))
+            }
         }
         .padding(.horizontal, 18)
         .frame(height: 54)
+    }
+
+    @ViewBuilder
+    private func whereItem(_ title: String, everywhere: Bool) -> some View {
+        Button { search.everywhere = everywhere } label: {
+            if search.everywhere == everywhere { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
     }
 }
 
@@ -783,7 +879,8 @@ private struct EonPaletteFilterStrip: View {
 
             Spacer(minLength: 4)
 
-            if state.filterTab != .actions {
+            // (Folders, tags, people and dates belong to one place: with All places they're put away.)
+            if state.filterTab != .actions, !state.search.everywhere {
                 filterMenu(
                     label: state.search.folderName ?? "Folder",
                     active: state.search.folderId != nil,
@@ -800,6 +897,15 @@ private struct EonPaletteFilterStrip: View {
                     options: [("", "Any tag")] + state.search.tags.map { ($0.id, "#\($0.name)") },
                     selection: Binding(get: { state.search.tagId ?? "" }, set: { state.search.tagId = $0.isEmpty ? nil : $0 })
                 )
+
+                if !state.search.people.isEmpty {
+                    filterMenu(
+                        label: state.search.creatorName ?? "Created by",
+                        active: state.search.creatorId != nil,
+                        options: [("", "Anyone")] + state.search.people.map { ($0.id, $0.name) },
+                        selection: Binding(get: { state.search.creatorId ?? "" }, set: { state.search.creatorId = $0.isEmpty ? nil : $0 })
+                    )
+                }
 
                 filterMenu(
                     label: state.search.updated?.title ?? "Updated",
@@ -896,8 +1002,9 @@ private struct EonPaletteResultsColumn: View {
                                 let cmd = NSEvent.modifierFlags.contains(.command)
                                 onOpen(item, cmd)
                             }
+                            .modifier(EonPaletteDragOut(item: item, enabled: !state.search.everywhere))
                             .contextMenu {
-                                if case .note(let noteId, _, _, _, _, _, _, _, _) = item {
+                                if case .note(let noteId, _, _, _, _, _, _, _, _, _) = item {
                                     if state.frame.host?.frameCanFloatNotes == true {
                                         Button("Float This Note") {
                                             state.frame.host?.frameFloatNote(noteId)
@@ -952,6 +1059,33 @@ private struct EonPaletteResultsColumn: View {
     }
 }
 
+/// A note dragged out of the results onto a folder in the sidebar (or anywhere else notes can go).
+private struct EonPaletteDragOut: ViewModifier {
+    let item: EonPaletteItem
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled, case .note(let id, let title, _, _, _, _, _, _, _, _) = item {
+            content.onDrag {
+                MainActor.assumeIsolated { EonCommandPalette.shared.stepAside() }
+                let p = NSItemProvider()
+                p.register(NoteDragItem(id: id, title: title, folderId: nil))
+                return p
+            } preview: {
+                Text(title.isEmpty ? "Untitled" : title)
+                    .font(EonFonts.bodyMedium)
+                    .foregroundStyle(MacLook.Colors.label)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacLook.Colors.container))
+            }
+        } else {
+            content
+        }
+    }
+}
+
 @MainActor
 private struct EonPaletteResultRow: View {
     let item: EonPaletteItem
@@ -962,7 +1096,7 @@ private struct EonPaletteResultRow: View {
         let selected = selection.index == idx
         HStack(spacing: 10) {
             switch item {
-            case .note(_, let title, let snippet, let folderName, _, let updatedAt, _, _, _):
+            case .note(_, let title, let snippet, let folderName, _, let updatedAt, _, _, _, let found):
                 MacSymbol("doc.text", size: 14)
                     .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
                     .frame(width: 18)
@@ -971,7 +1105,7 @@ private struct EonPaletteResultRow: View {
                         .font(selected ? EonFonts.bodyMedium : EonFonts.body)
                         .foregroundStyle(MacLook.Colors.label)
                         .lineLimit(1)
-                    if let sub = folderName ?? snippet ?? updatedAt.map({ "Edited \(AgeText.relative(Date(timeIntervalSince1970: $0 / 1000)))" }) {
+                    if let sub = found.line(snippet: snippet) ?? folderName ?? snippet ?? updatedAt.map({ "Edited \(AgeText.relative(Date(timeIntervalSince1970: $0 / 1000)))" }) {
                         Text(sub)
                             .font(EonFonts.small)
                             .foregroundStyle(MacLook.Colors.secondary)
@@ -1040,10 +1174,21 @@ private struct EonPalettePreviewPane: View {
     let onOpen: @MainActor (EonPaletteItem, Bool) -> Void
     let onClose: @MainActor () -> Void
 
+    /// Where a hit was found: its place, or the file that has the words.
+    private func foundChip(_ text: String) -> some View {
+        Text(text)
+            .font(EonFonts.smallMedium)
+            .foregroundStyle(MacLook.Colors.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(MacLook.Colors.hover.opacity(0.65)))
+    }
+
     var body: some View {
         if let item = state.selectedItem(in: items) {
             switch item {
-            case .note(let id, let title, let snippet, let folderName, let folderColor, let updatedAt, let tags, let starred, let meaning):
+            case .note(let id, let title, let snippet, let folderName, let folderColor, let updatedAt, let tags, let starred, let meaning, let found):
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 6) {
@@ -1058,6 +1203,8 @@ private struct EonPalettePreviewPane: View {
                                 .padding(.vertical, 3)
                                 .background(Capsule().fill(MacLook.Colors.hover.opacity(0.65)))
                             }
+                            if let place = found.place { foundChip(place) }
+                            if let file = found.file { foundChip(file) }
                             if meaning {
                                 Text("Matched by meaning")
                                     .font(EonFonts.smallMedium)

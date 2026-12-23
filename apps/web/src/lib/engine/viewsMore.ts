@@ -40,7 +40,7 @@ const trashSummary: ValueViewDef = {
   parse: spaceArgs,
   create: (ctx, args) => {
     const space = requireSpace(ctx.deps(), args.space as string | undefined);
-    return single(ctx, source<{ total: number; deletable: number }>(ctx, api.documents.trashSummary, { scope: space.scope }, space.scope), (v) => ({ total: v.total, deletable: v.deletable }));
+    return single(ctx, source<{ total: number; deletable: number; more?: boolean }>(ctx, api.documents.trashSummary, { scope: space.scope }, space.scope), (v) => ({ total: v.total, deletable: v.deletable, more: Boolean(v.more) }));
   },
 };
 
@@ -306,7 +306,7 @@ const notificationsList: ValueViewDef = {
 
 // ---- search
 
-type SearchData = { id: string; title: string; icon: string | null; kind: string; updatedAt: number; snippet: string; match: { blockId: string; page: number | null } | null; archived: boolean; homeFolder: { id: string; name: string; color: string | null } | null; place?: { id: string; name: string } }[];
+type SearchData = { id: string; title: string; icon: string | null; kind: string; updatedAt: number; snippet: string; match: { blockId: string; page: number | null; source?: string } | null; archived: boolean; homeFolder: { id: string; name: string; color: string | null } | null; place?: { id: string; name: string } }[];
 
 export function parseSearchArgs(args: Args): SearchArgs {
   only(args, ["text", "scope", "space", "folderId", "tagId", "updatedAfter", "includeArchived", "meaning", "limit", "creatorId"]);
@@ -345,6 +345,7 @@ export function searchHits(data: SearchData, spaceOf: (place: { id: string; name
       matchIn: r.match ? "file" : "text",
       blockId: r.match?.blockId ?? null,
       page: r.match?.page ?? null,
+      source: r.match?.source ?? null,
     };
   });
 }
@@ -389,7 +390,7 @@ const search: ValueViewDef = {
         const hits = searchHits(s.value, names);
         for (const m of (meaning ?? []) as { id: string; title: string; snippet: string }[]) {
           if (hits.some((h) => h.id === m.id)) continue;
-          hits.push({ id: m.id, title: m.title, icon: null, snippet: m.snippet, folder: null, updatedAt: 0, archived: false, kind: "document", space: space.id, spaceName: space.name, matchIn: "meaning", blockId: null, page: null });
+          hits.push({ id: m.id, title: m.title, icon: null, snippet: m.snippet, folder: null, updatedAt: 0, archived: false, kind: "document", space: space.id, spaceName: space.name, matchIn: "meaning", blockId: null, page: null, source: null });
         }
         return { value: { text: q, hits, meaningAvailable: available } satisfies SearchValue, stale: s.stale, error: null };
       },

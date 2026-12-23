@@ -24,7 +24,6 @@ import { nativeAuth } from "./lib/nativeAuth";
 import { breachedPasswords } from "./lib/breachedPasswords";
 import { appleClientSecret, appleRevocationFor, appleSignInConfig, type AppleSignInConfig, type StoredAppleAccount } from "./lib/appleSignIn";
 import { appleNative } from "./lib/appleNative";
-import { guardRefreshTokenRevoke } from "./lib/authAdapter";
 import { ACCESS_TOKEN_PREFIX, mcpResourceUrl, OAUTH_SCOPES, REFRESH_TOKEN_PREFIX } from "./lib/mcp/config";
 import { isServerEdition, serverTrustedOrigins } from "./lib/edition";
 import { pluginJwksOptions } from "./lib/jwks";
@@ -308,8 +307,7 @@ export function createAuthOptions(ctx: GenericCtx<DataModel>) {
     secret: process.env.BETTER_AUTH_SECRET,
     // The server edition also trusts its other names (LAN address, Connect names); the cloud only its site.
     trustedOrigins: [siteUrl(), ...serverTrustedOrigins().filter((o) => o !== siteUrl())],
-    // Refresh token rotation needs one fix on Convex (lib/authAdapter.ts).
-    database: guardRefreshTokenRevoke(ctx, authComponent.adapter(ctx)),
+    database: authComponent.adapter(ctx),
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,
@@ -491,11 +489,16 @@ export function createAuthOptions(ctx: GenericCtx<DataModel>) {
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         disableJwtPlugin: true,
-        validAudiences: [mcpResourceUrl()],
+        // The one thing tokens are for (its oauthResource row is written on first use).
+        resources: [mcpResourceUrl()],
+        // Every connected app may use it, including those registered before 1.7, which have no link to it.
+        enforcePerClientResources: false,
+        // Apps on someone's computer (Claude Code, Cursor) rarely say that's what they are. Their localhost or
+        // custom-scheme redirect does; without this they'd count as websites and be refused.
+        clientRegistrationDefaultApplicationType: "infer",
         accessTokenExpiresIn: 60 * 60,
         refreshTokenExpiresIn: 60 * 60 * 24 * 30,
         prefix: { opaqueAccessToken: ACCESS_TOKEN_PREFIX, refreshToken: REFRESH_TOKEN_PREFIX },
-        silenceWarnings: { oauthAuthServerConfig: true },
       }),
       // Passkeys (Settings > Security; "Sign in with a passkey"). Adding one needs a fresh session; signing
       // in with one is checked by checkPasskeySignIn above.

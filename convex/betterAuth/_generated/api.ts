@@ -11,7 +11,6 @@
 import type * as adapter from "../adapter.js";
 import type * as auth from "../auth.js";
 import type * as rateLimit from "../rateLimit.js";
-import type * as refreshTokens from "../refreshTokens.js";
 
 import type {
   ApiFromModules,
@@ -24,7 +23,6 @@ const fullApi: ApiFromModules<{
   adapter: typeof adapter;
   auth: typeof auth;
   rateLimit: typeof rateLimit;
-  refreshTokens: typeof refreshTokens;
 }> = anyApi as any;
 
 /**

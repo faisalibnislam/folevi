@@ -13,7 +13,7 @@ const auth = vi.hoisted(() => {
   return {
     getSession: vi.fn(async () => ({ data: { user: { twoFactorEnabled: false } } })),
     $fetch: vi.fn(async () => ({ data: [] as unknown[] })),
-    listAccounts: vi.fn(async () => ({ data: [{ providerId: "credential" }, { providerId: "google", createdAt: "2026-10-01T00:00:00.000Z" }] })),
+    listAccounts: vi.fn(async () => ({ data: [{ id: "a1", providerId: "credential" }, { id: "a2", providerId: "google", createdAt: "2026-10-01T00:00:00.000Z" }] })),
     changePassword: yes(),
     unlinkAccount: yes(),
     twoFactor: { enable: yes(), verifyTotp: yes(), disable: yes(), generateBackupCodes: yes(), getTotpUri: yes() },
@@ -76,7 +76,7 @@ describe("two-step verification", () => {
     expect(((await ok("settings.security", {}, "query")) as SecuritySettings).twoFactor).toBe(false);
     auth.twoFactor.enable.mockResolvedValueOnce({ data: { totpURI: "otpauth://totp/x?secret=ABC", backupCodes: ["a-1"] } });
     expect(await ok("security.twoFactorStart", { password: "pw" })).toEqual({ totpUri: "otpauth://totp/x?secret=ABC", codes: ["a-1"] });
-    expect(auth.twoFactor.enable).toHaveBeenCalledWith({ password: "pw", issuer: "Folevi" });
+    expect(auth.twoFactor.enable).toHaveBeenCalledWith({ password: "pw", issuer: "Folevi", method: "totp" });
     expect(await failed("security.twoFactorConfirm", { code: "12a456" })).toMatchObject({ code: "invalid_args", message: "Enter all 6 digits." });
     auth.getSession.mockResolvedValue({ data: { user: { twoFactorEnabled: true } } });
     await ok("security.twoFactorConfirm", { code: "123456" });
@@ -112,7 +112,11 @@ describe("passkeys and sign-in methods", () => {
     auth.unlinkAccount.mockResolvedValueOnce({ error: { code: "SESSION_NOT_FRESH", status: 403 } });
     expect((await failed("security.unlinkMethod", { method: "google" })).code).toBe("session_not_fresh");
     await ok("security.unlinkMethod", { method: "google" });
-    expect(auth.unlinkAccount).toHaveBeenLastCalledWith({ providerId: "google" });
+    expect(auth.unlinkAccount).toHaveBeenLastCalledWith({ accountId: "a2" });
+    // One that isn't linked (any more) has nothing to remove.
+    auth.unlinkAccount.mockClear();
+    await ok("security.unlinkMethod", { method: "apple" });
+    expect(auth.unlinkAccount).not.toHaveBeenCalled();
     expect((await failed("security.unlinkMethod", { method: "credential" })).code).toBe("invalid_args");
   });
 });

@@ -53,7 +53,7 @@ export const AUTH_COMMANDS = {
       only(args, ["password"]);
       const { authClient, authErrorMessage } = await service(deps);
       const fallback = "Couldn't start setup. Try again.";
-      const data = await answer<{ totpURI: string; backupCodes: string[] }>(authClient.twoFactor.enable({ password: password(args), issuer: "Folevi" }), (e) => authErrorMessage(e, fallback));
+      const data = await answer<{ totpURI: string; backupCodes: string[] }>(authClient.twoFactor.enable({ password: password(args), issuer: "Folevi", method: "totp" }), (e) => authErrorMessage(e, fallback));
       if (!data?.totpURI) throw new BridgeError("failed", fallback);
       return { totpUri: data.totpURI, codes: data.backupCodes };
     },
@@ -128,7 +128,10 @@ export const AUTH_COMMANDS = {
       only(args, ["method"]);
       const providerId = oneOf(args, "method", ["apple", "google"] as const);
       const { authClient, authErrorMessage } = await service(deps);
-      await answer(authClient.unlinkAccount({ providerId }), (e) => authErrorMessage(e));
+      // The service removes an account by its own id, which only its list has.
+      const accounts = await answer<{ id: string; providerId: string }[]>(authClient.listAccounts(), (e) => authErrorMessage(e));
+      const account = accounts?.find((a) => a.providerId === providerId);
+      if (account) await answer(authClient.unlinkAccount({ accountId: account.id }), (e) => authErrorMessage(e));
       authFactsChanged();
       return { ok: true };
     },

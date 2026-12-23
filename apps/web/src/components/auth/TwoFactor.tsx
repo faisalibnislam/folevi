@@ -245,9 +245,9 @@ export function TwoFactorSetup({ returnTo }: { returnTo?: string }) {
               if (busy || !password) return;
               setBusy(true);
               setError(null);
-              const { data, error: err } = await authClient.twoFactor.enable({ password, issuer: "Folevi" });
+              const { data, error: err } = await authClient.twoFactor.enable({ password, issuer: "Folevi", method: "totp" });
               setBusy(false);
-              if (err || !data) return setError(authErrorMessage(err, "Couldn't start setup. Try again."));
+              if (err || data?.method !== "totp") return setError(authErrorMessage(err, "Couldn't start setup. Try again."));
               setEnrollment({ totpURI: data.totpURI, backupCodes: data.backupCodes });
               setPassword("");
               setStep("scan");

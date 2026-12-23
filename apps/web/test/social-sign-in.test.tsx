@@ -147,7 +147,7 @@ describe("Settings > Security > Sign-in methods", () => {
     const dialog = document.querySelector<HTMLElement>("dialog[open]")!;
     expect(dialog.textContent).toContain("Remove Apple?");
     await act(async () => button(dialog, "Remove").click());
-    expect(auth.unlinkAccount).toHaveBeenCalledWith({ providerId: "apple" });
+    expect(auth.unlinkAccount).toHaveBeenCalledWith({ accountId: "a2" });
     expect(document.body.textContent).toContain("Sign in again to remove it");
   });
 

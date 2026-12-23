@@ -24,6 +24,8 @@ overrides:
   ws: ">=8.23.0 <9"
   # High advisory (2026-12-12): stream and paginator cursors can bypass index range constraints; convex-helpers comes in through @convex-dev/better-auth.
   convex-helpers: "0.1.127"
+  # GHSA-mc5p-3gj7-h877 (high, 2026-12-23): code injection in compat template; es-toolkit comes in through mermaid.
+  es-toolkit: ">=1.53.1 <2"
 # Advisories reviewed and not reachable in Folevi (2026-10-29). The fixes are in better-auth 1.7.7, which
 # @convex-dev/better-auth (0.12.6, better-auth <1.7.0) doesn't support yet: upgrade both when it does, and drop these.
 auditConfig:
@@ -36,3 +38,5 @@ auditConfig:
     - GHSA-q84f-53jg-9ppm
     # Moderate, OAuth provider audiences: Folevi sets one audience (the MCP resource), so no token for another.
     - GHSA-p2fr-6hmx-4528
+    # High, phone numbers claimed before they are verified (2026-12-23): Folevi has no phoneNumber plugin.
+    - GHSA-q747-mqgr-4gh7

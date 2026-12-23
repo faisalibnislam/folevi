@@ -1,0 +1,13 @@
+{
+  "kind": "command",
+  "name": "vault.note.moveOut",
+  "description": "A note becomes a regular note.",
+  "args": {
+    "vaultId": "01JVAULT000000000000000001",
+    "itemId": "01JITEM0000000000000000004",
+    "doc": "{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"id\":\"01JBLOCK000000000000000001\",\"depth\":0,\"level\":2},\"content\":[{\"type\":\"text\",\"text\":\"Box 4711\"}]},{\"type\":\"paragraph\",\"attrs\":{\"id\":\"01JBLOCK000000000000000002\",\"depth\":0},\"content\":[{\"type\":\"text\",\"text\":\"At the \"},{\"type\":\"text\",\"text\":\"High Street\",\"marks\":[{\"type\":\"bold\"}]},{\"type\":\"text\",\"text\":\" branch\"}]}]}"
+  },
+  "result": {
+    "documentId": "01JNOTE0000000000000000009"
+  }
+}

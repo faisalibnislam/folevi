@@ -11,7 +11,7 @@
         "version": "1.1.00",
         "build": "1100",
         "protocol": 1,
-        "schemaHash": "d329f1c3"
+        "schemaHash": "51615675"
       }
     }
   ],
@@ -24,7 +24,7 @@
         "protocol": 1,
         "revision": 40,
         "build": "dev",
-        "schemaHash": "d329f1c3",
+        "schemaHash": "51615675",
         "ready": true,
         "place": "acct:user_1",
         "features": [
@@ -182,6 +182,14 @@
           "ai.agentUndo",
           "settings.setAvatar",
           "workspace.setLogo",
+          "vault.note.moveOut",
+          "vault.import",
+          "vault.export",
+          "vault.log.export",
+          "vault.log.check",
+          "vault.shared.list",
+          "vault.shared.open",
+          "vault.shared.save",
           "calendar.feedCreate",
           "calendar.feedRevoke",
           "calendar.feedWorkspaces",

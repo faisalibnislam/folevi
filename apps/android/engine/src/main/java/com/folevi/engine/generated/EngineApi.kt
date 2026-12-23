@@ -22,7 +22,7 @@ object EngineContract {
     /** Bumps with every added view, command, editor command, event or field. */
     const val REVISION = 40
     /** FNV-1a of the names and revision; the engine's `hello` reply carries the same when this file is current. */
-    const val SCHEMA_HASH = "d329f1c3"
+    const val SCHEMA_HASH = "51615675"
     /** The handler name the engine posts batches to (`window.foleviEngineHost` on Android). */
     const val MESSAGE_HANDLER = "foleviEngine"
     /** The global the host calls (`__foleviEngine.handle(json)`). */
@@ -205,6 +205,14 @@ enum class CommandName(val value: String) {
     @SerialName("ai.agentUndo") AI_AGENT_UNDO("ai.agentUndo"),
     @SerialName("settings.setAvatar") SETTINGS_SET_AVATAR("settings.setAvatar"),
     @SerialName("workspace.setLogo") WORKSPACE_SET_LOGO("workspace.setLogo"),
+    @SerialName("vault.note.moveOut") VAULT_NOTE_MOVE_OUT("vault.note.moveOut"),
+    @SerialName("vault.import") VAULT_IMPORT("vault.import"),
+    @SerialName("vault.export") VAULT_EXPORT("vault.export"),
+    @SerialName("vault.log.export") VAULT_LOG_EXPORT("vault.log.export"),
+    @SerialName("vault.log.check") VAULT_LOG_CHECK("vault.log.check"),
+    @SerialName("vault.shared.list") VAULT_SHARED_LIST("vault.shared.list"),
+    @SerialName("vault.shared.open") VAULT_SHARED_OPEN("vault.shared.open"),
+    @SerialName("vault.shared.save") VAULT_SHARED_SAVE("vault.shared.save"),
     @SerialName("calendar.feedCreate") CALENDAR_FEED_CREATE("calendar.feedCreate"),
     @SerialName("calendar.feedRevoke") CALENDAR_FEED_REVOKE("calendar.feedRevoke"),
     @SerialName("calendar.feedWorkspaces") CALENDAR_FEED_WORKSPACES("calendar.feedWorkspaces"),
@@ -534,6 +542,14 @@ object Commands {
     fun aiAgentUndo(runId: String, force: AgentUndoArgs.Force? = null): CommandSpec<AgentUndoArgs, AgentUndoResult> = CommandSpec("ai.agentUndo", AgentUndoArgs(runId = runId, force = force), AgentUndoArgs.serializer(), AgentUndoResult.serializer())
     fun settingsSetAvatar(data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<AvatarArgs, OkResult> = CommandSpec("settings.setAvatar", AvatarArgs(data = data, bodyId = bodyId, mimeType = mimeType, name = name), AvatarArgs.serializer(), OkResult.serializer())
     fun workspaceSetLogo(workspaceId: String, data: String? = null, bodyId: String? = null, mimeType: String, name: String? = null): CommandSpec<WorkspaceLogoArgs, OkResult> = CommandSpec("workspace.setLogo", WorkspaceLogoArgs(workspaceId = workspaceId, data = data, bodyId = bodyId, mimeType = mimeType, name = name), WorkspaceLogoArgs.serializer(), OkResult.serializer())
+    fun vaultNoteMoveOut(vaultId: String, itemId: String, doc: String? = null): CommandSpec<VaultMoveOutArgs, VaultMoveOutResult> = CommandSpec("vault.note.moveOut", VaultMoveOutArgs(vaultId = vaultId, itemId = itemId, doc = doc), VaultMoveOutArgs.serializer(), VaultMoveOutResult.serializer())
+    fun vaultImport(vaultId: String, file: String, passphrase: String? = null): CommandSpec<VaultImportArgs, VaultImportResult> = CommandSpec("vault.import", VaultImportArgs(vaultId = vaultId, file = file, passphrase = passphrase), VaultImportArgs.serializer(), VaultImportResult.serializer())
+    fun vaultExport(vaultId: String, passphrase: String? = null): CommandSpec<VaultExportArgs, VaultExportedFile> = CommandSpec("vault.export", VaultExportArgs(vaultId = vaultId, passphrase = passphrase), VaultExportArgs.serializer(), VaultExportedFile.serializer())
+    fun vaultLogExport(vaultId: String, format: VaultLogExportArgs.Format): CommandSpec<VaultLogExportArgs, VaultExportedFile> = CommandSpec("vault.log.export", VaultLogExportArgs(vaultId = vaultId, format = format), VaultLogExportArgs.serializer(), VaultExportedFile.serializer())
+    fun vaultLogCheck(vaultId: String): CommandSpec<VaultIdArgs, VaultLogCheckResult> = CommandSpec("vault.log.check", VaultIdArgs(vaultId = vaultId), VaultIdArgs.serializer(), VaultLogCheckResult.serializer())
+    fun vaultSharedList(): CommandSpec<EmptyArgs, VaultSharedListResult> = CommandSpec("vault.shared.list", EmptyArgs, EmptyArgs.serializer(), VaultSharedListResult.serializer())
+    fun vaultSharedOpen(shareId: String): CommandSpec<VaultShareIdArgs, VaultSharedItem> = CommandSpec("vault.shared.open", VaultShareIdArgs(shareId = shareId), VaultShareIdArgs.serializer(), VaultSharedItem.serializer())
+    fun vaultSharedSave(shareId: String, revision: Long, doc: String): CommandSpec<VaultSharedSaveArgs, VaultRevisionResult> = CommandSpec("vault.shared.save", VaultSharedSaveArgs(shareId = shareId, revision = revision, doc = doc), VaultSharedSaveArgs.serializer(), VaultRevisionResult.serializer())
     fun calendarFeedCreate(includeWorkspaces: Boolean? = null): CommandSpec<CalendarFeedCreateArgs, CalendarFeedCreateResult> = CommandSpec("calendar.feedCreate", CalendarFeedCreateArgs(includeWorkspaces = includeWorkspaces), CalendarFeedCreateArgs.serializer(), CalendarFeedCreateResult.serializer())
     fun calendarFeedRevoke(): CommandSpec<EmptyArgs, OkResult> = CommandSpec("calendar.feedRevoke", EmptyArgs, EmptyArgs.serializer(), OkResult.serializer())
     fun calendarFeedWorkspaces(includeWorkspaces: Boolean): CommandSpec<CalendarFeedWorkspacesArgs, OkResult> = CommandSpec("calendar.feedWorkspaces", CalendarFeedWorkspacesArgs(includeWorkspaces = includeWorkspaces), CalendarFeedWorkspacesArgs.serializer(), OkResult.serializer())
@@ -582,7 +598,7 @@ object Commands {
     fun vaultFolderCreate(vaultId: String, parentId: Patch<String> = Patch.Keep, name: String): CommandSpec<VaultFolderCreateArgs, VaultIdResult> = CommandSpec("vault.folder.create", VaultFolderCreateArgs(vaultId = vaultId, parentId = parentId, name = name), VaultFolderCreateArgs.serializer(), VaultIdResult.serializer())
     fun vaultNoteCreate(vaultId: String, folderId: Patch<String> = Patch.Keep, title: String): CommandSpec<VaultNoteCreateArgs, VaultIdResult> = CommandSpec("vault.note.create", VaultNoteCreateArgs(vaultId = vaultId, folderId = folderId, title = title), VaultNoteCreateArgs.serializer(), VaultIdResult.serializer())
     fun vaultNoteOpen(vaultId: String, itemId: String): CommandSpec<VaultItemIdArgs, VaultNoteValue> = CommandSpec("vault.note.open", VaultItemIdArgs(vaultId = vaultId, itemId = itemId), VaultItemIdArgs.serializer(), VaultNoteValue.serializer())
-    fun vaultNoteSave(vaultId: String, itemId: String, revision: Long, text: String): CommandSpec<VaultNoteSaveArgs, VaultRevisionResult> = CommandSpec("vault.note.save", VaultNoteSaveArgs(vaultId = vaultId, itemId = itemId, revision = revision, text = text), VaultNoteSaveArgs.serializer(), VaultRevisionResult.serializer())
+    fun vaultNoteSave(vaultId: String, itemId: String, revision: Long, text: String? = null, doc: String? = null): CommandSpec<VaultNoteSaveArgs, VaultRevisionResult> = CommandSpec("vault.note.save", VaultNoteSaveArgs(vaultId = vaultId, itemId = itemId, revision = revision, text = text, doc = doc), VaultNoteSaveArgs.serializer(), VaultRevisionResult.serializer())
     fun vaultFileUpload(vaultId: String, folderId: Patch<String> = Patch.Keep, name: String, mime: String, data: String): CommandSpec<VaultUploadArgs, VaultIdResult> = CommandSpec("vault.file.upload", VaultUploadArgs(vaultId = vaultId, folderId = folderId, name = name, mime = mime, data = data), VaultUploadArgs.serializer(), VaultIdResult.serializer())
     fun vaultFileOpen(vaultId: String, itemId: String, purpose: VaultFileOpenArgs.Purpose): CommandSpec<VaultFileOpenArgs, VaultFileValue> = CommandSpec("vault.file.open", VaultFileOpenArgs(vaultId = vaultId, itemId = itemId, purpose = purpose), VaultFileOpenArgs.serializer(), VaultFileValue.serializer())
     fun vaultTrashEmpty(vaultId: String): CommandSpec<VaultIdArgs, VaultRemovedResult> = CommandSpec("vault.trash.empty", VaultIdArgs(vaultId = vaultId), VaultIdArgs.serializer(), VaultRemovedResult.serializer())
@@ -871,6 +887,14 @@ object EngineCatalog {
         "ai.agentUndo" to AgentUndoArgs.serializer(),
         "settings.setAvatar" to AvatarArgs.serializer(),
         "workspace.setLogo" to WorkspaceLogoArgs.serializer(),
+        "vault.note.moveOut" to VaultMoveOutArgs.serializer(),
+        "vault.import" to VaultImportArgs.serializer(),
+        "vault.export" to VaultExportArgs.serializer(),
+        "vault.log.export" to VaultLogExportArgs.serializer(),
+        "vault.log.check" to VaultIdArgs.serializer(),
+        "vault.shared.list" to EmptyArgs.serializer(),
+        "vault.shared.open" to VaultShareIdArgs.serializer(),
+        "vault.shared.save" to VaultSharedSaveArgs.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateArgs.serializer(),
         "calendar.feedRevoke" to EmptyArgs.serializer(),
         "calendar.feedWorkspaces" to CalendarFeedWorkspacesArgs.serializer(),
@@ -1033,6 +1057,14 @@ object EngineCatalog {
         "ai.agentUndo" to AgentUndoResult.serializer(),
         "settings.setAvatar" to OkResult.serializer(),
         "workspace.setLogo" to OkResult.serializer(),
+        "vault.note.moveOut" to VaultMoveOutResult.serializer(),
+        "vault.import" to VaultImportResult.serializer(),
+        "vault.export" to VaultExportedFile.serializer(),
+        "vault.log.export" to VaultExportedFile.serializer(),
+        "vault.log.check" to VaultLogCheckResult.serializer(),
+        "vault.shared.list" to VaultSharedListResult.serializer(),
+        "vault.shared.open" to VaultSharedItem.serializer(),
+        "vault.shared.save" to VaultRevisionResult.serializer(),
         "calendar.feedCreate" to CalendarFeedCreateResult.serializer(),
         "calendar.feedRevoke" to OkResult.serializer(),
         "calendar.feedWorkspaces" to OkResult.serializer(),

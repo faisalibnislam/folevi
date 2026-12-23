@@ -1,0 +1,14 @@
+{
+  "kind": "command",
+  "name": "vault.export",
+  "description": "A readable CSV of the passwords.",
+  "args": {
+    "vaultId": "01JVAULT000000000000000001"
+  },
+  "result": {
+    "name": "Folevi Vault passwords 2026-10-27.csv",
+    "mime": "text/csv",
+    "text": "name,username\nExample,sam\n",
+    "count": 1
+  }
+}

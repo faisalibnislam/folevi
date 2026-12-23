@@ -7412,20 +7412,22 @@ public struct VaultNoteCreateArgs: Codable, Hashable, Sendable {
     }
 }
 
-/// A note's content as plain paragraphs (the editor's document, read on the Mac as text).
+/// A note: its words as lines, and `doc`, the editor's own document as JSON (blocks and marks).
 public struct VaultNoteValue: Codable, Hashable, Sendable {
     public var id: String
     public var title: String
     public var text: String
     public var canChange: Bool
     public var revision: Int
+    public var doc: String
 
-    public init(id: String, title: String, text: String, canChange: Bool, revision: Int) {
+    public init(id: String, title: String, text: String, canChange: Bool, revision: Int, doc: String) {
         self.id = id
         self.title = title
         self.text = text
         self.canChange = canChange
         self.revision = revision
+        self.doc = doc
     }
 }
 
@@ -7433,13 +7435,217 @@ public struct VaultNoteSaveArgs: Codable, Hashable, Sendable {
     public var vaultId: String
     public var itemId: String
     public var revision: Int
-    public var text: String
+    /// The words only: every block and mark of the note stays as it was.
+    public var text: String?
+    /// The whole document, as VaultNoteValue.doc.
+    public var doc: String?
 
-    public init(vaultId: String, itemId: String, revision: Int, text: String) {
+    public init(vaultId: String, itemId: String, revision: Int, text: String? = nil, doc: String? = nil) {
         self.vaultId = vaultId
         self.itemId = itemId
         self.revision = revision
         self.text = text
+        self.doc = doc
+    }
+}
+
+/// A note leaves the Vault for a regular note in the space on screen (custodians).
+public struct VaultMoveOutArgs: Codable, Hashable, Sendable {
+    public var vaultId: String
+    public var itemId: String
+    /// The document as it's being edited; left out, the note as saved.
+    public var doc: String?
+
+    public init(vaultId: String, itemId: String, doc: String? = nil) {
+        self.vaultId = vaultId
+        self.itemId = itemId
+        self.doc = doc
+    }
+}
+
+public struct VaultMoveOutResult: Codable, Hashable, Sendable {
+    public var documentId: String
+
+    public init(documentId: String) {
+        self.documentId = documentId
+    }
+}
+
+public struct VaultImportArgs: Codable, Hashable, Sendable {
+    public var vaultId: String
+    /// The file's text: a CSV from another app, or a Folevi Vault backup.
+    public var file: String
+    /// A backup's passphrase.
+    public var passphrase: String?
+
+    public init(vaultId: String, file: String, passphrase: String? = nil) {
+        self.vaultId = vaultId
+        self.file = file
+        self.passphrase = passphrase
+    }
+}
+
+public struct VaultImportResult: Codable, Hashable, Sendable {
+    /// "done", "needsPassphrase" (a backup sent without one) or "empty".
+    public var status: String
+    public var source: String
+    public var imported: Int
+    public var skipped: Int
+
+    public init(status: String, source: String, imported: Int, skipped: Int) {
+        self.status = status
+        self.source = source
+        self.imported = imported
+        self.skipped = skipped
+    }
+}
+
+public struct VaultExportArgs: Codable, Hashable, Sendable {
+    public var vaultId: String
+    /// For an encrypted backup (10 characters or more). Left out, the file is a readable CSV.
+    public var passphrase: String?
+
+    public init(vaultId: String, passphrase: String? = nil) {
+        self.vaultId = vaultId
+        self.passphrase = passphrase
+    }
+}
+
+public struct VaultLogExportArgs: Codable, Hashable, Sendable {
+    public enum Format: String, Codable, Hashable, Sendable, CaseIterable {
+        case csv
+        case json
+    }
+
+    public var vaultId: String
+    public var format: Format
+
+    public init(vaultId: String, format: Format) {
+        self.vaultId = vaultId
+        self.format = format
+    }
+}
+
+public struct VaultExportedFile: Codable, Hashable, Sendable {
+    public var name: String
+    public var mime: String
+    public var text: String
+    public var count: Int
+
+    public init(name: String, mime: String, text: String, count: Int) {
+        self.name = name
+        self.mime = mime
+        self.text = text
+        self.count = count
+    }
+}
+
+public struct VaultLogCheckResult: Codable, Hashable, Sendable {
+    public var ok: Bool
+    public var message: String
+
+    public init(ok: Bool, message: String) {
+        self.ok = ok
+        self.message = message
+    }
+}
+
+/// Something shared with this person from someone else's Vault (Shared with Me, "From Vaults").
+public struct VaultSharedRow: Codable, Hashable, Sendable {
+    public var shareId: String
+    /// Null while this device's encryption is locked.
+    public var title: String?
+    public var kind: String
+    public var kindLabel: String
+    public var sharedBy: String
+    public var canEdit: Bool
+    public var expiresAt: Double?
+    public var updatedAt: Double
+
+    public init(shareId: String, title: String? = nil, kind: String, kindLabel: String, sharedBy: String, canEdit: Bool, expiresAt: Double? = nil, updatedAt: Double) {
+        self.shareId = shareId
+        self.title = title
+        self.kind = kind
+        self.kindLabel = kindLabel
+        self.sharedBy = sharedBy
+        self.canEdit = canEdit
+        self.expiresAt = expiresAt
+        self.updatedAt = updatedAt
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.shareId, forKey: .shareId)
+        try container.encode(self.title, forKey: .title)
+        try container.encode(self.kind, forKey: .kind)
+        try container.encode(self.kindLabel, forKey: .kindLabel)
+        try container.encode(self.sharedBy, forKey: .sharedBy)
+        try container.encode(self.canEdit, forKey: .canEdit)
+        try container.encode(self.expiresAt, forKey: .expiresAt)
+        try container.encode(self.updatedAt, forKey: .updatedAt)
+    }
+}
+
+public struct VaultSharedListResult: Codable, Hashable, Sendable {
+    public var locked: Bool
+    public var items: [VaultSharedRow]
+
+    public init(locked: Bool, items: [VaultSharedRow]) {
+        self.locked = locked
+        self.items = items
+    }
+}
+
+public struct VaultShareIdArgs: Codable, Hashable, Sendable {
+    public var shareId: String
+
+    public init(shareId: String) {
+        self.shareId = shareId
+    }
+}
+
+public struct VaultSharedItem: Codable, Hashable, Sendable {
+    public var shareId: String
+    public var title: String
+    public var kind: String
+    public var canEdit: Bool
+    public var revision: Int
+    /// A password item's fields with something in them.
+    public var fields: [VaultFieldValue]
+    /// A note's document, as VaultNoteValue.doc.
+    public var doc: String?
+
+    public init(shareId: String, title: String, kind: String, canEdit: Bool, revision: Int, fields: [VaultFieldValue], doc: String? = nil) {
+        self.shareId = shareId
+        self.title = title
+        self.kind = kind
+        self.canEdit = canEdit
+        self.revision = revision
+        self.fields = fields
+        self.doc = doc
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.shareId, forKey: .shareId)
+        try container.encode(self.title, forKey: .title)
+        try container.encode(self.kind, forKey: .kind)
+        try container.encode(self.canEdit, forKey: .canEdit)
+        try container.encode(self.revision, forKey: .revision)
+        try container.encode(self.fields, forKey: .fields)
+        try container.encode(self.doc, forKey: .doc)
+    }
+}
+
+public struct VaultSharedSaveArgs: Codable, Hashable, Sendable {
+    public var shareId: String
+    public var revision: Int
+    public var doc: String
+
+    public init(shareId: String, revision: Int, doc: String) {
+        self.shareId = shareId
+        self.revision = revision
+        self.doc = doc
     }
 }
 

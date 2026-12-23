@@ -3469,20 +3469,115 @@ export interface VaultNoteCreateArgs {
   title: string;
 }
 
-/** A note's content as plain paragraphs (the editor's document, read on the Mac as text). */
+/** A note: its words as lines, and `doc`, the editor's own document as JSON (blocks and marks). */
 export interface VaultNoteValue {
   id: string;
   title: string;
   text: string;
   canChange: boolean;
   revision: number;
+  doc: string;
 }
 
 export interface VaultNoteSaveArgs {
   vaultId: string;
   itemId: string;
   revision: number;
+  /** The words only: every block and mark of the note stays as it was. */
+  text?: string;
+  /** The whole document, as VaultNoteValue.doc. */
+  doc?: string;
+}
+
+/** A note leaves the Vault for a regular note in the space on screen (custodians). */
+export interface VaultMoveOutArgs {
+  vaultId: string;
+  itemId: string;
+  /** The document as it's being edited; left out, the note as saved. */
+  doc?: string;
+}
+
+export interface VaultMoveOutResult {
+  documentId: string;
+}
+
+export interface VaultImportArgs {
+  vaultId: string;
+  /** The file's text: a CSV from another app, or a Folevi Vault backup. */
+  file: string;
+  /** A backup's passphrase. */
+  passphrase?: string;
+}
+
+export interface VaultImportResult {
+  /** "done", "needsPassphrase" (a backup sent without one) or "empty". */
+  status: string;
+  source: string;
+  imported: number;
+  skipped: number;
+}
+
+export interface VaultExportArgs {
+  vaultId: string;
+  /** For an encrypted backup (10 characters or more). Left out, the file is a readable CSV. */
+  passphrase?: string;
+}
+
+export interface VaultLogExportArgs {
+  vaultId: string;
+  format: "csv" | "json";
+}
+
+export interface VaultExportedFile {
+  name: string;
+  mime: string;
   text: string;
+  count: number;
+}
+
+export interface VaultLogCheckResult {
+  ok: boolean;
+  message: string;
+}
+
+/** Something shared with this person from someone else's Vault (Shared with Me, "From Vaults"). */
+export interface VaultSharedRow {
+  shareId: string;
+  /** Null while this device's encryption is locked. */
+  title: string | null;
+  kind: string;
+  kindLabel: string;
+  sharedBy: string;
+  canEdit: boolean;
+  expiresAt: number | null;
+  updatedAt: number;
+}
+
+export interface VaultSharedListResult {
+  locked: boolean;
+  items: VaultSharedRow[];
+}
+
+export interface VaultShareIdArgs {
+  shareId: string;
+}
+
+export interface VaultSharedItem {
+  shareId: string;
+  title: string;
+  kind: string;
+  canEdit: boolean;
+  revision: number;
+  /** A password item's fields with something in them. */
+  fields: VaultFieldValue[];
+  /** A note's document, as VaultNoteValue.doc. */
+  doc: string | null;
+}
+
+export interface VaultSharedSaveArgs {
+  shareId: string;
+  revision: number;
+  doc: string;
 }
 
 export interface VaultRevisionResult {
@@ -4331,6 +4426,14 @@ export interface CommandMap {
   "ai.agentUndo": { args: AgentUndoArgs; result: AgentUndoResult };
   "settings.setAvatar": { args: AvatarArgs; result: OkResult };
   "workspace.setLogo": { args: WorkspaceLogoArgs; result: OkResult };
+  "vault.note.moveOut": { args: VaultMoveOutArgs; result: VaultMoveOutResult };
+  "vault.import": { args: VaultImportArgs; result: VaultImportResult };
+  "vault.export": { args: VaultExportArgs; result: VaultExportedFile };
+  "vault.log.export": { args: VaultLogExportArgs; result: VaultExportedFile };
+  "vault.log.check": { args: VaultIdArgs; result: VaultLogCheckResult };
+  "vault.shared.list": { args: EmptyArgs; result: VaultSharedListResult };
+  "vault.shared.open": { args: VaultShareIdArgs; result: VaultSharedItem };
+  "vault.shared.save": { args: VaultSharedSaveArgs; result: VaultRevisionResult };
   "calendar.feedCreate": { args: CalendarFeedCreateArgs; result: CalendarFeedCreateResult };
   "calendar.feedRevoke": { args: EmptyArgs; result: OkResult };
   "calendar.feedWorkspaces": { args: CalendarFeedWorkspacesArgs; result: OkResult };
@@ -4561,6 +4664,14 @@ const commandNames = [
   "ai.agentUndo",
   "settings.setAvatar",
   "workspace.setLogo",
+  "vault.note.moveOut",
+  "vault.import",
+  "vault.export",
+  "vault.log.export",
+  "vault.log.check",
+  "vault.shared.list",
+  "vault.shared.open",
+  "vault.shared.save",
   "calendar.feedCreate",
   "calendar.feedRevoke",
   "calendar.feedWorkspaces",

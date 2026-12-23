@@ -10,6 +10,13 @@ const command = <N extends CommandName>(f: Omit<CommandFixture<N>, "kind">): Com
 const NOW = Date.UTC(2026, 9, 27, 9, 30);
 const VAULT = "01JVAULT000000000000000001";
 const DAY = 86_400_000;
+const VAULT_NOTE_DOC = JSON.stringify({
+  type: "doc",
+  content: [
+    { type: "heading", attrs: { id: "01JBLOCK000000000000000001", depth: 0, level: 2 }, content: [{ type: "text", text: "Box 4711" }] },
+    { type: "paragraph", attrs: { id: "01JBLOCK000000000000000002", depth: 0 }, content: [{ type: "text", text: "At the " }, { type: "text", text: "High Street", marks: [{ type: "bold" }] }, { type: "text", text: " branch" }] },
+  ],
+});
 const KINDS: VaultKindDef[] = KIND_DEFS;
 
 const row = (id: string, kind: string, kindLabel: string, title: string, detail: string, over: Partial<VaultItemRow> = {}): VaultItemRow => ({ id, kind, kindLabel, title, detail, folderId: null, revision: 1, updatedAt: NOW - DAY, deletedAt: null, mime: null, size: null, ...over });
@@ -126,8 +133,16 @@ export const VAULT_FIXTURES = {
   "command.vault.strength": command({ name: "vault.strength", description: "How strong a password is.", args: { password: "abc" }, result: { score: 0, label: "Very weak" } }),
   "command.vault.folder.create": command({ name: "vault.folder.create", description: "A folder at the top.", args: { vaultId: VAULT, parentId: null, name: "Contracts" }, result: { id: "01JFOLDER00000000000000001" } }),
   "command.vault.note.create": command({ name: "vault.note.create", description: "A note in a folder.", args: { vaultId: VAULT, folderId: "01JFOLDER00000000000000001", title: "Safe deposit box" }, result: { id: VAULT_FILES[0]!.id } }),
-  "command.vault.note.open": command({ name: "vault.note.open", description: "A note's text (logged).", args: { vaultId: VAULT, itemId: VAULT_FILES[0]!.id }, result: { id: VAULT_FILES[0]!.id, title: "Safe deposit box", text: "Box 4711 at the High Street branch", canChange: true, revision: 2 } }),
-  "command.vault.note.save": command({ name: "vault.note.save", description: "Save a note.", args: { vaultId: VAULT, itemId: VAULT_FILES[0]!.id, revision: 2, text: "Box 4711 at the High Street branch\nKey in the blue envelope" }, result: { revision: 3 } }),
+  "command.vault.note.open": command({ name: "vault.note.open", description: "A note's text (logged).", args: { vaultId: VAULT, itemId: VAULT_FILES[0]!.id }, result: { id: VAULT_FILES[0]!.id, title: "Safe deposit box", text: "Box 4711\nAt the High Street branch", canChange: true, revision: 2, doc: VAULT_NOTE_DOC } }),
+  "command.vault.note.save": command({ name: "vault.note.save", description: "Save a note.", args: { vaultId: VAULT, itemId: VAULT_FILES[0]!.id, revision: 2, doc: VAULT_NOTE_DOC }, result: { revision: 3 } }),
+  "command.vault.note.moveOut": command({ name: "vault.note.moveOut", description: "A note becomes a regular note.", args: { vaultId: VAULT, itemId: VAULT_FILES[0]!.id, doc: VAULT_NOTE_DOC }, result: { documentId: "01JNOTE0000000000000000009" } }),
+  "command.vault.import": command({ name: "vault.import", description: "A CSV from another password app.", args: { vaultId: VAULT, file: "name,url,username,password\nExample,https://example.com,sam,made-up\n" }, result: { status: "done", source: "Chrome", imported: 1, skipped: 0 } }),
+  "command.vault.export": command({ name: "vault.export", description: "A readable CSV of the passwords.", args: { vaultId: VAULT }, result: { name: "Folevi Vault passwords 2026-10-27.csv", mime: "text/csv", text: "name,username\nExample,sam\n", count: 1 } }),
+  "command.vault.log.export": command({ name: "vault.log.export", description: "The Vault's log as a CSV.", args: { vaultId: VAULT, format: "csv" }, result: { name: "vault-activity-1.csv", mime: "text/csv", text: "seq,at\n1,2026-10-27T09:30:00.000Z", count: 1 } }),
+  "command.vault.log.check": command({ name: "vault.log.check", description: "Whether the log is whole.", args: { vaultId: VAULT }, result: { ok: true, message: "Log verified: 24 entries, nothing changed or missing." } }),
+  "command.vault.shared.list": command({ name: "vault.shared.list", description: "Shared with you from others' Vaults.", args: {}, result: { locked: false, items: [{ shareId: "01JSHARE000000000000000001", title: "Office door", kind: "note", kindLabel: "Note", sharedBy: "Ana", canEdit: true, expiresAt: NOW + 30 * DAY, updatedAt: NOW - DAY }] } }),
+  "command.vault.shared.open": command({ name: "vault.shared.open", description: "A shared note (logged in its Vault).", args: { shareId: "01JSHARE000000000000000001" }, result: { shareId: "01JSHARE000000000000000001", title: "Office door", kind: "note", canEdit: true, revision: 3, fields: [], doc: VAULT_NOTE_DOC } }),
+  "command.vault.shared.save": command({ name: "vault.shared.save", description: "Save a note shared to edit.", args: { shareId: "01JSHARE000000000000000001", revision: 3, doc: VAULT_NOTE_DOC }, result: { revision: 4 } }),
   "command.vault.file.upload": command({ name: "vault.file.upload", description: "A file, sealed by the engine before it goes anywhere.", args: { vaultId: VAULT, folderId: null, name: "notes.txt", mime: "text/plain", data: "SGVsbG8=" }, result: { id: "01JITEM0000000000000000011" } }),
   "command.vault.file.open": command({ name: "vault.file.open", description: "A file decrypted in memory for a preview (logged).", args: { vaultId: VAULT, itemId: "01JITEM0000000000000000011", purpose: "preview" }, result: { name: "notes.txt", mime: "text/plain", kind: "text", data: "SGVsbG8=" } }),
   "command.vault.trash.empty": command({ name: "vault.trash.empty", description: "Empty the Vault's Trash.", args: { vaultId: VAULT }, result: { removed: 2 } }),

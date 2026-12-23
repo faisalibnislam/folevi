@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "name": "vault.log.check",
+  "description": "Whether the log is whole.",
+  "args": {
+    "vaultId": "01JVAULT000000000000000001"
+  },
+  "result": {
+    "ok": true,
+    "message": "Log verified: 24 entries, nothing changed or missing."
+  }
+}

@@ -4334,7 +4334,7 @@ data class VaultNoteCreateArgs(
     val title: String,
 )
 
-/** A note's content as plain paragraphs (the editor's document, read on the Mac as text). */
+/** A note: its words as lines, and `doc`, the editor's own document as JSON (blocks and marks). */
 @Serializable
 data class VaultNoteValue(
     val id: String,
@@ -4342,6 +4342,7 @@ data class VaultNoteValue(
     val text: String,
     val canChange: Boolean,
     val revision: Long,
+    val doc: String,
 )
 
 @Serializable
@@ -4349,7 +4350,125 @@ data class VaultNoteSaveArgs(
     val vaultId: String,
     val itemId: String,
     val revision: Long,
+    /** The words only: every block and mark of the note stays as it was. */
+    val text: String? = null,
+    /** The whole document, as VaultNoteValue.doc. */
+    val doc: String? = null,
+)
+
+/** A note leaves the Vault for a regular note in the space on screen (custodians). */
+@Serializable
+data class VaultMoveOutArgs(
+    val vaultId: String,
+    val itemId: String,
+    /** The document as it's being edited; left out, the note as saved. */
+    val doc: String? = null,
+)
+
+@Serializable
+data class VaultMoveOutResult(
+    val documentId: String,
+)
+
+@Serializable
+data class VaultImportArgs(
+    val vaultId: String,
+    /** The file's text: a CSV from another app, or a Folevi Vault backup. */
+    val file: String,
+    /** A backup's passphrase. */
+    val passphrase: String? = null,
+)
+
+@Serializable
+data class VaultImportResult(
+    /** "done", "needsPassphrase" (a backup sent without one) or "empty". */
+    val status: String,
+    val source: String,
+    val imported: Long,
+    val skipped: Long,
+)
+
+@Serializable
+data class VaultExportArgs(
+    val vaultId: String,
+    /** For an encrypted backup (10 characters or more). Left out, the file is a readable CSV. */
+    val passphrase: String? = null,
+)
+
+@Serializable
+data class VaultLogExportArgs(
+    val vaultId: String,
+    val format: VaultLogExportArgs.Format,
+) {
+    @Serializable
+    enum class Format(val value: String) {
+        @SerialName("csv") CSV("csv"),
+        @SerialName("json") JSON("json"),
+        ;
+
+        companion object {
+            fun of(value: String): Format? = entries.firstOrNull { it.value == value }
+        }
+    }
+}
+
+@Serializable
+data class VaultExportedFile(
+    val name: String,
+    val mime: String,
     val text: String,
+    val count: Long,
+)
+
+@Serializable
+data class VaultLogCheckResult(
+    val ok: Boolean,
+    val message: String,
+)
+
+/** Something shared with this person from someone else's Vault (Shared with Me, "From Vaults"). */
+@Serializable
+data class VaultSharedRow(
+    val shareId: String,
+    /** Null while this device's encryption is locked. */
+    val title: String?,
+    val kind: String,
+    val kindLabel: String,
+    val sharedBy: String,
+    val canEdit: Boolean,
+    val expiresAt: Double?,
+    val updatedAt: Double,
+)
+
+@Serializable
+data class VaultSharedListResult(
+    val locked: Boolean,
+    val items: List<VaultSharedRow>,
+)
+
+@Serializable
+data class VaultShareIdArgs(
+    val shareId: String,
+)
+
+@Serializable
+data class VaultSharedItem(
+    val shareId: String,
+    val title: String,
+    val kind: String,
+    val canEdit: Boolean,
+    val revision: Long,
+    /** A password item's fields with something in them. */
+    val fields: List<VaultFieldValue>,
+    /** A note's document, as VaultNoteValue.doc. */
+    val doc: String?,
+)
+
+@Serializable
+data class VaultSharedSaveArgs(
+    val shareId: String,
+    val revision: Long,
+    val doc: String,
 )
 
 @Serializable

@@ -1,0 +1,15 @@
+{
+  "kind": "command",
+  "name": "vault.import",
+  "description": "A CSV from another password app.",
+  "args": {
+    "vaultId": "01JVAULT000000000000000001",
+    "file": "name,url,username,password\nExample,https://example.com,sam,made-up\n"
+  },
+  "result": {
+    "status": "done",
+    "source": "Chrome",
+    "imported": 1,
+    "skipped": 0
+  }
+}

@@ -11,7 +11,8 @@ import CoreGraphics
         p.enter("a", frame: .zero, active: false)
         p.enter("b", frame: .zero, active: false)
         p.leaveTab("a")
-        try await Task.sleep(for: .milliseconds(450))
+        // Waits for it: with the whole suite on the main actor, the 300 ms rest can end well after 450 ms.
+        for _ in 0..<200 where p.shownID == nil { try await Task.sleep(for: .milliseconds(50)) }
         #expect(p.shownID == "b")
     }
 

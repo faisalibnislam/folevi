@@ -17,6 +17,9 @@
     "focus": false,
     "locked": false,
     "canLock": true,
+    "selecting": true,
+    "inText": true,
+    "linkHref": null,
     "format": {
       "textStyle": null,
       "textColor": "moss",

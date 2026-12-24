@@ -33,6 +33,8 @@ export default defineConfig<BackendModeOptions>({
     // @mac, against the shell export's dev server, in local mode. (npx playwright install webkit, once.)
     { name: "mac-webkit", grep: /@mac\b/, use: { ...devices["Desktop Safari"], viewport: { width: 1440, height: 900 }, baseURL: localBaseURL, backendMode: "local" } },
     // The iPhone app's speed on WebKit, its engine (e2e/iphone-perf.spec.ts, docs/IOS_PERFORMANCE.md).
+    // The app in a phone's browser, on Safari's engine (e2e/phone-web-editing.spec.ts).
+    { name: "phone-webkit", grep: /@phone-web\b/, use: { ...devices["Desktop Safari"], baseURL: localBaseURL, backendMode: "local" } },
     { name: "iphone-webkit", grep: /@iphone-perf\b/, use: { ...devices["Desktop Safari"], baseURL: localBaseURL, backendMode: "local" } },
   ],
   webServer: process.env.E2E_NO_SERVER

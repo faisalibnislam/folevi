@@ -292,6 +292,15 @@ export function keyboardTransition(frame: NativeKeyboardFrame, property = "trans
   return `${property} ${Math.round(frame.duration)}ms ${frame.curve === "linear" ? "linear" : KEYBOARD_EASE}`;
 }
 
+let appKeyboard = 0;
+if (typeof window !== "undefined") {
+  window.addEventListener("keyboardWillShow", (e) => (appKeyboard = Number((e as Event & { keyboardHeight?: number }).keyboardHeight) || 0));
+  window.addEventListener("keyboardWillHide", () => (appKeyboard = 0));
+}
+
+/** Whether the app has its on-screen keyboard up, with its own bar of writing tools on it (an iPad with a hardware keyboard: no). */
+export const appKeyboardUp = (): boolean => appKeyboard > 120;
+
 /** The keyboard's height from what the browser shows (no app): the part of the window the visual viewport lost. */
 function viewportKeyboard(): number {
   const vv = window.visualViewport;
@@ -326,10 +335,13 @@ export function onKeyboardFrame(listener: (frame: NativeKeyboardFrame) => void):
   const viewport = inAndroidApp() ? null : window.visualViewport;
   const fromViewport = () => report(viewportKeyboard());
   viewport?.addEventListener("resize", fromViewport);
+  // (Safari also slides the page up under its address bar for the keyboard, which changes how much is covered.)
+  viewport?.addEventListener("scroll", fromViewport);
   return () => {
     window.removeEventListener("keyboardWillShow", willShow);
     window.removeEventListener("keyboardWillHide", willHide);
     viewport?.removeEventListener("resize", fromViewport);
+    viewport?.removeEventListener("scroll", fromViewport);
   };
 }
 

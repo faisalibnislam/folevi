@@ -211,6 +211,8 @@ test("iPhone note: the bar on the keyboard, the top bar with Done while writing,
   const subtitle = styles.getByRole("button", { name: "Subtitle", exact: true });
   await subtitle.tap();
   await expect(subtitle).toHaveAttribute("aria-pressed", "true");
+  // The line that was tapped, not the one the caret was in before.
+  await expect(page.locator(".fb-editor .fb-h2", { hasText: "A long weekend on the coast" })).toBeVisible();
   await expect(styles.getByRole("button", { name: "Body", exact: true })).toHaveAttribute("aria-pressed", "false");
   // Chosen: filled, not outlined.
   const plain = await styles.getByRole("button", { name: "Body", exact: true }).evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -219,14 +221,14 @@ test("iPhone note: the bar on the keyboard, the top bar with Done while writing,
   await expect(format).toBeHidden();
 
   // The keyboard key puts it away: the note's bars come back.
-  await body(page).locator("p").first().tap();
+  await body(page).getByText("Before we go").tap();
   await bar.getByRole("button", { name: "Hide keyboard" }).tap();
   await keyboard(page, 0);
   await expect(bar).toBeHidden();
   await expect(back).toBeVisible();
   await expect(page.getByRole("toolbar", { name: "Note tools" })).toBeVisible();
   // Done in the top bar puts the keyboard away too, and Share and "…" come back.
-  await body(page).locator("p").first().tap();
+  await body(page).getByText("Before we go").tap();
   await keyboard(page, 336);
   await expect(done).toBeVisible();
   await done.tap();

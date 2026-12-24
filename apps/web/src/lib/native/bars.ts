@@ -32,6 +32,13 @@ export function setNativeBars(top: number, bottom: number) {
     // As the caret moves (typing in a field of a block, the arrow keys, a tap): the note's own text scrolls
     // itself with these numbers (scrollEdges.ts); this covers every other place text is written.
     document.addEventListener("selectionchange", revealSoon);
+    // On an iPad the app makes the page shorter for the keyboard instead (the bars' room stays as it was).
+    let height = window.innerHeight;
+    window.addEventListener("resize", () => {
+      const shorter = window.innerHeight < height - 80;
+      height = window.innerHeight;
+      if (shorter) revealSoon(true);
+    });
   }
   if (grew) revealSoon(true);
 }
@@ -64,6 +71,16 @@ export function caretRect(): DOMRect | null {
   return block?.getBoundingClientRect() ?? null;
 }
 
+/** Where the end of the selection the person last moved is (the caret's own place, without a selection), or null. */
+export function selectionEndRect(active: HTMLElement): DOMRect | null {
+  const sel = window.getSelection();
+  if (!sel?.focusNode || !active.contains(sel.focusNode)) return null;
+  const range = document.createRange();
+  range.setStart(sel.focusNode, sel.focusOffset);
+  const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+  return rect && (rect.height || rect.top) ? rect : null;
+}
+
 /**
  * How far a scroller has to move so `rect` clears the bars (positive: down the page), or 0. `box` is the
  * scroller's place on screen, `height` the page's.
@@ -79,13 +96,14 @@ export function scrollToClear(rect: { top: number; bottom: number }, box: { top:
 
 /**
  * Scrolls what is being written clear of the bars: the caret in editable text, or (`field`, when the keyboard
- * has just come up) the focused field itself, such as the title or a table's cell.
+ * has just come up) the focused field itself, such as the title or a table's cell, or the end of the selected text.
+ * Selected text moves the page only then: after that its handles are the person's to drag.
  */
 export function revealWriting(field = false) {
-  if (!bars.top && !bars.bottom) return;
+  if (!bars.top && !bars.bottom && !field) return;
   const active = document.activeElement;
   if (!(active instanceof HTMLElement) || active === document.body) return;
-  const rect = caretRect() ?? (field && !active.isContentEditable ? active.getBoundingClientRect() : null);
+  const rect = caretRect() ?? (!field ? null : active.isContentEditable ? selectionEndRect(active) : active.getBoundingClientRect());
   if (!rect) return;
   const scroller = scrollerAround(active);
   if (!scroller) return;

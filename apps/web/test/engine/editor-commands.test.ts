@@ -32,7 +32,7 @@ const code = (fn: () => unknown) => {
 };
 
 /** Just enough of a Tiptap editor for the commands' checks. */
-const fakeEditor = { isDestroyed: false, isFocused: false, view: { hasFocus: () => false }, state: { selection: { $from: { depth: 0 }, from: 0, to: 0, empty: true }, doc: { forEach: () => undefined } }, isActive: () => false, getAttributes: () => ({}), can: () => ({ undo: () => true, redo: () => false }), commands: { focus: () => true, blur: () => true } };
+const fakeEditor = { isDestroyed: false, isFocused: false, view: { hasFocus: () => false }, state: { selection: { $from: { depth: 0, parent: { isTextblock: false } }, from: 0, to: 0, empty: true }, doc: { forEach: () => undefined } }, isActive: () => false, getAttributes: () => ({}), can: () => ({ undo: () => true, redo: () => false }), commands: { focus: () => true, blur: () => true } };
 
 describe("editor commands", () => {
   it("formatting waits for the editor and refuses a note that can only be read", () => {
@@ -69,7 +69,7 @@ describe("editor commands", () => {
     expect(document.documentElement.style.getPropertyValue("--native-inset-top")).toBe("96px");
     expect(document.documentElement.style.getPropertyValue("--native-inset-bottom")).toBe("44px");
     expect(code(() => runEditorCommand(options(), "insets", { top: -1, bottom: 0 }))).toBe("invalid_args");
-    expect(editorState(null, "doc_1", false)).toEqual({ noteId: "doc_1", focused: false, canEdit: true, block: "paragraph", marks: [], link: false, undo: false, redo: false, focus: false, locked: false, canLock: false, menu: null, format: null });
+    expect(editorState(null, "doc_1", false)).toEqual({ noteId: "doc_1", focused: false, canEdit: true, block: "paragraph", marks: [], link: false, undo: false, redo: false, focus: false, locked: false, canLock: false, menu: null, format: null, selecting: false, inText: false, linkHref: null });
     expect(runEditorCommand(options({ editor: fakeEditor as never }), "state", {})).toMatchObject({ noteId: "doc_1", undo: true, redo: false, format: { textStyle: null, align: "left", group: "page", blockTools: false } });
   });
 

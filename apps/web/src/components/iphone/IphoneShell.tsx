@@ -109,7 +109,7 @@ export function IphoneShell({ banner }: { banner?: ReactNode }) {
   return (
     <IphoneChromeProvider>
       <ActionsContext.Provider value={actions}>
-        <div className="fixed inset-0 overflow-hidden bg-canvas text-ink">
+        <div data-phone-frame className="fixed inset-0 overflow-hidden bg-canvas text-ink">
           <div ref={stage} className="absolute inset-0 z-[1]">
             <div key={key} className="absolute inset-0 flex flex-col bg-canvas">
               <RouteView />

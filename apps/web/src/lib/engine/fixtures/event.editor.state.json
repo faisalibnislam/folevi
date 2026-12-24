@@ -25,6 +25,9 @@
       "codeLanguage": null,
       "blockTools": true
     },
-    "menu": null
+    "menu": null,
+    "selecting": false,
+    "inText": true,
+    "linkHref": null
   }
 }

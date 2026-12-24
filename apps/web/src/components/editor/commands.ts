@@ -619,23 +619,36 @@ export const TEXT_COLORS = ["muted", "accent", "moss", "marigold", "plum", "cora
 export const HIGHLIGHT_COLORS = ["yellow", "green", "blue", "pink"] as const;
 export const COLOR_NAMES: Record<string, string> = { muted: "Gray", accent: "Ember", moss: "Moss", marigold: "Marigold", plum: "Plum", coral: "Coral", yellow: "Yellow", green: "Green", blue: "Blue", pink: "Pink" };
 
+/**
+ * Types "@" or "/" at the caret, which opens its menu. With a block selected as a whole (a picture, a table whose cell
+ * is being written in) it goes on a line of its own after it: typed over the selection, it replaced the block.
+ */
+export function insertTrigger(editor: Editor, trigger: "@" | "/"): void {
+  if (editor.state.selection instanceof NodeSelection) insertBlockAfterCurrent(editor, "paragraph");
+  // (Its menu opens after a space or at a line's start: right after a word it was just a character.)
+  const { $from } = editor.state.selection;
+  const before = $from.parent.isTextblock ? $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset, undefined, " ") : "";
+  editor.chain().focus().insertContent(before && !/\s/.test(before) ? ` ${trigger}` : trigger).run();
+}
+
 // These focus the editor synchronously (not via Tiptap's next-frame focus), so a keyboard user who
-// moves on right away isn't pulled back into the text a frame later.
-export function setTextColor(editor: Editor, value: string | null): void {
+// moves on right away isn't pulled back into the text a frame later. (`focus` off: the iPhone app's Format sheet, where
+// it would raise the keyboard over the sheet.)
+export function setTextColor(editor: Editor, value: string | null, focus = true): void {
   if (value) editor.chain().setMark("textColor", { value }).run();
   else editor.chain().unsetMark("textColor").run();
-  editor.view.focus();
+  if (focus) editor.view.focus();
 }
 
-export function setHighlight(editor: Editor, value: string | null): void {
+export function setHighlight(editor: Editor, value: string | null, focus = true): void {
   if (value) editor.chain().setMark("highlight", { value }).run();
   else editor.chain().unsetMark("highlight").run();
-  editor.view.focus();
+  if (focus) editor.view.focus();
 }
 
-export function clearFormatting(editor: Editor): void {
+export function clearFormatting(editor: Editor, focus = true): void {
   editor.chain().unsetAllMarks().run();
-  editor.view.focus();
+  if (focus) editor.view.focus();
 }
 
 /** Puts the caret inside a block just inserted at `pos` that has its own fields (a table's first cell). */

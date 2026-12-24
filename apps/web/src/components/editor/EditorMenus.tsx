@@ -131,10 +131,12 @@ import { syncedMenuItems, useSyncedMenus, type SyncedEnv } from "./synced/action
 import { keyLabel, withKeyLabels } from "@/lib/shortcuts";
 import { webAddressIn } from "./autolink";
 import { setRangeHighlight } from "./blockHighlight";
-import { coarsePointer, useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { visibleBottom } from "@/lib/hooks/useVisualViewport";
 import { safeInsets } from "@/lib/iphone";
 import { nativeApp, type NativeScan } from "@/lib/nativeApp";
+import { appKeyboardUp, askText } from "@/lib/native/ui";
+import { touchPrimary } from "@/lib/platform";
 import { fileFromNative, useNativeDevice } from "@/lib/nativeDevice";
 import { offerPushAfterReminder } from "@/lib/nativePush";
 
@@ -314,6 +316,14 @@ function phoneRoom(): { top: number; bottom: number } | null {
   const top = (Number.isFinite(nativeTop) && nativeTop > 0 ? nativeTop : safe.top + 52) + 8;
   const bottom = Math.min(visibleBottom(), window.innerHeight - (Number.isFinite(nativeBottom) && nativeBottom > 0 ? nativeBottom : safe.bottom)) - 8;
   return { top, bottom };
+}
+
+/**
+ * On a phone, and in the iPad app over its keyboard, the bar on the keyboard formats the note's selected text, so
+ * nothing floats over the note for it.
+ */
+function phoneFormats(inCell: boolean): boolean {
+  return !inCell && touchPrimary() && (document.documentElement.hasAttribute("data-iphone") || appKeyboardUp());
 }
 
 function ListMenu({ items, active, setActive, onRun, emptyLabel, listId, label }: { items: MenuItem[]; active: number; setActive: (i: number) => void; onRun: (i: MenuItem) => void; emptyLabel: string; listId: string; label: string }) {
@@ -1492,6 +1502,11 @@ function DatePopover({ editor, anchor, mode, today, onClose }: { editor: Editor;
 /**
  * The formatting toolbar over selected text. In a table cell (`inCell`) it formats the cell's own editor
  * (table/CellEditor.tsx): the same marks, without Foli AI and comments, which are about the note's lines.
+ *
+ * Never at the selection on a touch screen: iOS and Android put their own Cut, Copy and Paste menu and the
+ * selection's handles there, and the two fought for the same place. On a phone the bar on the keyboard holds the
+ * formatting while text is selected (iphone/NoteBars.tsx, the app's PhoneKeyboardBar), so this shows only for a
+ * table's cell; there and on a tablet it sits at the foot of what shows, over the keyboard.
  */
 function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor; onComment?: (blockId: string) => void; inCell?: boolean }) {
   // The note theme's text colours and highlights (its own names), when it has them.
@@ -1515,6 +1530,7 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
   const [linkError, setLinkError] = useState<string | null>(null);
   const linkErrorId = useId();
   const forced = useRef(false);
+  const toast = useToast();
   const ref = useRef<HTMLDivElement>(null);
   const focusFirst = useRef(false);
   useShowInTopLayer(Boolean(state), ref);
@@ -1547,6 +1563,10 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
     // Keep the toolbar while focus is inside it (keyboard use, the link field).
     if (ref.current?.contains(document.activeElement)) return;
     const { selection } = editor.state;
+    if (phoneFormats(inCell)) {
+      close();
+      return;
+    }
     const textSelection = !selection.empty && selection.$from.parent.isTextblock && selection.$from.parent.type.name !== "codeBlock";
     if (!editor.isFocused || (!textSelection && !forced.current)) {
       close();
@@ -1554,7 +1574,7 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
     }
     if (!forced.current) setMode((m) => (m === "link" && !textSelection ? "marks" : m));
     setState(position());
-  }, [editor, position, close]);
+  }, [editor, position, close, inCell]);
 
   // Measured once it renders: kept inside the window, flipped below the text when there's no room above.
   useLayoutEffect(() => {
@@ -1581,15 +1601,19 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
     }
     // Above the on-screen keyboard, where there is one.
     const bottom = visibleBottom();
-    const fitsAbove = state.top - h - 8 >= 8;
-    // On touch screens the system's own copy and paste menu sits above the selection, so the toolbar goes
-    // below it (clear of the selection handles), unless only above has room.
-    const below = coarsePointer() ? state.bottom + 16 : state.bottom + 8;
-    const above = coarsePointer() ? fitsAbove && below + h > bottom - 8 : fitsAbove;
+    if (touchPrimary()) {
+      // At the foot of the note, over the page's own tools.
+      const note = editor.view.dom.closest<HTMLElement>("[data-note-panel]")?.getBoundingClientRect();
+      const tools = document.querySelector<HTMLElement>("[data-note-dock]")?.getBoundingClientRect();
+      const foot = Math.min(bottom, tools?.height ? tools.top : Infinity);
+      const centre = note ? note.left + note.width / 2 : window.innerWidth / 2;
+      setPlaced({ left: popupSpan({ left: centre, right: centre }).clamp(centre - w / 2, w), top: Math.max(8, foot - h - 8) });
+      return;
+    }
     // A selection taller than the window (⌘A in a long note): the toolbar stays on screen.
-    const top = Math.min(above ? state.top - h - 8 : below, bottom - h - 8);
+    const top = Math.min(state.top - h - 8 >= 8 ? state.top - h - 8 : state.bottom + 8, bottom - h - 8);
     setPlaced({ left, top: Math.max(8, top) });
-  }, [state, mode]);
+  }, [state, mode, editor]);
 
   // Pressed states follow every change (⌘B, undo…); the toolbar follows the text when the page scrolls.
   useEffect(() => {
@@ -1635,6 +1659,16 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
     setMode("link");
   }, [editor]);
 
+  // On a phone the address is asked for in a dialog of its own (the app's, in the app).
+  const askLink = useCallback(async () => {
+    const current = String(editor.getAttributes("link").href ?? "");
+    const typed = await askText({ title: current ? "Edit link" : "Add link", value: current, placeholder: "Paste or type a link", confirm: current ? "Update" : "Link", capitalize: "none", maxLength: 2000 });
+    if (editor.isDestroyed) return;
+    if (typed !== null && !applyLink(editor, typed)) toast.show("That doesn’t look like a web address.", { tone: "error" });
+    // The keyboard and the selection come back either way.
+    editor.commands.focus();
+  }, [editor, toast]);
+
   // Keyboard entry points.
   useEffect(() => {
     const dom = editor.view.dom as HTMLElement;
@@ -1647,6 +1681,7 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
         e.stopPropagation();
         syncDomSelection(editor.view);
         if (editor.state.selection.$from.parent.type.name === "codeBlock") return;
+        if (phoneFormats(inCell)) return void askLink();
         forced.current = true;
         setState(position());
         openLink();
@@ -1665,6 +1700,7 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
     // "Edit link…" / "Link…" in the right-click menu.
     const onEditLink = () => {
       if (editor.state.selection.$from.parent.type.name === "codeBlock") return;
+      if (phoneFormats(inCell)) return void askLink();
       forced.current = true;
       setState(position());
       openLink();
@@ -1675,7 +1711,7 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
       dom.removeEventListener("keydown", onKey);
       dom.removeEventListener(EDIT_LINK_EVENT, onEditLink);
     };
-  }, [editor, position, openLink, inCell]);
+  }, [editor, position, openLink, askLink, inCell]);
 
   useEffect(() => {
     if (focusFirst.current && state && placed && ref.current) {

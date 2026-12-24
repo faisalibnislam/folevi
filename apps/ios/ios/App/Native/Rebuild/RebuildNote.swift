@@ -21,6 +21,14 @@ struct RebuildNoteScreen: View {
     @State private var titleFoot: CGFloat = 72
     @State private var askingLink = false
     @State private var linkText = ""
+    /// The address typed wasn't one: said in the question, asked again with what was typed.
+    @State private var linkRefused = false
+    /// Writing when a sheet or a question came over the note: the caret and the keyboard come back after it.
+    @State private var resumeWriting = false
+    /// What to ask once the Format sheet has gone (two things can't be presented at once).
+    @State private var linkAfterSheet = false
+    /// How much of the note the Format sheet covers: the line being formatted stays above it.
+    @State private var formatHeight: CGFloat = 0
     @State private var safe = EdgeInsets()
     /// Format, Insert, Style or Comments, drawn natively in a sheet (Foli AI is still the page's own).
     @State private var nativeTool: PhoneNoteTool?
@@ -68,7 +76,7 @@ struct RebuildNoteScreen: View {
             }
             if immersive {
             } else if editing || model.keyboardLeaving, panel == nil, canEdit {
-                PhoneKeyboardBar(state: PhoneKeyboardBarState(block: model.editorState?.block, link: model.editorState?.link ?? false, undo: model.editorState?.undo ?? false, redo: model.editorState?.redo ?? false), aiOn: model.aiOn, run: run)
+                PhoneKeyboardBar(state: PhoneKeyboardBarState(block: model.editorState?.block, link: model.editorState?.link ?? false, undo: model.editorState?.undo ?? false, redo: model.editorState?.redo ?? false, marks: Set((model.editorState?.marks ?? []).map(\.rawValue)), selecting: model.editorState?.selecting ?? false, inText: model.editorState?.inText ?? true), aiOn: model.aiOn, run: run)
                     .notePageAppearance(NotePageTones.shared.pages[noteId])
                     .transition(.opacity)
             } else if !model.keyboardVisible, !model.keyboardLeaving, panel == nil, !sideBars, !barsInFrame {
@@ -142,15 +150,20 @@ struct RebuildNoteScreen: View {
                 }
             }
         }
-        .phoneSheet(isPresented: Binding(get: { nativeTool == .format }, set: { if !$0 { nativeTool = nil } }), size: .fit) {
+        // Half the screen: the text being formatted stays in sight over it (as tall as its content, it hid the note).
+        .phoneSheet(isPresented: Binding(get: { nativeTool == .format }, set: { if !$0 { nativeTool = nil } }), size: .medium, onDismiss: formatClosed) {
             PhoneSheetPanel(title: "Format", close: { nativeTool = nil }) {
                 PhoneFormatSheetContent(state: formatState) { runFormat($0) }
             }
+            // (Dragged up it covers the note, and the note stays where it is.)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if formatHeight == 0 || $0 < formatHeight { formatHeight = $0 } }
         }
-        .phoneSheet(isPresented: Binding(get: { nativeTool == .insert }, set: { if !$0 { nativeTool = nil } }), size: .fit) {
+        .phoneSheet(isPresented: Binding(get: { nativeTool == .insert }, set: { if !$0 { nativeTool = nil } }), size: .fit, onDismiss: backToWriting) {
             PhoneSheetPanel(title: "Insert", close: { nativeTool = nil }) {
                 PhoneInsertSheetContent(scanner: DocumentScanner.cameraAvailable, stockPhotos: model.session.value?.mode != .local) { kind in
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    // (What was added takes the caret itself, or asks for a file: not brought back under it.)
+                    resumeWriting = false
                     model.editor(.insert(kind: kind))
                     // The sheet steps aside to show what was added, as the web's does.
                     nativeTool = nil
@@ -169,16 +182,17 @@ struct RebuildNoteScreen: View {
             TextField("Paste or type a link", text: $linkText)
                 .textInputAutocapitalization(.never)
                 .keyboardType(.URL)
-            Button("Cancel", role: .cancel) { model.editor(.focus) }
-            // The field opens empty (the page doesn't say the address): left empty, Update changes nothing. It
-            // used to take the link away. Taking it away is its own button.
+            Button("Cancel", role: .cancel) { backToWriting() }
+            // (Left empty, Update changes nothing. Taking the link away is its own button.)
             if model.editorState?.link == true {
-                Button("Remove link", role: .destructive) { model.editor(.link(href: nil)) }
+                Button("Remove link", role: .destructive) {
+                    model.editor(.link(href: nil))
+                    backToWriting()
+                }
             }
-            Button(model.editorState?.link == true ? "Update" : "Link") {
-                let href = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
-                if href.isEmpty { model.editor(.focus) } else { model.editor(.link(href: href)) }
-            }
+            Button(model.editorState?.link == true ? "Update" : "Link") { setLink(linkText.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        } message: {
+            if linkRefused { Text("That doesn’t look like a web address.") }
         }
     }
 
@@ -190,7 +204,7 @@ struct RebuildNoteScreen: View {
         // (The bar's buttons end 48 under the status bar; the note starts 16 below them, not right against them.
         // With iOS's bars at the side nothing sits over the note but the status bar and the home indicator.)
         let top = immersive ? safe.top : sideBars ? safe.top + 16 : safe.top + 64
-        let bottom: CGFloat = model.keyboardVisible ? model.keyboardOverlap + 48 + 8 : immersive ? safe.bottom : sideBars ? safe.bottom + 16 : max(10, safe.bottom - 10) + 60 + 8
+        let bottom: CGFloat = nativeTool == .format && formatHeight > 0 ? formatHeight + safe.bottom + 8 : model.keyboardVisible ? model.keyboardOverlap + 48 + 8 : immersive ? safe.bottom : sideBars ? safe.bottom + 16 : max(10, safe.bottom - 10) + 60 + 8
         return [Double(top.rounded()), Double(bottom.rounded())]
     }
 
@@ -229,6 +243,57 @@ struct RebuildNoteScreen: View {
         }
     }
 
+    /// The caret and the keyboard back in the note after a sheet or a question that came up while writing. (The page
+    /// view lost first responder to it: the editor's focus alone brings no keyboard.)
+    private func backToWriting() {
+        guard resumeWriting, model.shownNote == noteId else { return }
+        resumeWriting = false
+        pageHost.pageView.becomeFirstResponder()
+        model.editor(.focus)
+    }
+
+    private func formatClosed() {
+        formatHeight = 0
+        // (The room the sheet took moved the note: the bar on top follows where it is now.)
+        PageScroll.shared.ask(pageHost.pageView)
+        if linkAfterSheet {
+            linkAfterSheet = false
+            askLink()
+        } else {
+            backToWriting()
+        }
+    }
+
+    /// Asks for the link's address, starting from the one it has.
+    private func askLink(typed: String? = nil) {
+        linkRefused = typed != nil
+        linkText = typed ?? model.editorState?.linkHref ?? ""
+        askingLink = true
+    }
+
+    /// Once the question on screen has closed: one asked for before that is dropped by iOS.
+    private func questionGone() async {
+        for _ in 0..<60 where RebuildFrameController.current?.presentedViewController != nil {
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
+    private func setLink(_ href: String) {
+        guard !href.isEmpty else { return backToWriting() }
+        Task {
+            do {
+                _ = try await model.client.editor(.link(href: href))
+                backToWriting()
+            } catch let f as EngineFailure where f.bridgeCode == .invalidArgs {
+                await questionGone()
+                askLink(typed: href)
+            } catch {
+                model.toast("Couldn’t add the link. Try again.", tone: .error)
+                backToWriting()
+            }
+        }
+    }
+
     private func toggle(_ tool: PhoneNoteTool) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         if tool != .ai {
@@ -242,17 +307,28 @@ struct RebuildNoteScreen: View {
     private func run(_ key: PhoneKeyboardKey) {
         UISelectionFeedbackGenerator().selectionChanged()
         switch key {
-        case .insert: nativeTool = .insert
-        case .format: nativeTool = .format
+        case .insert:
+            resumeWriting = true
+            nativeTool = .insert
+        case .format:
+            resumeWriting = true
+            nativeTool = .format
         case .ai: model.editor(.panelOpen(panel: .ai))
         case .todo: model.editor(.format(block: .todo))
         case .indent: model.editor(.indent)
         case .outdent: model.editor(.outdent)
         case .link:
-            linkText = ""
-            askingLink = true
+            resumeWriting = true
+            askLink()
         case .mention: model.editor(.insert(kind: "mention"))
         case .image: model.editor(.insert(kind: "image"))
+        case .unlink: model.editor(.link(href: nil))
+        case .bold: model.editor(.format(mark: .bold))
+        case .italic: model.editor(.format(mark: .italic))
+        case .underline: model.editor(.format(mark: .underline))
+        case .strike: model.editor(.format(mark: .strike))
+        case .highlight: model.editor(.format(mark: .highlight))
+        case .code: model.editor(.format(mark: .code))
         case .undo: model.editor(.undo)
         case .redo: model.editor(.redo)
         case .hide: done()
@@ -333,9 +409,8 @@ struct RebuildNoteScreen: View {
         case .indent: return model.editor(.indent)
         case .outdent: return model.editor(.outdent)
         case .link:
-            linkText = ""
+            linkAfterSheet = true
             nativeTool = nil
-            askingLink = true
             return
         case .removeLink: return model.editor(.link(href: nil))
         case .textStyle(let t): a.textStyle = TextStyleName(rawValue: t)
@@ -693,6 +768,7 @@ final class NotePageController: UIViewController, PageViewOwner {
     }
 
     func setReady(_ ready: Bool) {
+        if ready { wasReady = true }
         guard ready, !cover.isHidden || still != nil else { return }
         let s = still
         still = nil
@@ -707,6 +783,14 @@ final class NotePageController: UIViewController, PageViewOwner {
             s?.removeFromSuperview()
         }
     }
+
+    /// iOS ended the page's process while the app was away and it's loading again: the cover, not a blank page.
+    func pageLost() {
+        if cover.isHidden, wasReady { showCover() }
+        wasReady = false
+    }
+
+    private var wasReady = false
 
     func showCover() {
         cover.isHidden = false
@@ -848,7 +932,9 @@ private struct NotePage: UIViewControllerRepresentable {
     func updateUIViewController(_ slot: NotePageSlot, context: Context) {
         let c = slot.page
         if pageHost.isOwned(by: c) { c.adopted(pageHost.pageView) }
-        c.setReady(model.isReady(noteId) && model.shownNote == noteId)
+        let ready = model.isReady(noteId) && model.shownNote == noteId
+        if !ready, model.shownNote == noteId { c.pageLost() }
+        c.setReady(ready)
         // (Opened before the engine was up, right after a cold launch: the cover and its spinner stay until the engine
         // is ready, then the page has its second and a half, not before.)
         c.engineReady(model.client.state == .ready)

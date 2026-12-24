@@ -3,7 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { nativeApp } from "@/lib/nativeApp";
 import { touchPrimary } from "@/lib/platform";
-import { scrollerAround } from "@/lib/native/bars";
+import { caretRect, scrollerAround, selectionEndRect } from "@/lib/native/bars";
+import { visibleBottom } from "@/lib/hooks/useVisualViewport";
+import { followVisibleFrame } from "@/lib/native/visibleFrame";
 
 /**
  * What the iPhone app's floating chrome needs to know: whether the on-screen keyboard is up, and which
@@ -61,43 +63,32 @@ function useKeyboardOpen(): boolean {
   return focused && shown !== false && touchPrimary();
 }
 
-/** The scrolling view around a node (a note's page, a list), if any. */
-
-/** Where the caret is on screen in the text being written (the editor), or null. */
-function caretRect(): DOMRect | null {
-  const active = document.activeElement;
-  if (!(active instanceof HTMLElement) || !active.isContentEditable) return null;
-  const sel = window.getSelection();
-  if (!sel || !sel.rangeCount || !active.contains(sel.focusNode)) return null;
-  const range = sel.getRangeAt(0).cloneRange();
-  range.collapse(false);
-  const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
-  if (rect && (rect.height || rect.top)) return rect;
-  // An empty line has no box of its own: its block's.
-  const block = (sel.focusNode instanceof HTMLElement ? sel.focusNode : sel.focusNode?.parentElement)?.closest("p, li, h1, h2, h3, h4, div");
-  return block?.getBoundingClientRect() ?? null;
-}
-
 /**
  * Keeps the line being written in sight while the keyboard is up, as iOS does for its own text views: the
  * page scrolls inside a view (not as a page), so the web view's own avoidance doesn't reach it. The caret
- * stays above the bar of writing tools and below the top bar.
+ * stays above the bar of writing tools and below the top bar. Only for a caret, and never under a finger: while
+ * text is selected the person moves its handles, and iOS scrolls for them (scrolling to the selection's end here
+ * pulled the page away from the start handle).
  */
 function useCaretInView(keyboard: boolean) {
   useEffect(() => {
     if (!keyboard) return;
     let frame = 0;
-    const keep = () => {
+    let held = false;
+    const keep = (e?: Event | "keyboard") => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const rect = caretRect();
+        if (held) return;
+        // (Selected text comes into sight once, as the keyboard comes up over it.)
+        const active = document.activeElement;
+        const rect = caretRect() ?? (e === "keyboard" && active instanceof HTMLElement && active.isContentEditable ? selectionEndRect(active) : null);
         if (!rect) return;
         const scroller = scrollerAround(window.getSelection()?.focusNode ?? null);
         if (!scroller) return;
         const box = scroller.getBoundingClientRect();
         // The bar of writing tools over the keyboard (in a note it may be a moment from showing: its room).
         const bar = document.querySelector<HTMLElement>("[data-iphone-keyboard-bar]")?.getBoundingClientRect();
-        const screen = window.visualViewport?.height ?? window.innerHeight;
+        const screen = visibleBottom();
         const inNote = Boolean((document.activeElement as HTMLElement | null)?.closest(".fb-editor"));
         const barTop = bar && bar.height ? bar.top : inNote ? screen - 56 : Infinity;
         const bottom = Math.min(box.bottom, screen, barTop) - 16;
@@ -112,17 +103,26 @@ function useCaretInView(keyboard: boolean) {
     // own scrolling), and as the caret moves.
     let settle = 0;
     const resized = () => {
-      keep();
+      keep("keyboard");
       window.clearTimeout(settle);
-      settle = window.setTimeout(keep, 250);
+      settle = window.setTimeout(() => keep("keyboard"), 250);
+    };
+    const touches = (e: TouchEvent) => {
+      held = e.touches.length > 0;
     };
     resized();
+    window.addEventListener("touchstart", touches, { capture: true, passive: true });
+    window.addEventListener("touchend", touches, { capture: true, passive: true });
+    window.addEventListener("touchcancel", touches, { capture: true, passive: true });
     window.addEventListener("resize", resized);
     window.visualViewport?.addEventListener("resize", resized);
     document.addEventListener("selectionchange", keep);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(settle);
+      window.removeEventListener("touchstart", touches, true);
+      window.removeEventListener("touchend", touches, true);
+      window.removeEventListener("touchcancel", touches, true);
       window.removeEventListener("resize", resized);
       window.visualViewport?.removeEventListener("resize", resized);
       document.removeEventListener("selectionchange", keep);
@@ -219,6 +219,7 @@ export function installInputModality(): () => void {
 export function IphoneChromeProvider({ children }: { children: ReactNode }) {
   const keyboard = useKeyboardOpen();
   useEffect(() => installInputModality(), []);
+  useEffect(() => followVisibleFrame(), []);
   useCaretInView(keyboard);
   useKeyboardBackdrop(keyboard);
   const [hiders, setHiders] = useState<ReadonlySet<string>>(() => new Set());

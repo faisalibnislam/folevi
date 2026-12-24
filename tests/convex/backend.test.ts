@@ -568,10 +568,10 @@ describe("admin", () => {
     const detail = await a.as.mutation(api.admin.viewUser, { profileId: a.profileId });
     const serialized = JSON.stringify(detail);
     expect(serialized).not.toContain("Welcome to Folevi");
-    expect(serialized).not.toContain("quiet place for ideas");
+    expect(serialized).not.toContain("digital workspace for your notes");
     const { id: teamId } = await a.as.mutation(api.workspaces.createTeamWorkspace, { name: "Ops" });
     const ws = await a.as.mutation(api.admin.viewWorkspace, { workspaceId: teamId });
-    expect(JSON.stringify(ws)).not.toContain("quiet place for ideas");
+    expect(JSON.stringify(ws)).not.toContain("digital workspace for your notes");
     // Personal isn't a workspace: admin lists only team workspaces.
     const list = await a.as.mutation(api.admin.listWorkspaces, {});
     expect(list.workspaces.map((w) => w.id)).toEqual([teamId]);

@@ -11,7 +11,7 @@ import FoleviDesign
 @MainActor
 final class KeyboardToolbar: UIView {
     enum Command {
-        case insert, checklist, block(EditorBlock), formatPanel, bold, italic, outdent, indent, undo, redo, ai, hideKeyboard
+        case insert, checklist, block(EditorBlock), formatPanel, mark(EditorMark), link, outdent, indent, undo, redo, ai, hideKeyboard
     }
 
     var onCommand: ((Command) -> Void)?
@@ -90,8 +90,12 @@ final class KeyboardToolbar: UIView {
         add("slash", text: "/", label: "Insert", id: "kb-insert") { [weak self] in self?.onCommand?(.insert) }
         add("checklist", symbol: "checkmark.square", label: "Checklist", id: "kb-todo") { [weak self] in self?.onCommand?(.checklist) }
         addStyleMenu()
-        add("bold", symbol: "bold", label: "Bold", id: "kb-bold") { [weak self] in self?.onCommand?(.bold) }
-        add("italic", symbol: "italic", label: "Italic", id: "kb-italic") { [weak self] in self?.onCommand?(.italic) }
+        add("bold", symbol: "bold", label: "Bold", id: "kb-bold") { [weak self] in self?.onCommand?(.mark(.bold)) }
+        add("italic", symbol: "italic", label: "Italic", id: "kb-italic") { [weak self] in self?.onCommand?(.mark(.italic)) }
+        add("underline", symbol: "underline", label: "Underline", id: "kb-underline") { [weak self] in self?.onCommand?(.mark(.underline)) }
+        add("strike", symbol: "strikethrough", label: "Strikethrough", id: "kb-strike") { [weak self] in self?.onCommand?(.mark(.strike)) }
+        add("highlight", symbol: "highlighter", label: "Highlight", id: "kb-highlight") { [weak self] in self?.onCommand?(.mark(.highlight)) }
+        add("link", symbol: "link", label: "Link", id: "kb-link") { [weak self] in self?.onCommand?(.link) }
         add("outdent", symbol: "decrease.indent", label: "Outdent", id: "kb-outdent") { [weak self] in self?.onCommand?(.outdent) }
         add("indent", symbol: "increase.indent", label: "Indent", id: "kb-indent") { [weak self] in self?.onCommand?(.indent) }
         add("undo", symbol: "arrow.uturn.backward", label: "Undo", id: "kb-undo") { [weak self] in self?.onCommand?(.undo) }
@@ -109,6 +113,12 @@ final class KeyboardToolbar: UIView {
         let marks = Set(state?.marks ?? [])
         select("bold", marks.contains(.bold))
         select("italic", marks.contains(.italic))
+        select("underline", marks.contains(.underline))
+        select("strike", marks.contains(.strike))
+        select("highlight", marks.contains(.highlight))
+        select("link", state?.link ?? false)
+        // While the title, a table's cell or another field has the keyboard, the keys would change the note behind it.
+        scroll.isHidden = !(state?.inText ?? true)
         select("checklist", state?.block == EditorBlock.todo.rawValue)
         buttons["undo"]?.isEnabled = state?.undo ?? true
         buttons["redo"]?.isEnabled = state?.redo ?? false
@@ -148,6 +158,10 @@ final class KeyboardToolbar: UIView {
         b.layer.cornerCurve = .continuous
         b.accessibilityLabel = label
         b.accessibilityIdentifier = id
+        // The keys keep their size with large text on: held, iOS shows them large.
+        b.showsLargeContentViewer = true
+        b.largeContentTitle = label
+        b.addInteraction(UILargeContentViewerInteraction())
         // Pressing never takes the keyboard from the editor.
         b.addAction(UIAction { _ in
             UISelectionFeedbackGenerator().selectionChanged()

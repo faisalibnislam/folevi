@@ -35,7 +35,7 @@
 export const PROTOCOL_VERSION = 1 as const;
 
 /** Bumps with every added view, command, editor command, event or field. */
-export const CONTRACT_REVISION = 41;
+export const CONTRACT_REVISION = 42;
 
 /** The `WKScriptMessageHandler` name the engine posts to. */
 export const MESSAGE_HANDLER = "foleviEngine";
@@ -1250,6 +1250,15 @@ export interface EditorStateEvent {
   format: EditorFormatState | null;
   /** Revision 31: what the note's "..." menu offers (null with no note open; an older page leaves it out). */
   menu: NoteMenuState | null;
+  /** Revision 42: text is selected, so the bar on the keyboard offers its formatting. */
+  selecting: boolean;
+  /**
+   * Revision 42: the note's own text has the keyboard. False with `focused` while something else on the page has it
+   * (the title, a table's cell, a caption, Find), where the bar's keys would act on the note behind it.
+   */
+  inText: boolean;
+  /** Revision 42: the address of the link at the selection, or null. */
+  linkHref: string | null;
 }
 
 export interface EditorPanelEvent {

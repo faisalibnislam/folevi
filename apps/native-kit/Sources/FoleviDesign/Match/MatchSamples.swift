@@ -100,6 +100,8 @@ enum MatchSamples {
             .background(SheetSurface())
         } else if id == "iphone.keybar" {
             PhoneKeyboardBar(state: PhoneKeyboardBarState(block: "todo", undo: true, redo: false), aiOn: true) { _ in }.frame(width: 393)
+        } else if id == "iphone.keybar.selection" {
+            PhoneKeyboardBar(state: PhoneKeyboardBarState(block: "paragraph", undo: true, redo: false, marks: ["bold"], selecting: true), aiOn: true) { _ in }.frame(width: 393)
         } else {
             Text("no native sample \(id)").foregroundStyle(.red)
         }

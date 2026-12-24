@@ -196,8 +196,20 @@ export function localDb(accountKey: string): Promise<IDBPDatabase<FoleviDB>> {
     });
     db = !memoryFactory && publicSessionFlag() ? memoryLocalDbIfPublic().then(open) : open();
     dbs.set(name, db);
+    // One that couldn't be opened, or that the browser closed by itself (iOS can, while the app is away), isn't handed
+    // out again: the next use opens it anew. Kept, nothing was saved on the device again until a reload.
+    const opened = db;
+    const drop = () => {
+      if (dbs.get(name) === opened) dbs.delete(name);
+    };
+    opened.then((d) => d.addEventListener("close", drop), drop);
   }
   return db;
+}
+
+/** Forgets the open connection (it answers with an error): the next use opens it anew. */
+export function dropLocalDb(accountKey: string): void {
+  dbs.delete(`folevi-${accountKey}`);
 }
 
 export async function deviceId(accountKey: string): Promise<string> {

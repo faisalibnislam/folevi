@@ -934,6 +934,9 @@
 :root[data-iphone-native] :is(.ui-btn-primary, .ui-btn-secondary, .ui-btn-danger) { border-radius: var(--radius-capsule); }
 /* With the keyboard up, a sheet runs down behind it rather than stopping above it with round corners: it
    meets the screen's edges, solid, and the colour behind the keyboard (chrome.tsx) carries it on. */
+/* A phone's browser with the keyboard up (lib/native/visibleFrame.ts): the layout is the part of the page that shows.
+   (The transform makes it what its `position: fixed` bars are placed against.) */
+:root[data-kb-fit] [data-phone-frame] { top: var(--vv-top, 0px); bottom: auto; height: var(--vv-height, 100%); transform: translateZ(0); }
 :root[data-iphone-keyboard] [data-iphone-sheet="sheet"] {
   margin: 0;
   border-bottom-left-radius: 0;

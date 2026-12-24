@@ -5,6 +5,7 @@ import { isIphoneApp } from "@/lib/iphone";
 import { coarsePointer } from "@/lib/hooks/useMediaQuery";
 import { ALL_MARKS, ALL_NODES, BlockFormat } from "./extensions";
 import { NODE_VIEW_EXTENSIONS } from "./NodeViews";
+import { IosInput } from "./iosInput";
 import { BlockDecorations, BlockIdentity, BlockKeymap, CaretAfterClick, MarkdownShortcuts, Triggers, type TriggerState } from "./plugins";
 import { BlockSelectionExtension } from "./blockSelection";
 import { FindReplace } from "./findReplace";
@@ -66,6 +67,7 @@ export function editorExtensions({
     // The caret where it was when the keyboard comes back from the window's own fields (the Mac app).
     KeepCaret,
     BlockIdentity,
+    IosInput,
     BlockDecorations,
     BlockKeymap,
     ColumnsExtension,

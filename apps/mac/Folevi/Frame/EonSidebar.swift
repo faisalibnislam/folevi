@@ -548,14 +548,10 @@ private struct EonFoldersSection: View {
             } actions: {
                 HStack(spacing: 2) {
                     Menu {
+                        // (Toggles, for the menu's own tick: macOS 27 hides a menu item's picture, and a tick drawn
+                        // as one with it.)
                         ForEach(SidebarFolderSort.allCases, id: \.self) { opt in
-                            Button { folderSortRaw = opt.rawValue } label: {
-                                if opt == sort {
-                                    Label(opt.title, systemImage: "checkmark")
-                                } else {
-                                    Text(opt.title)
-                                }
-                            }
+                            Toggle(opt.title, isOn: Binding(get: { opt == sort }, set: { _ in folderSortRaw = opt.rawValue }))
                         }
                     } label: {
                         MacSymbol("arrow.up.arrow.down", size: 13, weight: .medium)
@@ -696,12 +692,8 @@ private struct EonFoldersSection: View {
             onSpring: springAction,
             onNotes: { items in
                 EonHaptics.tap()
-                if items.contains(where: { !$0.folders.isEmpty }) {
-                    model.move(items: items, to: f.id, name: f.name)
-                    return
-                }
-                let ids = items.flatMap(\.ids)
-                if !ids.isEmpty { model.move(notes: ids, to: f.id) }
+                // (It says where they went: a note dropped from another list leaves nothing else to see.)
+                model.move(items: items, to: f.id, name: f.name)
             },
             onFolder: { dragged, zone in
                 dropFolder(dragged, on: f.id, zone: zone, shown: all, ancestors: ancestors, closed: closed, sort: sort)
@@ -934,17 +926,11 @@ private struct EonTagsSection: View {
                                 Button("Edit Tag…") { EonDialogs.editTag(model, tag) }
                                 Menu("Color") {
                                     ForEach(EonTagColors.all) { choice in
-                                        Button {
+                                        Toggle(choice.name, isOn: Binding(get: { tag.color.lowercased() == choice.id }, set: { _ in
                                             model.perform {
                                                 _ = try await model.client.command(.tagUpdate(id: tag.id, color: choice.id))
                                             }
-                                        } label: {
-                                            if tag.color.lowercased() == choice.id {
-                                                Label(choice.name, systemImage: "checkmark")
-                                            } else {
-                                                Text(choice.name)
-                                            }
-                                        }
+                                        }))
                                     }
                                 }
                                 Divider()
@@ -2106,51 +2092,19 @@ private struct EonSidebarAnchor: NSViewRepresentable {
 enum EonNoteDrops {
     @MainActor
     static func load(_ info: DropInfo, done: @escaping @MainActor ([NoteDragItem]) -> Void) -> Bool {
-        let providers = info.itemProviders(for: [.foleviNoteRef])
-        guard !providers.isEmpty else { return false }
-        let total = providers.count
-        final class Collector: @unchecked Sendable {
-            let lock = NSLock()
-            var items: [NoteDragItem] = []
-            var seen = 0
-            let total: Int
-            let done: @MainActor ([NoteDragItem]) -> Void
-            init(total: Int, done: @escaping @MainActor ([NoteDragItem]) -> Void) {
-                self.total = total
-                self.done = done
-            }
-            func add(_ item: NoteDragItem?) {
-                lock.lock()
-                if let item { items.append(item) }
-                seen += 1
-                let finished = seen == total
-                let snapshot = items
-                lock.unlock()
-                if finished {
-                    Task { @MainActor in done(snapshot) }
-                }
-            }
-        }
-        let collector = Collector(total: total, done: done)
-        for p in providers {
-            _ = p.loadDataRepresentation(forTypeIdentifier: UTType.foleviNoteRef.identifier) { data, _ in
-                let item = data.flatMap { try? JSONDecoder().decode(NoteDragItem.self, from: $0) }
-                collector.add(item)
-            }
-        }
-        return true
+        DropData.items(.foleviNoteRef, as: NoteDragItem.self, from: info, done: done)
     }
 }
 
 /// DropDelegate for macOS sidebar rows accepting dragged Folevi notes (Drafts, Bookmarks, Archive, Trash).
-/// Uses `.copy` proposal and `loadDataRepresentation` so SwiftUI `.draggable` drops always decode reliably on macOS.
+/// (A `.copy` proposal: a SwiftUI `.draggable` source offers nothing else, whatever the drop does.)
 private struct EonNoteActionDrop: DropDelegate {
     let targetId: String
     let dropState: EonSidebarDropState
     let onNotes: @MainActor ([NoteDragItem]) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.foleviNoteRef])
+        info.carries(.foleviNoteRef)
     }
 
     func dropEntered(info: DropInfo) {
@@ -2179,7 +2133,7 @@ private struct EonFolderTopLevelDrop: DropDelegate {
     let onFolder: @MainActor (FolderDragItem) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.foleviFolderRef])
+        info.carries(.foleviFolderRef)
     }
 
     func dropEntered(info: DropInfo) {
@@ -2197,11 +2151,8 @@ private struct EonFolderTopLevelDrop: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         if dropState.targetId == targetId { dropState.targetId = nil }
-        guard let provider = info.itemProviders(for: [.foleviFolderRef]).first else { return false }
-        _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.foleviFolderRef.identifier) { data, _ in
-            guard let data, let item = try? JSONDecoder().decode(FolderDragItem.self, from: data) else { return }
-            Task { @MainActor in onFolder(item) }
+        return DropData.items(.foleviFolderRef, as: FolderDragItem.self, from: info) { [onFolder] items in
+            if let item = items.first { onFolder(item) }
         }
-        return true
     }
 }

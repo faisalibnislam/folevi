@@ -82,7 +82,7 @@ public struct FolderDrop: DropDelegate {
     }
 
     private func zone(_ info: DropInfo) -> FolderRules.Zone {
-        guard info.hasItemsConforming(to: [.foleviFolderRef]) else { return .inside }
+        guard info.carries(.foleviFolderRef) else { return .inside }
         return FolderRules.zone(at: axis == .horizontal ? info.location.x : info.location.y, length: length)
     }
 
@@ -100,12 +100,12 @@ public struct FolderDrop: DropDelegate {
     public func dropEntered(info: DropInfo) {
         zone = zone(info)
         armSpring(info)
-        if info.hasItemsConforming(to: [.foleviFolderRef]) { onZone?(zone(info)) }
+        if info.carries(.foleviFolderRef) { onZone?(zone(info)) }
     }
 
     public func dropUpdated(info: DropInfo) -> DropProposal? {
         let z = zone(info)
-        if zone != z, info.hasItemsConforming(to: [.foleviFolderRef]) { onZone?(z) }
+        if zone != z, info.carries(.foleviFolderRef) { onZone?(z) }
         zone = z
         if z == .inside { armSpring(info) } else { spring.cancel() }
         return DropProposal(operation: Self.operation)
@@ -127,25 +127,10 @@ public struct FolderDrop: DropDelegate {
         zone = nil
         spring.cancel()
         onZone?(nil)
-        // Read as the JSON data CodableRepresentation writes (as the Mac's sidebar reads its drags): loadTransferable
-        // came back empty for in-app drags on the Mac, so a note or folder dropped on a card went nowhere (1.2.30).
-        if let provider = info.itemProviders(for: [.foleviFolderRef]).first {
-            _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.foleviFolderRef.identifier) { data, _ in
-                guard let data, let item = try? JSONDecoder().decode(FolderDragItem.self, from: data) else { return }
-                Task { @MainActor in onFolder(item, at) }
-            }
-            return true
-        }
-        let notes = info.itemProviders(for: [.foleviNoteRef])
-        guard !notes.isEmpty else { return false }
-        let collector = DropCollector(expected: notes.count) { items in onNotes(items) }
-        for provider in notes {
-            _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.foleviNoteRef.identifier) { data, _ in
-                let item = data.flatMap { try? JSONDecoder().decode(NoteDragItem.self, from: $0) }
-                Task { @MainActor in collector.add(item) }
-            }
-        }
-        return true
+        if info.carries(.foleviFolderRef), DropData.items(.foleviFolderRef, as: FolderDragItem.self, from: info, done: { [onFolder] items in
+            if let item = items.first { onFolder(item, at) }
+        }) { return true }
+        return DropData.items(.foleviNoteRef, as: NoteDragItem.self, from: info) { [onNotes] items in onNotes(items) }
     }
 }
 
@@ -160,18 +145,15 @@ public struct FolderGapDrop: DropDelegate {
         self.onFolder = onFolder
     }
 
-    public func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.foleviFolderRef]) }
+    public func validateDrop(info: DropInfo) -> Bool { info.carries(.foleviFolderRef) }
     public func dropEntered(info: DropInfo) { onHover(true) }
     public func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: FolderDrop.operation) }
     public func dropExited(info: DropInfo) { onHover(false) }
 
     public func performDrop(info: DropInfo) -> Bool {
         onHover(false)
-        guard let provider = info.itemProviders(for: [.foleviFolderRef]).first else { return false }
-        _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.foleviFolderRef.identifier) { data, _ in
-            guard let data, let item = try? JSONDecoder().decode(FolderDragItem.self, from: data) else { return }
-            Task { @MainActor in onFolder(item) }
+        return DropData.items(.foleviFolderRef, as: FolderDragItem.self, from: info) { [onFolder] items in
+            if let item = items.first { onFolder(item) }
         }
-        return true
     }
 }

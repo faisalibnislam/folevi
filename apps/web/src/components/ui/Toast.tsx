@@ -69,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {t.action ? (
                 <button
                   type="button"
-                  className="rounded-chip bg-[color-mix(in_oklab,currentColor_14%,transparent)] px-3 py-1 font-semibold hover:bg-[color-mix(in_oklab,currentColor_22%,transparent)]"
+                  className="ui-hit rounded-chip bg-[color-mix(in_oklab,currentColor_14%,transparent)] px-3 py-1 font-semibold hover:bg-[color-mix(in_oklab,currentColor_22%,transparent)]"
                   onClick={() => {
                     t.action!.onClick();
                     dismiss(t.id);

@@ -84,7 +84,7 @@ export function NewPasscode({ onChange, autoFocus, label = "Choose a passcode" }
                 setAgain(a);
                 report(d, p, a);
               }}
-              className={`h-8 rounded-chip text-footnote font-medium ${digits === d ? "bg-surface text-ink shadow-[var(--shadow-hairline)]" : "text-muted hover:text-ink"}`}
+              className={`ui-hit h-8 rounded-chip text-footnote font-medium ${digits === d ? "bg-surface text-ink shadow-[var(--shadow-hairline)]" : "text-muted hover:text-ink"}`}
             >
               {d} digits
             </button>

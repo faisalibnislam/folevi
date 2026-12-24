@@ -426,9 +426,9 @@ export function InsertPanel({ editor, disabled, onDone }: { editor: Editor | nul
         // Under the sheet's title, staying there while the tiles scroll (it isn't focused on open: that would
         // bring the keyboard up over the tiles).
         <div className="iphone-insert-search sticky top-0 z-10 -mx-4 px-4 pb-2 pt-0.5">
-          <label className="flex h-10 items-center gap-2 rounded-control bg-[color-mix(in_oklab,var(--color-ink)_7%,transparent)] px-3 text-body text-muted">
+          <label className="ui-hit flex h-10 items-center gap-2 rounded-control bg-[color-mix(in_oklab,var(--color-ink)_7%,transparent)] px-3 text-body text-muted">
             <Search size={17} strokeWidth={2.2} aria-hidden />
-            <input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search blocks" className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-[var(--color-ink-faint)] [&::-webkit-search-cancel-button]:hidden" />
+            <input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search blocks" className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden" />
           </label>
         </div>
       ) : (

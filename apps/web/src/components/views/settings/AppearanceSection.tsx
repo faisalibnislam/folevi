@@ -3,6 +3,7 @@
 import { useMutation } from "convex/react";
 import { Check, Monitor, Moon, Sun, Type } from "lucide-react";
 import { useIphoneLook } from "@/lib/iphone";
+import { inIosApp } from "@/lib/nativeApp";
 import { ChoiceRow, IosSection } from "@/components/iphone/SettingsKit";
 import { RowIcon } from "@/components/iphone/Grouped";
 import { api } from "@/lib/convex/api";
@@ -46,7 +47,7 @@ export function AppearanceSection() {
             }}
           />
         </IosSection>
-        <IosSection footer="The size of a note's text in the editor, on this device. iOS's own text size changes everything else.">
+        <IosSection footer={`The size of a note's text in the editor, on this device.${inIosApp() ? " iOS's own text size changes everything else." : ""}`}>
           <ChoiceRow
             screen="editor-text-size"
             label="Editor text size"

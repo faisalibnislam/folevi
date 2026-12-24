@@ -122,10 +122,25 @@ export function IphoneTasks({
     const row = chipsRef.current;
     const on = row?.querySelector<HTMLElement>("[aria-current=page]");
     if (!row || !on) return;
-    const left = on.offsetLeft - 16;
-    const right = on.offsetLeft + on.offsetWidth + 16 - row.clientWidth;
-    if (row.scrollLeft > left) row.scrollLeft = left;
-    else if (row.scrollLeft < right) row.scrollLeft = right;
+    const place = () => {
+      const left = on.offsetLeft - 16;
+      const right = on.offsetLeft + on.offsetWidth + 16 - row.clientWidth;
+      if (row.scrollLeft > left) row.scrollLeft = left;
+      else if (row.scrollLeft < right) row.scrollLeft = right;
+    };
+    place();
+    // The counts come a moment later and make the capsules wider: again, until the row is scrolled by hand.
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(place);
+    for (const chip of row.children) ro.observe(chip);
+    const stop = () => ro.disconnect();
+    row.addEventListener("touchstart", stop, { once: true, passive: true });
+    row.addEventListener("wheel", stop, { once: true, passive: true });
+    return () => {
+      stop();
+      row.removeEventListener("touchstart", stop);
+      row.removeEventListener("wheel", stop);
+    };
   }, [view]);
 
   return (

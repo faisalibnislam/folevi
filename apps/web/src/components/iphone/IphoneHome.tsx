@@ -23,6 +23,7 @@ import { NOTE_CARD_LINK, NoteCardFace } from "@/components/views/DocumentCard";
 import { NoteContextMenu, contextPoint, type Summary } from "@/components/views/DocumentBrowser";
 import { RootAvatar, RootPill } from "./RootBar";
 import { useIphoneActions } from "./IphoneShell";
+import { focusHeld } from "./focus";
 import { EmptyBox, HomeSection, HomeTile, ListRow, RowGroup, SearchField } from "./Rows";
 
 const CAROUSEL = 10;
@@ -38,11 +39,13 @@ function RecentCard({ doc }: { doc: Summary }) {
         className="transition-transform"
         onContextMenu={(e) => {
           e.preventDefault();
+          focusHeld(e);
           setCtx(contextPoint(e));
         }}
       >
         <AppLink href={`/d/${doc.id}`} className={`${NOTE_CARD_LINK} active:scale-[0.97]`}>
           <NoteCardFace
+            heading="h2"
             title={doc.title}
             excerpt={doc.excerpt}
             preview={doc.preview}
@@ -86,6 +89,7 @@ export function NoteRow({ doc }: { doc: Summary }) {
         label={doc.title || "Untitled"}
         onContextMenu={(e) => {
           e.preventDefault();
+          focusHeld(e);
           setCtx(contextPoint(e));
         }}
       />

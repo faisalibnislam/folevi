@@ -243,8 +243,9 @@ export const Todo = Node.create({
           box.setAttribute("aria-label", "To-do");
         }
         box.title = current.attrs.checked ? "Mark as not done" : "Mark as done";
+        // What a screen reader says: the date as the chip shows it ("Dec 27 · 6:00 PM"), the rest in words.
         const parts: string[] = [];
-        if (current.attrs.dueDate) parts.push(`${current.attrs.dueDate}${current.attrs.dueTime ? ` ${current.attrs.dueTime}` : ""}`);
+        if (current.attrs.dueDate) parts.push(`due ${formatChip(current.attrs.dueDate, current.attrs.dueTime, null)}`);
         if (current.attrs.priority && current.attrs.priority !== "none") parts.push(`${current.attrs.priority} priority`);
         const rule = repeatRule({ repeat: current.attrs.repeat, repeatEvery: current.attrs.repeatEvery, repeatDays: current.attrs.repeatDays });
         if (rule) parts.push(describeRepeat(rule).toLowerCase());

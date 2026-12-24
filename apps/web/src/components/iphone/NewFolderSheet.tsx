@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Check } from "lucide-react";
 import { flattenFolders } from "@folevi/editor-schema";
 import { useAppState } from "@/lib/app/state";
@@ -34,12 +34,14 @@ export function NewFolderSheet({ open, onClose }: { open: boolean; onClose: () =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   // The chosen colour (random for a new folder) is in view in its row.
-  const swatches = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const row = swatches.current;
-    const on = row?.querySelector<HTMLElement>('[aria-checked="true"]');
-    if (row && on) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
-  }, [open, color]);
+  // (As the row is drawn: the sheet draws its content a moment after it opens.)
+  const swatches = useCallback(
+    (row: HTMLDivElement | null) => {
+      const on = row?.querySelector<HTMLElement>(`[data-color="${color}"]`);
+      if (row && on) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
+    },
+    [color],
+  );
   const create = () => {
     const title = name.trim();
     if (!title) return;
@@ -63,7 +65,7 @@ export function NewFolderSheet({ open, onClose }: { open: boolean; onClose: () =
         className="px-4 pb-4"
       >
         <label htmlFor={nameId} className="block px-1 pb-1.5 text-footnote leading-[18px] text-muted">
-          Title
+          Name
         </label>
         <div className="flex items-center gap-3 rounded-panel bg-[color-mix(in_oklab,var(--color-ink)_6%,transparent)] px-3">
           <FolderGlyph color={color} size={22} />
@@ -92,6 +94,7 @@ export function NewFolderSheet({ open, onClose }: { open: boolean; onClose: () =
                 role="radio"
                 aria-checked={on}
                 aria-label={c.name}
+                data-color={c.id}
                 onClick={() => setColor(c.id)}
                 // A 44 pt target round a 34 pt swatch with a 0.5 pt edge; the chosen one ringed.
                 className="group grid h-11 w-11 flex-none place-items-center rounded-capsule outline-none"

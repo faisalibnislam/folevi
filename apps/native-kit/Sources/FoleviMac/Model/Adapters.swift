@@ -35,7 +35,7 @@ public extension SyncStatusValue {
     /// The popover's explanation.
     var detail: String {
         // (The engine's own reason, when it has one: changes this device couldn't store aren't "kept" on it.)
-        if let trouble, !authRequired, state == .error || state == .saving || state == .syncing { return trouble }
+        if let trouble = trouble.value, !authRequired, state == .error || state == .saving || state == .syncing { return trouble }
         switch state {
         case .saved: return "Everything on this \(ThisDevice.noun) is saved to Folevi."
         case .saving, .syncing: return pending > 0 ? "\(pending) \(pending == 1 ? "change" : "changes") on the way to Folevi." : "Bringing your notes up to date."

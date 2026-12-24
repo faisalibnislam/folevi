@@ -692,6 +692,10 @@ struct PlacesModelTests {
         await eventually("offline") { model.unsynced > 0 }
         #expect(model.signOutMessage.contains("will be lost"))
         #expect(model.signOutAction == "Sign out and lose changes")
+        // Refused text, open conflicts and files count too, though nothing is queued.
+        engine.update(view: "sync.status", .object(["state": .string("error"), "label": .string("Not saved"), "pending": .number(0), "conflicts": .number(0), "online": .bool(true), "authRequired": .bool(false), "unsent": .number(3), "spaces": .array([])]))
+        await eventually("refused") { model.unsynced == 3 }
+        #expect(model.signOutMessage.hasPrefix("3 changes"))
     }
 }
 

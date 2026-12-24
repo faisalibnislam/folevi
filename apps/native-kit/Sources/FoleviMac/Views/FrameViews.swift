@@ -498,8 +498,9 @@ public final class ContentViewController: NSViewController {
         let note = model.route.isNote && body.isHidden
         (view as? ContentCard)?.drawsCard = !note
         clip.layer?.masksToBounds = !note
-        // (Home has no title for its content to run under: the band only hid its date and Customize.)
-        edge.isHidden = note || model.route.isNote || model.route == .home
+        // (Home has no title for its content to run under: the band only hid its date and Customize. The Vault draws its
+        // own in its own canvas color: the card's fill over it was a lighter stripe that faded to black.)
+        edge.isHidden = note || model.route.isNote || model.route == .home || Self.drawsOtherTheme(model.route)
         syncChromeAppearance()
     }
 
@@ -781,7 +782,7 @@ public final class ContentViewController: NSViewController {
 
 /// The soft scroll edge effect under the card's floating controls on a screen (HIG Liquid Glass: "use a scroll edge
 /// effect instead of a solid or semi-opaque background color beneath them"): what scrolls under the screen's title
-/// is blurred within the window, fading out `fade` points below the controls so there is no hard line.
+/// goes under the card's own fill, fading out `fade` points below the controls so there is no hard line.
 @MainActor
 final class ScrollEdgeBand: NSView {
     static let fade: CGFloat = 18
@@ -793,6 +794,11 @@ final class ScrollEdgeBand: NSView {
         fadeMask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
         layer?.mask = fadeMask
     }
+
+    // (The card's own fill, so it reads as the card under the title, not as a bar. The system's content material takes
+    // the desktop's tint, which in dark was a lighter stripe across every page.)
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not from a nib") }

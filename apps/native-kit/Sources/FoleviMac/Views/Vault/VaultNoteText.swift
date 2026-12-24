@@ -4,6 +4,7 @@
 // than the document has, so that every block, the last and the empty ones too, has a character to live on.
 #if os(macOS)
 import AppKit
+import FoleviDesign
 import FoleviEngine
 
 struct VaultNoteBlock: Hashable {
@@ -185,8 +186,8 @@ enum VaultNoteText {
         let heading = block.type == "heading"
         let size: CGFloat = heading ? [1: 22, 2: 18][block.level] ?? 16 : block.isCode ? 13 : 15
         let mono = block.isCode || has("code")
-        var font = mono ? NSFont.monospacedSystemFont(ofSize: block.isCode ? 13 : size - 1, weight: has("bold") ? .semibold : .regular) : NSFont.systemFont(ofSize: size, weight: heading || has("bold") ? .semibold : .regular)
-        if has("italic") { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+        // (The faces every other note is written in: Spectral headings, Instrument Sans text, JetBrains Mono code.)
+        let font = font(mono ? .mono : heading ? .display : .sans, size: mono && !block.isCode ? size - 1 : size, weight: heading || has("bold") ? 600 : 400, italic: has("italic"))
         let p = NSMutableParagraphStyle()
         let left = CGFloat(block.depth) * indent + (block.isList ? indent : block.type == "quote" || block.isCode ? 14 : 0)
         p.firstLineHeadIndent = left
@@ -205,6 +206,15 @@ enum VaultNoteText {
             if m.type == "highlight" { a[.backgroundColor] = (["green": NSColor.systemGreen, "blue": .systemBlue, "pink": .systemPink][value] ?? .systemYellow).withAlphaComponent(0.35) }
         }
         return a
+    }
+
+    /// A note's font. Instrument Sans and JetBrains Mono have no italic of their own here, so theirs is slanted, as a
+    /// browser slants them.
+    static func font(_ family: WebFontFamily, size: CGFloat, weight: CGFloat, italic: Bool) -> NSFont {
+        let base = WebFont.nsFont(family, size: size, weight: weight, italic: italic)
+        guard italic, family != .display else { return base }
+        var slant = CGAffineTransform(a: 1, b: 0, c: 0.25, d: 1, tx: 0, ty: 0)
+        return CTFontCreateCopyWithAttributes(base as CTFont, 0, &slant, nil) as NSFont
     }
 
     /// Makes the paragraphs `range` touches whole (one block each, a divider with words in it a paragraph) and drawn

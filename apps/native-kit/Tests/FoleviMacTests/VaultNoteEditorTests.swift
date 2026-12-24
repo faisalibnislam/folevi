@@ -53,6 +53,20 @@ struct VaultNoteEditorTests {
         #expect(v.json.contains(#""text":"ls\ncd /""#))
     }
 
+    /// The faces of every other note: Spectral headings, Instrument Sans text (slanted for italics), JetBrains Mono code.
+    @Test func itIsWrittenInFolevisFonts() {
+        func font(_ type: String, _ marks: [String] = []) -> NSFont {
+            let block = VaultNoteBlock(type: type, attrs: type == "heading" ? ["level": .number(1)] : [:])
+            return VaultNoteText.look(block, marks.map { VaultNoteMark(type: $0, attrs: nil) })[.font] as! NSFont
+        }
+        #expect(font("heading").familyName?.hasPrefix("Spectral") == true)
+        #expect(font("paragraph").familyName?.hasPrefix("Instrument Sans") == true)
+        #expect(font("codeBlock").familyName?.hasPrefix("JetBrains Mono") == true)
+        #expect(CTFontGetMatrix(font("paragraph", ["italic"]) as CTFont).c != 0)
+        #expect(CTFontGetMatrix(font("paragraph") as CTFont).c == 0)
+        #expect(font("paragraph", ["bold"]) != font("paragraph"))
+    }
+
     @Test func theToolbar() {
         let v = editor(#"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello there"}]}]}"#)
         v.setSelectedRange(NSRange(location: 0, length: 5))

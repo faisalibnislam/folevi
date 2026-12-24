@@ -426,7 +426,7 @@ struct PasskeysCard: View {
                 if let keys = model.security.value?.passkeys, !keys.isEmpty {
                     SettingsDivided(keys, gap: 10, line: "row") { k in
                         HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                 SText(k.name, "row.label")
                                 SText(Self.facts(k), "row.hint")
                             }
@@ -509,7 +509,7 @@ struct SignInMethodsCard: View {
                     SettingsDivided(rows, gap: 10, line: "row") { m in
                         let name = SecuritySettingsView.methodName(m.id)
                         HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                 SText(name, "row.label")
                                 SText(m.linked ? m.linkedAt.map { "Linked \(settingsDate($0))" } ?? "Linked" : "Not linked", "row.hint")
                             }

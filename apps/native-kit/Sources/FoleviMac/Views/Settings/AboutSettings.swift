@@ -23,7 +23,7 @@ struct AboutSettingsView: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             versionCard
             CrashReportsCard()
         }
@@ -31,17 +31,31 @@ struct AboutSettingsView: View {
 
     private var versionCard: some View {
         SettingsCard(model.version, anchor: "about") {
-            VStack(alignment: .leading, spacing: native ? 8 : 4) {
+            VStack(alignment: .leading, spacing: native ? MacLook.pick(0, 8) : 4) {
                 ForEach(Self.links, id: \.path) { link in
                     if native {
-                        // The Settings window: links in the system's link style, each saying it leaves for the website.
+                        // The Settings window: a row for each page, in the ink's color, its arrow saying it leaves for
+                        // the website.
                         Button {
                             if let url = URL(string: "https://folevi.com\(link.path)") { model.frame.host?.frameOpenExternal(url) }
                         } label: {
+                            #if os(macOS)
+                            HStack(spacing: MacLook.Space.s) {
+                                Text(link.label).font(MacLook.Text.body).foregroundStyle(MacLook.Colors.label)
+                                Spacer(minLength: MacLook.Space.s)
+                                WebIconView(.externalLink, size: 14).foregroundStyle(MacLook.Colors.secondary)
+                            }
+                            .padding(.horizontal, MacLook.Space.s)
+                            .frame(height: 30)
+                            .contentShape(Rectangle())
+                            #else
                             Label(link.label, systemImage: "arrow.up.right")
+                            #endif
                         }
                         #if os(macOS)
-                        .buttonStyle(.link)
+                        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 7, style: .continuous))))
+                        // (The hover's edge a little past the words, which start where every other card's do.)
+                        .padding(.horizontal, -MacLook.Space.s)
                         #else
                         .buttonStyle(.borderless)
                         #endif
@@ -53,8 +67,11 @@ struct AboutSettingsView: View {
                         .fixedSize()
                     }
                 }
+                #if os(macOS)
+                Rectangle().fill(MacLook.Colors.separator).frame(height: 1).padding(.vertical, MacLook.Space.s)
+                #endif
                 AboutOperatorView(native: native) { model.frame.host?.frameOpenExternal($0) }
-                    .padding(.top, native ? 8 : 6)
+                    .padding(.top, MacLook.pick(0, native ? 8 : 6))
             }
         }
     }
@@ -84,20 +101,27 @@ struct AboutOperatorView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text("Operated by")
-                Button(FoleviOperator.name) { open(FoleviOperator.website) }
-                    #if os(macOS)
-                    .buttonStyle(.link)
-                    #else
-                    .buttonStyle(.borderless)
-                    #endif
+                #if os(macOS)
+                SettingsLink(FoleviOperator.name, style: "muted") { open(FoleviOperator.website) }
                     .foleviTooltip("spacecherries.com")
                     .accessibilityIdentifier("about-operator-link")
+                #else
+                Button(FoleviOperator.name) { open(FoleviOperator.website) }
+                    .buttonStyle(.borderless)
+                    .foleviTooltip("spacecherries.com")
+                    .accessibilityIdentifier("about-operator-link")
+                #endif
             }
             Text(FoleviOperator.address).textSelection(.enabled)
             Text(FoleviOperator.copyright)
         }
+        #if os(macOS)
+        .font(MacLook.Text.small)
+        .foregroundStyle(MacLook.Colors.secondary)
+        #else
         .foleviFont(.footnote)
         .foregroundStyle(Folevi.color.inkMuted)
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("about-operator")
     }

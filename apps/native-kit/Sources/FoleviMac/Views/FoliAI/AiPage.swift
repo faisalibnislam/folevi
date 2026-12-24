@@ -22,6 +22,8 @@ struct AiPageScreen: View {
     let conversationId: String?
     @State private var history: FoliHistoryModel?
     @State private var deleting: ChatConversationRow?
+    /// The page is too narrow for the conversations beside the chat: they go in a menu in the page's bar (the Mac).
+    @State private var narrow = false
     @Environment(\.colorScheme) private var scheme
     /// The card's glass controls take the conversation's title and options (the Mac's native look).
     @Environment(\.cardSlot) private var slot
@@ -37,11 +39,11 @@ struct AiPageScreen: View {
                 AiUnavailableView(reason: reason, host: host)
             } else {
                 HStack(spacing: 0) {
-                    if let history {
+                    if let history, !narrow {
                         AiConversationList(model: model, history: history, frame: frame, deleting: $deleting)
                             // (264 with its 1 pt border on the right, inside the width as CSS draws it.)
                             .padding(.trailing, 1)
-                            .frame(width: look.s("ai.aside").width)
+                            .frame(width: look.s("ai.aside").width + AiConversationList.lead(look))
                             .overlay(alignment: .trailing) { Rectangle().fill(look.line70).frame(width: 1) }
                     }
                     VStack(spacing: 0) {
@@ -53,6 +55,9 @@ struct AiPageScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(macOS)
+        .onGeometryChange(for: Bool.self) { $0.size.width < Self.listFrom } action: { narrow = $0 }
+        #endif
         .onChange(of: deleting?.id) { _, _ in if let d = deleting { deleteDialog(d) } }
         .onAppear {
             if history == nil { history = FoliHistoryModel(client: frame.client) }
@@ -61,19 +66,37 @@ struct AiPageScreen: View {
         .onChange(of: conversationId) { _, _ in sync() }
         .onChange(of: model.conversationId) { _, id in
             // The first question names a new chat: its address replaces /ai in the same tab.
-            if let id, id != conversationId { frame.open(.web("/ai/\(id)"), title: model.title) }
+            if let id, id != conversationId { frame.open(.web("/ai/\(id)"), title: AiTitle.shown(model.title)) }
         }
-        .onChange(of: model.title) { _, t in frame.tabs.setTitle(model.isNew ? "New chat" : t, for: "view:ai") }
+        .onChange(of: model.title) { _, t in frame.tabs.setTitle(model.isNew ? "New chat" : AiTitle.shown(t), for: "view:ai") }
         .accessibilityIdentifier("screen.ai")
-        .cardItems(key: "\(model.conversationId ?? "")|\(model.isNew)|\(model.info?.title ?? "")|\(model.info?.shared ?? false)|\(model.info?.ephemeral ?? false)") { cardItems }
+        .cardItems(key: "\(model.conversationId ?? "")|\(model.isNew)|\(model.info?.title ?? "")|\(model.info?.shared ?? false)|\(model.info?.ephemeral ?? false)|\(narrow)") { cardItems }
+    }
+
+    /// The least width of the page with the conversations beside the chat.
+    static let listFrom: CGFloat = 640
+
+    /// The conversations as a menu, where there is no room for the list.
+    private func conversationEntries(_ history: FoliHistoryModel) -> [WebMenuEntry] {
+        let frame = self.frame, model = self.model
+        func entry(_ r: ChatConversationRow) -> WebMenuEntry {
+            WebMenuEntry(.item(AiTitle.shown(r.title), checked: r.id == model.conversationId, id: "chat.\(r.id)")) { frame.open(.web("/ai/\(r.id)"), title: AiTitle.shown(r.title)) }
+        }
+        var out = [WebMenuEntry(.item("New chat", icon: .plus, id: "chat.new")) { frame.open(.web("/ai")); model.newChat() }]
+        if !history.pinned.isEmpty { out += [.separator(1), .heading("Pinned")] + history.pinned.map(entry) }
+        if !history.recent.isEmpty { out += [.separator(2), .heading("Recent")] + history.recent.prefix(20).map(entry) }
+        return out
     }
 
     /// The conversation's options ("…") in the card's glass controls; its title is the tab's, after the card's +.
     private var cardItems: CardItems {
         var items = CardItems()
+        if narrow, let history {
+            items.trailing.append(.pullDown("conversations", "Conversations", symbol: "bubble.left") { conversationEntries(history) })
+        }
         if !model.isNew, model.info != nil, !model.readOnly {
             let model = self.model, host = self.host
-            let title = model.info?.title ?? ""
+            let title = AiTitle.shown(model.info?.title ?? "")
             items.trailing.append(.more("Conversation options") {
                 AiConversationMenu.entries(model: model, host: host, id: model.conversationId ?? "", title: title, shared: model.info?.shared ?? false, ephemeral: model.info?.ephemeral ?? false, includeRows: false)
             })
@@ -87,12 +110,12 @@ struct AiPageScreen: View {
         } else if !model.isNew {
             model.newChat()
         }
-        frame.tabs.setTitle(model.isNew ? "New chat" : model.title, for: "view:ai")
+        frame.tabs.setTitle(model.isNew ? "New chat" : AiTitle.shown(model.title), for: "view:ai")
     }
 
     private func header(look: AiLook) -> some View {
         let h = look.s("ai.header")
-        let title = model.isNew ? "New chat" : (model.info?.title ?? "")
+        let title = model.isNew ? "New chat" : AiTitle.shown(model.info?.title ?? "")
         let more = look.s("ai.header.more")
         return HStack(spacing: h.gap) {
             Text(title).webText(look.text("ai.header.title")).lineLimit(1).truncationMode(.tail).foregroundStyle(look.heading)
@@ -117,7 +140,7 @@ struct AiPageScreen: View {
         let model = model
         let frame = frame
         FrameSheets.present(frame, onClose: { deleting = nil }) { close in
-            WebSheetDialog(title: "Delete this conversation?", description: "“\(row.title)” and everything in it will be gone for good.", close: close) {
+            WebSheetDialog(title: "Delete this conversation?", description: "“\(AiTitle.shown(row.title))” and everything in it will be gone for good.", close: close) {
                 EmptyView()
             } footer: {
                 WebSheetFooter {
@@ -132,6 +155,14 @@ struct AiPageScreen: View {
                 }
             }
         }
+    }
+}
+
+/// A conversation's name as it is shown: without the citation marks ("[1]") of an answer that became its title.
+enum AiTitle {
+    static func shown(_ title: String) -> String {
+        let t = title.replacing(/\s*\[(?:\d{1,2}|tasks)\]/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "New chat" : t
     }
 }
 
@@ -276,7 +307,15 @@ struct AiConversationList: View {
             VStack(spacing: new.margin.bottom) {
                 if chrome != nil {
                     Button { frame.open(.web("/ai")); model.newChat() } label: {
+                        #if os(macOS)
+                        HStack(spacing: 6) {
+                            WebIconView(.plus, size: 14)
+                            Text("New chat").font(MacLook.Text.bodyMedium)
+                        }
+                        .frame(maxWidth: .infinity)
+                        #else
                         Label("New chat", systemImage: "plus").frame(maxWidth: .infinity)
+                        #endif
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
@@ -286,6 +325,7 @@ struct AiConversationList: View {
                 }
             }
             .padding(top.padding.edgeInsets)
+            .padding(.leading, Self.lead(look))
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if model.caps?.history == false {
@@ -308,7 +348,7 @@ struct AiConversationList: View {
                         caps("SHARED WITH YOU", look: look)
                         VStack(spacing: 2) {
                             ForEach(history.shared, id: \.id) { r in
-                                AiListLine(title: r.title.isEmpty ? "New chat" : r.title, trailing: r.by, active: r.id == model.conversationId) { frame.open(.web("/ai/\(r.id)"), title: r.title) }
+                                AiListLine(title: AiTitle.shown(r.title), trailing: r.by, active: r.id == model.conversationId) { frame.open(.web("/ai/\(r.id)"), title: AiTitle.shown(r.title)) }
                                     .foleviTooltip("Shared by \(r.by)")
                             }
                         }
@@ -319,6 +359,7 @@ struct AiConversationList: View {
                     }
                 }
                 .padding(scroll.padding.edgeInsets)
+                .padding(.leading, Self.lead(look))
             }
             .scrollIndicators(.automatic)
         }
@@ -326,6 +367,9 @@ struct AiConversationList: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Conversations")
     }
+
+    /// How far the list moves in on the Mac so New chat, the search field and the rows start under the page's title.
+    static func lead(_ look: AiLook) -> CGFloat { MacLook.pick(max(0, MacLook.contentInset - look.s("ai.list.top").padding.left), 0) }
 
     /// ResearchList.tsx: each job opens the conversation holding its report.
     @ViewBuilder private func research(look: AiLook) -> some View {
@@ -404,9 +448,9 @@ struct AiConversationList: View {
                 .padding(.horizontal, 4).padding(.vertical, 2)
                 .accessibilityLabel("Conversation name")
         } else {
-            AiConversationRowView(row: r, active: r.id == model.conversationId, open: { frame.open(.web("/ai/\(r.id)"), title: r.title) }) {
-                AiConversationMenu.entries(model: model, host: host, id: r.id, title: r.title, pinned: r.pinned, shared: r.shared, includeRows: true, onRename: {
-                    name = r.title
+            AiConversationRowView(row: r, active: r.id == model.conversationId, open: { frame.open(.web("/ai/\(r.id)"), title: AiTitle.shown(r.title)) }) {
+                AiConversationMenu.entries(model: model, host: host, id: r.id, title: AiTitle.shown(r.title), pinned: r.pinned, shared: r.shared, includeRows: true, onRename: {
+                    name = AiTitle.shown(r.title)
                     renaming = r.id
                     DispatchQueue.main.async { renameFocused = true }
                 }, onDelete: { deleting = r })
@@ -477,7 +521,7 @@ struct AiConversationRowView: View {
         ZStack(alignment: .trailing) {
             Button(action: open) {
                 HStack(spacing: s.gap) {
-                    Text(row.title.isEmpty ? "New chat" : row.title)
+                    Text(AiTitle.shown(row.title))
                         .webText(WebTextStyle(size: s.fontSize, leading: s.lineHeight ?? 20, weight: active ? 600 : 400, letterSpacing: s.letterSpacing))
                         .lineLimit(1).truncationMode(.tail)
                         .foregroundStyle(active || over ? look.heading : look.ink.opacity(0.9))
@@ -506,7 +550,7 @@ struct AiConversationRowView: View {
             }
             .buttonStyle(.webPlain)
             .webContextMenu(menu)
-            .accessibilityLabel(row.title.isEmpty ? "New chat" : row.title)
+            .accessibilityLabel(AiTitle.shown(row.title))
             .accessibilityValue(AiAge.text(row.lastMessageAt))
             .accessibilityAddTraits(active ? [.isSelected] : [])
             // (Always there for VoiceOver, its own element; drawn only under the pointer.)
@@ -517,7 +561,8 @@ struct AiConversationRowView: View {
             .padding(.trailing, 4)
             .opacity(over ? 1 : 0)
             .allowsHitTesting(over)
-            .accessibilityLabel("Options for \(row.title)")
+            .foleviTooltip("Conversation options")
+            .accessibilityLabel("Options for \(AiTitle.shown(row.title))")
         }
         .animation(.easeOut(duration: 0.12), value: over)
         .onHover { over = $0 }

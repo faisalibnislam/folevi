@@ -90,6 +90,21 @@ struct SettingsYoursTests {
         #expect(list?.first?.replies == 1)
     }
 
+    /// A page that asks again for the same thing gets the store it has: the arguments were compared by a dictionary's
+    /// description, whose order changes from one dictionary to the next.
+    @Test func theSameQueryIsTheSameStore() async {
+        let m = await model(SettingsFixtureEngine(local: false))
+        defer { m.frame.stop() }
+        let args: [String: JSONValue] = ["workspaceId": .string("ws_airly"), "from": .number(1), "to": .number(2), "kind": .string("all")]
+        let first = m.convex("ai.usage", args)
+        for _ in 0..<200 {
+            var again: [String: JSONValue] = [:]
+            for (k, v) in args.shuffled() { again[k] = v }
+            #expect(m.convex("ai.usage", again) === first)
+        }
+        #expect(m.convex("ai.usage", ["workspaceId": .string("ws_airly")]) !== first)
+    }
+
     @Test func onlyFolevisOwnPeopleSeeTheAdminConsole() async {
         for admin in [false, true] {
             let engine = SettingsFixtureEngine(local: false)

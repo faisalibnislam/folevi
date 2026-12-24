@@ -2,6 +2,7 @@
 // that text from notes, tables and boards goes as wrapped data that can't close its own wrapper.
 import { describe, expect, it } from "vitest";
 import { aiActions, ask, chartAi, flowchartAi, mindmapAi, stickiesAi, tableAi, untrustedText, wireframeAi, type PromptRequest } from "../src";
+import { cleanTitle } from "../src/chat";
 import { REMEMBER_RULE } from "../src/memory";
 import { normalizeChart } from "@folevi/editor-schema";
 
@@ -268,5 +269,13 @@ describe("Home's Foli AI summary", () => {
       { text: "Mira asked about plot sizes", note: 1 },
     ]);
     expect(ask.parseHomeSummary("Just a sentence.")).toEqual({ summary: "Just a sentence.", points: [] });
+  });
+});
+
+describe("cleanTitle", () => {
+  it("drops the citation marks of an answer the model repeated", () => {
+    expect(cleanTitle("Here is a plan for three days in Kyoto, from your notes [1].")).toBe("Here is a plan for three days in Kyoto, from your notes");
+    expect(cleanTitle("# Open tasks [tasks] [12]")).toBe("Open tasks");
+    expect(cleanTitle("Notes on [draft] lists")).toBe("Notes on [draft] lists");
   });
 });

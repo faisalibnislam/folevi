@@ -170,6 +170,8 @@ private struct PromptDialog: View {
         } footer: {
             WebButton("Cancel") { model.dialog = nil }
             WebButton("Create", variant: .primary) { create() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                // (Return makes it, as in every other dialog.)
+                .keyboardShortcut(.defaultAction)
         }
     }
 
@@ -250,7 +252,7 @@ private struct ItemDialog: View {
             }
             Spacer(minLength: 0)
             VaultFieldAction(title: "Generate", icon: .refreshCw) { generate(.password) }
-            VaultFieldAction(title: "Memorable", icon: .sparkles) { generate(.passphrase) }
+            VaultFieldAction(title: "Memorable", icon: MacLook.pick(.wandSparkles, .sparkles)) { generate(.passphrase) }
         }
     }
 
@@ -301,6 +303,7 @@ private struct ItemDialog: View {
         } footer: {
             WebButton("Cancel") { model.dialog = nil }
             WebButton(busy ? "Saving…" : "Save", variant: .primary) { save() }.disabled(busy || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                .keyboardShortcut(.defaultAction)
         }
         .onAppear {
             guard let existing else { return }
@@ -318,7 +321,11 @@ private struct ItemDialog: View {
 
     private func rate() {
         let pw = values["password"] ?? ""
-        Task { strength = try? await model.client.command(.vaultStrength(password: pw)) }
+        Task {
+            let answer = try? await model.client.command(.vaultStrength(password: pw))
+            // (Typed on meanwhile: a late answer about fewer letters rated the password now in the field.)
+            if (values["password"] ?? "") == pw { strength = answer }
+        }
     }
 
     private func generate(_ k: VaultGenerateArgs.Kind) {
@@ -460,9 +467,9 @@ private struct ShareDialog: View {
                 Text("They open just this item, from Shared with Me. Someone outside the workspace has it until the end date.").webText(hint.text).foregroundStyle(hint.color.color)
                 HStack(alignment: .bottom, spacing: 8) {
                     DialogField(label: "Email", text: $email)
-                    VaultSelect(style: "vault.pw.kind", label: daysLabel(days) + " if outside", options: [1, 7, 30, 90, 365].map { ("\($0)", daysLabel($0) + " if outside") }, selected: "\(days)") { days = Int($0) ?? 30 }
+                    VaultSelect(style: "vault.pw.kind", label: daysLabel(days) + " if outside", options: [1, 7, 30, 90, 365].map { ("\($0)", daysLabel($0) + " if outside") }, selected: "\(days)", height: MacLook.pick(NativeField.height, nil)) { days = Int($0) ?? 30 }
                     if note {
-                        VaultSelect(style: "vault.pw.kind", label: canEdit ? "Can edit" : "Can view", options: [("view", "Can view"), ("edit", "Can edit")], selected: canEdit ? "edit" : "view") { canEdit = $0 == "edit" }
+                        VaultSelect(style: "vault.pw.kind", label: canEdit ? "Can edit" : "Can view", options: [("view", "Can view"), ("edit", "Can edit")], selected: canEdit ? "edit" : "view", height: MacLook.pick(NativeField.height, nil)) { canEdit = $0 == "edit" }
                     }
                     WebButton("Share", icon: .userPlus, variant: .primary) { share() }.disabled(busy || email.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -784,7 +791,7 @@ private struct CSVPreview: View {
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
                     ForEach(Array(head.enumerated()), id: \.offset) { _, h in
-                        Text(h).fontWeight(.semibold).padding(.horizontal, 12).padding(.vertical, 8)
+                        Text(h).font(MacLook.pick(WebFont.ui(13, 600), Font.body.weight(.semibold))).padding(.horizontal, 12).padding(.vertical, 8)
                     }
                 }
                 .background(VS.color("surface", scheme))

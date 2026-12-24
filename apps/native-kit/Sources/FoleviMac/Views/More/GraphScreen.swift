@@ -480,6 +480,24 @@ enum DnaMath {
         return (nodes.filter { ids.contains($0.id) }, kept)
     }
 
+    /// How many notes these filters would show if unlinked notes weren't hidden (0: they aren't, or nothing matches).
+    static func hiddenUnlinked(_ nodes: [GraphNode], _ edges: [GraphEdge], _ f: DnaFilter) -> Int {
+        guard f.hideOrphans == true else { return 0 }
+        var open = f
+        open.hideOrphans = false
+        return filter(nodes, edges, open).nodes.filter { $0.kind == "note" }.count - filter(nodes, edges, f).nodes.filter { $0.kind == "note" }.count
+    }
+
+    /// Where a search goes: a title that starts with what was typed, then the most connected, then by name.
+    static func best(_ nodes: [GraphNode], _ edges: [GraphEdge], matches: Set<String>, query: String) -> String? {
+        let deg = GraphMath.degrees(edges), q = GraphMath.fold(query)
+        func rank(_ n: GraphNode) -> (Int, Int) { (GraphMath.fold(n.label).hasPrefix(q) ? 0 : 1, -(deg[n.id] ?? 0)) }
+        return nodes.filter { matches.contains($0.id) }.min { a, b in
+            let x = rank(a), y = rank(b)
+            return x == y ? a.label.localizedCompare(b.label) == .orderedAscending : x < y
+        }?.id
+    }
+
     /// Foli AI's lines between notes that `hideAiLines` leaves out.
     static func isWeakAiLine(_ e: GraphEdge) -> Bool { e.inferred && ["similar", "related", "references"].contains(e.kind) }
 
@@ -632,6 +650,8 @@ enum DnaExport {
 struct GraphScreen: View {
     /// The Mac's native look (nil in the web-matched look and on the iPad): its segmented control is a pill.
     @Environment(\.nativeChrome) private var segmentedChrome
+    /// The Mac's page bar takes the title's count, the search, Map or List and the menu (CardItems.swift).
+    @Environment(\.cardSlot) private var slot
     let model: GraphModel
     let frame: FrameModel
     var path: String = "/graph"
@@ -640,7 +660,10 @@ struct GraphScreen: View {
     @State private var exporter = DnaExporter()
     /// A phone-wide screen (the iPhone, a narrow iPad window): the header stacks.
     @State private var compact = false
-    private var inset: CGFloat { compact ? 16 : 24 }
+    /// The Mac's page too narrow for every filter beside the map's switches: Show comes first and the row fades where
+    /// it goes on.
+    @State private var snug = false
+    private var inset: CGFloat { MacLook.pick(slot != nil ? MacLook.contentInset : compact ? 16 : 24, compact ? 16 : 24) }
 
     var body: some View {
         Group {
@@ -658,6 +681,7 @@ struct GraphScreen: View {
         // never switched to the phone layout.
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { compact = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 680 } action: { snug = MacLook.pick($0 && slot != nil, false) }
         .onAppear { model.apply(path: path) }
         .onChange(of: path) { _, p in model.apply(path: p) }
         .onChange(of: model.value?.views.map(\.id) ?? []) { _, _ in model.apply(path: path) }
@@ -666,20 +690,63 @@ struct GraphScreen: View {
 
     private var full: some View {
         VStack(alignment: .leading, spacing: 0) {
+            #if os(macOS)
+            if slot != nil {
+                Color.clear.frame(height: 4)
+                    .cardItems(key: barKey) { barItems }
+                    // Return is the field's own there: a pause after typing goes to the best match.
+                    .task(id: model.query) {
+                        guard !model.query.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                        try? await Task.sleep(for: .milliseconds(600))
+                        guard !Task.isCancelled, !model.list, let first = DnaMath.best(model.shown.nodes, model.shown.edges, matches: model.matches, query: model.query) else { return }
+                        model.glideTo = first
+                    }
+            } else {
+                header
+            }
+            #else
             header
+            #endif
             bars
             content
         }
     }
 
-    private var header: some View {
+    #if os(macOS)
+    /// Everything the page bar shows, so it is made again when one of them changes.
+    private var barKey: String {
         let v = model.value
+        return "\(countLine)|\(model.list)|\(model.query)|\(v?.views.map { $0.id + $0.name }.joined() ?? "-")|\(model.tourDone)"
+    }
+
+    /// The Mac's one page bar: the count after the title, then the search, Map or List, and the rest in "…".
+    private var barItems: CardItems {
+        guard let v = model.value else { return CardItems() }
+        let model = self.model
+        return CardItems(subtitle: model.shown.nodes.isEmpty ? nil : countLine, trailing: [
+            .filter("Find in Foli DNA", text: Bindable(model).query),
+            .segmented("dnaView", "View", [CardOption(id: "map", title: "Map"), CardOption(id: "list", title: "List")], selected: model.list ? "list" : "map") { model.list = $0 == "list" },
+            .more("Export, saved views and tips") { [self] in
+                [WebMenuEntry.heading("Export")] + exportEntries + [.separator(20), .heading("Saved views")] + viewEntries(v)
+                    + [.separator(21), WebMenuEntry(.item("Show the tips again", icon: .circleQuestionMark, id: "tips")) { model.tourStep = 0; model.tourDone = false }]
+            },
+        ])
+    }
+    #endif
+
+    /// "12 notes, 3 more · 2 found".
+    private var countLine: String {
         let shown = model.shown
         let notes = shown.nodes.filter { $0.kind == "note" }.count
-        let faint = moreVar("color-ink-faint", scheme)
         let found = model.query.trimmingCharacters(in: .whitespaces).isEmpty ? "" : " · \(model.matches.count) found"
         let more = shown.nodes.count > notes ? ", \(shown.nodes.count - notes) more" : ""
-        let count = "\(notes) \(notes == 1 ? "note" : "notes")\(more)\(found)"
+        return "\(notes) \(notes == 1 ? "note" : "notes")\(more)\(found)"
+    }
+
+    private var header: some View {
+        let v = model.value
+        let faint = moreVar("color-ink-faint", scheme)
+        let count = countLine
         // One row: Map or List, the search, how many, and the map's actions as icons. The filters sit in a second,
         // short row below (filterBar); the on/off choices live in its Show menu. (It was two crowded rows of chips.)
         return Group {
@@ -714,7 +781,7 @@ struct GraphScreen: View {
         HStack(spacing: 6) {
             WebIconView(.search, size: 14).foregroundStyle(moreVar("color-ink-faint", scheme))
             TextField("Find in Foli DNA", text: Bindable(model).query).textFieldStyle(.plain).webText(.role(.subheadline))
-                .onSubmit { if let first = model.matches.sorted().first { model.glideTo = first } }
+                .onSubmit { if let first = DnaMath.best(model.shown.nodes, model.shown.edges, matches: model.matches, query: model.query) { model.glideTo = first } }
         }
         .padding(.horizontal, 10)
         .frame(minWidth: 160, maxWidth: compact ? .infinity : 320)
@@ -725,7 +792,13 @@ struct GraphScreen: View {
     @ViewBuilder private var bars: some View {
         let v = model.value
         let muted = moreVar("color-ink-muted", scheme)
-        if let v { filterBar(v).padding(.horizontal, inset).padding(.bottom, 8) }
+        if let v {
+            HStack(spacing: 8) {
+                filterBar(v)
+                if slot != nil { mapActions(v) }
+            }
+            .padding(.horizontal, inset).padding(.bottom, 8)
+        }
         if model.layoutOpen { layoutPanel.padding(.horizontal, inset).padding(.bottom, 8) }
         if model.center != nil, v != nil { aroundBar(model.center.flatMap { c in v?.nodes.first { $0.id == c } }).padding(.horizontal, inset).padding(.bottom, 8) }
         if let v, v.note != nil || v.truncated {
@@ -741,15 +814,21 @@ struct GraphScreen: View {
         if let v = model.value {
             let shown = model.shown
             if model.center != nil && model.around == nil {
+                #if os(macOS)
+                MoreEmptyState(icon: .waypoints, title: "This note isn’t on this map", message: "It may be in another place (pick it in the sidebar’s account menu), in the Trash, or a template.",
+                               action: ("Show the whole map", { whole() }))
+                    .frame(maxHeight: .infinity)
+                #else
                 VStack(spacing: 16) {
                     MoreEmptyState(icon: .waypoints, title: "This note isn’t on this map", message: "It may be in another place (pick it in the sidebar’s account menu), in the Trash, or a template.")
                     WebButton("Show the whole map") { whole() }
                 }
                 .frame(maxHeight: .infinity)
+                #endif
             } else if v.nodes.isEmpty {
                 MoreEmptyState(icon: .waypoints, title: "No notes here yet", message: "Notes and the links between them show up here.").frame(maxHeight: .infinity)
             } else if shown.nodes.isEmpty {
-                MoreEmptyState(icon: nil, title: "Nothing matches these filters").frame(maxHeight: .infinity)
+                nothingShown(v).frame(maxHeight: .infinity)
             } else if model.list {
                 GraphListView(nodes: shown.nodes, edges: shown.edges, query: model.query, open: { frame.open(.note($0)) })
             } else {
@@ -760,6 +839,47 @@ struct GraphScreen: View {
         } else {
             Text(verbatim: "Loading Foli DNA…").webText(.role(.subheadline)).foregroundStyle(moreVar("color-ink-muted", scheme)).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    /// Why the map is empty though there are notes, and the way out: nothing is linked yet (unlinked notes are hidden to
+    /// begin with), or the filters leave nothing.
+    @ViewBuilder private func nothingShown(_ v: GraphValue) -> some View {
+        #if os(macOS)
+        let f = model.settings.filter
+        if DnaMath.hiddenUnlinked(v.nodes, v.edges, f) > 0 {
+            let all = (f.folders ?? []).isEmpty && (f.tags ?? []).isEmpty && f.editedSince == nil
+            MoreEmptyState(icon: .waypoints, title: all ? "None of your notes link to each other yet" : "None of these notes link to each other yet",
+                           message: "Type [[ in a note to link another one, and both show up here, joined by a line.",
+                           action: ("Show unlinked notes", { model.settings.filter.hideOrphans = false }))
+        } else {
+            MoreEmptyState(icon: .waypoints, title: "Nothing matches these filters",
+                           action: ("Clear filters", { model.settings.filter = DnaFilter(hideOrphans: f.hideOrphans, hideAiLines: f.hideAiLines) }))
+        }
+        #else
+        MoreEmptyState(icon: nil, title: "Nothing matches these filters")
+        #endif
+    }
+
+    /// The map's own switches beside its filters (the Mac): play how it grew, layout, Insights.
+    private func mapActions(_ v: GraphValue) -> some View {
+        HStack(spacing: 2) {
+            playButton
+            WebIconButton(.slidersHorizontal, label: "Layout", pressed: model.layoutOpen) { model.layoutOpen.toggle() }
+            WebIconButton(.chartNetwork, label: "Insights", pressed: model.insights) { model.insights.toggle() }
+        }
+        .disabled(model.shown.nodes.isEmpty || model.list)
+        // (The last icon's drawing ends on the page's edge, not its hover's room.)
+        .padding(.trailing, -8)
+    }
+
+    private var playButton: some View {
+        let span = DnaMath.span(model.shown.nodes)
+        return WebIconButton(model.playAt == nil ? .play : .pause, label: model.playAt == nil ? "Play how it grew" : "Stop the time-lapse", pressed: model.playAt != nil) {
+            WebMotion.animate(WebMotion.viewSwitch) {
+                if model.playAt == nil, let s = span { model.playAt = s.start; model.playing = true } else { model.playing = false; model.playAt = nil }
+            }
+        }
+        .disabled(span == nil || span?.start == span?.end)
     }
 
     private var segmented: some View {
@@ -801,14 +921,8 @@ struct GraphScreen: View {
 
     /// The map's actions, as icons: play how it grew, layout, Insights, export, saved views.
     private func actions(_ v: GraphValue) -> some View {
-        let span = DnaMath.span(model.shown.nodes)
-        return HStack(spacing: 0) {
-            WebIconButton(model.playAt == nil ? .play : .pause, label: model.playAt == nil ? "Play how it grew" : "Stop the time-lapse", pressed: model.playAt != nil) {
-                WebMotion.animate(WebMotion.viewSwitch) {
-                    if model.playAt == nil, let s = span { model.playAt = s.start; model.playing = true } else { model.playing = false; model.playAt = nil }
-                }
-            }
-            .disabled(span == nil || span?.start == span?.end)
+        HStack(spacing: 0) {
+            playButton
             WebIconButton(.slidersHorizontal, label: "Layout", pressed: model.layoutOpen) { model.layoutOpen.toggle() }
             WebIconButton(.circleQuestionMark, label: "Show the tips again") { model.tourStep = 0; model.tourDone = false }
             WebIconButton(.chartNetwork, label: "Insights", pressed: model.insights) { model.insights.toggle() }
@@ -875,7 +989,7 @@ struct GraphScreen: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 18) {
                 // On a phone the row scrolls: Show comes first so it's never off the end.
-                if compact { showMenu(v, orphanCount: orphanCount) }
+                if compact || snug { showMenu(v, orphanCount: orphanCount) }
                 // Around one note the filters don't apply (the map reads the whole of it).
                 if model.center == nil {
                 WebBareSelect(label: v.folders.first { $0.id == folderId }?.name ?? "All folders", options: [("", "All folders")] + v.folders.map { ($0.id, $0.name) }, selected: folderId) { id in model.settings.filter.folders = id.isEmpty ? [] : [id] }.dnaHover(radius: 6, outset: 6)
@@ -887,10 +1001,11 @@ struct GraphScreen: View {
                 .dnaHover(radius: 6, outset: 6)
                 }
                 WebBareSelect(label: colorTitles[model.settings.colorBy] ?? "Color by kind", options: [("kind", "Color by kind"), ("folder", "Color by folder"), ("tag", "Color by tag")], selected: model.settings.colorBy) { model.settings.colorBy = $0 }.dnaHover(radius: 6, outset: 6)
-                if !compact { showMenu(v, orphanCount: orphanCount) }
+                if !compact && !snug { showMenu(v, orphanCount: orphanCount) }
             }
             .padding(.horizontal, 6)
         }
+        .modifier(EdgeFade(leading: false, trailing: snug))
         .padding(.horizontal, -6)
     }
 
@@ -1024,6 +1139,16 @@ struct GraphScreen: View {
     }
 }
 
+/// An opaque fill under a control that floats over the map (the Mac): the map's lines and names showed through the
+/// panel's glass and its icons were hard to tell from them.
+struct DnaOverMap: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.nativeChrome) private var chrome
+    func body(content: Content) -> some View {
+        content.background(moreVar("color-surface", scheme).opacity(MacLook.pick(chrome != nil, false) ? 1 : 0), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
 /// What the export menu reads from the map on screen (set by the canvas).
 @MainActor
 final class DnaExporter {
@@ -1118,11 +1243,17 @@ struct GraphCanvasView: View {
         h.combine(model.settings.clusters)
         return h.finalize()
     }
+    /// The room the floating card takes from the map when it is fitted (the Mac, in a map wide enough for both): the
+    /// notes under the card couldn't be seen or clicked.
+    static func besideCard(_ width: CGFloat, side: DnaSide?) -> CGFloat {
+        MacLook.pick(side != nil && width >= 3 * DnaSide.width ? DnaSide.width + 12 : 0, 0)
+    }
+
     private func refit(_ in: CGSize? = nil) {
         let s = `in` ?? size
         // Not before the map has a size: a fit to zero left it at zoom 1 in the top-left corner.
         guard s.width > 1, s.height > 1 else { return }
-        t = GraphMath.fit(fitPoints, s, padding: 28)
+        t = GraphMath.fit(fitPoints, CGSize(width: s.width - Self.besideCard(s.width, side: model.side), height: s.height), padding: 28)
         fitted = true
     }
     private var searching: Bool { !model.query.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -1203,7 +1334,7 @@ struct GraphCanvasView: View {
                     Rectangle().fill(moreVar("color-accent", scheme).opacity(0.08)).overlay(Rectangle().stroke(moreVar("color-accent", scheme), lineWidth: 1))
                         .frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY).allowsHitTesting(false)
                 }
-                if let sparse {
+                if let sparse, MacLook.pick(model.tourDone, true) {
                     Text(verbatim: sparse).webText(.role(.subheadline)).foregroundStyle(moreVar("color-ink-muted", scheme))
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .frame(maxWidth: min(340, geo.size.width - 80), alignment: .leading)
@@ -1281,6 +1412,9 @@ struct GraphCanvasView: View {
                 refit(geo.size)
                 hookExport(deg: deg, labelled: labelled)
             }
+            #if os(macOS)
+            .onChange(of: side) { _, _ in if !moved { WebMotion.animate(WebMotion.viewSwitch) { refit(geo.size) } } }
+            #endif
             .onChange(of: placeKey) { _, _ in if !moved && dragNode == nil { refit(geo.size) } }
             .onChange(of: model.glideTo) { _, id in
                 guard let id else { return }
@@ -1767,7 +1901,8 @@ struct GraphCanvasView: View {
             Text(verbatim: what).webText(.role(.footnote)).foregroundStyle(moreVar("color-ink-muted", scheme))
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .frame(maxWidth: 240, alignment: .leading)
+        .frame(maxWidth: MacLook.pick(chrome != nil ? 360 : 240, 240), alignment: .leading)
+        .modifier(DnaOverMap())
         .webBox(WebStyles.named("menu.panel"))
         .fixedSize()
         .alignmentGuide(.leading) { d in d.width / 2 - spot.x }
@@ -1788,6 +1923,7 @@ struct GraphCanvasView: View {
         }
         .padding(12)
         .frame(width: 280, alignment: .leading)
+        .modifier(DnaOverMap())
         .webBox(WebStyles.named("menu.panel"))
         .offset(x: max(8, min(p.x - 140, size.width - 288)), y: min(p.y + 12, size.height - 150))
     }
@@ -1828,6 +1964,7 @@ struct GraphCanvasView: View {
             WebIconButton(.x, label: "Clear selection") { model.picked = [] }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
+        .modifier(DnaOverMap())
         .webBox(WebStyles.named("menu.panel"))
     }
 
@@ -1840,6 +1977,7 @@ struct GraphCanvasView: View {
             WebIconButton(.squareDashed, label: model.selecting ? "Stop selecting" : "Select notes", pressed: model.selecting) { model.selecting.toggle() }
         }
         .padding(4)
+        .modifier(DnaOverMap())
         .webBox(WebStyles.named("menu.panel"))
     }
 }
@@ -2067,6 +2205,21 @@ struct DnaInsightsView: View {
 
 // MARK: - List
 
+/// A group's name in the list: small and semibold on the Mac, the web's small capitals elsewhere.
+struct DnaListHeading: View {
+    let title: String
+    @Environment(\.colorScheme) private var scheme
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        #if os(macOS)
+        Text(verbatim: title).font(MacLook.Text.smallStrong).foregroundStyle(MacLook.Colors.secondary).accessibilityAddTraits(.isHeader)
+        #else
+        Text(verbatim: title.uppercased()).webText(.caps).foregroundStyle(moreVar("color-ink-muted", scheme))
+        #endif
+    }
+}
+
 /// The map as text: every note and entity with what it's connected to.
 struct GraphListView: View {
     let nodes: [GraphNode]
@@ -2103,14 +2256,14 @@ struct GraphListView: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: "NOTES").webText(.caps).foregroundStyle(moreVar("color-ink-muted", scheme)).padding(.top, 8).padding(.bottom, 8)
+                    DnaListHeading("Notes").padding(.top, 8).padding(.bottom, 8)
                     VStack(alignment: .leading, spacing: 12) { ForEach(notes, id: \.node.id) { row($0) } }
                     if !others.isEmpty {
-                        Text(verbatim: "PEOPLE, PROJECTS AND TOPICS").webText(.caps).foregroundStyle(moreVar("color-ink-muted", scheme)).padding(.top, 24).padding(.bottom, 8)
+                        DnaListHeading("People, projects and topics").padding(.top, 24).padding(.bottom, 8)
                         VStack(alignment: .leading, spacing: 12) { ForEach(others, id: \.node.id) { row($0) } }
                     }
                 }
-                .padding(.horizontal, 24).padding(.bottom, max(40, AiAskOverlay.clearance))
+                .padding(.horizontal, MacLook.pick(MacLook.contentInset, 24)).padding(.bottom, max(40, AiAskOverlay.clearance))
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

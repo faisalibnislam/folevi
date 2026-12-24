@@ -145,11 +145,19 @@ public final class MacSettingsModel {
 
     /// A `settings.query` store, kept while the model lives.
     func query(_ key: SettingsQueryKey, _ args: [String: JSONValue]? = nil) -> ValueStore<SettingsQueryValue> {
-        let id = "\(key.rawValue)|\(args.map { String(describing: $0) } ?? "")"
+        let id = "\(key.rawValue)|\(args.map(Self.queryKey) ?? "")"
         if let s = queries[id] { return s }
         let s = client.watch(.settingsQuery(key: key, args: args))
         queries[id] = s
         return s
+    }
+
+    /// A query's arguments as one text, the same for the same arguments. (A dictionary's own description lists its keys
+    /// in an order of its own each time, so a page asked again at random for what it had, and showed Loading meanwhile.)
+    static func queryKey(_ args: [String: JSONValue]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(args)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
     /// One Convex query the account's sections read (viewsSettings.ts QUERIES).
@@ -251,7 +259,9 @@ public final class MacSettingsModel {
     func shown(_ asked: MacSettingsSection?) -> MacSettingsSection {
         let all = groups.flatMap(\.items)
         if asked == .about { return .about }
-        if let asked, all.contains(asked) || (asked.isWorkspace && !isLocal) { return asked }
+        // (A workspace's page needs the workspace open: in Personal it was a title over an empty page.)
+        if let asked, all.contains(asked) || (asked.isWorkspace && !isLocal && (workspace != nil || session == nil)) { return asked }
+        if asked == .workspaceData { return .data }
         return isLocal ? .library : (asked == nil ? .account : (all.first ?? .account))
     }
 
@@ -472,7 +482,7 @@ struct SettingsContent: View {
     @ViewBuilder private var sectionBody: some View {
         switch section {
         case .library: LibrarySettings(model: model)
-        case .ai: if model.isLocal { LocalAiSettings(model: model) } else { VStack(alignment: .leading, spacing: 20) { AccountAiSettings(model: model); AiUsageCard(model: model) } }
+        case .ai: if model.isLocal { LocalAiSettings(model: model) } else { VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) { AccountAiSettings(model: model); AiUsageCard(model: model) } }
         case .appearance: AppearanceSettingsView(model: model)
         case .writing: WritingSettings(model: model)
         case .data: DataSettings(model: model, workspace: nil)

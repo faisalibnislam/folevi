@@ -230,7 +230,9 @@ enum ChromeEval {
     /// Real mouse events through the app's queue at (x, y) from the window's top left: a click ("left" or
     /// "middle"), or with `toX` a left press dragged there in steps (a tab's drag). What a person's mouse would do.
     private static func click(_ req: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
-        guard let c = window(req), let w = c.window, let x = req["x"] as? Double, let y = req["y"] as? Double else { return done(["error": "no window or point"]) }
+        // `windowNumber`: any of the app's windows by its number (Settings, a sheet), else a main window.
+        let numbered = (req["windowNumber"] as? Int).flatMap { NSApp.window(withWindowNumber: $0) }
+        guard let w = numbered ?? window(req)?.window, let x = req["x"] as? Double, let y = req["y"] as? Double else { return done(["error": "no window or point"]) }
         let middle = req["button"] as? String == "middle"
         let at = { (px: Double) in NSPoint(x: px, y: w.frame.height - y) }
         var events: [(NSEvent.EventType, NSPoint)] = []
@@ -249,7 +251,9 @@ enum ChromeEval {
                     NSApp.postEvent(sent, atStart: false)
                 }
             }
-            delay += 0.03
+            // (A system control tracks the mouse in a loop of its own, where the main queue waits: its release has to be in
+            // the queue already.)
+            if numbered == nil { delay += 0.03 }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.5) { done(["value": true]) }
     }

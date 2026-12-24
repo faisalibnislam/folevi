@@ -95,7 +95,7 @@ struct MembersSettings: View {
             let store = model.convex("workspaces.members", ["workspaceId": .string(w.id)])
             let d = J(store.value?.data)
             let keys = w.encrypted ? model.frame.encryptionMembers(w.id).value : nil
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
                 if w.canManage {
                     SettingsCard("Invite people", description: "Members can open everything in this workspace that isn't restricted. Invitations are tied to the email address you enter and expire after 7 days.") {
                         VStack(alignment: .leading, spacing: 8) {
@@ -132,7 +132,7 @@ struct MembersSettings: View {
                     SettingsCard("Pending invitations", anchor: "Invitations") {
                         SettingsDivided(SettingsJRow.list(d["invites"].array), gap: 10, line: "row") { r in
                             HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 0) {
+                                VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                     SText(r.j["email"].string ?? "", "row.label")
                                     SText(Self.inviteLine(r.j), "row.hint")
                                 }
@@ -202,7 +202,7 @@ private struct MemberRow: View {
         let manage = m["canManage"].bool == true
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                     SText("\(name)\(m["isYou"].bool == true ? " (you)" : "")", "row.label")
                     SText(m["email"].string ?? "", "row.hint")
                 }
@@ -306,7 +306,7 @@ struct GuestsSettings: View {
         if let w = model.workspace {
             let d = J(model.convex("workspaces.guests", ["workspaceId": .string(w.id)]).value?.data)
             let list = d["guests"].array, waiting = d["pendingInvites"].array
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
                 SettingsCard("Guests", description: "People outside \(w.name) who were given access to single pages (and the pages inside them). Guests don't see anything else here, and they're never billed.") {
                     if !d.exists {
                         SMuted("Loading guests…")
@@ -323,7 +323,7 @@ struct GuestsSettings: View {
                     SettingsCard("Waiting to accept", description: "Pages shared with addresses that don't have a Folevi account yet. Nothing is shared until they sign up and accept.") {
                         SettingsDivided(SettingsJRow.list(waiting), gap: 10, line: "row") { r in
                             HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 0) {
+                                VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                     SText(r.j["email"].string ?? "", "row.label")
                                     SText("\(Self.title(r.j)) · \(SettingsRoles.pageWords(r.j["role"].string)) · \(SettingsRoles.expiry(r.j))", "row.hint")
                                 }
@@ -345,7 +345,7 @@ struct GuestsSettings: View {
         let name = r.j["displayName"].string ?? r.j["email"].string ?? "This guest"
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                     SText(name, "row.label")
                     SText(r.j["email"].string ?? "", "row.hint")
                 }

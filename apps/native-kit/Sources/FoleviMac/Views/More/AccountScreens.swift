@@ -17,9 +17,13 @@ import FoleviScreens
 
 /// "Sign in to Folevi to share and collaborate", the page an account-only view is in local mode.
 struct SignInToCollaboratePage: View {
+    /// The Mac's way to sign in, right where the page asks for it (Settings > Library has the same one).
+    var signIn: (() -> Void)? = nil
+
     var body: some View {
         VStack(spacing: 0) {
-            MoreEmptyState(icon: .users, title: "Sign in to Folevi to share and collaborate", message: "Your notes are kept on your devices. Sharing, comments and workspaces need a Folevi account.")
+            MoreEmptyState(icon: .users, title: "Sign in to Folevi to share and collaborate", message: "Your notes are kept on your devices. Sharing, comments and workspaces need a Folevi account.",
+                           action: MacLook.pick(signIn.map { ("Sign in to Folevi…", $0) }, nil))
             Spacer(minLength: 0)
         }
         .accessibilityIdentifier("screen.signInToCollaborate")
@@ -28,16 +32,28 @@ struct SignInToCollaboratePage: View {
 
 /// The page column of the web's list views (`mx-auto max-w-3xl px-8 pt-6`), under the facts row.
 struct WebPageColumn<Content: View>: View {
+    /// The Mac's column: wide enough for a row's facts on one line, and lines of text that still read.
+    private static var width: CGFloat { 960 }
     @ViewBuilder let content: () -> Content
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let column = moreStyle("more.help.title", scheme)
         ScrollView(.vertical) {
+            #if os(macOS)
+            // Under the page's title in the card's bar, on the page's own margins; no wider than the page (the web's
+            // fixed column ran past both sides of a narrow window).
+            VStack(alignment: .leading, spacing: 0, content: content)
+                .frame(maxWidth: Self.width, alignment: .topLeading)
+                .padding(.horizontal, MacLook.contentInset)
+                .padding(.bottom, max(column.padding.bottom, AiAskOverlay.clearance))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            #else
             VStack(alignment: .leading, spacing: 0, content: content)
                 .padding(column.padding.edgeInsets)
                 .frame(width: column.width, alignment: .topLeading)
                 .frame(maxWidth: .infinity)
+            #endif
         }
     }
 }
@@ -59,6 +75,8 @@ struct WebListCard<Row: View, Item>: View {
                     row(item)
                 }
             }
+            // (The rows' words start on the page's edge, under its title; their hover fill reaches past it.)
+            .padding(.horizontal, MacLook.pick(-12, 0))
         } else {
             web
         }
@@ -145,7 +163,7 @@ struct SharedWithMeScreen: View {
 
     var body: some View {
         if frame.session.value?.mode == .local {
-            SignInToCollaboratePage()
+            SignInToCollaboratePage { [weak frame] in frame?.host?.frameSignInAnotherAccount() }
         } else {
             VStack(spacing: 0) {
                 WebFactsRow(title: "Shared with Me", subtitle: model.counts.map { "\($0) · from anyone" }) { EmptyView() }
@@ -167,7 +185,7 @@ struct SharedWithMeScreen: View {
         let folders = model.folders.value?.rows ?? []
         let pages = model.pages.value?.rows ?? []
         if model.loading {
-            RoundedRectangle(cornerRadius: 6, style: .circular).fill(moreVar("color-surface", scheme)).frame(height: 96).padding(.top, 24)
+            PageWaiting(error: model.pages.error ?? model.folders.error, radius: 6, height: 96)
         } else if folders.isEmpty, pages.isEmpty, vaultItems > 0 {
             EmptyView()
         } else if folders.isEmpty, pages.isEmpty {
@@ -313,7 +331,7 @@ struct SharedFolderScreen: View {
                 }
             }
         } else {
-            RoundedRectangle(cornerRadius: 6, style: .circular).fill(moreVar("color-surface", scheme)).frame(height: 96).padding(.top, 24)
+            PageWaiting(error: model.store.error, radius: 6, height: 96)
         }
     }
 }
@@ -395,7 +413,7 @@ struct ChangesWebScreen: View {
 
     var body: some View {
         if frame.session.value?.mode == .local {
-            SignInToCollaboratePage()
+            SignInToCollaboratePage { [weak frame] in frame?.host?.frameSignInAnotherAccount() }
         } else {
             let v = model.store.value
             let subtitle: String? = v.map { v in
@@ -430,7 +448,7 @@ struct ChangesWebScreen: View {
                 VStack(spacing: 16) { ForEach(v.notes, id: \.id) { changed($0) } }.padding(.top, 24)
             }
         } else {
-            RoundedRectangle(cornerRadius: 10, style: .circular).fill(moreVar("color-surface", scheme)).frame(height: 128).padding(.top, 24)
+            PageWaiting(error: model.store.error, radius: 10, height: 128)
         }
     }
 

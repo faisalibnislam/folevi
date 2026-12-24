@@ -65,6 +65,7 @@ public final class ReviewModel {
     }
 
     public var value: ReviewsValue? { store.value }
+    var error: EngineError? { store.error }
     private func key(_ c: ReviewCard) -> String { "\(c.blockId):\(c.lastReview.map(String.init) ?? "new")" }
     public var card: ReviewCard? { value?.cards.first { !done.contains(key($0)) } }
     public var left: Int {
@@ -124,11 +125,11 @@ struct ReviewScreen: View {
                         card: v.map { v in
                             let model = self.model
                             let where_: [CardGroup] = place.map { p in
-                                [.pullDown("reviewPlace", "What to review", symbol: "square.stack", help: p.title) {
+                                [.pullDown("reviewPlace", "What to review", symbol: MacLook.pick("rectangle.stack", "square.stack"), help: p.title) {
                                     places.map { o in WebMenuEntry(.item(o.title, checked: o.id == p.id, id: "place.\(o.id)")) { model.choose(o.id) } }
                                 }]
                             } ?? []
-                            return where_ + [.pullDown("newPerDay", "New cards a day", symbol: "rectangle.stack.badge.plus", help: v.newPerDay == 0 ? "No new cards" : "\(v.newPerDay) new cards a day") {
+                            return where_ + [.pullDown("newPerDay", "New cards a day", symbol: MacLook.pick("plus.square.on.square", "rectangle.stack.badge.plus"), help: v.newPerDay == 0 ? "No new cards" : "\(v.newPerDay) new cards a day") {
                                 ReviewModel.newPerDayOptions.map { n in WebMenuEntry(.item(n == 0 ? "No new cards" : "\(n) new cards a day", checked: n == v.newPerDay, id: "new.\(n)")) { model.setNewPerDay(n) } }
                             }]
                         } ?? [], cardKey: "\(v?.newPerDay ?? -1).\(place?.id ?? "").\(places.count)") {
@@ -147,7 +148,7 @@ struct ReviewScreen: View {
                     if let id = model.noteId, let v, v.found { noteLine(id, title: v.noteTitle) }
                     content(v)
                 }
-                    .padding(underPhoneBar ? EdgeInsets(top: region.padding.top, leading: 16, bottom: region.padding.bottom, trailing: 16) : region.padding.edgeInsets)
+                    .padding(insets(region))
                     // At most the web's column, and no wider than the screen: a fixed width made the whole page wider
                     // than a phone, which pushed the facts row's "new cards a day" off its right edge.
                     .frame(maxWidth: region.width, alignment: .top)
@@ -172,6 +173,15 @@ struct ReviewScreen: View {
             // The workspace being reviewed was left.
             if model.place != ReviewModel.everywhere, !ids.isEmpty, !ids.contains(model.place) { model.choose(ReviewModel.everywhere) }
         }
+    }
+
+    private func insets(_ region: WebComputedStyle) -> EdgeInsets {
+        #if os(macOS)
+        // (An empty page's words at the same height as every other empty page's; a card a little lower.)
+        return EdgeInsets(top: model.card == nil ? 0 : MacLook.Space.l, leading: MacLook.contentInset, bottom: max(region.padding.bottom, AiAskOverlay.clearance), trailing: MacLook.contentInset)
+        #else
+        return underPhoneBar ? EdgeInsets(top: region.padding.top, leading: 16, bottom: region.padding.bottom, trailing: 16) : region.padding.edgeInsets
+        #endif
     }
 
     /// One note's cards: the note, and the way to the rest.
@@ -208,7 +218,11 @@ struct ReviewScreen: View {
                               hint: v.hasCards ? nil : "To make cards, ask Foli AI for flashcards on a note, or turn a toggle into a flashcard from its block menu.")
             }
         } else {
+            #if os(macOS)
+            PageWaiting(error: model.error, radius: 16, height: 256)
+            #else
             RoundedRectangle(cornerRadius: 16, style: .circular).fill(moreVar("glass-hover", scheme)).frame(height: 256)
+            #endif
         }
     }
 

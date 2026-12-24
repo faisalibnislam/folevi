@@ -210,7 +210,9 @@ extension Memory {
         MacEval.commands["typeKeys"] = { req, done in
             let mains = WindowManager.shared.mains
             let i = req["window"] as? Int ?? 0
-            guard mains.indices.contains(i), let window = mains[i].window else { return done(["error": "no window"]) }
+            // `windowNumber`: any of the app's windows by its number (Settings, a sheet).
+            let numbered = (req["windowNumber"] as? Int).flatMap { NSApp.window(withWindowNumber: $0) }
+            guard let window = numbered ?? (mains.indices.contains(i) ? mains[i].window : nil) else { return done(["error": "no window"]) }
             let text = req["text"] as? String ?? ""
             var delay = 0.0
             for ch in text {

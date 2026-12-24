@@ -91,7 +91,7 @@ struct NotificationsPanel: View {
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(groups, id: \.0) { g in
-                            Text(verbatim: g.0.uppercased()).webText(.caps).lineLimit(1).foregroundStyle(muted).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
+                            DnaListHeading(g.0).lineLimit(1).padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
                             VStack(spacing: 0) { ForEach(g.1, id: \.id) { row($0) } }.padding(.horizontal, 6)
                         }
                     }
@@ -136,9 +136,9 @@ struct NotificationsPanel: View {
     /// Who did what, where (the note's name emphasised).
     private func sentence(_ n: NotificationRow) -> Text {
         let heading = moreVar("color-heading", scheme)
-        let who = Text(verbatim: n.actorName ?? "Someone").fontWeight(.semibold).foregroundColor(heading)
+        let who = Self.name(n.actorName ?? "Someone", 600).foregroundColor(heading)
         if let title = n.noteTitle, n.actorName != nil {
-            let doc = Text(verbatim: title).fontWeight(.medium).foregroundColor(heading)
+            let doc = Self.name(title, 500).foregroundColor(heading)
             switch n.kind {
             case "comment": return who + Text(verbatim: n.count > 1 ? " left \(n.count) comments on " : " commented on ") + doc
             case "reply": return who + Text(verbatim: n.count > 1 ? " replied \(n.count) times in " : " replied in ") + doc
@@ -148,6 +148,16 @@ struct NotificationsPanel: View {
             }
         }
         return Text(verbatim: n.title)
+    }
+
+    /// A name in the sentence, heavier than the words round it.
+    private static func name(_ text: String, _ weight: CGFloat) -> Text {
+        #if os(macOS)
+        // (A weight is a font of its own: `.fontWeight` doesn't reach Instrument Sans.)
+        Text(verbatim: text).font(WebFont.ui(WebTypeRole.subheadline.desktop.size, weight))
+        #else
+        Text(verbatim: text).fontWeight(weight >= 600 ? .semibold : .medium)
+        #endif
     }
 
     private func kindIcon(_ kind: String) -> WebIcon {

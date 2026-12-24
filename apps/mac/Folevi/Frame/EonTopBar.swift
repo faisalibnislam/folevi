@@ -1655,9 +1655,8 @@ private struct EonSidebarMenuContent: View {
             Divider()
                 .padding(.vertical, 4)
 
-            Text("LAYOUT")
+            Text("Layout")
                 .font(EonFonts.smallStrong)
-                .tracking(0.7)
                 .foregroundStyle(MacLook.Colors.secondary)
                 .padding(.horizontal, 10)
                 .padding(.top, 2)

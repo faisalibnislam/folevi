@@ -832,9 +832,7 @@ private struct CommentsList: View {
     private func when(_ t: NoteToolsThread) -> String {
         if t.waiting == "failed" { return "Not sent" }
         if t.waiting != nil { return "Waiting to send" }
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .short
-        return f.localizedString(for: Date(timeIntervalSince1970: t.lastActivityAt / 1000), relativeTo: Date())
+        return AgeText.relative(Date(timeIntervalSince1970: t.lastActivityAt / 1000))
     }
 }
 

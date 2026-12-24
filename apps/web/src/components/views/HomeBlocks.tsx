@@ -86,7 +86,9 @@ export function HomeTopLine({ editing, onToggle, onReset }: { editing: boolean; 
 export function HomeGreeting() {
   const { profile } = useAppState();
   const now = useNow();
-  const first = (profile.displayName ?? "").trim().split(/\s+/)[0] ?? "";
+  // (A library kept on this device has no name but "You", which nobody is called.)
+  const name = (profile.displayName ?? "").trim();
+  const first = name === "You" ? "" : (name.split(/\s+/)[0] ?? "");
   return (
     <h1 className="ui-display font-serif text-large-title font-medium leading-[1.08] @[860px]:text-[44px]">
       {greetingFor(now.getHours())}

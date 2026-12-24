@@ -955,5 +955,20 @@ final class EonTests: XCTestCase {
         XCTAssertEqual(f.overlayBar.height, 36)
         XCTAssertGreaterThan(f.editorTopInset, 28)
     }
-}
 
+    /// A tab scrolled into the strip lands clear of the fades at both ends, not half under one.
+    @MainActor
+    func testRevealedTabClearsTheFades() {
+        typealias Strip = EonTabStripView
+        // In the middle, clear of both ends: the strip stays put.
+        XCTAssertEqual(Strip.revealOffset(x: 300, width: 90, offset: 200, available: 500, limit: 600), 200)
+        // Inside the edge but under the trailing fade.
+        XCTAssertEqual(Strip.revealOffset(x: 600, width: 90, offset: 200, available: 500, limit: 600), 216)
+        // Under the leading fade, and past it.
+        XCTAssertEqual(Strip.revealOffset(x: 210, width: 90, offset: 200, available: 500, limit: 600), 184)
+        XCTAssertEqual(Strip.revealOffset(x: 0, width: 90, offset: 200, available: 500, limit: 600), 0)
+        // The last tab goes to the very end, the first to the very start.
+        XCTAssertEqual(Strip.revealOffset(x: 1010, width: 90, offset: 200, available: 500, limit: 600), 600)
+        XCTAssertEqual(Strip.revealOffset(x: 0, width: 90, offset: 0, available: 500, limit: 600), 0)
+    }
+}

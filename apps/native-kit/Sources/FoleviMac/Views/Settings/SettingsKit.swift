@@ -11,6 +11,7 @@ import UIKit
 import SwiftUI
 import FoleviDesign
 import FoleviEngine
+import FoleviScreens
 
 /// A settings style by its id without the "settings." prefix.
 enum SettingsStyle {
@@ -565,6 +566,10 @@ struct SettingsSelect: View {
 
     var body: some View {
         if native {
+            #if os(macOS)
+            NativeSettingsPopUp(options: options, value: pending.shown(value), disabled: disabled) { choose($0) }
+                .onChange(of: value) { _, v in pending.stored(v) }
+            #else
             Picker("", selection: Binding(get: { pending.shown(value) }, set: { choose($0) })) {
                 ForEach(options, id: \.value) { o in Text(o.label).tag(o.value) }
             }
@@ -574,6 +579,7 @@ struct SettingsSelect: View {
             .frame(minWidth: width.map { min($0, 160) }, alignment: .leading)
             .disabled(disabled)
             .onChange(of: value) { _, v in pending.stored(v) }
+            #endif
         } else {
             web
         }
@@ -617,6 +623,40 @@ struct SettingsSelect: View {
     }
 }
 
+#if os(macOS)
+/// A pop-up button in the Settings window: a push button's height, shape and fill, the chosen words in the app's own
+/// type (the system's pop-up button draws San Francisco whatever font it is given) and the two arrows, opening the
+/// system's menu of the choices.
+struct NativeSettingsPopUp: View {
+    let options: [SettingsSelect.Option]
+    let value: String
+    var disabled = false
+    let choose: (String) -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        let current = options.first { $0.value == value }?.label ?? value
+        WebMenuButton(select: true, hover: nil, entries: {
+            options.map { o in WebMenuEntry(.item(o.label, checked: o.value == value, id: o.value)) { choose(o.value) } }
+        }) {
+            HStack(spacing: MacLook.Space.s) {
+                Text(current).font(MacLook.Text.body).lineLimit(1).truncationMode(.tail)
+                WebIconView(.chevronsUpDown, size: 13).foregroundStyle(MacLook.Colors.secondary)
+            }
+            .foregroundStyle(MacLook.Colors.label)
+            .padding(.leading, 14).padding(.trailing, 10)
+            .frame(height: MacLook.controlHeight)
+            .background(MacLook.Colors.hover.opacity(hovered && !disabled ? 1.4 : 1), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .onHover { hovered = $0 }
+        .disabled(disabled)
+        .opacity(disabled ? 0.5 : 1)
+        .accessibilityValue(current)
+    }
+}
+#endif
+
 /// `.ui-input h-9 rounded-chip px-3 text-callout`: a one-line field (secure for keys and passphrases), with the
 /// input's focus ring while it has the cursor (MAC-26). A click anywhere in the well puts the cursor in it.
 struct SettingsField: View {
@@ -632,11 +672,21 @@ struct SettingsField: View {
     var body: some View {
         if native {
             Group {
+                #if os(macOS)
+                // (The example in a quiet grey: the field's own drew it nearly as dark as what is typed.)
+                let example = Text(placeholder).foregroundStyle(MacLook.Colors.label.opacity(0.42))
+                if secure { SecureField(placeholder, text: $text, prompt: example) } else { TextField(placeholder, text: $text, prompt: example) }
+                #else
                 if secure { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
+                #endif
             }
             .onSubmit(onSubmit)
             // (One height for every field in Settings, whatever the web gave this one.)
             .nativeTextField()
+            #if os(macOS)
+            // (Its well is nearly clear: on a card's grey it read as a field that is off.)
+            .background(MacLook.Colors.container, in: RoundedRectangle(cornerRadius: NativeField.radius, style: .continuous))
+            #endif
             .frame(maxWidth: .infinity)
         } else {
             web
@@ -669,6 +719,11 @@ struct SettingsField: View {
     }
 }
 
+/// The room between a row's name and the line about it (the Mac's 11 pt line sat against the name).
+enum SettingsRowWords {
+    static let gap: CGFloat = MacLook.pick(2, 0)
+}
+
 /// A row with a label, a hint and a switch (Settings > Desktop app's rows): the whole row flips it.
 struct SettingsSwitchRow: View {
     let label: String
@@ -679,7 +734,7 @@ struct SettingsSwitchRow: View {
 
     var body: some View {
         SettingsToggleRow(isOn: isOn, label: label, disabled: disabled, spacing: SettingsStyle.pair("row").light.gap, save: save) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                 SText(label, "row.label")
                 SText(hint, "row.hint")
             }
@@ -773,7 +828,12 @@ struct SettingsButtons<Content: View>: View {
             // A narrow window stacks them rather than clip one (the guide's planned reflow).
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: MacLook.Space.s) { content }
+                #if os(macOS)
+                // (As many to a line as fit: a stack of three left a card of one narrow column.)
+                AiFlow(spacing: MacLook.Space.s) { content }
+                #else
                 VStack(alignment: .leading, spacing: MacLook.Space.s) { content }
+                #endif
             }
         } else {
             HStack(spacing: SettingsStyle.pair("buttons").light.gap) { content }

@@ -109,7 +109,7 @@ struct SettingsChip: View {
     init(_ text: String, danger: Bool = false) { self.text = text; self.danger = danger }
 
     var body: some View {
-        Text(text).sFont(.role(.footnote), .caption).lineLimit(1).fixedSize()
+        Text(text).sFont(.role(.footnote), MacLook.Text.small).lineLimit(1).fixedSize()
             .foregroundStyle(SettingsColor.v(danger ? "color-danger" : "color-muted", scheme))
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Capsule().fill(danger ? SettingsColor.v("color-danger", scheme).opacity(0.12) : SettingsColor.v("glass-hover", scheme)))

@@ -185,7 +185,7 @@ struct TimeZonePicker: View {
                         }
                         ForEach(Array(shown.enumerated()), id: \.element.id) { i, c in
                             if i == 0 || shown[i - 1].group != c.group {
-                                Text(c.group.uppercased()).webText(.caps).foregroundStyle(SettingsColor.v("color-ink-faint", scheme))
+                                DnaListHeading(c.group)
                                     .padding(.horizontal, 10).padding(.top, i == 0 ? 6 : 12).padding(.bottom, 4)
                             }
                             TimeZoneRow(choice: c, checked: c.id == chosen, highlighted: highlighted == c.id) { pick(c.id) } hover: { over in

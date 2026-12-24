@@ -81,10 +81,10 @@ struct WorkspaceGeneralSettings: View {
             let scheduled = d["deletionScheduledFor"].number
             // Owners and admins change settings; nothing changes while deletion is scheduled.
             let canAdmin = w.canManage && scheduled == nil
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
                 if let scheduled { scheduledCard(w, at: scheduled) }
                 SettingsCard("Workspace", description: "You're \(Self.roleText(role: w.role, access: d["memberAccess"].string)) of this workspace.") {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
                         nameField(w, canAdmin: canAdmin)
                         logo(w, url: logoURL(w, d), canAdmin: canAdmin)
                         plan(w, d)
@@ -171,7 +171,7 @@ struct WorkspaceGeneralSettings: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .circular)
         return ZStack {
             shape.fill(SettingsColor.v("glass-hover", scheme))
-            Text(String(w.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).sFont(.role(.title3), .title3).foregroundStyle(SettingsColor.v("color-heading", scheme))
+            Text(String(w.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).sFont(.role(.title3), MacLook.Text.title3Strong).foregroundStyle(SettingsColor.v("color-heading", scheme))
             if let url {
                 AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
                     .frame(width: 56, height: 56).clipShape(shape)

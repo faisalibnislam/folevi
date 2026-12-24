@@ -92,7 +92,7 @@ private struct ThemeTileStyle: ButtonStyle {
         configuration.label
             .padding(Self.inset)
             .background(shape.fill(hovering && !selected ? MacLook.Colors.hover.opacity(0.35) : Color.clear))
-            .overlay(shape.strokeBorder(selected ? MacLook.Colors.accent : hovering ? MacLook.Colors.secondary.opacity(0.45) : Color.clear, lineWidth: selected ? 2 : 1))
+            .overlay(shape.strokeBorder(selected ? MacLook.Colors.accent : hovering ? MacLook.Colors.secondary.opacity(0.45) : MacLook.pick(MacLook.Colors.separator, Color.clear), lineWidth: selected ? 2 : 1))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .contentShape(shape)
             .onHover { hovering = $0 }

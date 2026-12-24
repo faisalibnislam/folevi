@@ -251,7 +251,9 @@ public final class MacSettingsModel {
     func shown(_ asked: MacSettingsSection?) -> MacSettingsSection {
         let all = groups.flatMap(\.items)
         if asked == .about { return .about }
-        if let asked, all.contains(asked) || (asked.isWorkspace && !isLocal) { return asked }
+        // (A workspace's page needs the workspace open: in Personal it was a title over an empty page.)
+        if let asked, all.contains(asked) || (asked.isWorkspace && !isLocal && (workspace != nil || session == nil)) { return asked }
+        if asked == .workspaceData { return .data }
         return isLocal ? .library : (asked == nil ? .account : (all.first ?? .account))
     }
 
@@ -472,7 +474,7 @@ struct SettingsContent: View {
     @ViewBuilder private var sectionBody: some View {
         switch section {
         case .library: LibrarySettings(model: model)
-        case .ai: if model.isLocal { LocalAiSettings(model: model) } else { VStack(alignment: .leading, spacing: 20) { AccountAiSettings(model: model); AiUsageCard(model: model) } }
+        case .ai: if model.isLocal { LocalAiSettings(model: model) } else { VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) { AccountAiSettings(model: model); AiUsageCard(model: model) } }
         case .appearance: AppearanceSettingsView(model: model)
         case .writing: WritingSettings(model: model)
         case .data: DataSettings(model: model, workspace: nil)

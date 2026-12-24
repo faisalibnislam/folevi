@@ -30,4 +30,4 @@ The desktop editing audit of 2026-12-24 (web app and the Mac app's note, which i
 
 - Listen to a bulleted list with VoiceOver on a Mac and an iPhone. Chrome's accessibility tree has the words; WebKit's could not be read here.
 - `e2e/mac-polish.spec.ts` "chrome: the arrow on controls" fails on WebKit with and without this change.
-- Two windows of one library on one note, typing in the same line within about 2.5 seconds: the later one silently replaces the earlier one's words. `lib/local/functions/sync.ts`, `upsertBlock`, does not look at `baseRevision`. Not touched here.
+- Two windows of one library overwriting each other: fixed after this, in an entry of its own.

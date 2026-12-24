@@ -12,8 +12,7 @@
 //   4. While the local handlers don't exist, set `localPending` to the work package that ports them. The
 //      scenario then runs against Convex only. Remove it when the handlers land; `PARITY_TRY_PENDING=1`
 //      runs pending scenarios against local mode too, to see which already pass.
-//   5. Where the modes differ on purpose (plan §2.3: local sync.push never answers `conflict`), set
-//      `accountOnly` to the reason instead. Keep those few and say why.
+//   5. Where the modes differ on purpose, set `accountOnly` to the reason instead. Keep those few and say why.
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import type { Kit } from "./kit";
 
@@ -69,8 +68,8 @@ export interface Scenario {
    */
   localPending?: string;
   /**
-   * Set when the modes differ by design (for example, local mode never answers `conflict`): why. The
-   * scenario then runs against Convex only, permanently, and documents the account-mode behaviour.
+   * Set when the modes differ by design: why. The scenario then runs against Convex only, permanently, and
+   * documents the account-mode behaviour.
    */
   accountOnly?: string;
   /** Keys (anywhere in the result) dropped before comparing: fields that legitimately differ by mode. */

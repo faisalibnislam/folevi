@@ -143,8 +143,9 @@ export class LocalClient /* satisfies FoleviClient */ {
 
 - **`components/app/LocalGate.tsx`** replaces `AccountGate` in local mode. It renders `AppStateProvider` with the local profile, skips `bootstrap`, `registerSession` and `useConvexAuth`, and runs local onboarding (seeding from `seedContent`, moved to editor-schema).
 - **`lib/app/state.tsx`:** in local mode `effectivelyOnline` is always `true` (the engine and outbox drain to the local backend), and `registerSession` is skipped.
-- **Engine and outbox:** `SyncEngine` and `Outbox` are used unchanged. Locally `sync.push` always returns `applied`.
+- **Engine and outbox:** `SyncEngine` and `Outbox` are used unchanged. Locally `sync.push` returns `applied`, or `conflict` for two windows on one line (below).
 - **Concurrent edits arriving from disk.** If the editor has a pending op based on an older revision, `LocalBackend` doesn't return `conflict` (which would show the account-mode banner). It stamps the op with a fresh HLC, so the local edit is the newer one, applies it, saves the overwritten remote content to version history, and records a "Changed on another device" notice (§3.5).
+- **Two windows on one note** (2026-12-24): a change based on a line or a title another window of this device has changed since is answered with a `conflict`, by the server's rules (`functions/sync.ts`, held to `convex/lib/syncEngine.ts` by the parity scenarios), and the banner shows both versions. Until then the later window silently replaced the earlier one's words. What came from another device is still applied as above: `LocalStore.keepsOverwritten` says when the store keeps the overwritten version.
 - **`lib/mode.ts`:**
   - `useBackendMode()` returns `"local" | "account"`.
   - `useCapabilities()` returns booleans such as `sharing`, `comments`, `workspaces`, `presence`, `billing`, `semanticSearch`, `connectedApps`, `emailToNote` and `aiServer`.

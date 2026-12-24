@@ -1,8 +1,10 @@
 // sync.push in local mode: the server side of docs/SYNC_PROTOCOL.md (convex/lib/syncEngine.ts) against the
-// local store, so the web SyncEngine and Outbox run unchanged. One device writes this library at a time and
-// it can't disagree with itself, so a change based on an older revision is still applied (the newest edit
-// wins): only a malformed op is refused. Edits arriving from another device are merged by the store
-// (packages/local-store), which keeps what it overwrites in version history (docs/LOCAL_MODE_PLAN.md §2.3).
+// local store, so the web SyncEngine and Outbox run unchanged. Two windows can show one note (the Mac app's, a
+// floating note), each with an editor of its own, so a change based on a line or a title another one has changed
+// since is answered as the server answers it, with a conflict, and the person sees both. The rules are
+// syncEngine.ts's, line for line; tests/parity/scenarios/blocks.ts runs both. One difference: over a change that came
+// from another device, the newest edit still wins, as the store (packages/local-store) keeps what it overwrites in
+// version history, with a notice on the block (docs/LOCAL_MODE_PLAN.md §2.3): `LocalMutationCtx.keepsOverwritten`.
 import {
   LIMITS,
   builtInTemplateBlocks,
@@ -54,6 +56,8 @@ class LocalSync {
   /** Notes whose blocks this batch changed (and which blocks): derived text, links and seqs are refreshed at the end. */
   private touched = new Map<string, Set<string>>();
   private seq: number | null = null;
+  /** The blocks this batch deletes, each with the version its delete was based on (see deleteBlock). */
+  private batchDeletes = new Map<string, number | null>();
   constructor(
     private ctx: LocalMutationCtx,
     private profile: LocalProfile,
@@ -96,6 +100,7 @@ class LocalSync {
 
   async applyAll(ops: SyncOp[]): Promise<PushResult[]> {
     if (ops.length > MAX_BATCH) fail("limit_exceeded", `At most ${MAX_BATCH} operations per batch.`);
+    for (const op of ops) if (op.kind === "block.delete") this.batchDeletes.set(op.blockId, op.baseRevision ?? null);
     const results: PushResult[] = [];
     for (const op of ops) results.push(await this.applyOne(op));
     await this.finish();
@@ -151,7 +156,23 @@ class LocalSync {
       return { opId: op.opId, status: "duplicate", revision: doc?.revision, document: doc ? toSummary(doc, this.profile.id) : undefined };
     }
     const row = await this.ctx.db.get("blocks", entityOf(op), op.documentId);
+    // Refused as a conflict then: still a question, not something made.
+    if (prior.status === "conflict" && op.kind === "block.upsert" && row) return this.conflict(op, row, row.deletedAt !== null ? "deleted" : "content", op.block);
+    if (prior.status === "conflict" && op.kind === "block.delete" && row && row.deletedAt === null) return this.conflict(op, row, "content", null);
     return { opId: op.opId, status: "duplicate", revision: row?.revision, block: row ? toWireBlock(row) : null, deleted: row ? row.deletedAt !== null : undefined };
+  }
+
+  /** The answer to a change that didn't see what the block holds now: both versions, and nothing overwritten. */
+  private conflict(op: SyncOp, row: LocalBlock, reason: "content" | "deleted" | "exists", client: WireBlock | null): PushResult {
+    return { opId: op.opId, status: "conflict", revision: row.revision, block: toWireBlock(row), conflict: { reason, server: toWireBlock(row), client } };
+  }
+
+  /**
+   * Whether a block's words were changed after the version a change was based on, with nothing keeping them if the
+   * change went in. (Another device's are kept in version history by the store.)
+   */
+  private wroteSince(row: LocalBlock, base: number): boolean {
+    return row.contentRev > base && !this.ctx.keepsOverwritten?.(row.documentId, row.id, base);
   }
 
   /** The note a block op writes to: it must exist and not be in Trash. */
@@ -206,29 +227,43 @@ class LocalSync {
       return { opId: op.opId, status: "applied", revision: 1, block: toWireBlock(row), deleted: false, normalized: normalized || undefined };
     }
 
+    // Deleted by another window: the person is asked. (Another device's delete: the newer edit brings the block back,
+    // and the store says so.)
+    const revived = existing.deletedAt !== null;
+    if (revived && (op.baseRevision === null || !this.ctx.keepsOverwritten?.(doc.id, existing.id, op.baseRevision))) return { ...this.conflict(op, existing, "deleted", incoming), deleted: true };
     const contentChanged = !sameContent(existing, incoming);
     const positionChanged = existing.parentId !== parentId || existing.rank !== incoming.rank;
-    // A deleted block written again (this device thought it was there) comes back; a create of a block that
-    // exists (baseRevision null) is an edit of it. The newest edit wins either way.
-    const revived = existing.deletedAt !== null;
-    const fresh = op.baseRevision === null;
-    // A create of a block that's already there with the same content changes nothing (as on the server).
-    if (fresh && !revived && !contentChanged) return { opId: op.opId, status: "applied", revision: existing.revision, block: toWireBlock(existing), deleted: false };
-    const wantsContent = (op.fields.includes("content") || fresh || revived) && contentChanged;
-    const wantsPosition = (op.fields.includes("position") || fresh || revived) && positionChanged;
+    if (op.baseRevision === null) {
+      // A create of a block that's already there: with the same content it changes nothing.
+      if (contentChanged) return this.conflict(op, existing, "exists", incoming);
+      return { opId: op.opId, status: "applied", revision: existing.revision, block: toWireBlock(existing), deleted: false };
+    }
+    const wantsContent = (op.fields.includes("content") || revived) && contentChanged;
+    const wantsPosition = (op.fields.includes("position") || revived) && positionChanged;
+    const contentConflict = wantsContent && !revived && this.wroteSince(existing, op.baseRevision);
+    // A toggle opened or closed: last writer wins, without touching `contentRev`, so it never meets an edit of its text.
     const collapsed = Boolean((incoming.props as { collapsed?: unknown }).collapsed);
-    const wantsCollapse = op.fields.includes("collapsed") && existing.type === "toggle" && incoming.type === "toggle" && Boolean((existing.props as { collapsed?: unknown }).collapsed) !== collapsed;
+    const wasCollapsed = Boolean((existing.props as { collapsed?: unknown }).collapsed);
+    const bothToggles = existing.type === "toggle" && incoming.type === "toggle";
+    const wantsCollapse = op.fields.includes("collapsed") && bothToggles && wasCollapsed !== collapsed;
     if (!wantsContent && !wantsPosition && !wantsCollapse && !revived) {
       return { opId: op.opId, status: "applied", revision: existing.revision, block: toWireBlock(existing), deleted: false };
     }
+    if (contentConflict && !wantsPosition && !wantsCollapse) return this.conflict(op, existing, "content", incoming);
     const revision = existing.revision + 1;
     const row: LocalBlock = { ...existing, revision, seq, updatedAt: now, deletedAt: null, updatedByDevice: this.device };
     if (revived) this.counted(doc.id, 1);
-    if (wantsContent) {
+    let keptCollapse = false;
+    if (wantsContent && !contentConflict) {
       row.type = incoming.type;
       row.schemaVersion = incoming.schemaVersion;
       row.text = incoming.text;
       row.props = incoming.props;
+      // A text edit from a window that hadn't seen the toggle opened or closed since leaves that as it is.
+      if (bothToggles && !op.fields.includes("collapsed") && wasCollapsed !== collapsed && existing.revision > op.baseRevision) {
+        row.props = { ...incoming.props, collapsed: wasCollapsed };
+        keptCollapse = true;
+      }
       row.contentRev = revision;
     }
     if (wantsPosition || revived) {
@@ -239,7 +274,9 @@ class LocalSync {
     if (wantsCollapse) row.props = { ...row.props, collapsed };
     this.ctx.db.put("blocks", row.id, row, doc.id);
     this.touch(doc.id, row.id);
-    return { opId: op.opId, status: "applied", revision, block: toWireBlock(row), deleted: false, normalized: normalized || undefined };
+    // Where it went goes in beside the other's words; its own words are the question.
+    if (contentConflict) return this.conflict(op, row, "content", incoming);
+    return { opId: op.opId, status: "applied", revision, block: toWireBlock(row), deleted: false, normalized: normalized || keptCollapse || undefined };
   }
 
   /** Every block nested under `rootId`, deleted ones included. */
@@ -264,6 +301,18 @@ class LocalSync {
     const row = await this.ctx.db.get("blocks", op.blockId, doc.id);
     if (!row) return { opId: op.opId, status: "applied", block: null, deleted: true };
     if (row.deletedAt !== null) return { opId: op.opId, status: "applied", revision: row.revision, block: toWireBlock(row), deleted: true };
+    // Its words changed after the version this delete was based on, or a line nested under it isn't one the deleting
+    // window knew as it is (windows delete every line they remove themselves, in the same batch): kept, and asked.
+    const base = op.baseRevision ?? null;
+    const descendants = await this.subtree(doc.id, row.id);
+    if (base !== null) {
+      const unseen = descendants.some((c) => {
+        if (c.deletedAt !== null) return false;
+        const known = this.batchDeletes.get(c.id);
+        return known === undefined || (known !== null && this.wroteSince(c, known));
+      });
+      if (unseen || this.wroteSince(row, base)) return this.conflict(op, row, "content", null);
+    }
     const seq = await this.nextSeq();
     const now = this.ctx.now();
     const revision = row.revision + 1;
@@ -271,7 +320,7 @@ class LocalSync {
     this.ctx.db.put("blocks", gone.id, gone, doc.id);
     this.touch(doc.id, gone.id);
     this.counted(doc.id, -1);
-    for (const child of await this.subtree(doc.id, row.id)) {
+    for (const child of descendants) {
       if (child.deletedAt !== null) continue;
       this.ctx.db.put("blocks", child.id, { ...child, deletedAt: now, revision: child.revision + 1, seq, updatedAt: now, updatedByDevice: this.device }, doc.id);
       this.touch(doc.id, child.id);
@@ -370,9 +419,14 @@ class LocalSync {
     const doc = await this.writableDoc(op.documentId);
     const patch = op.patch;
     const update: Partial<LocalDocument> = {};
+    // A title another window changed since is a conflict; what else the change says (icon, cover, place) goes in.
+    let titleConflict = false;
     if (patch.title !== undefined) {
       const title = sanitizeTitle(patch.title);
-      if (title !== doc.title) update.title = title;
+      if (title !== doc.title) {
+        if (op.baseRevision !== null && doc.titleRev > op.baseRevision && !this.ctx.keepsOverwritten?.(doc.id, null, op.baseRevision)) titleConflict = true;
+        else update.title = title;
+      }
     }
     // Notes always keep an icon: an icon can be changed, not removed.
     if (patch.icon) update.icon = patch.icon;
@@ -405,6 +459,7 @@ class LocalSync {
       if (update.title !== undefined) fresh = await refreshDerived(this.ctx.db, fresh);
       this.ctx.db.put("documents", fresh.id, fresh);
     }
+    if (titleConflict) return { opId: op.opId, status: "conflict", revision: fresh.revision, document: toSummary(fresh, this.profile.id), conflict: { reason: "content", server: null, client: null } };
     return { opId: op.opId, status: "applied", revision: fresh.revision, document: toSummary(fresh, this.profile.id) };
   }
 

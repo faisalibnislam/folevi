@@ -377,13 +377,19 @@ export function project(writes: readonly StoreWrite[], env: ProjectionEnv): Proj
 
 // ---- concurrent edits from disk (§2.3) -----------------------------------------------------------------
 
+/** Whether a block is as another device wrote it (which arrived here as revision `remote`), unseen by an edit based on `base`. */
+export function blockUnseen(entry: BlockEntry, remote: number | undefined, base: number | null | undefined, deviceId: string): boolean {
+  return typeof base === "number" && remote !== undefined && remote > base && entry.by !== deviceId;
+}
+
+/** The same for a note's title. */
+export function titleUnseen(reg: Register<string> | undefined, remote: number | undefined, base: number | null | undefined, deviceId: string): boolean {
+  return typeof base === "number" && remote !== undefined && remote > base && reg !== undefined && hlcDevice(reg.c) !== deviceId;
+}
+
 /** The block as another device wrote it, when this edit was made without seeing that. */
 function overwrittenRemote(docId: string, blockId: string, entry: BlockEntry, env: ProjectionEnv): BlockEntry | null {
-  const base = env.bases?.get(`${docId}/${blockId}`);
-  const remote = env.remoteBlockRev(docId, blockId);
-  if (typeof base !== "number" || remote === undefined || remote <= base) return null;
-  if (entry.by === env.clock.deviceId) return null;
-  return entry;
+  return blockUnseen(entry, env.remoteBlockRev(docId, blockId), env.bases?.get(`${docId}/${blockId}`), env.clock.deviceId) ? entry : null;
 }
 
 /** Keeps what the edit overwrote in version history, with a notice on the block. */
@@ -403,11 +409,8 @@ function keepOverwrittenBlock(note: NoteFile, docId: string, blockId: string, lo
 
 /** The title as another device wrote it, when this rename was made without seeing that. */
 function overwrittenTitle(note: NoteFile, docId: string, next: string, env: ProjectionEnv): Register<string> | null {
-  const base = env.bases?.get(docId);
-  const remote = env.remoteTitleRev(docId);
   const reg = note.doc.title;
-  if (typeof base !== "number" || remote === undefined || remote <= base || !reg || hlcDevice(reg.c) === env.clock.deviceId || reg.v === next) return null;
-  return reg;
+  return reg && reg.v !== next && titleUnseen(reg, env.remoteTitleRev(docId), env.bases?.get(docId), env.clock.deviceId) ? reg : null;
 }
 
 function keepOverwrittenTitle(note: NoteFile, docId: string, reg: Register<string>, env: ProjectionEnv, out: Projection): NoteFile {

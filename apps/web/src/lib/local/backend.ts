@@ -208,7 +208,7 @@ export class LocalBackend implements LocalExecutor {
   private async transact<T>(fn: (ctx: LocalMutationCtx) => T | Promise<T>, hints?: CommitHints): Promise<T> {
     const tx = new Transaction(this.store);
     const jobs: ((ctx: LocalJobCtx) => Promise<void>)[] = [];
-    const ctx: LocalMutationCtx = { db: tx, deviceId: this.deviceId, now: this.now, nextSeq: () => tx.nextSeq(), runAfter: (job) => void jobs.push(job) };
+    const ctx: LocalMutationCtx = { db: tx, deviceId: this.deviceId, now: this.now, nextSeq: () => tx.nextSeq(), keepsOverwritten: (doc, block, base) => this.store.keepsOverwritten?.(doc, block, base) ?? false, runAfter: (job) => void jobs.push(job) };
     const result = await fn(ctx);
     let writes = tx.pending();
     if (writes.length && LOCAL_TRIGGERS.size) {

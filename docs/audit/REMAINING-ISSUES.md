@@ -15,6 +15,8 @@
   twice, on a Mac so busy that the page took seconds to start.
 - iPhone: a full-screen drawing keeps swipes to itself now (`SidewaysHold`); seen working while writing, not tried with a drawing.
 - P3 iPhone: tapping the caret again by the end of a word, where iOS misplaces it (A7), doesn't open Paste and Select.
+- P3 Phone web, a note with a theme: its cover band starts 4 px off the 12 px under the bar that `iphone-chrome.spec.ts`
+  asks for. The same before this pass. Either the page or the test is out of date: the design decides.
 - P3 The caret stays but the selection goes when the block it is in is moved on another device.
 - iOS: a key pressed within about 15 ms of Return in the title is dropped while iOS changes fields. Not reachable by hand.
 - iOS: a tap very near the caret keeps it where it was. The same in any text field.

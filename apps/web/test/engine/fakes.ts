@@ -4,6 +4,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { canonicalJson, sync, type SyncState, type WireScope } from "@folevi/editor-schema";
 import type { EngineDeps, EngineSpace, EngineSpaceStatus } from "@/lib/engine/context";
 import type { EngineClient, KeptAnswers } from "@/lib/engine/live";
+import { serverGot } from "../e2ee/nothingUnsealed";
 import type { EngineBatch, UpdateMessage, EventMessage } from "@/lib/engine/protocol";
 
 type Resolver = (args: Record<string, unknown>) => unknown;
@@ -58,12 +59,14 @@ export class FakeClient implements EngineClient {
 
   async mutation(mutation: FunctionReference<"mutation">, args: Record<string, unknown>) {
     const name = getFunctionName(mutation);
+    serverGot(name, args);
     this.mutations.push({ name, args });
     return this.mutate(name, args);
   }
 
   async action(action: FunctionReference<"action">, args: Record<string, unknown>) {
     const name = getFunctionName(action);
+    serverGot(name, args);
     this.actions.push({ name, args });
     return this.act(name, args);
   }
@@ -152,6 +155,9 @@ export class FakeOutbox {
     return { id: entry.id, result: Promise.resolve(this.answer(name, args)) };
   }
   notKept() {
+    return false;
+  }
+  waitsForUnlock() {
     return false;
   }
   async persisted() {}

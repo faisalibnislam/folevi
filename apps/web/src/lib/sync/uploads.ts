@@ -280,9 +280,12 @@ export class Uploader {
     private onError: (message: string) => void,
   ) {
     uploaders.add(this);
+    this.unhear = engine.subscribe((e) => e.type === "refused" && this.kick(0));
     // Back in coverage: the uploads that failed while it was away go now, not when their wait runs out.
     if (typeof window !== "undefined") window.addEventListener("online", this.onOnline);
   }
+
+  private readonly unhear: () => void;
 
   /** Set once the account's engine is torn down: a pass still running then must not schedule another. */
   private stopped = false;
@@ -301,6 +304,7 @@ export class Uploader {
 
   stop() {
     this.stopped = true;
+    this.unhear();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     uploaders.delete(this);
@@ -310,7 +314,7 @@ export class Uploader {
   /** Two-phase upload: an authorized short-lived address, the bytes, then the server's check of them. */
   private async uploadToServer(u: PendingUpload): Promise<{ fileId: string; mimeType: string }> {
     // A sealed note's file is encrypted on this device first (§6.8); a retry encrypts the kept plaintext again.
-    if (u.sealed || isSealedDocument(u.documentId)) return await uploadSealedFile(u);
+    if (u.sealed || isSealedDocument(u.documentId) || this.engine.isSealedNote(u.documentId)) return await uploadSealedFile(u);
     // The page's scope decides where the file is stored (the server checks access to the page).
     const { uploadUrl, intentId } = await this.client.mutation(api.files.generateUploadUrl, {
       documentId: u.documentId,
@@ -351,6 +355,19 @@ export class Uploader {
     }
   }
 
+  /** The bytes are about to go: whoever can still keep them (the downloads) hears first, and the person is told. */
+  private offerBack(u: PendingUpload, message: string, gone: boolean) {
+    let saved = false;
+    for (const listener of abandonedListeners) {
+      try {
+        if (listener({ documentId: u.documentId, blockId: u.blockId, kind: u.kind, filename: u.filename, mimeType: u.mimeType, blob: u.blob, message, gone }) === true) saved = true;
+      } catch {
+        // A listener's own trouble never keeps the queue from moving on.
+      }
+    }
+    this.onError(saved ? `${message} “${u.filename}” was saved to your downloads.` : message);
+  }
+
   private async run() {
     const local = localApiOf(this.client);
     // A local library needs no network: its files are stored on this device.
@@ -366,6 +383,13 @@ export class Uploader {
     try {
       const db = await localDb(this.accountKey);
       await this.takeUploaded();
+      for (const { uploadId, message } of this.engine.refusedUploads()) {
+        const u = await db.get("uploads", uploadId);
+        if (u) this.offerBack(u, message, false);
+        this.engine.letGoUpload(uploadId);
+        await db.delete("uploads", uploadId);
+        releaseLocalPreview(uploadId);
+      }
       // The engine (and its upload records) is account-wide: process every queued upload, whatever workspace is selected.
       // Smallest first: they go one at a time, and a long recording shouldn't hold up the photos behind it.
       const all = (await db.getAll("uploads")).sort((a, b) => a.size - b.size);
@@ -382,8 +406,9 @@ export class Uploader {
           soonest = Math.min(soonest, u.nextAttemptAt);
           continue;
         }
-        // The page is new and still on its way (made offline, or a moment ago): looked at again shortly.
-        if (this.engine.waitsToSync(u.documentId, null)) {
+        // The page is new and still on its way (made offline, or a moment ago): looked at again shortly. (Or it isn't
+        // known yet whether it's encrypted, and so how the file and its name are sent.)
+        if (this.engine.waitsToSync(u.documentId, null) || this.engine.isUndecided(u.documentId)) {
           soonest = Math.min(soonest, Date.now() + PAGE_WAIT_MS);
           continue;
         }
@@ -427,16 +452,7 @@ export class Uploader {
           const gone = missing >= 8;
           if (permanent || gone) {
             const message = code?.message ?? `“${u.filename}” couldn't be uploaded.`;
-            let saved = false;
-            // The bytes are about to go: whoever can still keep them (a recording, to the downloads) hears first.
-            for (const listener of abandonedListeners) {
-              try {
-                if (listener({ documentId: u.documentId, blockId: u.blockId, kind: u.kind, filename: u.filename, mimeType: u.mimeType, blob: u.blob, message, gone: !permanent }) === true) saved = true;
-              } catch {
-                // A listener's own trouble never keeps the queue from moving on.
-              }
-            }
-            this.onError(saved ? `${message} “${u.filename}” was saved to your downloads.` : message);
+            this.offerBack(u, message, !permanent);
             this.engine.abandonUpload(u.uploadId);
             await db.delete("uploads", u.uploadId);
             releaseLocalPreview(u.uploadId);

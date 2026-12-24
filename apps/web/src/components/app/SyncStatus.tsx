@@ -5,16 +5,16 @@ import { useTopLayer } from "@/components/ui/topLayer";
 import { POP_IN, popOut } from "@/lib/native/ui";
 import { useQueries } from "convex/react";
 import { AlertTriangle, Check, Cloud, CloudOff, FileText, GitMerge, ListTodo, Loader2, Paperclip, RefreshCw } from "lucide-react";
-import { blocksToMarkdown, sync, type SyncStatus as EngineStatus } from "@folevi/editor-schema";
+import { blocksToMarkdown, plainText, sync, type InlineNode, type SyncStatus as EngineStatus } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
 import { useAppState } from "@/lib/app/state";
 import { AppLink } from "@/lib/app/router";
 import { useEngineSelector, useEngineStatus } from "@/lib/hooks/useEngine";
 import { usePendingDocs, type PendingDocument } from "@/lib/hooks/usePendingDocs";
 import { localDb } from "@/lib/sync/db";
-import type { Outbox } from "@/lib/sync/outbox";
+import type { Outbox, OutboxEntry } from "@/lib/sync/outbox";
 import type { SyncEngine } from "@/lib/sync/engine";
-import { heldText, NOT_KEPT, REFUSED, storageFullText } from "@/lib/sync/trouble";
+import { heldBecause, heldText, NOT_KEPT, REFUSED, storageFullText } from "@/lib/sync/trouble";
 import { useOutboxEntries } from "@/lib/sync/queryCache";
 import { t } from "@/i18n";
 import { useToast } from "@/components/ui/Toast";
@@ -268,9 +268,13 @@ function OutboxList() {
                 <>
                   <p className="text-footnote text-danger">Not saved: {e.failed.message}</p>
                   <div className="mt-1 flex gap-1.5">
-                    <button type="button" className="ui-btn ui-btn-secondary h-control-sm px-2.5 text-footnote" onClick={() => outbox?.retry(e.id)}>
-                      Retry
-                    </button>
+                    {e.failed.code === sync.UNSEALED ? (
+                      <CopyWords text={outboxWords(e)} className="ui-btn ui-btn-secondary h-control-sm px-2.5 text-footnote" />
+                    ) : (
+                      <button type="button" className="ui-btn ui-btn-secondary h-control-sm px-2.5 text-footnote" onClick={() => outbox?.retry(e.id)}>
+                        Retry
+                      </button>
+                    )}
                     <button type="button" className="ui-btn ui-btn-quiet h-control-sm px-2.5 text-footnote" onClick={() => outbox?.discard(e.id)}>
                       Discard
                     </button>
@@ -401,8 +405,11 @@ export function useSyncTrouble(engine: SyncEngine | null, outbox: Outbox | null)
     () => false,
   );
   const reason = useSyncExternalStore(
-    (cb) => (engine ? engine.subscribe(cb) : () => undefined),
-    () => engine?.refusedBecause() ?? null,
+    (cb) => {
+      const offs = [engine?.subscribe(cb), outbox?.subscribe(cb)];
+      return () => offs.forEach((off) => off?.());
+    },
+    () => heldBecause(engine, outbox),
     () => null,
   );
   const storageFull = useSyncExternalStore(
@@ -424,9 +431,20 @@ export function refusedText(errors: readonly SyncError[]): string {
     .join("\n\n");
 }
 
+/** The words in a change that waits in the outbox: a comment's text, a name, a value. */
+export function outboxWords(entry: Pick<OutboxEntry, "args">): string {
+  const a = entry.args as Record<string, unknown>;
+  if (Array.isArray(a.body)) return plainText(a.body as InlineNode[]);
+  const words = a.name ?? a.title ?? a.value;
+  return typeof words === "string" ? words : typeof words === "number" ? String(words) : "";
+}
+
 export function CopyRefusedText({ errors, className }: { errors: readonly SyncError[]; className: string }) {
+  return <CopyWords text={useMemo(() => refusedText(errors), [errors])} className={className} />;
+}
+
+export function CopyWords({ text, className }: { text: string; className: string }) {
   const toast = useToast();
-  const text = useMemo(() => refusedText(errors), [errors]);
   if (!text) return null;
   return (
     <button type="button" className={className} onClick={() => void navigator.clipboard.writeText(text).then(() => toast.show("Text copied"), () => toast.show("Couldn’t copy the text.", { tone: "error" }))}>

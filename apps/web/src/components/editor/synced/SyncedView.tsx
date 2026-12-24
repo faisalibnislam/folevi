@@ -119,7 +119,7 @@ export function SyncedView({ node, editor, getPos, selected, deleteNode }: React
     const t = setTimeout(
       async () => {
         const cached = await (await localDb(profile.id)).get("blocks", sourceId).catch(() => undefined);
-        if (cached && !engine.documentBlocks(sourceId).length) engine.reconcileDocument(sourceId, cached.blocks);
+        if (cached && !engine.documentBlocks(sourceId).length) engine.reconcileDocument(sourceId, cached.blocks, { saved: true });
         setReady(true);
       },
       online ? 1500 : 0,

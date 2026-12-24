@@ -3,8 +3,9 @@
 import type { FoleviClient } from "@/lib/convex/client";
 import type { FunctionArgs } from "convex/server";
 import { ConvexError } from "convex/values";
-import { ulid, type SyncOp } from "@folevi/editor-schema";
+import { sync, ulid, type SyncOp } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
+import { refusedFor, UNSEALABLE, type Sealing } from "./sealedOnly";
 import { OUTBOX_PREFIX, dropLocalDb, isForgotten, localDb, outboxKeys } from "./db";
 
 /**
@@ -69,6 +70,8 @@ export interface OutboxEntry<N extends OutboxName = OutboxName> {
   creates?: string[];
   createdAt: number;
   attempts: number;
+  /** For a change with words: the encrypted place they were written in, null for none. Missing: not known (or an earlier build's). */
+  sealed?: SealedMark | null;
   /** Refused by the server: kept, and shown in the sync details, until the person retries or discards it. */
   failed?: { code: string; message: string };
 }
@@ -78,8 +81,34 @@ export interface OutboxAfter {
   blockId: string | null;
 }
 
+/**
+ * The changes with words in them: a comment, a folder's name, a table's. Written in an encrypted note or place, they're
+ * sent sealed, or not at all (sealedOnly.ts). The rest say only which thing, and where.
+ */
+const WITH_WORDS = new Set<OutboxName>([
+  "organization.createFolder", "organization.renameFolder", "comments.create", "comments.reply", "comments.edit", "collections.rename", "collections.addRow",
+  "collections.setValue", "collections.renameRow", "collections.updateView", "collections.addProperty", "collections.updateProperty", "collections.addViewToCollection",
+]);
+
+/** The encrypted note, or place (its scope key), an entry's words were written in. */
+export interface SealedMark {
+  documentId: string | null;
+  scope: string | null;
+}
+
+export interface OutboxSealing {
+  /** What to mark a new entry with: null when it's surely about nothing encrypted, undefined when that isn't known. */
+  mark(args: Record<string, unknown>, about?: string): SealedMark | null | undefined;
+  verdict(entry: OutboxEntry): Sealing | "plain";
+  /** Sends it sealed; rejects, with nothing sent, when it can't be. */
+  send(entry: OutboxEntry): Promise<unknown>;
+}
+
 /** What the caller knows about a change besides its mutation and arguments. */
-export type OutboxMeta = Pick<OutboxEntry, "keys" | "label" | "after" | "creates">;
+export type OutboxMeta = Pick<OutboxEntry, "keys" | "label" | "after" | "creates"> & {
+  /** The note it's about, when the arguments don't say (a reply names only its thread). */
+  about?: string;
+};
 
 export type OutboxSender = (name: OutboxName, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -143,7 +172,9 @@ export class Outbox {
 
   /** Opens the account's outbox with what's waiting on this device. */
   static async open(client: Pick<FoleviClient, "mutation">, accountKey: string): Promise<Outbox> {
+    // (Until it's told how to seal, nothing with words in it goes: it may be about an encrypted note.)
     const outbox = new Outbox((name, args) => client.mutation(OUTBOX_MUTATIONS[name].ref as never, args as never), accountKey);
+    outbox.sealing = { mark: () => undefined, verdict: () => "wait", send: () => Promise.reject(new Error("Not yet.")) };
     await outbox.reload();
     outbox.listen();
     return outbox;
@@ -204,6 +235,34 @@ export class Outbox {
     this.listeners.clear();
   }
 
+  /** How words written in encrypted notes are sent; null where there's no encryption (a library on this device). */
+  private sealing: OutboxSealing | null = null;
+
+  setSealing(sealing: OutboxSealing | null) {
+    this.sealing = sealing;
+    this.scheduleFlush(0);
+  }
+
+  private verdict(entry: OutboxEntry): Sealing | "plain" {
+    return this.sealing && WITH_WORDS.has(entry.name) ? this.sealing.verdict(entry) : "plain";
+  }
+
+  /** Whether something here waits for an encrypted place to be unlocked. */
+  waitsForUnlock(): boolean {
+    return this.entries.some((e) => !e.failed && this.verdict(e) === "wait");
+  }
+
+  /** Refuses, with their words, the changes that can't ever be sealed. */
+  private refuseUnsealable() {
+    for (const entry of this.entries) {
+      const what = entry.failed ? "plain" : this.verdict(entry);
+      if (what === "plain" || !refusedFor(what)) continue;
+      this.replace({ ...entry, failed: { code: sync.UNSEALED, message: UNSEALABLE[what] } });
+      this.results.get(entry.id)?.reject(new Error(UNSEALABLE[what]));
+      this.results.delete(entry.id);
+    }
+  }
+
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -220,6 +279,12 @@ export class Outbox {
    */
   enqueue<N extends OutboxName>(name: N, args: OutboxArgs<N>, meta: OutboxMeta): { id: string; result: Promise<unknown> } {
     const entry: OutboxEntry<N> = { id: orderedId(), name, args, ...meta, createdAt: Date.now(), attempts: 0 };
+    if (this.sealing && WITH_WORDS.has(name)) {
+      const mark = this.sealing.mark(args as Record<string, unknown>, meta.about);
+      // (A reply to a comment, or a folder in a folder, that waits here too: as that one.)
+      const about = mark || (this.entries.findLast((e) => e.sealed && e.keys.some((k) => meta.keys.includes(k)))?.sealed ?? mark);
+      if (about !== undefined) entry.sealed = about;
+    }
     const result = new Promise<unknown>((resolve, reject) => this.results.set(entry.id, { resolve, reject }));
     // Nobody has to listen for the answer.
     result.catch(() => undefined);
@@ -233,7 +298,8 @@ export class Outbox {
   /** Sends a refused change again (the person chose Retry). */
   retry(id: string) {
     const entry = this.entries.find((e) => e.id === id);
-    if (!entry) return;
+    // (Words of an encrypted note that can't be sealed any more: they're only there to copy.)
+    if (!entry || entry.failed?.code === sync.UNSEALED) return;
     const { failed: _failed, ...rest } = entry;
     this.replace({ ...rest, attempts: 0 });
     this.retryDelay = 1000;
@@ -390,7 +456,7 @@ export class Outbox {
   next(): OutboxEntry | null {
     const blocked = new Set<string>();
     for (const e of this.entries) {
-      if (!e.failed && !e.keys.some((k) => blocked.has(k)) && !e.after?.some((a) => this.waits(a))) return e;
+      if (!e.failed && !e.keys.some((k) => blocked.has(k)) && !e.after?.some((a) => this.waits(a)) && this.verdict(e) !== "wait") return e;
       for (const k of e.keys) blocked.add(k);
     }
     return null;
@@ -403,6 +469,7 @@ export class Outbox {
       await withLock(`folevi-outbox:${this.accountKey}`, async () => {
         // Another tab may have sent some of it while this one waited for the lock.
         await this.reload();
+        this.refuseUnsealable();
         for (let rounds = 0; rounds < 500; rounds++) {
           if (!this.online || this.authRequired) return;
           const entry = this.next();
@@ -421,7 +488,9 @@ export class Outbox {
     this.emit();
     let result: unknown;
     try {
-      result = await withTimeout(this.send(entry.name, entry.args as Record<string, unknown>), SEND_TIMEOUT);
+      const what = this.verdict(entry);
+      if (what !== "plain" && what !== "seal") throw new Error("An encrypted note's change can't be sent as it is.");
+      result = await withTimeout(what === "seal" ? this.sealing!.send(entry) : this.send(entry.name, entry.args as Record<string, unknown>), SEND_TIMEOUT);
     } catch (error) {
       this.sending = null;
       return this.failed(entry, error);

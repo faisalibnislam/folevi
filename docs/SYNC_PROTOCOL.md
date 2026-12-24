@@ -220,6 +220,20 @@ The client state is `{ entities, pending, inflight, conflicts, status }`, persis
   place isn't encrypted any more (or it isn't there any more), they are refused on the device (`unsealed`), with their
   words to copy, and never sent again. A failed list of encrypted places is never certain; an empty one is only while
   signed in.
+- Refusing takes the words out of the note here: its lines go back to the server's, an open editor forgets its undo
+  history, and other refused changes and open questions of that note become copy-only too. Deletes, and moves to another
+  folder or page, have no words and are sent. A waiting file is offered as a download. Someone taken out of the
+  workspace is told that, once the list of their workspaces is known.
+- `sealedKept` names the notes whose lines here came from an encrypted note, so an edit after a restart counts as one.
+  The server's lines settle it when a note opens: readable ones make it an ordinary note again (only what was written
+  while it was encrypted is refused), sealed ones mark it, and the readable lines here go unless something waits on them.
+- What an earlier build saved has no such marks (`unsure`). In an account with encryption its idle lines are dropped once,
+  and what waits is held until the note is known.
+- Only a change whose own place is encrypted or unknown waits. `placed` keeps the place of an ordinary note with changes
+  waiting; for the rest the router reads the server's answers on screen (the note, the sidebar's folders, the table).
+- Outbox entries with words (comments, folder names, tables) are marked when queued with the encrypted note or place they
+  were written in, and follow the same rule (`lib/sync/outboxSealing.ts`). An entry with no mark, from an earlier build,
+  waits while it isn't known what it names.
 - A title based on an older one than the server's is kept as `title_conflict`; sending it again replaces theirs.
 
 ### Several tabs

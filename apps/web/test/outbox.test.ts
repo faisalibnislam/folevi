@@ -4,6 +4,7 @@ import { ConvexError } from "convex/values";
 import type { WireScope } from "@folevi/editor-schema";
 import { Outbox, type OutboxName } from "@/lib/sync/outbox";
 import { SyncEngine } from "@/lib/sync/engine";
+import { serverGot } from "./e2ee/nothingUnsealed";
 import { localDb, outboxKeys } from "@/lib/sync/db";
 
 const PERSONAL: WireScope = { kind: "personal" };
@@ -15,6 +16,7 @@ async function open(accountKey: string, answer: (call: Sent, n: number) => unkno
   const sent: Sent[] = [];
   const send = vi.fn(async (name: OutboxName, args: Record<string, unknown>) => {
     sent.push({ name, args });
+    serverGot(name, args);
     return answer({ name, args }, sent.length);
   });
   const outbox = new Outbox(send, accountKey);

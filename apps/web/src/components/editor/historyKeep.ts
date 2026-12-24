@@ -58,6 +58,16 @@ function roughSize(step: Step): number {
   return size;
 }
 
+/** Forgets what could be undone or redone in an open editor (words that must not come back are in it). */
+export function clearNoteHistory(editor: Editor): void {
+  const { state } = editor;
+  const plugin = historyPlugin(state);
+  if (!plugin) return;
+  const next = state.apply(state.tr);
+  (next as unknown as Record<string, unknown>)[HISTORY_FIELD] = read(EditorState.create({ doc: state.doc, plugins: [plugin] }));
+  editor.view.updateState(next);
+}
+
 /** Holds on to `state`'s undo history under `key` (the note being left). */
 export function keepNoteHistory(key: string, state: EditorState): void {
   kept.delete(key);

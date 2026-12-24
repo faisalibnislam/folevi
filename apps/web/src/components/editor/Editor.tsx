@@ -34,7 +34,7 @@ import { SYNCED_BODY_ATTR } from "./synced/nested";
 import { useAiEnabled } from "@/components/ai/useAi";
 import { FLUSH_BLOCKS_EVENT, commitOpenField, flushBlocks } from "./canvas/leaveFlush";
 import { spellingSupported } from "@/lib/spelling/web";
-import { keepNoteHistory, restoreNoteHistory } from "./historyKeep";
+import { clearNoteHistory, keepNoteHistory, restoreNoteHistory } from "./historyKeep";
 
 export interface EditorHandle {
   /** Pushes pending local edits into the sync engine immediately. */
@@ -375,6 +375,8 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(
   const applyFromEngine = useCallback(() => {
     if (hydrated.current) applyTo(editorRef.current);
   }, [applyTo]);
+  const flushRef = useRef(flushLocal);
+  flushRef.current = flushLocal;
   const applyFromEngineRef = useRef(applyFromEngine);
   applyFromEngineRef.current = applyFromEngine;
 
@@ -384,6 +386,19 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(
     return engine.subscribe((e) => {
       if (e.type === "remote" && e.documentId === documentId) {
         applyFromEngineRef.current();
+        return;
+      }
+      // Words of this note are about to be refused for good: what's being written is among them. Then they leave the
+      // page (the engine's lines are drawn), and undo doesn't know them any more.
+      if (e.type === "settle" && e.documentId === documentId) {
+        window.dispatchEvent(new CustomEvent(FLUSH_BLOCKS_EVENT));
+        flushRef.current(editorRef.current);
+        if (editorRef.current && !editorRef.current.isDestroyed && editorRef.current.view.composing) e.busy = true;
+        return;
+      }
+      if (e.type === "refused" && e.documentId === documentId) {
+        applyFromEngineRef.current();
+        if (editorRef.current && !editorRef.current.isDestroyed) clearNoteHistory(editorRef.current);
         return;
       }
       if (e.type === "upload-complete" && e.documentId === documentId) {

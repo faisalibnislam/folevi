@@ -10,7 +10,7 @@ import { usePendingDocs } from "@/lib/hooks/usePendingDocs";
 import { useLocalNotes } from "@/lib/hooks/useLocalNotes";
 import type { Outbox } from "@/lib/sync/outbox";
 import { useOutboxEntries } from "@/lib/sync/queryCache";
-import { combinedStatus, CopyRefusedText, describeError, onlyUnsealed, SYNC_LABELS, useSyncTrouble } from "@/components/app/SyncStatus";
+import { combinedStatus, CopyRefusedText, CopyWords, describeError, onlyUnsealed, outboxWords, SYNC_LABELS, useSyncTrouble } from "@/components/app/SyncStatus";
 import { NOT_KEPT, storageFullText } from "@/lib/sync/trouble";
 import { t } from "@/i18n";
 import { Sheet } from "./Sheet";
@@ -238,9 +238,13 @@ function SyncSheet({ open, onClose, sync }: { open: boolean; onClose: () => void
                   <span className="min-w-0 flex-1 truncate text-ink">{e.label}</span>
                   {e.failed ? (
                     <span className="flex flex-none gap-1">
-                      <button type="button" className="ui-hit min-h-11 px-2 text-subheadline font-semibold text-heading" onClick={() => outbox?.retry(e.id)}>
-                        Retry
-                      </button>
+                      {e.failed.code === "unsealed" ? (
+                        <CopyWords text={outboxWords(e)} className="ui-hit min-h-11 px-2 text-subheadline font-semibold text-heading" />
+                      ) : (
+                        <button type="button" className="ui-hit min-h-11 px-2 text-subheadline font-semibold text-heading" onClick={() => outbox?.retry(e.id)}>
+                          Retry
+                        </button>
+                      )}
                       <button type="button" className="ui-hit min-h-11 px-2 text-subheadline text-danger" onClick={() => outbox?.discard(e.id)}>
                         Discard
                       </button>

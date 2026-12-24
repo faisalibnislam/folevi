@@ -132,7 +132,7 @@ export const scenarios = [
       // Renamed in a list, where nothing is known of the title: goes in.
       const renamed = await send("renamed", { title: "Plan C" }, null);
       const doc = await b.query(api.documents.get, { documentId: note });
-      return { first, stale, same, next, renamed, title: (doc as { title?: string } | null)?.title, icon: (doc as { icon?: string } | null)?.icon };
+      return { first, stale, same, next, renamed, title: doc!.document.title, icon: doc!.document.icon };
     },
   }),
 ];

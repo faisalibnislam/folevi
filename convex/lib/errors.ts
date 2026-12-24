@@ -24,6 +24,7 @@ export type ErrorCode =
   /** Folevi Server: a guest tried to make something of their own (lib/serverGuest.ts). */
   | "guest_read_only";
 
+/** Refuses, saying why. Convex reports what is thrown to Sentry, so the message never holds a title, a name or an address. */
 export function fail(code: ErrorCode, message?: string, extra?: Record<string, string | number | boolean>): never {
   throw new ConvexError({ code, message: message ?? code, ...extra });
 }

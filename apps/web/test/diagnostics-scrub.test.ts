@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { scrubBreadcrumb, scrubEvent, stripQuery } from "@/lib/diagnostics/scrub";
+import { isSecretPath, scrubBreadcrumb, scrubEvent, stripQuery } from "@/lib/diagnostics/scrub";
 import { crashReportsEnabled, setCrashReportsEnabled } from "@/lib/diagnostics/consent";
 
 describe("crash report scrubbing", () => {
@@ -35,6 +35,29 @@ describe("crash report scrubbing", () => {
     expect(event.breadcrumbs).toEqual([{ category: "navigation", data: { from: "/a", to: "/b" } }]);
     expect(event.transaction).toBe("/search");
     expect(event.spans).toEqual([{ description: "GET /api/x", data: { url: "https://x.test/a" } }]);
+  });
+});
+
+describe("addresses that are keys", () => {
+  const links = ["/s/TOKEN", "/invite/TOKEN", "/share-invite/TOKEN", "/join/TOKEN", "/vault-link/TOKEN", "/api/calendar/TOKEN"];
+  it.each(links)("%s goes nowhere", (path) => {
+    expect(isSecretPath(path)).toBe(true);
+    const url = `https://app.folevi.com${path}#k=KEY`;
+    const event = scrubEvent({
+      request: { url },
+      transaction: path,
+      message: `Failed at ${url}`,
+      breadcrumbs: [{ category: "navigation", data: { from: path, to: url } }],
+      exception: { values: [{ value: `No “My diary” at ${url}`, stacktrace: { frames: [{ filename: url, abs_path: url }] } }] },
+      contexts: { trace: { data: { "url.full": url, "url.path": path, "url.fragment": "k=KEY" } } },
+      spans: [{ description: `GET ${path}`, data: { "url.full": url, "http.url": url, "http.target": path } }],
+    });
+    expect(JSON.stringify(event)).not.toMatch(/TOKEN|KEY|diary/);
+  });
+  it("leaves ordinary addresses alone", () => {
+    expect(isSecretPath("/d/01ABC")).toBe(false);
+    expect(isSecretPath("/settings/security")).toBe(false);
+    expect(stripQuery("/d/01ABC?x=1")).toBe("/d/01ABC");
   });
 });
 

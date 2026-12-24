@@ -174,6 +174,11 @@ export const mcpHttp = httpAction(async (ctx, request) => {
       const noteId = NOTE_URI.exec(uri)?.[1];
       if (!noteId || !auth.scopes.includes("notes:read")) return err(-32002, "Resource not found.", 200, { uri });
       try {
+        await ctx.runMutation(internal.mcp.limit, { grantId: auth.grantId, kind: "read" });
+      } catch {
+        return err(ERR.invalidRequest, "Too many requests from this app. Wait a minute and try again.");
+      }
+      try {
         const note = await ctx.runQuery(internal.mcp.readResource, { grantId: auth.grantId, noteId });
         await ctx.runMutation(internal.mcp.record, { grantId: auth.grantId, tool: "resources/read", outcome: "ok", targets: [noteId] });
         return ok({ contents: [{ uri, mimeType: "text/markdown", text: note.markdown }], ...cacheable(era, 60 * 1000) });

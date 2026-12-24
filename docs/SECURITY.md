@@ -193,6 +193,13 @@ Exhausted windows are recorded in `rateLimitEvents` and every rejection is logge
 - Admins cannot read note content: there is no content viewer, and admin APIs return metadata and
   aggregates only. Every admin view of personal metadata and every admin action is written to an
   append-only audit log with actor, role, reason, before/after, request id and a hashed client hint.
+- Crash reports and traces (Sentry, `apps/web/src/lib/diagnostics`): every event and every trace passes the
+  scrubber before it leaves the browser. Addresses lose their query, their fragment and the token of a link
+  (`/s/`, `/invite/`, `/share-invite/`, `/join/`, `/vault-link/`, `/api/calendar/`); quoted words are taken out
+  of error messages. Traces are sent whole (`traceLifecycle: "static"`): streamed spans would skip the scrubber.
+  Reports don't start when they're turned off, nor on a page whose address is a key.
+  `test/diagnostics-sdk.test.ts` checks this through the real SDK.
+- What `fail()` says is reported by Convex to Sentry too, so it never holds a title, a name or an address.
 - Analytics: none. Folevi ships no third-party analytics or trackers.
 
 ## Encryption

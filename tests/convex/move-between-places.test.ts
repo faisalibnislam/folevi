@@ -303,6 +303,27 @@ describe("move a folder to another place", () => {
     expect((await folderRow(t, top)).deletedAt).toBeDefined();
   });
 
+  test("notes the person can't see stay without a word, and their pages' ids aren't given away", async () => {
+    const t = setup();
+    const a = await person(t, "move-hidden-owner@example.com");
+    const b = await person(t, "move-hidden@example.com");
+    const { workspaceId, scope } = await teamWorkspace(a, "Acme");
+    await join(t, a, b, "move-hidden@example.com", workspaceId, "editor");
+    const top = await folder(b, scope, "Mixed");
+    for (const title of ["Layoffs", "Pay"]) await a.as.mutation(api.sharing.setAccessMode, { documentId: await newDoc(a, title, scope, { folderId: top }), mode: "restricted" });
+    await newDoc(b, "Mine", scope, { folderId: top });
+    const r = await b.as.mutation(api.moves.moveFolder, { folderId: top, destination: PERSONAL });
+    expect(r).toMatchObject({ notes: 1, left: 0, problem: null });
+    expect(await titlesInFolder(a, scope, top)).toEqual(["Layoffs", "Pay"]);
+
+    const parent = await newDoc(a, "Private", scope);
+    const child = await newDoc(a, "Under it", scope, { parentDocumentId: parent });
+    await a.as.mutation(api.sharing.setAccessMode, { documentId: parent, mode: "restricted" });
+    await a.as.mutation(api.moves.moveTo, { documentId: parent, destination: PERSONAL });
+    const gone = await t.run(async (ctx) => (await ctx.db.query("e2eeTombstones").collect()).filter((x) => x.publicId === parent || x.publicId === child));
+    expect(gone.map((x) => x.restricted)).toEqual([true, true]);
+  });
+
   test("notes the person can't take stay, in their folder", async () => {
     const t = setup();
     const a = await person(t, "move-mixed-owner@example.com");

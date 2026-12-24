@@ -21,6 +21,16 @@ const SCOPES: { scope: string; label: string; required?: boolean }[] = [
   { scope: "tasks:write", label: "Add tasks, check them off and change their dates" },
 ];
 
+/** "claude.ai", or "cursor://" for an app on this device. */
+function redirectHost(uri: string): string {
+  try {
+    const u = new URL(uri);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.host : `${u.protocol}//`;
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Connecting an app (Claude, ChatGPT, Cursor, …) to Folevi: the OAuth consent screen at /oauth/consent.
  * Better Auth's OAuth provider sends people here with a signed query (and the sign-in page brings them
@@ -48,14 +58,18 @@ export function OauthConsent() {
 
   const chosenScopes = scopes ?? new Set(offered.map((s) => s.scope));
   const chosenPlaces = places ?? { personal: info?.current?.personal ?? true, workspaceIds: info?.current?.workspaceIds ?? [] };
-  const signed = search.has("sig");
+  // Where this request goes back to (the query is signed, so it's the address Better Auth will use). Only this one:
+  // an app can register many, and naming the others would hide where the code goes.
+  const redirects = search.getAll("redirect_uri");
+  const signed = search.has("sig") && redirects.length <= 1;
+  const goesTo = redirects[0] ? redirectHost(redirects[0]) : info?.redirectHosts.join(", ");
 
   const finish = async (accept: boolean) => {
     setBusy(accept ? "allow" : "deny");
     setError(null);
     try {
       if (accept) {
-        await saveGrant({ clientId, scopes: [...chosenScopes], personal: chosenPlaces.personal, workspaceIds: chosenPlaces.workspaceIds, includeShared: includeShared && !writeOnly, createOnly: createOnly || writeOnly });
+        await saveGrant({ clientId, scopes: [...chosenScopes], personal: chosenPlaces.personal, workspaceIds: chosenPlaces.workspaceIds, includeShared: includeShared && !writeOnly, createOnly: createOnly || writeOnly, ...(redirects[0] ? { redirectUri: redirects[0] } : {}) });
       }
       const scope = accept ? [...chosenScopes, ...(requested.has("offline_access") ? ["offline_access"] : [])].join(" ") : undefined;
       const res = await authClient.$fetch<{ redirect_uri?: string; url?: string }>("/oauth2/consent", { method: "POST", body: { accept, ...(scope ? { scope } : {}) } });
@@ -112,7 +126,7 @@ export function OauthConsent() {
       <h1 className="ui-display text-large-title leading-[1.08]">Connect {info.name} to Folevi</h1>
       <p className="mt-2 text-body leading-relaxed text-muted">
         <strong className="text-ink">{info.name}</strong> wants to {writeOnly ? "add notes to Folevi" : "use your notes"} as <strong className="text-ink">{info.email}</strong>. It will send you back to{" "}
-        <strong className="text-ink">{info.redirectHosts.join(", ") || "the app"}</strong>.
+        <strong className="text-ink">{goesTo || "the app"}</strong>.
       </p>
       <p className="mt-2 inline-flex items-start gap-1.5 rounded-chip bg-[color-mix(in_oklab,var(--color-ink)_6%,transparent)] px-2 py-0.5 text-footnote text-muted">
         <ShieldAlert size={12} aria-hidden className="mt-[calc((1lh-12px)/2)] flex-none" /> The app named itself. Folevi hasn’t checked it.

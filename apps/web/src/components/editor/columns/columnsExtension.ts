@@ -5,6 +5,7 @@
 // and the click under a short column that writes at its end.
 import "./columns.css";
 import { Extension, Node, mergeAttributes, type Editor } from "@tiptap/core";
+import { GapCursor } from "@tiptap/pm/gapcursor";
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
@@ -281,6 +282,23 @@ export const ColumnsExtension = Extension.create({
           const end = oldState.doc.content.findDiffEnd(newState.doc.content);
           const to = end ? Math.max(start, end.b) : start;
           return repairColumns(newState, { from: start, to });
+        },
+      }),
+      // An arrow key into or out of a row went to the gap between the row's own line and its first column's (neither can
+      // be selected), where a letter typed took the columns apart. No gap inside a row is a place for the caret: it goes
+      // on the way it was going, to the first line of the first column or the line above the row.
+      new Plugin({
+        appendTransaction: (trs, oldState, newState) => {
+          const { selection, doc } = newState;
+          if (!(selection instanceof GapCursor) || !trs.some((tr) => tr.selectionSet || tr.docChanged)) return null;
+          const index = selection.$head.index(0);
+          const row = columnsModel(doc).rows.find((r) => r.index < index && index < r.end);
+          if (!row) return null;
+          const from = trs.reduce((pos, tr) => tr.mapping.map(pos), oldState.selection.head);
+          const back = from > selection.head;
+          // (Out of a row the note begins with: the gap above it, where a line can be written.)
+          const next = Selection.findFrom(selection.$head, back ? -1 : 1) ?? new GapCursor(doc.resolve(back ? row.pos : row.pos + doc.child(row.index).nodeSize));
+          return next.eq(selection) ? null : newState.tr.setSelection(next).setMeta("addToHistory", false).scrollIntoView();
         },
       }),
     ];

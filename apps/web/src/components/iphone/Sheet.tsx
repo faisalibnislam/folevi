@@ -98,6 +98,7 @@ function currentOffset(el: HTMLElement): number {
 export function Sheet({
   open,
   onClose,
+  onClosed,
   label,
   title,
   description,
@@ -116,6 +117,8 @@ export function Sheet({
 }: {
   open: boolean;
   onClose: () => void;
+  /** Once it has gone (its closing animation over, the focus back where it was). */
+  onClosed?: () => void;
   /** The accessible name when there's no visible title. */
   label?: string;
   title?: ReactNode;
@@ -165,6 +168,8 @@ export function Sheet({
   expandedRef.current = expanded;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
   const opener = useRef<HTMLElement | null>(null);
   // The content mounts once the dialog is open, so a field marked autoFocus can take the focus.
   const [ready, setReady] = useState(false);
@@ -332,6 +337,7 @@ export function Sheet({
         setScreen(null);
         const back = opener.current;
         if (back?.isConnected) back.focus({ preventScroll: true });
+        onClosedRef.current?.();
       };
       if (!p || !s) return done();
       let anims: Animation[];
@@ -666,6 +672,12 @@ export function Sheet({
     () => () => {
       stop();
       for (const a of kb.current.anims) a.cancel();
+      // Taken off the page while it's open (a long press's menu, whose dialog goes with it): the focus goes back too.
+      const back = opener.current;
+      if (back) requestAnimationFrame(() => {
+        const now = document.activeElement;
+        if (back.isConnected && (!now || now === document.body)) back.focus({ preventScroll: true });
+      });
     },
     [stop],
   );

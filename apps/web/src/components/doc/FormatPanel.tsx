@@ -94,6 +94,15 @@ const TONES: Record<string, string> = {
 /** Why Groups and Decorations are off: they apply to text blocks only (not a table cell, an image or code). */
 const BLOCK_OFF_HINT = "Put the cursor in text, a list or a quote to use these.";
 
+/** The phone's row of text styles opens with the chosen one in sight ("Body" sits past the screen's edge). */
+function showChosen(row: HTMLElement | null) {
+  const on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+  if (!row || !on) return;
+  const r = row.getBoundingClientRect();
+  const b = on.getBoundingClientRect();
+  if (b.right + 16 > r.right) row.scrollLeft += b.right + 16 - r.right;
+}
+
 export function FormatPanel({ editor, disabled }: { editor: Editor | null; disabled: boolean }) {
   const keys = useKeyLabels();
   const palette = useNotePalette();
@@ -191,7 +200,7 @@ export function FormatPanel({ editor, disabled }: { editor: Editor | null; disab
           if (t.closest("button") && !t.closest("[aria-haspopup], [role=combobox], input, textarea, select")) e.preventDefault();
         }}
       >
-        <div role="group" aria-label="Text style" className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div ref={showChosen} role="group" aria-label="Text style" className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {styles.map(([label, on, run, cls]) => (
             <button key={label} type="button" aria-pressed={on} disabled={d || inCode} onMouseDown={(e) => e.preventDefault()} onClick={pick(run)} className={`iphone-fmt-style snap-start ${on ? "is-on" : ""}`}>
               <span className={cls}>{label}</span>

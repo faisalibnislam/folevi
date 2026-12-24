@@ -8,6 +8,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { addDays } from "@folevi/editor-schema";
 import { Select } from "./Select";
 import { useTopLayer } from "./topLayer";
+import { useIphoneApp } from "@/lib/iphone";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
@@ -214,6 +215,7 @@ export function DateField({
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const phone = useIphoneApp();
   const style = useTopLayer(open, pop, button, { align: "start" });
   const id = useId();
 
@@ -277,7 +279,10 @@ export function DateField({
           }}
           className="absolute right-1.5 grid h-5 w-5 place-items-center rounded-tiny text-faint before:absolute before:-inset-0.5 before:content-[''] hover:bg-accent-soft hover:text-heading"
         >
-          <X size={12} aria-hidden />
+          {/* (The 44 px touch area is on a span inside: .ui-hit makes its element relative, and this button is placed.) */}
+          <span aria-hidden className="ui-hit grid h-full w-full place-items-center">
+            <X size={12} />
+          </span>
         </button>
       ) : null}
       {open && host
@@ -289,7 +294,7 @@ export function DateField({
               aria-label={ariaLabel ? `Choose ${ariaLabel.toLowerCase()}` : "Choose a date"}
               popover="manual"
               style={style}
-              className="ui-pop z-[110] border-0 p-2.5 text-ink animate-[folio-rise_120ms_var(--ease-folio)] motion-reduce:animate-none"
+              className={`ui-pop z-[110] border-0 p-2.5 text-ink animate-[folio-rise_120ms_var(--ease-folio)] motion-reduce:animate-none ${phone ? "w-[min(340px,calc(100vw-16px))]" : ""}`}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.preventDefault();
@@ -307,6 +312,7 @@ export function DateField({
               <Calendar
                 value={isDate(value) ? value : null}
                 autoFocus
+                fill={phone}
                 onPick={(d) => {
                   onChange(d);
                   close();
@@ -316,7 +322,7 @@ export function DateField({
                 <div className="mt-1.5 flex justify-end border-t border-line pt-1.5">
                   <button
                     type="button"
-                    className="ui-btn ui-btn-quiet h-control-sm px-2.5 text-footnote"
+                    className="ui-btn ui-btn-quiet ui-hit h-control-sm px-2.5 text-footnote"
                     onClick={() => {
                       onChange("");
                       close();

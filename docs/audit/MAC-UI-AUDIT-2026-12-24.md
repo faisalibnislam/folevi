@@ -36,16 +36,36 @@ done, or `[-]` with why not.
 
 ## B. Tasks and Calendar
 
-- [ ] Calendar writes 15:00 where Tasks writes 3:00 PM.
-- [ ] Tasks' filter is a different field from every other filter: it belongs in the page's bar.
-- [ ] The priority flag floats far from its task and out of line with the row's own button (the web puts it right after the title).
-- [ ] The calendar's side list wraps its words at half its width.
-- [ ] Month at 860 pt: task chips are "..." and the side list takes half the window.
-- [ ] Week: the time now ("11:02 PM") is cut at the left edge; the first hour label is cut by the all-day row.
-- [ ] Week: the Unscheduled list is cut by the window's edge.
-- [ ] Edit task: "Open in Inbox" is a blue link.
-- [ ] Tasks' group headings, rows and filter start at different insets.
-- [ ] My Tasks repeats All in a library with one person.
+- [x] Calendar writes 15:00 where Tasks writes 3:00 PM. Every time (rows, chips, the week's hours, events, tooltips, toasts, Quick add, the time list) follows the Mac's 12 or 24 hour setting (`PlannerDates.clock`).
+- [x] Tasks' filter is a different field from every other filter: it belongs in the page's bar. It is `CardGroup.filter` there now; ⌘F goes to it.
+- [x] The priority flag floats far from its task and out of line with the row's own button (the web puts it right after the title). It follows the title's last word, filled, as the web's.
+- [x] The calendar's side list wraps its words at half its width. A title has the whole column; Edit sits on the details' line under the pointer.
+- [x] Month at 860 pt: task chips are "..." and the side list takes half the window. Under an 860 pt wide page the list goes below the days; a narrow day's chip drops the time before the title.
+- [x] Week: the time now ("11:02 PM") is cut at the left edge; the first hour label is cut by the all-day row. A wider hours column; the hours stretch a little so the grid opens, and ends at midnight, on a whole hour (`CalendarFit.hours`).
+- [x] Week: the Unscheduled list is cut by the window's edge. The week fills the window and the same side list as the month's stands beside it.
+- [x] Edit task: "Open in Inbox" is a blue link. In the ink's color, underlined.
+- [x] Tasks' group headings, rows and filter start at different insets. Headings and checks stand on the title's edge (32 pt); a row's hover reaches 12 pt past them.
+- [x] My Tasks repeats All in a library with one person. Offered only in a workspace (⌘1 to ⌘5 follow the views shown).
+
+Found while fixing them:
+
+- [x] A task dropped on another day or hour stayed where it was on macOS 27 (the item's load is cancelled as the drop ends): its id is read off the drag's pasteboard at once. Checked by tests, not with a real mouse.
+- [x] "+N more" was drawn over the next week's dates: it takes a chip's place.
+- [x] A day's tasks were out of order (8:00 under 18:00): all day first, then by the clock.
+- [x] Next month left the picked day behind: the side list went on about a day not in the month and said it had no tasks. The day goes along.
+- [x] Clicking a day didn't give the days the keyboard, so the arrow keys did nothing; the picked day hardly showed. A click focuses the days, and the picked one has a fill and, with the keyboard, a ring.
+- [x] The hours didn't follow the week: paging back to this week kept the old scroll. It opens an hour before now.
+- [x] A 11:45 PM task was cut by the end of the grid; three tasks at one hour were three "...".
+- [x] Events: the last two weeks of a short month showed none; one that ends at midnight was drawn a quarter of an hour long; one that starts at midnight had no time.
+- [x] A link to a day (`/calendar?date=`) opened today's month.
+- [x] A task ticked here and reopened on another device stayed ticked in this window: the newer row wins (`TaskEdits.reconcile`; the iPad and iPhone too).
+- [x] "Nothing unscheduled" and "No tasks due" flashed before the lists arrived; Tasks loaded for ever when the engine couldn't make the list (it says so now, with Try again).
+- [x] A crowded all-day row left the hours no room: five rows, then "+N more".
+- [x] Edit task: five controls in five widths, in San Francisco; one width, Instrument Sans. A very long title no longer pushes Save out of the window.
+- [x] Late tasks' checks are red-edged, as the web's; the check is 20 pt with Folevi's own tick; headings say how many.
+- [x] A double click on a task opens it; a right click on a chip or a block has the task's menu.
+- [x] The filter found nothing for "invoice " (a space) or "cafe" (for "café").
+- [ ] The focused text field in a dialog is gray, not white: `NativeFieldBox` (FoleviDesign) fills its halo under the field. Shared with the iPad, so left for whoever owns it.
 
 ## C. Note inspector, Columns, palette, popovers
 

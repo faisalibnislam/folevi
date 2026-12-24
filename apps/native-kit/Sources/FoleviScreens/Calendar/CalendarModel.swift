@@ -96,7 +96,9 @@ public final class CalendarModel: TaskSheetHost {
     static func range(for day: String) -> (from: String, to: String) {
         let rows = TaskDates.monthRows(day)
         let from = rows.first?.first ?? TaskDates.startOfWeek(day)
-        let gridEnd = rows.last?.last ?? TaskDates.add(day, days: 41)
+        // (Six weeks, whatever the month's own: the Mac and the iPad draw 42 days, and a February's last two weeks showed
+        // no events.)
+        let gridEnd = TaskDates.add(from, days: 41)
         let agendaEnd = TaskDates.add(day, days: 30)
         return (from, max(gridEnd, agendaEnd))
     }
@@ -203,7 +205,10 @@ public final class CalendarModel: TaskSheetHost {
                 let isFirst = d == first, isLast = d == last
                 let allDay = e.allDay || (!isFirst && !isLast)
                 let start = isFirst && !e.allDay ? TaskDates.minuteOfDay(ms: e.start, timeZone: tz) : 0
-                let end = isLast && !e.allDay ? max(start + 15, TaskDates.minuteOfDay(ms: e.end, timeZone: tz)) : 24 * 60
+                // (An event that ends at midnight ends with its day: its end's own minute is 0, of the day after, and "8 PM
+                // to midnight" was a quarter of an hour.)
+                let endsHere = isLast && !e.allDay && TaskDates.day(ms: e.end, timeZone: tz) == d
+                let end = endsHere ? max(start + 15, TaskDates.minuteOfDay(ms: e.end, timeZone: tz)) : 24 * 60
                 out[d, default: []].append(PlacedEvent(event: e, day: d, allDay: allDay, startMinute: start, endMinute: end))
                 d = TaskDates.add(d, days: 1)
                 guardDays += 1

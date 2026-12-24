@@ -21,6 +21,11 @@ public final class TaskEdits {
     @ObservationIgnored public var checkHold: Duration = .milliseconds(420)
     @ObservationIgnored var today: () -> String = { TaskDates.today() }
     @ObservationIgnored private var holds: [String: Task<Void, Never>] = [:]
+    /// The age (`updatedAt`) of each task when the engine took this screen's last change to it. A newer row has that
+    /// change and whatever came after it, from anywhere, so it wins over what's kept here (`reconcile`).
+    @ObservationIgnored private var taken: [String: Double] = [:]
+    /// The newest row seen of each task changed here.
+    @ObservationIgnored private var ages: [String: Double] = [:]
 
     init(client: EngineClient, feedback: ScreenFeedback) {
         self.client = client
@@ -148,6 +153,7 @@ public final class TaskEdits {
     /// Changes a task from its details; shows the change at once and puts it back when the engine refuses.
     public func update(_ task: TaskRow, _ patch: TaskPatchArgs) async -> Bool {
         let before = (status[task.id], due[task.id])
+        taken[task.id] = nil
         if patch.checked == true || patch.canceled == true { status[task.id] = patch.canceled == true ? "canceled" : "done" }
         if patch.checked == false || patch.canceled == false { status[task.id] = "open" }
         if !patch.dueDate.isKept || !patch.dueTime.isKept {
@@ -161,6 +167,7 @@ public final class TaskEdits {
         }
         do {
             try await client.command(.taskPatch(patch))
+            taken[task.id] = max(task.updatedAt, ages[task.id] ?? 0)
             return true
         } catch {
             status[task.id] = before.0
@@ -175,7 +182,18 @@ public final class TaskEdits {
     /// The engine's value replaced what was shown: drop overrides it now agrees with, and tasks it no longer lists.
     public func reconcile<S: Sequence>(_ tasks: S) where S.Element == TaskRow {
         var seen: [String: TaskRow] = [:]
-        for t in tasks { seen[t.id] = t }
+        for t in tasks {
+            seen[t.id] = t
+            if status[t.id] != nil || due[t.id] != nil { ages[t.id] = t.updatedAt }
+        }
+        // A change made elsewhere since (another device, the note itself): a task ticked here and reopened there stayed
+        // ticked in this list until the app was closed.
+        for (id, age) in taken where holds[id] == nil {
+            guard let t = seen[id], t.updatedAt > age else { continue }
+            status[id] = nil
+            due[id] = nil
+            taken[id] = nil
+        }
         for (id, s) in status where holds[id] == nil && seen[id]?.status == s { status[id] = nil }
         for (id, d) in due where seen[id].map({ $0.dueDate == d.date && $0.dueTime == d.time }) ?? false { due[id] = nil }
         gone = gone.filter { seen[$0] != nil }

@@ -265,11 +265,19 @@ Rules from the 2026-11-19 pass (the owner: "polish Tasks and Calendar next"):
   and its spacing tell the tasks apart. The facts under a title each follow a dot with the same room on both sides;
   a group's heading is `NativeHeading` on the boxes' own edge, in Tasks' Upcoming and the Calendar's Agenda alike;
   only Overdue is in the warning colour.
-- **A filter is a field with a magnifier** (`PlannerFilterField`: `NativeFieldBox`, Clear once there are words).
-- **The month fits the window** (`MonthFit`): the six weeks share the height under the weekday header, never
-  shorter than the web's row (a short window scrolls) nor taller than 172 pt, and a taller week shows more of its
-  day before "+N more". The day's tasks and the unscheduled ones scroll beside it in a list of their own, so a
-  task far down that list can still be dragged onto a day.
+- **The filter is the page bar's** (2026-12-24), as every list's (`CardGroup.filter`); the views are beside it. My Tasks
+  is offered only in a workspace. The iPad keeps `PlannerFilterField` in the page.
+- **One edge** (2026-12-24): headings and checks start under the page's title (32 pt), and a row's hover reaches 12 pt
+  past them (`TaskRowLook`). The priority's flag follows the title's last word; Edit is at the row's end.
+- **One clock** (2026-12-24): every time goes through `PlannerDates.clock` or `timeLabel`, which follow the Mac's 12 or
+  24 hour setting. Never print a stored "15:00".
+- **The month and the week fit the window** (`MonthFit`, `CalendarFit`): the six weeks share the height under the weekday
+  header, never shorter than the web's row nor taller than 172 pt; the week's hours are stretched a little so they start
+  and end on a whole one. The picked day's tasks and the unscheduled ones scroll beside both in one list of their own, so
+  a task far down it can still be dragged onto a day or an hour. On a page under 860 pt wide the list goes under the days.
+  "+N more" takes a chip's place.
+- **A drop reads the drag's pasteboard** (`dropTask`, `DropData`): macOS 27 cancels an item provider's load as the drop
+  ends.
 - **A choice of colour is a row of dots**, the chosen one ringed and named after the label (`ColorSwatch`), never
   named chips that wrap.
 - **A repeated action under every row is quiet** (the Calendar's "Schedule for today": 12 pt, the secondary

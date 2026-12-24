@@ -691,7 +691,7 @@ function DocumentList({ view, folderId, tagId, org, titleOverride, columns }: { 
                   <TemplateTile name={t.icon} />
                   <span className="ui-row-sep min-w-0 flex-1 py-2.5">
                     <span className="block truncate text-body text-ink">{t.name}</span>
-                    <span className="block truncate text-subheadline text-muted">{t.description}</span>
+                    <span className="line-clamp-2 text-subheadline text-muted">{t.description}</span>
                   </span>
                 </button>
               ))}

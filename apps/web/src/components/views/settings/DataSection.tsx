@@ -196,8 +196,8 @@ export function DataSection({ target }: { target: DataTarget }) {
     const failed = results.filter((r) => r.error).length;
     return (
       <>
+        {inputs}
         <IosSection header={`Import into ${where}`} footer={IMPORT_HELP}>
-          {inputs}
           <ActionRow label="Choose files" icon={<RowIcon><Upload /></RowIcon>} busy={busy ? "Importing…" : null} onClick={() => input.current?.click()} />
           <ActionRow label="Import a folder" icon={<RowIcon><FolderUp /></RowIcon>} disabled={busy} onClick={() => folderInput.current?.click()} />
           {busy && importAbort.current ? (
@@ -238,7 +238,7 @@ export function DataSection({ target }: { target: DataTarget }) {
         {target.kind === "personal" && caps.account ? <SaveFromAnywhereCard /> : null}
         <IosSection
           header={`Export ${where}`}
-          footer={exportNote ?? `A ZIP with every note in ${where} as Markdown (in folders matching your sidebar), all attachments in an assets folder, and a manifest.json describing folders, notes and files. One note can be exported from its … menu as Markdown, HTML or PDF.`}
+          footer={exportNote ?? `A ZIP with every note in ${where} as Markdown (in the same folders), all attachments in an assets folder, and a manifest.json describing folders, notes and files. One note can be exported from its … menu as Markdown, HTML or PDF.`}
         >
           <ActionRow label={`Export ${where} (.zip)`} busy={busy ? "Preparing…" : null} onClick={() => void runExport()} />
         </IosSection>

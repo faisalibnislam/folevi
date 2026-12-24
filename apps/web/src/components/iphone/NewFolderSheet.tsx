@@ -65,7 +65,7 @@ export function NewFolderSheet({ open, onClose }: { open: boolean; onClose: () =
         className="px-4 pb-4"
       >
         <label htmlFor={nameId} className="block px-1 pb-1.5 text-footnote leading-[18px] text-muted">
-          Title
+          Name
         </label>
         <div className="flex items-center gap-3 rounded-panel bg-[color-mix(in_oklab,var(--color-ink)_6%,transparent)] px-3">
           <FolderGlyph color={color} size={22} />

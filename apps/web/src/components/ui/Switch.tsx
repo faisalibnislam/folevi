@@ -16,7 +16,7 @@ export function Switch({ checked, onChange, label, describedBy, disabled }: { ch
       aria-describedby={describedBy}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-10 flex-none items-center rounded-chip transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-50 ${
+      className={`ui-hit relative inline-flex h-6 w-10 flex-none items-center rounded-chip transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-50 ${
         checked ? "bg-heading enabled:hover:bg-[color-mix(in_oklab,var(--color-heading)_84%,transparent)]" : "bg-[color-mix(in_oklab,var(--color-ink)_22%,transparent)] enabled:hover:bg-[color-mix(in_oklab,var(--color-ink)_32%,transparent)]"
       }`}
     >

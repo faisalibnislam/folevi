@@ -6,6 +6,7 @@ import { useQuery } from "@/lib/convex/queries";
 import { ArrowLeft, Bookmark, ChevronDown, CircleHelp, Download, FileText, Focus, Folder, Maximize, Pause, Play, Search, SlidersHorizontal, Sparkles, SquareDashed, Tag as TagIcon, Waypoints, X, ZoomIn, ZoomOut, FolderInput, ChartNetwork } from "lucide-react";
 import { api } from "@/lib/convex/api";
 import { useAppState } from "@/lib/app/state";
+import { useIphoneApp } from "@/lib/iphone";
 import { AppLink, useAppRouter } from "@/lib/app/router";
 import { openNextInNewTab } from "@/lib/app/tabs";
 import { useFolderTree } from "@/lib/app/folders";
@@ -93,7 +94,7 @@ const CLUSTER_TINTS = ["var(--color-accent)", "var(--color-moss)", "var(--color-
 const tagColor = (color: string | null | undefined) => `var(--color-${!color || color === "muted" ? "ink-muted" : color})`;
 const DAY = 86_400_000;
 /** A filter row trigger (folder, tag, edited, colour, Show): bare words that take the glass hover under the pointer. */
-const FILTER_TRIGGER = "h-8 rounded-chip px-2 text-subheadline transition-colors duration-150 hover:bg-[var(--glass-hover)] hover:text-heading";
+const FILTER_TRIGGER = "ui-hit h-8 rounded-chip px-2 text-subheadline transition-colors duration-150 hover:bg-[var(--glass-hover)] hover:text-heading";
 const EDITED: { value: string; label: string; days: number | null }[] = [
   { value: "any", label: "Edited any time", days: null },
   { value: "7", label: "Edited this week", days: 7 },
@@ -125,6 +126,7 @@ type GraphData = {
  * click or Enter (⌘-click: a new tab), an entity shows its notes. The List view shows the same map as text.
  */
 export function GraphView() {
+  const phone = useIphoneApp();
   const { scope } = useAppState();
   const { navigate, search } = useAppRouter();
   const scopeKey = scope.kind === "personal" ? "personal" : scope.workspaceId;
@@ -430,9 +432,10 @@ export function GraphView() {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && matches.size) window.dispatchEvent(new CustomEvent("folevi:dna-zoom-to", { detail: [...matches][0] }));
               }}
-              placeholder="Find in Foli DNA"
+              placeholder={phone ? "Find a note" : "Find in Foli DNA"}
               aria-label="Find in Foli DNA"
-              className="min-w-0 flex-1 bg-transparent text-subheadline outline-none"
+              // (17 px on a phone: under 16, iOS zooms the page in on the field.)
+              className={`min-w-0 flex-1 bg-transparent outline-none ${phone ? "text-body placeholder:text-muted" : "text-subheadline"}`}
             />
           </label>
           <p className="ml-auto text-footnote tabular-nums text-faint" aria-live="polite">

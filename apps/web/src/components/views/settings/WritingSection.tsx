@@ -7,7 +7,7 @@ import { useId } from "react";
 import { BookA, SpellCheck2, Sparkles, X } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import { useIphoneLook } from "@/lib/iphone";
+import { useIphoneApp, useIphoneLook } from "@/lib/iphone";
 import { ChoiceRow, IosSection, SwitchRow } from "@/components/iphone/SettingsKit";
 import { RowIcon } from "@/components/iphone/Grouped";
 import { usePersonalWords, useSetSpellingSettings, useSpellingSettings } from "@/components/editor/SpellingSync";
@@ -15,7 +15,9 @@ import { removePersonalWord, type WordKind } from "@/lib/spelling/settings";
 import { Card } from "./Card";
 
 const LANGS = "English (American or British), Spanish, French, German, Portuguese, Indonesian, Hindi, Bengali and Arabic; Chinese gets prediction only";
-const PREDICT_HELP = "Gray words after the caret, learnt on this device from what you write. Press Tab to take one, Esc to dismiss. With Foli AI on, longer suggestions come after a pause (never for encrypted notes).";
+/** The phone layout: the next word is over the keyboard (iphone/SuggestionStrip.tsx), and there's no Tab key. */
+const PREDICT_HELP_PHONE = "The next word, over the keyboard, learned on this device from what you write. Tap it to use it. With Foli AI on, longer suggestions come after a pause (never for encrypted notes).";
+const PREDICT_HELP = "Gray words after the caret, learned on this device from what you write. Press Tab to take one, Esc to dismiss. With Foli AI on, longer suggestions come after a pause (never for encrypted notes).";
 
 function WordList({ kind, words, label }: { kind: WordKind; words: string[]; label: string }) {
   if (!words.length) return <p className="text-footnote text-muted">None yet.</p>;
@@ -38,13 +40,14 @@ export function WritingSection() {
   const save = useSetSpellingSettings();
   const words = usePersonalWords();
   const iphone = useIphoneLook();
+  const phone = useIphoneApp();
   const spellHint = useId();
   const predictHint = useId();
   const englishId = useId();
   if (iphone) {
     return (
       <>
-        <IosSection footer={`Red underlines under misspelt words, with suggestions. ${LANGS}.`}>
+        <IosSection footer={`Red underlines under misspelled words, with suggestions. ${LANGS}.`}>
           <SwitchRow icon={<RowIcon><SpellCheck2 /></RowIcon>} label="Check spelling" checked={s.spellcheck} onChange={(spellcheck) => save({ spellcheck })} />
           <ChoiceRow
             screen="spelling-english"
@@ -58,7 +61,7 @@ export function WritingSection() {
             onChange={(english) => save({ english })}
           />
         </IosSection>
-        <IosSection footer={PREDICT_HELP}>
+        <IosSection footer={phone ? PREDICT_HELP_PHONE : PREDICT_HELP}>
           <SwitchRow icon={<RowIcon><Sparkles /></RowIcon>} label="Predict next words" checked={s.predictions} onChange={(predictions) => save({ predictions })} />
         </IosSection>
         <IosSection header="Your dictionary">
@@ -82,7 +85,7 @@ export function WritingSection() {
             <span className="min-w-0">
               <span className="block text-subheadline text-ink">Check spelling</span>
               <span id={spellHint} className="block text-footnote text-muted">
-                Red underlines under misspelt words, with suggestions. {LANGS}. Each note can turn it off in its right-click menu.
+                Red underlines under misspelled words, with suggestions. {LANGS}. Each note can turn it off in its right-click menu.
               </span>
             </span>
             <Switch checked={s.spellcheck} onChange={(spellcheck) => save({ spellcheck })} label="Check spelling" describedBy={spellHint} />

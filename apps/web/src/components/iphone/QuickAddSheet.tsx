@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { ArrowUp, CalendarDays, Clock, FileText, Flag, Inbox, X } from "lucide-react";
 import { describeRepeat } from "@folevi/editor-schema";
-import { naturalDateLabel } from "@/lib/nlDate";
 import { dueLabel } from "@/lib/format";
 import { pickDate } from "@/lib/native/ui";
 import { MenuButton } from "@/components/ui/Menu";
@@ -23,6 +22,9 @@ const clockTime = (hhmm: string) => new Date(`2000-01-01T${hhmm}:00`).toLocaleTi
 /** A glass chip under the phone's task field: 36 tall (in a 44 pt row), its words 15 pt. */
 const CHIP =
   "ui-liquid inline-flex h-9 max-w-[14rem] flex-none items-center gap-1.5 rounded-capsule px-3.5 text-subheadline leading-5 text-ink outline-none transition-transform active:scale-[0.97] [&>svg]:h-[17px] [&>svg]:w-[17px] [&>svg]:flex-none";
+
+/** ...and the rest of its 44, unseen. (Not .ui-hit: the glass draws with the same layer.) */
+const HIT = <span aria-hidden className="absolute inset-x-0 -inset-y-1" />;
 
 /**
  * Quick add on the phone: the task's words in a 17 pt field with a round add button, and under it a row of
@@ -97,7 +99,7 @@ export function PhoneQuickAdd({ onClose, currentDoc, initialDue }: { onClose: ()
           ) : null}
           {q.parsed ? (
             <span id="qa-when" className="inline-flex items-center gap-1">
-              Due {naturalDateLabel(q.parsed, q.today)}, from “{q.parsed.text.trim()}”
+              Due {[dueLabel(q.parsed.date, q.today), q.parsed.time ? clockTime(q.parsed.time) : null].filter(Boolean).join(", ")}, from “{q.parsed.text.trim()}”
               <button type="button" aria-label={`Keep “${q.parsed.text.trim()}” as text`} onClick={() => q.setKeptAsText(q.parsed!.text)} className="-my-3 grid h-11 w-8 place-items-center text-faint">
                 <X size={14} aria-hidden />
               </button>
@@ -118,11 +120,13 @@ export function PhoneQuickAdd({ onClose, currentDoc, initialDue }: { onClose: ()
       {/* The chips scroll sideways when they don't fit; each is a 44 pt target. */}
       <div role="group" aria-label="Task details" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button type="button" onClick={() => void chooseDay()} className={`${CHIP} ${q.due ? "" : "text-muted"}`} aria-label={q.due ? `Due ${dueLabel(q.due, q.today)}, change` : "Due date"}>
+          {HIT}
           <CalendarDays aria-hidden />
           <span className="truncate">{q.due ? dueLabel(q.due, q.today) : "Date"}</span>
         </button>
         {q.due ? (
           <button type="button" onClick={() => void chooseTime()} className={`${CHIP} ${q.time ? "" : "text-muted"}`} aria-label={q.time ? `At ${clockTime(q.time)}, change` : "Time"}>
+            {HIT}
             <Clock aria-hidden />
             <span className="truncate">{q.time ? clockTime(q.time) : "Time"}</span>
           </button>
@@ -135,6 +139,7 @@ export function PhoneQuickAdd({ onClose, currentDoc, initialDue }: { onClose: ()
           triggerClassName={`${CHIP} ${q.priority === "none" ? "text-muted" : ""}`}
           trigger={
             <>
+              {HIT}
               <Flag aria-hidden style={priority.tone ? { color: priority.tone } : undefined} />
               <span>{q.priority === "none" ? "Priority" : priority.label}</span>
             </>
@@ -142,6 +147,7 @@ export function PhoneQuickAdd({ onClose, currentDoc, initialDue }: { onClose: ()
           items={PRIORITIES.map((p) => ({ label: p.label, checked: q.priority === p.id, icon: <Flag size={14} style={p.tone ? { color: p.tone } : undefined} />, onSelect: () => q.setPriority(p.id) }))}
         />
         <button type="button" onClick={() => setChoosingPage(true)} className={CHIP} aria-label={`Adds to ${q.effective ? q.effective.title || "Untitled" : "Inbox"}, change`}>
+          {HIT}
           {q.effective ? <FileText aria-hidden /> : <Inbox aria-hidden />}
           <span className="truncate">{q.effective ? q.effective.title || "Untitled" : "Inbox"}</span>
         </button>

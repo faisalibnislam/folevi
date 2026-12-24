@@ -335,7 +335,7 @@ export function AiPanel({
               }
             }}
             placeholder="Write a friendly intro paragraph…"
-            className={`block w-full resize-none bg-transparent text-ink outline-none placeholder:text-faint ${iphone ? "px-4 pb-12 pt-3 text-body leading-6" : "px-3 pb-9 pt-2.5 text-body"}`}
+            className={`block w-full resize-none bg-transparent text-ink outline-none ${iphone ? "placeholder:text-muted" : "placeholder:text-faint"} ${iphone ? "px-4 pb-12 pt-3 text-body leading-6" : "px-3 pb-9 pt-2.5 text-body"}`}
           />
           {iphone ? (
             <SendButton label="Write" disabled={!prompt.trim() || Boolean(busy) || (mode === "write" && readOnly)} onClick={submit} className="absolute bottom-0.5 right-0.5" />
@@ -353,7 +353,7 @@ export function AiPanel({
           )}
         </div>
         <p className={`px-1 text-footnote text-muted ${iphone ? "mt-2" : "mt-1.5"}`}>
-          Write something new, or ask for a change (fix, shorten, reorganise) and Foli AI edits the note.{iphone ? "" : " ↵ to send."}
+          Write something new, or ask for a change (fix, shorten, reorganize) and Foli AI edits the note.{iphone ? "" : " ↵ to send."}
         </p>
         <AiCreditsNote documentId={documentId} className="mt-2" />
       </section>

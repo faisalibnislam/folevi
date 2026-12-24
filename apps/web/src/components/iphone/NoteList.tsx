@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Archive, ArchiveRestore, Check, LayoutGrid, List, RotateCw, Trash2, Undo2, type LucideIcon } from "lucide-react";
 import { Bookmark, BookmarkOff } from "lucide-react";
 import { AppLink } from "@/lib/app/router";
@@ -16,6 +16,7 @@ import { useNoteActions } from "@/components/views/noteActions";
 import { GlassPill, GlassTextButton } from "./Glass";
 import { MoreMenu } from "./RootBar";
 import { ListRow, ScreenEmpty, SearchField } from "./Rows";
+import { focusHeld, focusScreen } from "./focus";
 import { PullToRefresh, useListRefresh } from "./PullToRefresh";
 import { folderHex } from "@/lib/folderColors";
 import { prefersReducedMotion, SPRINGS, springCss } from "@/lib/native/physics";
@@ -106,11 +107,34 @@ export function IphoneNoteList(props: IphoneNoteListProps) {
     e.stopPropagation();
     selection.toggle(d.id);
   };
+  // ...so it's a checkbox to a screen reader, named by its title, and Space ticks it too.
+  const pickProps = (d: Summary) =>
+    selecting
+      ? {
+          role: "checkbox",
+          "aria-checked": selection.selected.has(d.id),
+          "aria-label": d.title || "Untitled",
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key !== " ") return;
+            e.preventDefault();
+            selection.toggle(d.id);
+          },
+        }
+      : {};
   const longPress = (d: Summary) => (e: React.MouseEvent) => {
     e.preventDefault();
     if (selecting) return;
+    focusHeld(e);
+    held.current = d.id;
     setCtx({ doc: d, at: contextPoint(e) });
   };
+  // The note whose menu was opened left the list (moved, archived, trashed): the focus goes to the list, not nowhere.
+  const held = useRef<string | null>(null);
+  useEffect(() => {
+    if (!held.current || docs.some((d) => d.id === held.current)) return;
+    held.current = null;
+    focusScreen();
+  }, [docs]);
 
   const screenMenu: MenuEntry[] = [
     { heading: "View as" },
@@ -164,7 +188,7 @@ export function IphoneNoteList(props: IphoneNoteListProps) {
         ) : undefined,
         status: selecting ? (picked ? `${picked} selected` : "Select notes") : undefined,
         // Drawn while the notes load too, so it doesn't pop in above them and push the list down.
-        header: loading || docs.length || query ? <SearchField filter placeholder="Filter notes" value={query} onChange={setQuery} /> : null,
+        header: loading || docs.length || query ? <SearchField filter placeholder={view === "templates" ? "Filter templates" : "Filter notes"} value={query} onChange={setQuery} /> : null,
       }}
     >
       {selecting ? (
@@ -226,9 +250,10 @@ export function IphoneNoteList(props: IphoneNoteListProps) {
           {shown.map((d) => {
             const on = selection.selected.has(d.id);
             return (
-              <li key={d.id} data-lift="" className="relative transition-transform [container-type:inline-size]" onContextMenu={longPress(d)}>
-                <AppLink href={`/d/${d.id}`} onClickCapture={tap(d)} aria-pressed={selecting ? on : undefined} className={`${NOTE_CARD_LINK} active:scale-[0.97]`}>
+              <li key={d.id} data-lift="" data-picking={selecting ? "" : undefined} className="relative transition-transform [container-type:inline-size]" onContextMenu={longPress(d)}>
+                <AppLink href={`/d/${d.id}`} onClickCapture={tap(d)} {...pickProps(d)} className={`${NOTE_CARD_LINK} active:scale-[0.97]`}>
                   <NoteCardFace
+                    heading="h2"
                     title={d.title}
                     excerpt={d.excerpt}
                     preview={d.preview}
@@ -257,7 +282,7 @@ export function IphoneNoteList(props: IphoneNoteListProps) {
                 href={`/d/${d.id}`}
                 onClickCapture={tap(d)}
                 onContextMenu={longPress(d)}
-                aria-pressed={selecting ? on : undefined}
+                {...pickProps(d)}
                 className="ui-key-focus flex w-full items-center gap-3 pl-5 pr-4 outline-none transition-colors duration-150 active:bg-[var(--liquid-press)] active:duration-0"
               >
                 {selecting ? <SelectCircle on={on} /> : <NoteGlyph folderColor={d.kind === "template" ? undefined : d.homeFolder ? d.homeFolder.color : null} />}
@@ -292,6 +317,8 @@ export function IphoneNoteList(props: IphoneNoteListProps) {
           onAction={(a) => {
             a.onClick();
             setSelecting(false);
+            // (The bar that was tapped is gone.)
+            focusScreen();
           }}
         />
       ) : null}

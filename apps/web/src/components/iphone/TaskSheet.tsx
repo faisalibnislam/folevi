@@ -181,7 +181,7 @@ function TaskDetails({ task, onClose }: { task: TaskRow; onClose: () => void }) 
                 feel("choose");
                 save({ dueDate: d.date });
               }}
-              className={`min-h-[34px] flex-1 rounded-capsule py-1 text-subheadline font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus ${draft.dueDate === d.date ? "bg-heading text-canvas" : "bg-[color-mix(in_oklab,var(--color-ink)_7%,transparent)] text-ink active:bg-[color-mix(in_oklab,var(--color-ink)_12%,transparent)]"}`}
+              className={`ui-hit min-h-[34px] flex-1 rounded-capsule py-1 text-subheadline font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus ${draft.dueDate === d.date ? "bg-heading text-canvas" : "bg-[color-mix(in_oklab,var(--color-ink)_7%,transparent)] text-ink active:bg-[color-mix(in_oklab,var(--color-ink)_12%,transparent)]"}`}
             >
               {d.label}
             </button>
@@ -303,7 +303,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
             feel("choose");
             onChange(o.id);
           }}
-          className={`relative flex-1 rounded-capsule py-1.5 text-subheadline leading-tight outline-none focus-visible:ring-2 focus-visible:ring-focus ${o.id === value ? "font-semibold text-heading" : "font-medium text-ink"}`}
+          className={`ui-hit relative flex-1 rounded-capsule py-1.5 text-subheadline leading-tight outline-none focus-visible:ring-2 focus-visible:ring-focus ${o.id === value ? "font-semibold text-heading" : "font-medium text-ink"}`}
         >
           {o.label}
         </button>

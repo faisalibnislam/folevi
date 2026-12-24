@@ -6,6 +6,7 @@ import { ViewChrome } from "@/components/app/Shell";
 import { Button, Kbd } from "@/components/ui/Button";
 import { SupportDialog, SupportRequests } from "@/components/support/SupportDialog";
 import { useMacKeys } from "@/lib/shortcuts";
+import { useIphoneApp } from "@/lib/iphone";
 import { useCapabilities } from "@/lib/mode";
 
 const SHORTCUTS: [string, string][] = [
@@ -54,11 +55,35 @@ export function HelpView() {
   const [contacting, setContacting] = useState(false);
   // Local mode: support requests belong to an account, so support is an email (docs/LOCAL_MODE_PLAN.md §2.4).
   const account = useCapabilities().account;
+  // A phone's screen has its own title, and the keyboard shortcuts come last there.
+  const phone = useIphoneApp();
+  const shortcuts = (
+    <section aria-labelledby="h-shortcuts">
+      <h3 id="h-shortcuts" className="ui-display mb-3 text-title-2">
+        Keyboard shortcuts
+      </h3>
+      <table className="w-full overflow-hidden ui-card rounded-control text-subheadline">
+        <tbody>
+          {SHORTCUTS.map(([label, keys]) => (
+            <tr key={label} className="border-b border-transparent last:border-0">
+              <th scope="row" className="px-4 py-2 text-left font-normal">
+                {label}
+              </th>
+              <td className="px-4 py-2 text-right">
+                <Kbd>{fmt(keys)}</Kbd>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-footnote text-muted">Type / on an empty line for every block type, [[ to link a page, and @ to mention someone or a date. Markdown shortcuts like “# ”, “- ”, “[] ” and “```” work at the start of a line.</p>
+    </section>
+  );
   return (
     <ViewChrome title={<h1 className="text-subheadline font-semibold">Help</h1>} tabTitle="Help">
       <div className="mx-auto max-w-3xl space-y-10 px-4 pb-[max(6rem,var(--fab-clearance))] pt-6 sm:px-8">
         <header>
-          <h2 className="ui-display text-large-title leading-tight">Help</h2>
+          {phone ? null : <h2 className="ui-display text-large-title leading-tight">Help</h2>}
           <p className="text-muted">
             The full guide lives at{" "}
             <a className="text-accent underline underline-offset-2" href={`${websiteUrl()}/docs`}>
@@ -94,26 +119,7 @@ export function HelpView() {
             </a>
           </section>
         )}
-        <section aria-labelledby="h-shortcuts">
-          <h3 id="h-shortcuts" className="ui-display mb-3 text-title-2">
-            Keyboard shortcuts
-          </h3>
-          <table className="w-full overflow-hidden ui-card rounded-control text-subheadline">
-            <tbody>
-              {SHORTCUTS.map(([label, keys]) => (
-                <tr key={label} className="border-b border-transparent last:border-0">
-                  <th scope="row" className="px-4 py-2 text-left font-normal">
-                    {label}
-                  </th>
-                  <td className="px-4 py-2 text-right">
-                    <Kbd>{fmt(keys)}</Kbd>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-2 text-footnote text-muted">Type / on an empty line for every block type, [[ to link a page, and @ to mention someone or a date. Markdown shortcuts like “# ”, “- ”, “[] ” and “```” work at the start of a line.</p>
-        </section>
+        {phone ? null : shortcuts}
         <section aria-labelledby="h-sync">
           <h3 id="h-sync" className="ui-display mb-3 text-title-2">
             What the save status means
@@ -127,6 +133,7 @@ export function HelpView() {
             ))}
           </dl>
         </section>
+        {phone ? shortcuts : null}
       </div>
     </ViewChrome>
   );

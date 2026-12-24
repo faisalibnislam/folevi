@@ -1110,15 +1110,21 @@ export function TableView({ node, selected, updateAttributes, editor, getPos }: 
                             {columnLetter(c)}
                           </span>
                         </button>
+                        {/* (On a phone the moves are in the column's options: three 24 px buttons side by side are too small
+                            for a finger.) */}
+                        {phone ? null : (
+                        <>
                         <button type="button" className={toolBtn} tabIndex={-1} disabled={c === 0} onClick={() => moveCol(c, -1)} aria-label={`Move column ${columnLetter(c)} left`} title={`Move column left (${keyLabel("⌥⇧←")})`}>
                           <ArrowLeft size={12} aria-hidden />
                         </button>
                         <button type="button" className={toolBtn} tabIndex={-1} disabled={c === width - 1} onClick={() => moveCol(c, 1)} aria-label={`Move column ${columnLetter(c)} right`} title={`Move column right (${keyLabel("⌥⇧→")})`}>
                           <ArrowRight size={12} aria-hidden />
                         </button>
+                        </>
+                        )}
                         <button
                           type="button"
-                          className={`${toolBtn} ${t.columns[c]?.format || t.view?.sort?.column === c || t.view?.filters?.some((f) => f.column === c) ? "!text-heading" : ""}`}
+                          className={`ui-hit ${toolBtn} ${t.columns[c]?.format || t.view?.sort?.column === c || t.view?.filters?.some((f) => f.column === c) ? "!text-heading" : ""}`}
                           tabIndex={-1}
                           aria-haspopup="dialog"
                           aria-expanded={menuColumn === c}
@@ -1328,6 +1334,16 @@ export function TableView({ node, selected, updateAttributes, editor, getPos }: 
             shownWidth={() => Math.round(columnWidthNow(menuColumn))}
             onWidth={(px) => setWidth(menuColumn, px)}
             onView={(next: TableViewSettings | null) => tool((d) => model.setView(d, next))}
+            onMove={
+              phone
+                ? (dir) => {
+                    moveCol(menuColumn, dir);
+                    // (The options stay with the column they're about.)
+                    setMenuColumn(menuColumn + dir);
+                  }
+                : undefined
+            }
+            columns={width}
             onInsert={(side) => insertColumn(side === "left" ? menuColumn : menuColumn + 1)}
             onDelete={() => {
               removeCol(menuColumn);

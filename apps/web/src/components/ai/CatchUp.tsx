@@ -126,10 +126,10 @@ export function CatchUp({ row = false }: { /** A list row (the iPhone app's Home
         <h2 className="ui-display flex-1 text-title-3">Your week</h2>
         {data && !busy ? (
           <>
-            <button type="button" onClick={() => void run()} aria-label="Refresh brief" title="Refresh" className="grid h-8 w-8 place-items-center rounded-chip text-muted hover:bg-[var(--glass-hover)] hover:text-heading">
+            <button type="button" onClick={() => void run()} aria-label="Refresh brief" title="Refresh" className="ui-hit grid h-8 w-8 place-items-center rounded-chip text-muted hover:bg-[var(--glass-hover)] hover:text-heading">
               <RotateCcw size={14} aria-hidden />
             </button>
-            <button type="button" onClick={clear} aria-label="Close brief" title="Close" className="grid h-8 w-8 place-items-center rounded-chip text-muted hover:bg-[var(--glass-hover)] hover:text-heading">
+            <button type="button" onClick={clear} aria-label="Close brief" title="Close" className="ui-hit grid h-8 w-8 place-items-center rounded-chip text-muted hover:bg-[var(--glass-hover)] hover:text-heading">
               <X size={15} aria-hidden />
             </button>
           </>

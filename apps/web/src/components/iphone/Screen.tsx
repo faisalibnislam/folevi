@@ -359,7 +359,8 @@ export function IphoneScreen({ options, fallbackTitle, children, overlay, tint }
         className={`min-h-0 flex-1 outline-none ${innerScroll ? "flex flex-col overflow-hidden" : "overflow-y-auto overscroll-contain pb-[calc(max(10px,env(safe-area-inset-bottom)-10px)+96px)] max-[311px]:pb-[calc(max(10px,env(safe-area-inset-bottom)-10px)+172px)] pt-[calc(env(safe-area-inset-top)+60px)]"}`}
       >
         {innerScroll ? (
-          <h1 className="sr-only">{title}</h1>
+          // (A note's own title is its heading.)
+          edge === "page" ? null : <h1 className="sr-only">{title}</h1>
         ) : large ? (
           <div className="px-5 pb-1.5 pt-1">
             {eyebrow ? <p className="ui-caption-caps truncate">{eyebrow}</p> : null}

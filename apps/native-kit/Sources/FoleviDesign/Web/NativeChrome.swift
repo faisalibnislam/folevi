@@ -286,10 +286,12 @@ public struct NativeFieldBox: ViewModifier {
             .background(shape.fill(NativeField.fill(scheme, focused: focused)))
             .overlay(shape.strokeBorder(NativeField.edge(scheme, focused: focused, hovered: hovered), lineWidth: focused ? 1.5 : 1))
             // The halo sits outside the field, so the field never changes size as the cursor comes and goes.
+            // (A ring, not a fill: the field's own fill is see-through, and a halo filled behind it turned the field
+            // being typed in grey.)
             .background {
                 if focused {
                     RoundedRectangle(cornerRadius: NativeField.radius + 3, style: .continuous)
-                        .fill(NativeField.halo(scheme))
+                        .strokeBorder(NativeField.halo(scheme), lineWidth: 3)
                         .padding(-3)
                         .allowsHitTesting(false)
                 }

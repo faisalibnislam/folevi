@@ -473,6 +473,15 @@ struct FolderPickerView: View {
         var key: String { isNew ? "new" : (id ?? "none") }
     }
 
+    /// (The Mac's dialog sets its native look inside this view, so out here there's no chrome to ask yet.)
+    private static func nativeField(_ chrome: NativeChrome?) -> Bool {
+        #if os(macOS)
+        true
+        #else
+        chrome != nil
+        #endif
+    }
+
     /// Folders are moving (one, or a selection's): the first choice is the top level.
     private var topLevel: Bool { moving != nil || !movingIds.isEmpty }
 
@@ -540,7 +549,7 @@ struct FolderPickerView: View {
                 }
             }
             .foregroundStyle(i.color.color)
-            .modifier(FolderSearchBox(native: chrome != nil, focused: focused, style: input, height: i.height))
+            .modifier(FolderSearchBox(native: Self.nativeField(chrome), focused: focused, style: input, height: i.height))
             if naming {
                 HStack(spacing: 12) {
                     let name = query.trimmingCharacters(in: .whitespaces)

@@ -18,6 +18,8 @@ Object.assign(HTMLDialogElement.prototype, {
 const calls: { name: string; args: Record<string, unknown> }[] = [];
 let answer: (name: string, args: Record<string, unknown>) => unknown = () => ({ id: "new" });
 const toasts: string[] = [];
+/** What waits here going to the server first (lib/sync/engine.ts). */
+const whenSent = vi.fn(async (_ids: readonly string[] | null) => undefined);
 const went: string[] = [];
 const contexts: unknown[] = [];
 
@@ -30,7 +32,7 @@ vi.mock("convex/react", async (actual) => ({
 }));
 vi.mock("@/lib/app/state", async (actual) => ({
   ...(await actual<typeof import("@/lib/app/state")>()),
-  useAppState: () => ({ scope: { kind: "personal" }, workspaces: [{ id: "ws1", name: "Acme", canEdit: true }, { id: "ws2", name: "Read only", canEdit: false }], setContext: (s: unknown) => contexts.push(s) }),
+  useAppState: () => ({ engine: { whenSent }, scope: { kind: "personal" }, workspaces: [{ id: "ws1", name: "Acme", canEdit: true }, { id: "ws2", name: "Read only", canEdit: false }], setContext: (s: unknown) => contexts.push(s) }),
 }));
 vi.mock("@/lib/app/router", async (actual) => ({ ...(await actual<typeof import("@/lib/app/router")>()), useAppRouter: () => ({ navigate: (to: string) => went.push(to) }) }));
 vi.mock("@/lib/app/folders", async (actual) => ({ ...(await actual<typeof import("@/lib/app/folders")>()), useFolderTree: () => ({ folders: [], tags: [] }) }));
@@ -100,5 +102,20 @@ describe("Move or copy to workspace", () => {
     expect(calls.map((c) => c.name)).toEqual(["copies:copyFolder"]);
     show({ documentIds: ["n1"], from: null });
     expect(radio("Move")).toBeUndefined();
+  });
+
+  test("what was just typed goes to the server before it copies, and nothing is copied when it can't", async () => {
+    whenSent.mockClear();
+    whenSent.mockImplementationOnce(async () => Promise.reject(new Error("You’re offline.")));
+    show({ documentIds: ["n1"], noteTitle: "Plan", canMove: false });
+    await press("Copy");
+    expect(calls).toEqual([]);
+    expect(toasts.at(-1)).toContain("You're offline");
+    whenSent.mockImplementationOnce(async () => {
+      expect(calls).toEqual([]);
+    });
+    await press("Copy");
+    expect(whenSent).toHaveBeenLastCalledWith(["n1"]);
+    expect(calls).toHaveLength(1);
   });
 });

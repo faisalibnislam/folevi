@@ -57,6 +57,7 @@ export const MORE_COMMANDS = {
   "note.duplicate": {
     async run(deps, args) {
       only(args, ["id"]);
+      await deps.app.engine?.whenSent([id(args, "id")]);
       const r = (await deps.client.mutation(api.documents.duplicate, { documentId: id(args, "id") })) as { id: string };
       return { id: r.id };
     },
@@ -72,6 +73,7 @@ export const MORE_COMMANDS = {
       let skipped = 0;
       for (const documentId of notes) {
         try {
+          await deps.app.engine?.whenSent([documentId]);
           const r = (await deps.client.mutation(api.copies.copyTo, { documentId, destination: space.scope, folderId, includeSubpages: true })) as { id: string };
           done.push(r.id);
         } catch (e) {
@@ -118,6 +120,7 @@ export const MORE_COMMANDS = {
   "folder.copyTo": {
     async run(deps, args): Promise<FolderToResult> {
       only(args, ["id", "space", "parentId"]);
+      await deps.app.engine?.whenSent(null);
       const r = (await deps.client.mutation(api.copies.copyFolder, { folderId: id(args, "id"), destination: spaceArg(deps, args).scope, parentFolderId: nullableId(args, "parentId") ?? null })) as { id: string; notes: number; more: boolean };
       return { id: r.id, notes: r.notes, left: 0, problem: null, continuing: r.more };
     },

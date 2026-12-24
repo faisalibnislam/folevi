@@ -549,7 +549,7 @@ public final class EonNoteColumnModel {
     public var title: String {
         switch kind {
         case .folders: return "Folders"
-        case .shared: return "Shared with me"
+        case .shared: return "Shared with Me"
         default: return notesModel?.title ?? "Notes"
         }
     }

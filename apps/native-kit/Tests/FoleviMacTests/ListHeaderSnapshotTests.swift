@@ -30,7 +30,8 @@ struct ListHeaderSnapshotTests {
         for (page, route) in Self.pages {
             for (name, size) in Self.sizes {
                 for scheme in [ColorScheme.light, .dark] {
-                    let demo = DemoEngine(now: Date(timeIntervalSince1970: 1_800_000_000))
+                    // (The Mac's notes are dated years ahead, so no card reads "in 2 days" on one day and "Dec 26" on another.)
+                    let demo = DemoEngine(now: Date(timeIntervalSince1970: name == "mac" ? 1_900_000_000 : 1_800_000_000))
                     let frame = FrameModel(client: demo.client())
                     let models = ScreenModels(frame: frame)
                     let root = ScreenRoot(model: frame, models: models, route: route)

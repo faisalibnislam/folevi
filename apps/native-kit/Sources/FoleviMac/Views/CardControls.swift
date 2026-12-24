@@ -91,6 +91,8 @@ struct CardControls: View {
                 #endif
             }
         }
+        // (As tall as its controls, with or without any: a page that has none kept its title 4 pt higher.)
+        .frame(minHeight: MacLook.pick(note ? 0 : MacLook.barControlHeight, 0))
     }
 
     /// A note's own panel (Style, Format, Insert, Foli AI) has the card's last `inspectorWidth` points beside the note:

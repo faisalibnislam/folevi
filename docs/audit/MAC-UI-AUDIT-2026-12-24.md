@@ -26,13 +26,28 @@ done, or `[-]` with why not.
 - [x] Two header rows and a tall empty band over every list; the title, the controls and the cards had three different edges.
 - [x] Wide windows: the bar ran the window's width and the cards stopped at 1180.
 - [x] Built-in templates had no edges.
-- [ ] Note cards disappear into the page in dark mode; folder icons are too dark there.
-- [ ] Home: "Good evening, You"; the disabled Save is unreadable.
-- [ ] Sidebar: the sort arrows are heavier than every other icon; chevrons sit on three different lines; Archive and Trash can be cut by the window's edge.
-- [ ] The note's sidebar: heading, title and rows start at three different insets.
-- [ ] Folder page: folder and note cards are different widths.
-- [ ] Dialogs: two designs (the frame's own and the web-styled sheet), two backdrops.
-- [ ] Sync popover says "saved to Folevi" in a library kept on this Mac.
+- [x] Note cards disappear into the page in dark mode; folder icons are too dark there.
+- [x] Home: "Good evening, You"; the disabled Save is unreadable.
+- [x] Sidebar: the sort arrows are heavier than every other icon; chevrons sit on three different lines; Archive and Trash can be cut by the window's edge.
+- [x] The note's sidebar: heading, title and rows start at three different insets.
+- [x] Folder page: folder and note cards are different widths.
+- [x] Dialogs: two designs (the frame's own and the web-styled sheet), two backdrops.
+- [x] Sync popover says "saved to Folevi" in a library kept on this Mac.
+
+Found while using the app:
+
+- [x] Dropping a note on a folder or on Bookmarks did nothing (macOS 27 cancels a provider's load as the drop ends).
+- [x] Tabs scrolled out of the strip kept taking clicks meant for the buttons beside it; the active tab could sit under the fade.
+- [x] The sidebar button lay under the traffic lights with the sidebar hidden.
+- [x] Dialogs floated over every other app's windows; small menus stayed open after switching apps.
+- [x] The tick of the chosen item was missing from every Sort menu.
+- [x] The band under a page's title took the wallpaper's tint: a lighter stripe over every dark page.
+- [x] The field being typed in turned gray in every dialog.
+- [x] Find (⌘F) on a list opened the search panel; it goes to the list's own filter now.
+- [x] Quick add cut the time off "Due tomorrow 5:00 PM" with room to spare.
+- [x] A notice wrapped onto two lines at the card's edge beside Columns.
+- [x] Titles of pages without buttons sat 4 pt higher than the rest.
+- [x] An item shared from a Vault showed its 2FA setup key at once; it is hidden until Show, on the web too.
 
 ## B. Tasks and Calendar
 

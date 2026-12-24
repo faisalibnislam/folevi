@@ -13,8 +13,16 @@ import FoleviMac
 import FoleviScreens
 
 @MainActor
-private final class EonTabFrameRegistry {
+final class EonTabFrameRegistry {
     var stripFrames: [String: CGRect] = [:]
+    /// The track the tabs scroll in, in the strip's own space.
+    var trackFrame: CGRect?
+
+    /// Whether a tab is on show `x` points into it, not scrolled out past the track's edge.
+    func shows(_ id: String, at x: CGFloat) -> Bool {
+        guard let track = trackFrame, let tab = stripFrames[id] else { return true }
+        return track.minX...track.maxX ~= tab.minX + x
+    }
 }
 
 @MainActor
@@ -232,6 +240,10 @@ struct EonTabStripView: View {
             }
             .background(MacLook.Colors.track)
             .clipShape(Capsule())
+            // (A clip only hides: the tabs scrolled out of the track went on taking clicks over the sidebar's button,
+            // Back and Home, and a click there opened a tab nobody could see.)
+            .contentShape(Capsule())
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(stripSpace)) } action: { frameRegistry.trackFrame = $0 }
             .onHover { inside in
                 if !inside { preview.hide() }
             }
@@ -496,7 +508,8 @@ private struct EonTopBarLead: View {
     var body: some View {
         let hidden = model.sidebarHidden
         let targetWidth = hidden
-            ? MacLook.trafficLightsRoom + 38
+            // (Its button clear of the zoom light: 10 pt, the button, 8 pt.)
+            ? MacLook.trafficLightsRoom + 10 + MacLook.stripButtonWidth + 8
             : chrome.effectiveSidebarWidth
         return HStack(spacing: 0) {
             Color.clear.frame(width: MacLook.trafficLightsRoom)
@@ -696,6 +709,7 @@ private struct EonTabCellView: View {
         .overlay {
             EonTabInteractionOverlay(
                 catcherRef: catcherRef,
+                takes: { [frameRegistry, id = tab.id, isHome = tab.isHome] x in isHome || frameRegistry.shows(id, at: x) },
                 onMiddleClick: {
                     if !tab.isHome && !tab.pinned { model.closeTab(tab.id) }
                 },
@@ -1049,11 +1063,14 @@ private final class SidewaysWheelNSView: NSView {
 
 private struct EonTabInteractionOverlay: NSViewRepresentable {
     let catcherRef: EonCatcherRef
+    /// Whether the tab shows `x` points into it (a tab half out of the track takes no clicks where it's hidden).
+    let takes: @MainActor (CGFloat) -> Bool
     let onMiddleClick: @MainActor () -> Void
     let menuProvider: @MainActor () -> NSMenu
 
     func makeNSView(context: Context) -> TabClickCatcherView {
         let v = TabClickCatcherView()
+        v.takes = takes
         v.onMiddleClick = onMiddleClick
         v.menuProvider = menuProvider
         catcherRef.view = v
@@ -1061,6 +1078,7 @@ private struct EonTabInteractionOverlay: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: TabClickCatcherView, context: Context) {
+        nsView.takes = takes
         nsView.onMiddleClick = onMiddleClick
         nsView.menuProvider = menuProvider
         if catcherRef.view !== nsView {
@@ -1073,6 +1091,7 @@ private struct EonTabInteractionOverlay: NSViewRepresentable {
 private final class TabClickCatcherView: NSView {
     var onMiddleClick: (@MainActor () -> Void)?
     var menuProvider: (@MainActor () -> NSMenu)?
+    var takes: (@MainActor (CGFloat) -> Bool)?
 
     func barSpaceRect() -> CGRect? {
         guard let window else { return nil }
@@ -1091,7 +1110,7 @@ private final class TabClickCatcherView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(point) else { return nil }
+        guard bounds.contains(point), takes?(point.x) ?? true else { return nil }
         if let e = NSApp.currentEvent {
             if e.type == .rightMouseDown || e.type == .otherMouseDown || (e.type == .leftMouseDown && e.modifierFlags.contains(.control)) {
                 return self
@@ -1636,9 +1655,8 @@ private struct EonSidebarMenuContent: View {
             Divider()
                 .padding(.vertical, 4)
 
-            Text("LAYOUT")
+            Text("Layout")
                 .font(EonFonts.smallStrong)
-                .tracking(0.7)
                 .foregroundStyle(MacLook.Colors.secondary)
                 .padding(.horizontal, 10)
                 .padding(.top, 2)

@@ -386,10 +386,9 @@ private struct EonNotificationsContent: View {
                 let sections = Self.grouped(rows)
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(sections, id: \.0) { group in
-                        Text(group.0.uppercased())
-                            .font(EonFonts.sans(size: 10.5, weight: 600))
-                            .foregroundStyle(MacLook.Colors.tertiary)
-                            .tracking(0.5)
+                        Text(group.0)
+                            .font(EonFonts.smallStrong)
+                            .foregroundStyle(MacLook.Colors.secondary)
                             .padding(.horizontal, 14)
                             .padding(.top, 12)
                             .padding(.bottom, 4)
@@ -499,12 +498,6 @@ private struct EonNotificationRowView: View {
 
     @State private var hovered = false
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .short
-        return f
-    }()
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button(action: onTap) {
@@ -531,12 +524,9 @@ private struct EonNotificationRowView: View {
                                 }
                         }
 
-                        Text(Self.relativeFormatter.localizedString(
-                            for: Date(timeIntervalSince1970: row.at / 1000),
-                            relativeTo: Date()
-                        ))
-                        .font(EonFonts.sans(size: 11, weight: 400))
-                        .foregroundStyle(MacLook.Colors.tertiary)
+                        Text(AgeText.relative(Date(timeIntervalSince1970: row.at / 1000)))
+                        .font(EonFonts.small)
+                        .foregroundStyle(MacLook.Colors.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 

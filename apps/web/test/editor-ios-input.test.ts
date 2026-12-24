@@ -2,7 +2,7 @@
 // Text the iPhone and iPad put in or take out without a key press (components/editor/iosInput.ts): dictation's new
 // lines, a held Delete, Select All, corrections. Before December 2026 the words after the caret were lost in a to-do,
 // a toggle and a callout. (The same was run in Safari's engine; here the handlers are pinned.)
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";
 import { TextSelection } from "@tiptap/pm/state";
@@ -20,10 +20,15 @@ afterAll(() => be(was));
 
 let n = 0;
 const line = (type: string, text = "", marks?: JSONContent["marks"]): JSONContent => ({ type, attrs: { id: `I${++n}`, depth: 0 }, content: text ? [{ type: "text", text, ...(marks ? { marks } : {}) }] : [] });
+// Closed after each test: an open editor's timer can fire once the page is gone, which fails the whole run.
+const open: Editor[] = [];
+afterEach(() => open.splice(0).forEach((e) => e.destroy()));
 function make(content: JSONContent[]) {
   const element = document.createElement("div");
   document.body.append(element);
-  return new Editor({ element, extensions: [...ALL_NODES, ...ALL_MARKS, UndoRedo, BlockIdentity, BlockKeymap, MarkdownShortcuts, IosInput], content: { type: "doc", content } });
+  const e = new Editor({ element, extensions: [...ALL_NODES, ...ALL_MARKS, UndoRedo, BlockIdentity, BlockKeymap, MarkdownShortcuts, IosInput], content: { type: "doc", content } });
+  open.push(e);
+  return e;
 }
 const shape = (e: Editor) => {
   const out: string[] = [];

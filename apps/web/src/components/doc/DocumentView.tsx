@@ -1993,6 +1993,7 @@ function DocumentHeader({
           id={`title-${documentId}`}
           ref={titleRef}
           rows={1}
+          dir="auto"
           value={value}
           readOnly={readOnly}
           placeholder="Untitled"

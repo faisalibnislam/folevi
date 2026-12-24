@@ -232,7 +232,7 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
       {backdrop ? <SheetPageBreaks /> : null}
       {bg ? <div className="h-36 rounded-t-chip" style={{ background: bg }} aria-hidden /> : <div className="h-8" />}
       <div className="px-5 pb-6 pt-4 sm:px-16">
-        <h1 className={`mt-2 px-0.5 text-[40px] leading-tight ${look.font === "serif" ? "ui-display [font-family:var(--note-serif,var(--font-serif))]" : look.font === "rounded" ? "font-semibold [font-family:var(--note-soft,var(--font-rounded))]" : look.font === "mono" ? "font-semibold [font-family:var(--note-mono,var(--font-mono))]" : "font-semibold tracking-tight [font-family:var(--note-modern,var(--font-modern))]"}`}>{document.title || "Untitled"}</h1>
+        <h1 dir="auto" className={`mt-2 px-0.5 text-[40px] leading-tight ${look.font === "serif" ? "ui-display [font-family:var(--note-serif,var(--font-serif))]" : look.font === "rounded" ? "font-semibold [font-family:var(--note-soft,var(--font-rounded))]" : look.font === "mono" ? "font-semibold [font-family:var(--note-mono,var(--font-mono))]" : "font-semibold tracking-tight [font-family:var(--note-modern,var(--font-modern))]"}`}>{document.title || "Untitled"}</h1>
         <div className="mb-6 mt-1 flex flex-wrap items-center justify-between gap-2 px-0.5">
           <p className="text-footnote text-muted">{tFor(locale, "share.lastUpdated", { date: formatDate(updated, { dateStyle: "medium", timeZone: "UTC" }, locale) })}</p>
           <PresentButton title={document.title} blocks={blocks} style={document.style} cover={document.cover} coverPalette={coverPalette} fileUrls={fileUrls} collections={collections} />

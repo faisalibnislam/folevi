@@ -17,6 +17,7 @@ import { MindmapStatic } from "@/components/editor/mindmap/render";
 import { StickiesStatic } from "@/components/editor/stickies/render";
 import { ChartStatic } from "@/components/editor/chart/render";
 import { WireframeStatic } from "@/components/editor/wireframe/render";
+import { readsRtl } from "@/components/editor/lineDirection";
 import { TableStatic } from "@/components/editor/table/TableStatic";
 
 /** The visual blocks drawn read-only: each block's own static picture under its name. */
@@ -269,6 +270,8 @@ export function ReadOnlyBlocks({
     ] as const) {
       if (typeof p[prop] === "string") fa[attr] = p[prop] as string;
     }
+    // A line written right to left is laid out so, as in the editor (lineDirection.ts). Code has no text here.
+    if (readsRtl(block.text.map((n) => (n.type === "text" ? n.text : " ")).join(""))) fa.dir = "rtl";
     const change = changes?.get(block.id);
     if (block.type === "numbered") {
       counters.length = depth + 1;

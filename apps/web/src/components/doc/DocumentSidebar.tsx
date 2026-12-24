@@ -420,9 +420,11 @@ function FindPanel({ editor }: { editor: Editor | null }) {
             if (e.key === "Enter") {
               e.preventDefault();
               reveal(current + (e.shiftKey ? -1 : 1));
-            } else if (e.key === "Escape" && query) {
+            } else if (e.key === "Escape") {
+              // Once to clear the search, once more to go back to writing.
               e.preventDefault();
-              setQuery("");
+              if (query) setQuery("");
+              else editor?.commands.focus();
             }
           }}
           placeholder="Text in document"

@@ -58,7 +58,7 @@ export function EncryptedShare({ payload, updatedLabel }: { payload: SharePayloa
     <article className="fb-page fb-sheet relative mx-auto w-full max-w-[calc(var(--editor-width)+8rem)] min-w-0 rounded-control border border-line" data-publish="note">
       <div className="h-8" />
       <div className="px-5 pb-6 pt-4 sm:px-16">
-        <h1 className="mt-2 px-0.5 text-[40px] font-semibold leading-tight tracking-tight">{share.title || "Untitled"}</h1>
+        <h1 dir="auto" className="mt-2 px-0.5 text-[40px] font-semibold leading-tight tracking-tight">{share.title || "Untitled"}</h1>
         <p className="mb-6 mt-1 px-0.5 text-footnote text-muted">{updatedLabel}</p>
         <ReadOnlyBlocks blocks={share.blocks as WireBlock[]} fileUrls={share.fileUrls} collections={share.collections as never} />
       </div>

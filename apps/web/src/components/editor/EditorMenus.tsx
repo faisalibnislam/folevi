@@ -1631,8 +1631,9 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
       setPlaced({ left: Math.max(8, (window.innerWidth - w) / 2), top: bar.top + Math.max(0, (bar.height - h) / 2) });
       return;
     }
-    // In the app, where the bar on the keyboard is native: just above it, centred, clear of the text.
-    const room = phoneRoom();
+    // In the app, where the bar on the keyboard is native: just above it, centred, clear of the text. (A narrow window
+    // on a computer has the phone's layout too, but a mouse: there the toolbar goes by the text, as in a wide one.)
+    const room = touchPrimary() ? phoneRoom() : null;
     if (room) {
       setPlaced({ left: Math.max(8, (window.innerWidth - w) / 2), top: Math.max(room.top, room.bottom - h) });
       return;

@@ -182,6 +182,20 @@
 }
 .fb-editor .fb-bulleted[data-depth="1"]::before, .fb-editor .fb-bulleted[data-depth="4"]::before { background: transparent; border: 1.5px solid color-mix(in oklab, var(--doc-accent) 85%, var(--color-heading)); }
 .fb-editor .fb-bulleted[data-depth="2"]::before, .fb-editor .fb-bulleted[data-depth="5"]::before { border-radius: var(--radius-tiny); }
+/* What a screen reader says for the drawn dot: the bullet, and its level when nested (its alternative text, the words of
+   bulletSpeech in extensions.ts). Only in the editor; a published page's lists are lists. Nothing of it is in the line:
+   an element there cost Chrome what an input method composed at a bullet's start. Written apart from the dot's own
+   rule, so a browser that doesn't know alternative text still draws it. (A space of no width: text that is empty has
+   no alternative either, in Chrome.) */
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="0"]::before { content: "\200B" / "Bullet, "; }
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="1"]::before { content: "\200B" / "Bullet, level 2, "; }
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="2"]::before { content: "\200B" / "Bullet, level 3, "; }
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="3"]::before { content: "\200B" / "Bullet, level 4, "; }
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="4"]::before { content: "\200B" / "Bullet, level 5, "; }
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="5"]::before { content: "\200B" / "Bullet, level 6, "; }
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="6"]::before { content: "\200B" / "Bullet, level 7, "; }
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="7"]::before { content: "\200B" / "Bullet, level 8, "; }
+.ProseMirror.fb-editor > .fb-bulleted[data-depth="8"]::before { content: "\200B" / "Bullet, level 9, "; }
 .fb-editor .fb-numbered::before {
   content: attr(data-index) ".";
   position: absolute; left: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em + var(--pad-extra, 0px)); width: 1.35em; text-align: right;
@@ -612,6 +626,30 @@ mark[class^="fb-hl-"], .fb-hl-yellow, .fb-hl-green, .fb-hl-blue, .fb-hl-pink { c
 .fb-editor > :not([data-group="card"]) + .fb[data-group="card"]:not(:has(+ .fb[data-group="card"])) {
   box-shadow: inset 0 0 0 1px var(--color-line), var(--shadow-resting);
 }
+
+/* Right to left (lineDirection.ts puts dir="rtl" on a line whose first letter is Arabic, Hebrew…; ReadOnlyBlocks does the
+   same): the line starts at the right, with its indent, its bullet, number, box, arrow or bar on that side. (A published list is a <ul>, its lines inside it.) Everything
+   else keeps the rules above. A code block is never marked: code is written left to right. */
+.fb-editor .fb[dir="rtl"] { padding-right: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em + 2px + var(--pad-extra, 0px)); padding-left: 2px; }
+.fb-editor .fb-bulleted[dir="rtl"], .fb-editor .fb-numbered[dir="rtl"] { padding-right: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em + 1.6em + var(--pad-extra, 0px)); }
+.fb-editor .fb-bulleted[dir="rtl"]::before { left: auto; right: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em + 0.55em + var(--pad-extra, 0px)); }
+.fb-editor .fb-numbered[dir="rtl"]::before { left: auto; right: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em + var(--pad-extra, 0px)); text-align: left; }
+.fb-editor .fb-quote[dir="rtl"] { padding-right: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em + 1.05em + var(--pad-extra, 0px)); }
+.fb-editor .fb-quote[dir="rtl"]::before { left: auto; right: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em + 2px); }
+.fb-editor .fb-callout[dir="rtl"] { margin-right: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em); margin-left: 0; padding: 0.8em 1em; }
+.fb-editor .fb[dir="rtl"] > .fb-check { margin-left: -3px; margin-right: -4px; }
+@media (pointer: coarse) { .fb-editor .fb[dir="rtl"] > .fb-check { margin-left: -13px; margin-right: -14px; } }
+.fb-editor .fb[dir="rtl"] > .fb-disclosure { margin-left: -2px; margin-right: -4px; }
+.fb-toggle[dir="rtl"][data-collapsed="true"] .fb-disclosure::before { transform: rotate(180deg); }
+.fb-editor details.fb[dir="rtl"] > summary::before { margin-left: calc(10px - 0.21em); margin-right: calc(8px - 0.21em); }
+.fb-editor details.fb[dir="rtl"]:not([open]) > summary::before { transform: rotate(180deg); }
+.fb-editor .fb[dir="rtl"][data-decoration="focus"] { border-radius: var(--radius-chip) var(--radius-tiny) var(--radius-tiny) var(--radius-chip); }
+.fb-editor .fb[dir="rtl"][data-decoration="focus"]::after { left: auto; right: calc((var(--depth, 0) - var(--lift, 0)) * 1.6em); }
+.fb-editor .fb[dir="rtl"][data-decoration="block"] { padding-left: 0.8em; }
+.fb-editor .fb[dir="rtl"][data-group="card"] { padding-left: 1.1em; }
+/* A cell is laid out by its own first letter; numbers keep their side. */
+.fb-table .fb-cell, .fb-cell-host .fb-cell-line, .fb-table td, .fb-table th { unicode-bidi: plaintext; }
+.fb-table td:not(.fb-cell-number), .fb-table th:not(.fb-cell-number) { text-align: start; }
 
 /* ------------------------------------------------------------------------------------------------
  * Note style palette (sheetProps → data-palette; packages/design-tokens/src/palette.ts). While the page

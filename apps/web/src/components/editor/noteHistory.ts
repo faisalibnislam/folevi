@@ -1,8 +1,57 @@
 import { UndoRedo } from "@tiptap/extensions";
 import { redo, undo } from "@tiptap/pm/history";
 import type { Editor } from "@tiptap/core";
-import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type EditorState, type Selection, type Transaction } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { keepOthersCanvasWork } from "./canvas/noteUndo";
+
+/** The note and where the caret was in it when a change was undone, for the last few: redo gives the caret back. */
+const undone: { doc: PMNode; selection: Selection }[] = [];
+const UNDONE_KEPT = 50;
+
+function rememberUndone(state: EditorState): void {
+  undone.push({ doc: state.doc, selection: state.selection });
+  if (undone.length > UNDONE_KEPT) undone.shift();
+}
+
+/** The part of a transaction's new document its steps wrote. */
+function changedRange(tr: Transaction): { from: number; to: number } | null {
+  let from = Infinity;
+  let to = -1;
+  tr.mapping.maps.forEach((map, i) => {
+    const rest = tr.mapping.slice(i + 1);
+    map.forEach((_a, _b, start, end) => {
+      from = Math.min(from, rest.map(start, -1));
+      to = Math.max(to, rest.map(end, 1));
+    });
+  });
+  return to < 0 ? null : { from, to };
+}
+
+/**
+ * Redo, with the caret in what was redone. The history puts it after the last place that changed: for a line that was
+ * indented, ticked, moved or duplicated that is the start of the line below, where the next words then went.
+ */
+function redoWithCaret(tr: Transaction): Transaction {
+  const changed = changedRange(tr);
+  if (!changed) return tr;
+  const { doc, selection } = tr;
+  // The caret as it was when this was undone, when it was in what is redone.
+  const was = undone.findLast((u) => u.doc.eq(doc))?.selection;
+  if (was && was.from >= changed.from && was.to <= changed.to) return tr.setSelection(was.getBookmark().resolve(doc));
+  if (!(selection instanceof TextSelection) || !selection.empty || selection.head <= changed.to) return tr;
+  const before = doc.resolve(changed.to).nodeBefore;
+  return before?.isTextblock ? tr.setSelection(TextSelection.create(doc, changed.to - 1)) : tr;
+}
+
+/**
+ * A Markdown shortcut ⌘Z took back, with its characters typed again in its place (plugins.ts, undoShortcut): the history
+ * has nothing to redo then, so the shortcut itself is kept for as long as the note stays as it was left.
+ */
+const shortcutUndone = new WeakMap<Editor, { doc: PMNode; again: (state: EditorState) => Transaction }>();
+export function keepShortcut(editor: Editor, again: (state: EditorState) => Transaction): void {
+  shortcutUndone.set(editor, { doc: editor.state.doc, again });
+}
 
 /** How many steps that change nothing one press may pass over. */
 const MAX_EMPTY_STEPS = 50;
@@ -15,6 +64,14 @@ const MAX_EMPTY_STEPS = 50;
  */
 function travel(editor: Editor, state: EditorState, tr: Transaction, dispatch: ((tr: Transaction) => void) | undefined, back: boolean): boolean {
   const run = back ? undo : redo;
+  const shortcut = back ? undefined : shortcutUndone.get(editor);
+  if (shortcut && shortcut.doc === state.doc && !tr.docChanged) {
+    if (!dispatch) return true;
+    tr.setMeta("preventDispatch", true);
+    shortcutUndone.delete(editor);
+    editor.view.dispatch(shortcut.again(editor.state));
+    return true;
+  }
   // Only asking whether there is anything to undo, or part of a longer chain of commands: the plain step.
   if (!dispatch || tr.docChanged) return run(state, dispatch);
   // The steps are dispatched here, one at a time, so the command's own (empty) transaction is not.
@@ -22,7 +79,8 @@ function travel(editor: Editor, state: EditorState, tr: Transaction, dispatch: (
   let did = false;
   for (let i = 0; i < MAX_EMPTY_STEPS; i++) {
     const before = editor.state;
-    if (!run(before, (step) => editor.view.dispatch(step))) break;
+    if (back) rememberUndone(before);
+    if (!run(before, (step) => editor.view.dispatch(back ? step : redoWithCaret(step)))) break;
     did = true;
     if (!editor.state.doc.eq(before.doc)) break;
   }

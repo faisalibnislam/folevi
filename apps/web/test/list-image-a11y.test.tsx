@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Editor, type JSONContent } from "@tiptap/core";
-import type { WireBlock } from "@folevi/editor-schema";
-import { ALL_MARKS, ALL_NODES, BlockFormat } from "@/components/editor/extensions";
+import { LIMITS, type WireBlock } from "@folevi/editor-schema";
+import { ALL_MARKS, ALL_NODES, BlockFormat, bulletSpeech } from "@/components/editor/extensions";
 import { ReadOnlyBlocks } from "@/components/doc/ReadOnlyBlocks";
 
 const block = (id: string, type: string, text: string, props: Record<string, unknown> = {}): WireBlock => ({
@@ -62,6 +63,17 @@ describe("read-only lists", () => {
     expect(root.querySelector(".fb-todo .fb-check")?.getAttribute("aria-label")).toBe("Done");
   });
 
+  test("a line written right to left is marked so, code and other lines are not", () => {
+    const host = render([block("a", "bulleted", "مرحبا Folevi."), block("b", "paragraph", "Hello مرحبا"), block("c", "heading", "עברית", { level: 1 }), block("d", "code", "", { language: "plaintext", code: "مرحبا" }), block("e", "paragraph", "")]);
+    expect([...host.querySelectorAll(".fb-editor .fb")].map((l) => [l.className.split(" ")[1], l.getAttribute("dir")])).toEqual([
+      ["fb-bulleted", "rtl"],
+      ["fb-paragraph", null],
+      ["fb-heading", "rtl"],
+      ["fb-code", null],
+      ["fb-paragraph", null],
+    ]);
+  });
+
   test("a numbered list that goes on after a nested block starts at its number", () => {
     const host = render([block("a", "numbered", "one"), child(block("b", "paragraph", "note"), "a"), block("c", "numbered", "two")]);
     const lists = host.querySelectorAll(".fb-editor > ol");
@@ -95,16 +107,23 @@ describe("read-only image descriptions", () => {
 describe("editor bullets", () => {
   const li = (type: string, text: string, depth = 0): JSONContent => ({ type, attrs: { depth }, content: text ? [{ type: "text", text }] : [] });
   const make = (content: JSONContent[]) => new Editor({ extensions: [...ALL_NODES, ...ALL_MARKS, BlockFormat], content: { type: "doc", content } });
-  const speech = (e: Editor) => [...e.view.dom.querySelectorAll(".fb-speech")].map((s) => s.textContent);
+  /** The words of a bullet at a level: the alternative text of its drawn dot. */
+  const css = readFileSync("src/components/editor/editor.css", "utf8");
+  const spoken = (line: Element) => {
+    const depth = line.getAttribute("data-depth");
+    if (!line.matches(".ProseMirror.fb-editor > .fb-bulleted")) return null;
+    return new RegExp(`\\.ProseMirror\\.fb-editor > \\.fb-bulleted\\[data-depth="${depth}"\\]::before \\{ content: "\\\\200B" / "([^"]*)"; \\}`).exec(css)?.[1] ?? null;
+  };
+  const speech = (e: Editor) => [...e.view.dom.children].map(spoken).filter((w) => w !== null);
 
-  test("each bulleted line starts with hidden words a screen reader says, and they follow edits", () => {
+  test("each bulleted line has words a screen reader says, and they follow edits", () => {
     const e = make([li("bulleted", "one"), li("bulleted", "two", 1), li("paragraph", "plain"), li("numbered", "n")]);
+    e.view.dom.classList.add("fb-editor");
     expect(speech(e)).toEqual(["Bullet, ", "Bullet, level 2, "]);
-    const marker = e.view.dom.querySelector<HTMLElement>(".fb-speech")!;
-    expect(marker.contentEditable).toBe("false");
-    expect(marker.style.position).toBe("absolute");
-    // Not part of the text: the document, and so copying, doesn't have it.
+    // Not part of the text: the document, and so copying, doesn't have it. Nor does the line hold anything but its
+    // words (an element at its start cost Chrome what an input method composed there).
     expect(e.state.doc.textContent).toBe("onetwoplainn");
+    expect(e.view.dom.children[0]!.innerHTML).toBe("one");
     // A paragraph turned into a bullet gets one; a bullet moved a level says its new level.
     let pos = 0;
     for (let i = 0; i < 2; i++) pos += e.state.doc.child(i).nodeSize;
@@ -119,6 +138,17 @@ describe("editor bullets", () => {
     e.view.dispatch(e.state.tr.delete(0, e.state.doc.child(0).nodeSize));
     expect(speech(e)).toEqual(["Bullet, level 2, ", "Bullet, "]);
     e.destroy();
+  });
+
+  test("every level a line can have is said, in the editor only", () => {
+    for (let depth = 0; depth <= LIMITS.maxDepth; depth++) {
+      expect(css).toContain(`.ProseMirror.fb-editor > .fb-bulleted[data-depth="${depth}"]::before { content: "\\200B" / "${bulletSpeech(depth)}"; }`);
+    }
+    // A published page draws its lists as lists: no rule of it reaches one.
+    expect(css.match(/"Bullet, /g)).toHaveLength(LIMITS.maxDepth + 1);
+    const host = render([block("a", "bulleted", "one")]);
+    expect(host.querySelector(".ProseMirror")).toBeNull();
+    expect(host.textContent).not.toContain("Bullet");
   });
 
   test("a to-do's box is a checkbox with its state", () => {

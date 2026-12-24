@@ -1,17 +1,20 @@
 import { Extension, InputRule, type Editor } from "@tiptap/core";
-import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { AddMarkStep, RemoveMarkStep, ReplaceStep } from "@tiptap/pm/transform";
 import { closeHistory, undo } from "@tiptap/pm/history";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { LIMITS, normalizeLanguage, ulid } from "@folevi/editor-schema";
 import { blocksInSelection, changeDepth, deleteBlocks, duplicateBlocks, endHistoryGroup, moveBlock, normalizeDepths, turnInto } from "./commands";
+import { keepShortcut } from "./noteHistory";
 import { foldToggle } from "./toggleFold";
+import { iosEngine } from "./iosInput";
 import { TEXT_NODES } from "./convert";
 import { hiddenIndices, neighbourIndex, syncDomSelection } from "./blockSelectionState";
 import { layoutOf, tabFloor, tabsKey, type TabLayout } from "./tabs/tabsState";
 import { baseDepth as columnDepth, rowOf } from "./columns/columnsModel";
 import { setBlockSelection } from "./blockSelection";
+import { inlineShortcut } from "./inlineShortcuts";
 import { sliceToText } from "./clipboardText";
 import { clipboardSerializer } from "./clipboardHtml";
 import { announce } from "@/lib/a11y/announce";
@@ -56,6 +59,28 @@ export const CaretAfterClick = Extension.create({
 /** The empty line made for a composition that started over a selected block (see compositionend). */
 let freshLine: { view: EditorView; pos: number } | null = null;
 
+/** The keys that write: what an input method may take to compose with (not Shift, Backspace, an arrow…). */
+const WRITING_KEY = /^(?:$|Unidentified$|Key|Digit|Numpad|Intl|Back(?:quote|slash)|Minus|Equal|Bracket|Semicolon|Quote|Comma|Period|Slash)/;
+
+/** A key press an input method took to compose with, at a computer (a touch keyboard says 229 for every key). */
+function composesText(event: KeyboardEvent): boolean {
+  if (event.keyCode !== 229 || event.isComposing || event.metaKey || event.ctrlKey) return false;
+  if (iosEngine() || /Android/.test(navigator.userAgent)) return false;
+  return WRITING_KEY.test(event.code) && event.code !== "NumpadEnter";
+}
+
+/** A new line after a selected block (a picture, a divider, a table), for what is about to be composed. */
+function lineForComposition(view: EditorView): void {
+  const { state } = view;
+  const sel = state.selection;
+  if (!(sel instanceof NodeSelection) || !sel.node.isBlock || sel.$from.depth !== 0) return;
+  const at = afterSubtree(state, sel.$from.index(0));
+  const tr = state.tr.insert(at, state.schema.nodes.paragraph!.create({ id: null, depth: sel.node.attrs.depth }));
+  tr.setSelection(TextSelection.create(tr.doc, at + 1));
+  view.dispatch(tr);
+  freshLine = { view, pos: at };
+}
+
 export const BlockIdentity = Extension.create({
   name: "blockIdentity",
   addProseMirrorPlugins() {
@@ -86,18 +111,15 @@ export const BlockIdentity = Extension.create({
             compositionstart: (view) => {
               if (!view.editable) return false;
               const visible = deleteVisibleRange(view.state);
-              if (visible) {
-                view.dispatch(visible);
-                return false;
-              }
-              const sel = view.state.selection;
-              if (sel instanceof NodeSelection && sel.node.isBlock && sel.$from.depth === 0) {
-                const at = afterSubtree(view.state, sel.$from.index(0));
-                const tr = view.state.tr.insert(at, view.state.schema.nodes.paragraph!.create({ id: null, depth: sel.node.attrs.depth }));
-                tr.setSelection(TextSelection.create(tr.doc, at + 1));
-                view.dispatch(tr);
-                freshLine = { view, pos: at };
-              }
+              if (visible) view.dispatch(visible);
+              else lineForComposition(view);
+              return false;
+            },
+            // With a picture or a divider selected WebKit (the Mac app, Safari) starts no composition at all, as there is
+            // no text to write in, and what was composed was lost. The key an input method takes says so (229): the line
+            // is made then.
+            keydown: (view, event) => {
+              if (view.editable && composesText(event)) lineForComposition(view);
               return false;
             },
             // Next to an image or table (views drawn by React) the browser restarts the composition after its
@@ -616,6 +638,21 @@ function skipHidden(editor: Editor, dir: 1 | -1, edge: "up" | "down" | "left" | 
   return true;
 }
 
+/**
+ * ← and → out of an empty to-do, toggle or callout. Chrome can't step past the box, arrow or icon beside an empty line
+ * (they aren't text), and the caret stayed there however often the key was pressed.
+ */
+function leaveEmptyLine(editor: Editor, dir: 1 | -1): boolean {
+  const { state, view } = editor;
+  const { $from, empty } = state.selection;
+  if (!empty || $from.depth !== 1 || $from.parent.content.size || !["todo", "toggle", "callout"].includes($from.parent.type.name)) return false;
+  const next = Selection.findFrom(state.doc.resolve(dir > 0 ? $from.after(1) : $from.before(1)), dir);
+  // (A synced block has its own way in: synced/caretCrossing.ts.)
+  if (!next || (next instanceof NodeSelection && next.node.type.name === "synced")) return false;
+  view.dispatch(state.tr.setSelection(next).scrollIntoView());
+  return true;
+}
+
 /** Shift+Tab in code: up to two spaces off the start of each selected line. False when there were none. */
 function outdentCodeLines(editor: Editor): boolean {
   const { state } = editor;
@@ -740,8 +777,18 @@ function undoShortcut(editor: Editor): boolean {
   // Only when the undo took back exactly the shortcut (a rule that didn't start its own undo step takes
   // the typing before it too, and the positions no longer fit).
   if (undoable.transform && after.doc.eq(undoable.transform.before)) {
-    const tr = after.tr.insertText(undoable.text, undoable.from, undoable.to);
-    editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, undoable.from + undoable.text.length)));
+    const { transform, from, to, text } = undoable;
+    const tr = after.tr.insertText(text, from, to);
+    editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + text.length)));
+    // Redo gives the shortcut back: the typed character goes and its steps are made again, in one.
+    keepShortcut(editor, (state) => {
+      const again = state.tr.delete(from, from + text.length);
+      for (const step of transform.steps) again.step(step);
+      again.setSelection(transform.selection.getBookmark().resolve(again.doc));
+      if (transform.storedMarks) again.setStoredMarks(transform.storedMarks);
+      ruleStep(again);
+      return again.scrollIntoView();
+    });
   }
   return true;
 }
@@ -887,11 +934,13 @@ export const BlockKeymap = Extension.create({
       "Shift-Tab": () => (editor.state.selection.$from.parent.type.name === "codeBlock" ? (outdentCodeLines(editor) || changeDepth(editor, -1), true) : (changeDepth(editor, -1), true)),
       // Past hidden blocks (inside a collapsed toggle), the arrows go to the next visible one.
       ArrowDown: () => skipHidden(editor, 1, "down"),
-      ArrowRight: () => leaveInlineCode(editor) || skipHidden(editor, 1, "right"),
+      ArrowRight: () => leaveInlineCode(editor) || skipHidden(editor, 1, "right") || leaveEmptyLine(editor, 1),
       ArrowUp: () => skipHidden(editor, -1, "up"),
-      ArrowLeft: () => skipHidden(editor, -1, "left"),
-      "Alt-Shift-ArrowUp": () => moveBlock(editor, -1),
-      "Alt-Shift-ArrowDown": () => moveBlock(editor, 1),
+      ArrowLeft: () => skipHidden(editor, -1, "left") || leaveEmptyLine(editor, -1),
+      // (Taken at the note's first and last line too, where there is nowhere to go: the browser's own key selects to
+      // the line's end there, and the next letter replaced the words.)
+      "Alt-Shift-ArrowUp": () => (moveBlock(editor, -1), true),
+      "Alt-Shift-ArrowDown": () => (moveBlock(editor, 1), true),
       "Mod-Alt-0": () => turnInto(editor, "paragraph"),
       "Mod-Alt-1": () => turnInto(editor, "heading", { level: 1 }),
       "Mod-Alt-2": () => turnInto(editor, "heading", { level: 2 }),
@@ -1088,13 +1137,16 @@ export const BlockKeymap = Extension.create({
       return true;
     }
 
-    /** Ctrl+K (Mac): delete to the end of the line; at the end, join the next line like Delete does. */
+    /** Ctrl+K (Mac): delete to the end of the line; at the end of the block, join the next one like Delete does. */
     function killToLineEnd(): boolean {
       const { state } = editor;
       const { $from, empty } = state.selection;
       if (!empty || $from.depth < 1 || !$from.parent.isTextblock) return false;
-      if ($from.parentOffset < $from.parent.content.size) {
-        editor.view.dispatch(state.tr.delete($from.pos, $from.end()).scrollIntoView());
+      // This line only: a block's own line breaks (code, Shift+Enter) end one too. Right before a break, the break goes.
+      const rest = $from.parent.textBetween($from.parentOffset, $from.parent.content.size, undefined, (leaf) => (leaf.type.name === "hardBreak" ? "\n" : "\ufffc"));
+      if (rest) {
+        const at = rest.indexOf("\n");
+        editor.view.dispatch(state.tr.delete($from.pos, $from.pos + (at < 0 ? rest.length : Math.max(1, at))).scrollIntoView());
         return true;
       }
       return del() || editor.commands.joinForward();
@@ -1197,25 +1249,7 @@ export const MarkdownShortcuts = Extension.create({
   },
 });
 
-function markRule(find: RegExp, marks: string[]) {
-  return new InputRule({
-    find,
-    handler: ({ state, range, match }) => {
-      ruleStep(state.tr);
-      const full = match[1]!;
-      const inner = match[2]!;
-      // range.from is where the whole match (including a leading space or bracket) starts in the document;
-      // the last typed character is part of the match but not yet in the document, so start from `from`.
-      const start = range.from + (match[0].length - full.length);
-      const tr = state.tr;
-      // The text keeps the formatting it already had (italic, a colour, a link) and gains these.
-      let set = state.doc.resolve(Math.min(start + 1, range.to)).marks();
-      for (const mark of marks) set = state.schema.marks[mark]!.create().addToSet(set);
-      tr.replaceWith(start, range.to, state.schema.text(inner, set));
-      for (const mark of marks) tr.removeStoredMark(state.schema.marks[mark]!);
-    },
-  });
-}
+const markRule = (find: RegExp, marks: string[]) => inlineShortcut(find, marks, ruleStep);
 
 export type TriggerKind = "slash" | "page" | "mention";
 export interface TriggerState {

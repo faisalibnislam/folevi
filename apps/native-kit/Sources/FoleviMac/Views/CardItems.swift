@@ -286,7 +286,7 @@ struct CardFilterField: View {
         .contentShape(Capsule())
         .onTapGesture { focused = true }
         .cardGlass(Capsule())
-        .overlay { Capsule().strokeBorder(MacLook.Colors.label.opacity(focused ? 0.55 : 0), lineWidth: 1) }
+        .overlay { Capsule().strokeBorder(MacLook.Colors.label.opacity(focused ? 0.8 : 0), lineWidth: 1.5) }
         .animation(.easeOut(duration: 0.12), value: focused)
         .cardHitRegion()
         .accessibilityElement(children: .contain)

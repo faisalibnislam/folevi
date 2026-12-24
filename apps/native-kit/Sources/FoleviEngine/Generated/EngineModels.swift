@@ -1088,9 +1088,27 @@ public struct SyncStatusValue: Codable, Hashable, Sendable {
     public var online: Bool
     /// The session needs signing in again before anything more can be sent.
     public var authRequired: Bool
+    /// Revision 43: why changes aren't getting through, or aren't stored on this device, in words to show (no room on the
+    /// device, storage full, refused, waiting to unlock); null when there's nothing to say.
+    public var trouble: Patch<String>
+    /// Revision 43: everything signing out here would lose: changes waiting or refused, open conflicts, files, and the rest.
+    public var unsent: Int?
     public var spaces: [SpaceSyncInfo]
 
-    public init(state: SyncState, label: String, pending: Int, uploads: Int? = nil, conflicts: Int, online: Bool, authRequired: Bool, spaces: [SpaceSyncInfo]) {
+    enum CodingKeys: String, CodingKey {
+        case state
+        case label
+        case pending
+        case uploads
+        case conflicts
+        case online
+        case authRequired
+        case trouble
+        case unsent
+        case spaces
+    }
+
+    public init(state: SyncState, label: String, pending: Int, uploads: Int? = nil, conflicts: Int, online: Bool, authRequired: Bool, trouble: String? = nil, unsent: Int? = nil, spaces: [SpaceSyncInfo]) {
         self.state = state
         self.label = label
         self.pending = pending
@@ -1098,7 +1116,37 @@ public struct SyncStatusValue: Codable, Hashable, Sendable {
         self.conflicts = conflicts
         self.online = online
         self.authRequired = authRequired
+        self.trouble = Patch(trouble)
+        self.unsent = unsent
         self.spaces = spaces
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.state, forKey: .state)
+        try container.encode(self.label, forKey: .label)
+        try container.encode(self.pending, forKey: .pending)
+        try container.encodeIfPresent(self.uploads, forKey: .uploads)
+        try container.encode(self.conflicts, forKey: .conflicts)
+        try container.encode(self.online, forKey: .online)
+        try container.encode(self.authRequired, forKey: .authRequired)
+        try container.encodePatch(self.trouble, forKey: .trouble)
+        try container.encodeIfPresent(self.unsent, forKey: .unsent)
+        try container.encode(self.spaces, forKey: .spaces)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.state = try container.decode(SyncState.self, forKey: .state)
+        self.label = try container.decode(String.self, forKey: .label)
+        self.pending = try container.decode(Int.self, forKey: .pending)
+        self.uploads = try container.decodeIfPresent(Int.self, forKey: .uploads)
+        self.conflicts = try container.decode(Int.self, forKey: .conflicts)
+        self.online = try container.decode(Bool.self, forKey: .online)
+        self.authRequired = try container.decode(Bool.self, forKey: .authRequired)
+        self.trouble = try container.decodePatch(String.self, forKey: .trouble)
+        self.unsent = try container.decodeIfPresent(Int.self, forKey: .unsent)
+        self.spaces = try container.decode([SpaceSyncInfo].self, forKey: .spaces)
     }
 }
 

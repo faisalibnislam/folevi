@@ -18,6 +18,15 @@ struct FoliAIMacTests {
         #expect(FrameRoute(path: "/graph").tabKey == "view:graph")
     }
 
+    /// A conversation is never shown with an answer's citation marks in its name.
+    @Test func titlesLoseCitationMarks() {
+        #expect(AiTitle.shown("Here is a plan, from your notes [1]") == "Here is a plan, from your notes")
+        #expect(AiTitle.shown("Open tasks [tasks] and more [12].") == "Open tasks and more.")
+        #expect(AiTitle.shown("Array[0] of [draft] notes") == "Array of [draft] notes")
+        #expect(AiTitle.shown(" [1] ") == "New chat")
+        #expect(AiTitle.shown("") == "New chat")
+    }
+
     @Test @MainActor func unavailableCopy() {
         let setup = AiUnavailableView.copy("setup", local: true, purchases: false)
         #expect(setup.title == "Set up Foli AI on this Mac")

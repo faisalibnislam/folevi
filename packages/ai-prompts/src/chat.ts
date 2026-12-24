@@ -25,9 +25,10 @@ export function normalizeContext(c: AiContext | undefined): AiContext {
 
 export const NEW_CHAT_TITLE = "New chat";
 
-/** A model's title, tidied: one line, no heading marks or quotes, no full stop, at most 80 characters. */
+/** A model's title, tidied: one line, no heading marks, quotes or citation marks, no full stop, at most 80 characters. */
 export function cleanTitle(raw: string): string {
   const line = (raw.split("\n").find((l) => l.trim()) ?? "")
+    .replace(/\s*\[(?:\d{1,2}|tasks)\]/gi, "")
     .replace(/^#+\s*/, "")
     .replace(/^["'“”‘’*_]+|["'“”‘’*_.]+$/g, "")
     .replace(/\s+/g, " ")

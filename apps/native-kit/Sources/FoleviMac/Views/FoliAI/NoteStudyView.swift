@@ -98,7 +98,7 @@ public struct NoteStudyView: View {
             ForEach(Array(options.enumerated()), id: \.offset) { i, text in option(i, text, q) }
             if let answer = model.answer {
                 let right = answer == q.correct
-                Text("\(Text(right ? "Right." : "Not quite. It's \(NoteStudyModel.letter(Int(q.correct ?? 0))).").bold()) \(q.answer)")
+                Text("\(Text(right ? "Right." : "Not quite. It's \(NoteStudyModel.letter(Int(q.correct ?? 0))).").font(MacLook.Text.headline)) \(q.answer)")
                     .font(MacLook.Text.body).foregroundStyle(MacLook.Colors.label).fixedSize(horizontal: false, vertical: true)
                 Button(model.index + 1 >= model.quiz.count ? "See your score" : "Next question") { act(model.next) }.buttonStyle(.borderedProminent)
             } else if options.count > 1 {

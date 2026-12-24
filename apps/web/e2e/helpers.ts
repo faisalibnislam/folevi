@@ -419,3 +419,11 @@ export async function openMore(scope: Page | Locator) {
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
+
+/**
+ * What a screen reader says for each of these bulleted lines ("Bullet", "Bullet, level 2"). The words are the
+ * alternative text of the dot editor.css draws, so they are no part of the line's text.
+ */
+export function spokenBullets(lines: Locator): Promise<string[]> {
+  return lines.evaluateAll((els) => els.map((el) => /\/ "(.*), "$/.exec(getComputedStyle(el, "::before").content)?.[1] ?? ""));
+}

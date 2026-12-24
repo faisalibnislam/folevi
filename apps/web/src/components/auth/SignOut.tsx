@@ -9,7 +9,7 @@ import { nativeApp } from "@/lib/nativeApp";
 import { hostAuth } from "@/lib/auth/shellFetch";
 import { shell } from "@/lib/shell";
 import { forgetThisDevice } from "@/lib/nativeDevice";
-import { clearAccountData, clearAllLocalData, localDb, outboxKeys } from "@/lib/sync/db";
+import { clearAccountData, clearAllLocalData, journaledOps, localDb, outboxKeys } from "@/lib/sync/db";
 import { forgetLearntSpelling } from "@/lib/spelling/learnt";
 import { adoptNextSignIn, pinnedUserId } from "@/lib/places/pin";
 import { knownAccount } from "@/lib/places/registry";
@@ -18,22 +18,53 @@ import { endKeySession, keepOnSignOut } from "@/lib/e2ee/keys";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 
-/** Changes on this device that haven't reached the server yet (queued edits, conflicts, uploads, the outbox). */
-export async function unsyncedChangeCount(accountKey: string | null): Promise<number> {
+/**
+ * Changes on this device that haven't reached the server yet (queued edits, conflicts, what the server refused,
+ * uploads, the outbox); null when that can't be told, because the device can't read its own copy.
+ */
+export async function unsyncedChangeCount(accountKey: string | null): Promise<number | null> {
   if (!accountKey) return 0;
+  // What a tab couldn't store in the database (lib/sync/engine.ts), and what it has there too, counted once.
+  const ids = new Set<string>(journaledOps(accountKey));
   try {
     const db = await localDb(accountKey);
     let count = 0;
     for (const state of await db.getAll("syncState")) {
-      count += (state.pending?.length ?? 0) + (state.inflight?.length ?? 0) + (state.conflicts?.length ?? 0);
+      for (const op of [...(state.pending ?? []), ...(state.inflight ?? [])]) ids.add(op.opId);
+      count += (state.conflicts?.length ?? 0) + (state.errors?.length ?? 0);
     }
     count += await db.count("uploads");
     // Folders, moves, comments and table changes waiting in the outbox (lib/sync/outbox.ts).
     count += await db.count("meta", outboxKeys());
-    return count;
+    return count + ids.size;
   } catch {
-    return 0;
+    return ids.size || null;
   }
+}
+
+function lastAccount(): string | null {
+  try {
+    return localStorage.getItem("folevi:last-account");
+  } catch {
+    return null;
+  }
+}
+
+/** The accounts with a copy on this device that holds work the server doesn't have (or that can't be read). */
+async function accountsWithUnsent(): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const { name } of (await indexedDB.databases?.().catch(() => [])) ?? []) {
+    if (!name?.startsWith("folevi-") || name.startsWith("folevi-local-") || name.startsWith("folevi-e2ee")) continue;
+    if ((await unsyncedChangeCount(name.slice("folevi-".length))) !== 0) out.add(name);
+  }
+  return out;
+}
+
+/** Everything on this device, in every account, that clearing it would delete for good. */
+export async function unsentOnDevice(): Promise<number> {
+  let count = 0;
+  for (const name of await accountsWithUnsent()) count += (await unsyncedChangeCount(name.slice("folevi-".length))) ?? 1;
+  return count;
 }
 
 /** The website lands on the marketing home page; the apps (iPhone, iPad, Android, Mac) stay on their sign-in screen. */
@@ -50,9 +81,12 @@ function signedOutDestination(): string {
  * A `destination` on /signin is "sign in again" (to confirm it's you, or because the session ended): the keys
  * stay (a trusted browser unlocks with no prompt afterwards) and the page opens whoever signs in next.
  *
+ * `keepUnsent`: the person didn't ask to be signed out (the session ended), or signs in again right away. What the
+ * server doesn't have yet stays on this device with its account's copy, and syncs once they're back.
+ *
  * In the apps' built-in interface the host ends its own session and forgets the token.
  */
-export async function signOutNow(destination = signedOutDestination(), opts: { forget?: boolean; profileId?: string | null } = {}) {
+export async function signOutNow(destination = signedOutDestination(), opts: { forget?: boolean; profileId?: string | null; keepUnsent?: boolean } = {}) {
   const again = destination.startsWith("/signin");
   await forgetThisDevice();
   // End-to-end encryption: signing out of an account removes its device keys from here; signing in again (above)
@@ -60,7 +94,11 @@ export async function signOutNow(destination = signedOutDestination(), opts: { f
   // Decided before the session ends, while it still knows which it was.
   const forget = opts.forget ?? !again;
   const keepE2ee = keepOnSignOut(forget)("folevi-e2ee");
-  const keep = (name: string) => name === "folevi-e2ee" && keepE2ee;
+  const unsent = opts.keepUnsent ? await accountsWithUnsent() : new Set<string>();
+  const keep = (name: string) => (name === "folevi-e2ee" && keepE2ee) || unsent.has(name);
+  const clearAccount = async (profileId: string, userId?: string | null) => {
+    if (!unsent.has(`folevi-${profileId}`)) await clearAccountData(profileId, userId);
+  };
   // No account is left on this device: its copy goes, and what the browser learnt from its notes with it.
   const clearDevice = async () => {
     forgetLearntSpelling();
@@ -73,7 +111,7 @@ export async function signOutNow(destination = signedOutDestination(), opts: { f
     // Several places: only this account goes (its copy here, then its session, token and keys in the host, which
     // opens the next place). The library and the other accounts stay.
     if (host?.places && place?.startsWith("acct:")) {
-      if (opts.profileId) await clearAccountData(opts.profileId, place.slice(5));
+      if (opts.profileId) await clearAccount(opts.profileId, place.slice(5));
       await host.places.signOut(place).catch(() => undefined);
       return;
     }
@@ -95,7 +133,7 @@ export async function signOutNow(destination = signedOutDestination(), opts: { f
       // Offline: the session expires on its own, and Settings > Devices can end it from anywhere.
     }
   }
-  if (profileId) await clearAccountData(profileId, userId);
+  if (profileId) await clearAccount(profileId, userId);
   const next = userId ? afterAccountSignedOut(userId, left) : null;
   if (again) {
     adoptNextSignIn();
@@ -116,16 +154,21 @@ export async function signOutNow(destination = signedOutDestination(), opts: { f
  * must explicitly choose to discard it (or stay and let it sync).
  */
 export function useSafeSignOut(accountKey: string | null) {
-  const [pending, setPending] = useState<number | null>(null);
+  // What's unsent here, while the question about it is up ("unknown": this device can't read its own copy).
+  const [pending, setPending] = useState<number | "unknown" | null>(null);
   const [busy, setBusy] = useState(false);
   const unsynced =
-    pending === 1
+    pending === "unknown"
+      ? "Folevi can't tell if everything on this device has synced. If you sign out now, anything that hasn't will be deleted from this device."
+      : pending === 1
       ? "One change on this device hasn't reached Folevi yet. If you sign out now it will be deleted from this device."
       : `${pending ?? 0} changes on this device haven't reached Folevi yet. If you sign out now they will be deleted from this device.`;
   const wait = typeof navigator !== "undefined" && !navigator.onLine ? "You're offline. Reconnect and wait for the status to show “Saved”, then sign out." : "Wait a moment for the status to show “Saved”, then sign out.";
   const request = async () => {
-    const count = await unsyncedChangeCount(accountKey);
-    if (count > 0) setPending(count);
+    // (The screens before the app, like the device limit's, don't know the account: the one last open here.)
+    const count = await unsyncedChangeCount(accountKey ?? lastAccount());
+    if (count === null) setPending("unknown");
+    else if (count > 0) setPending(count);
     else {
       setBusy(true);
       await signOutNow(undefined, { profileId: accountKey });
@@ -135,7 +178,7 @@ export function useSafeSignOut(accountKey: string | null) {
     <Dialog
       open={pending !== null}
       onClose={() => setPending(null)}
-      title="Some changes haven't synced yet"
+      title={pending === "unknown" ? "Some changes may not have synced" : "Some changes haven't synced yet"}
       description={unsynced}
       size="sm"
       // In the iPhone, iPad and Android apps: the system's alert, with the same words and choices.

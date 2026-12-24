@@ -22,7 +22,7 @@ const KIND_LABEL: Record<FlowIssueKind, string> = {
   deadEnd: "Dead end",
   loopNoExit: "Loop with no way out",
   oneWayDecision: "Decision with one way out",
-  unlabelledBranch: "Unlabelled branch",
+  unlabelledBranch: "Unlabeled branch",
   noText: "No text",
 };
 

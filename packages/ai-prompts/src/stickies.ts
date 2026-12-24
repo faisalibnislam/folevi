@@ -237,7 +237,7 @@ export const STICKIES_MESSAGES = {
   photoTooLarge: "That photo is too large. Try a smaller one.",
   noVision: "Foli AI can't read photos right now.",
   clusterFailed: "Foli AI couldn't group these notes. Try again.",
-  summaryFailed: "Foli AI couldn't summarise this board. Try again.",
+  summaryFailed: "Foli AI couldn't summarize this board. Try again.",
   ideasFailed: "Foli AI couldn't come up with new ideas. Try again.",
   photoFailed: "Foli AI couldn't read that photo. Try a sharper one, taken straight on.",
   tasksFailed: "Foli AI couldn't turn these notes into tasks. Try again.",

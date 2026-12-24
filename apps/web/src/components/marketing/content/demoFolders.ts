@@ -40,7 +40,7 @@ export const DEMO_FOLDERS: DemoFolder[] = [
       { title: "Bakery rebrand: kickoff", style: "Wood thrush", lines: ["New logo and menu boards before the summer opening.", "Next call on Tuesday at 10."] },
       { title: "Bookshop website", style: "Ultramarine", lines: ["An events calendar and a gift card page.", "First mockups go out on Friday."] },
       { title: "Invoices to send", lines: ["September for the bakery, half up front for the bookshop.", "Check the new bank details first."] },
-      { title: "Studio photo brief", style: "Grey sand", lines: ["Natural light, plain backgrounds, no people.", "Twelve images for the new site."] },
+      { title: "Studio photo brief", style: "Gray sand", lines: ["Natural light, plain backgrounds, no people.", "Twelve images for the new site."] },
     ],
   },
   {
@@ -58,7 +58,7 @@ export const DEMO_FOLDERS: DemoFolder[] = [
     color: "pink",
     age: "1 hour ago",
     notes: [
-      { title: "Coastal weekend", style: "Watercolour marsh", lines: ["A long weekend by the sea in October.", "Book the ferry for Friday morning."] },
+      { title: "Coastal weekend", style: "Watercolor marsh", lines: ["A long weekend by the sea in October.", "Book the ferry for Friday morning."] },
       { title: "Train times", style: "Old street", lines: ["The 8:40 to the coast gets in before lunch.", "Last train back leaves at 22:15."] },
       { title: "Places to eat", style: "Irises", lines: ["The fish place by the market, closed on Mondays.", "Pastries near the tram stop."] },
       { title: "Packing list", style: "Peach haze", lines: ["Adapters, a light rain jacket and the small camera.", "Walking shoes that are already broken in."] },

@@ -99,14 +99,14 @@ const BUILT_IN_ROWS: Record<string, Row> = {
   "art-02": ["serif", "line", "", "ibm-plex-sans", "newsreader", "ibm-plex-mono", "nunito"], // Studio collage
   "art-03": ["serif", "doodle", "", "dm-sans", "lora", "source-code-pro", "nunito"], // Irises
   "art-04": ["sans", "dots", "", "plus-jakarta-sans", "fraunces", "space-mono", "rubik"], // Runners
-  "art-05": ["serif", "doodle", "", "figtree", "lora", "jetbrains-mono", "nunito"], // Watercolour marsh
+  "art-05": ["serif", "doodle", "", "figtree", "lora", "jetbrains-mono", "nunito"], // Watercolor marsh
   "art-06": ["serif", "line", "", "dm-sans", "spectral", "ibm-plex-mono", "rubik"], // Procession
   "art-07": ["serif", "dots", "", "plus-jakarta-sans", "fraunces", "space-mono", "rubik"], // Deco
   "art-08": ["serif", "line", "", "ibm-plex-sans", "newsreader", "ibm-plex-mono", "andika"], // Parchment
   "art-09": ["rounded", "doodle", "", "figtree", "lora", "jetbrains-mono", "nunito"], // Blossoms
   "art-10": ["rounded", "doodle", "", "dm-sans", "newsreader", "ibm-plex-mono", "mali"], // Ripple sketch
   "art-11": ["serif", "dots", "", "dm-sans", "fraunces", "space-mono", "rubik"], // Woven rust
-  "art-12": ["sans", "line", "", "ibm-plex-sans", "source-serif-4", "ibm-plex-mono", "nunito"], // Grey sand
+  "art-12": ["sans", "line", "", "ibm-plex-sans", "source-serif-4", "ibm-plex-mono", "nunito"], // Gray sand
   "art-13": ["sans", "line", "", "inter", "newsreader", "jetbrains-mono", "nunito"], // Blue haze
   "art-14": ["sans", "line", "night", "inter", "source-serif-4", "roboto-mono", "nunito"], // Night dunes
   "art-15": ["serif", "doodle", "", "plus-jakarta-sans", "fraunces", "space-mono", "rubik"], // Copper fronds
@@ -137,7 +137,7 @@ const BUILT_IN_ROWS: Record<string, Row> = {
   "art-40": ["serif", "doodle", "", "figtree", "newsreader", "source-code-pro", "andika"], // Wood thrush
   "art-41": ["rounded", "line", "", "figtree", "lora", "jetbrains-mono", "nunito"], // Amber mint
   "art-42": ["sans", "line", "", "inter", "newsreader", "jetbrains-mono", "nunito"], // Seafoam drift
-  "art-43": ["sans", "line", "", "ibm-plex-sans", "source-serif-4", "ibm-plex-mono", "andika"], // Grey fibre
+  "art-43": ["sans", "line", "", "ibm-plex-sans", "source-serif-4", "ibm-plex-mono", "andika"], // Gray fiber
   "art-44": ["serif", "line", "", "inter", "source-serif-4", "ibm-plex-mono", "nunito"], // Folded mist
   "art-45": ["mono", "dots", "", "dm-sans", "lora", "ibm-plex-mono", "andika"], // Kraft
   "art-46": ["rounded", "line", "", "inter", "newsreader", "jetbrains-mono", "mali"], // Ruled page

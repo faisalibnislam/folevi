@@ -793,7 +793,7 @@ export function WhiteboardView({ node, selected, updateAttributes, editor, getPo
               <button type="button" className={btn} aria-pressed={tool === "eraser"} aria-label="Eraser (removes whole strokes)" title="Eraser" onClick={() => setTool("eraser")}>
                 <Eraser size={15} aria-hidden />
               </button>
-              <button type="button" className={btn} aria-pressed={tool === "select"} aria-label="Select (move, recolour or delete strokes)" title="Select" onClick={() => setTool("select")}>
+              <button type="button" className={btn} aria-pressed={tool === "select"} aria-label="Select (move, recolor or delete strokes)" title="Select" onClick={() => setTool("select")}>
                 <MousePointer2 size={15} aria-hidden />
               </button>
               {tool !== "eraser" && (tool !== "select" || picking) ? (

@@ -105,6 +105,17 @@ export class FakeEngine {
     return 0;
   }
   async whenSent() {}
+  trouble: string | null = null;
+  full = 0;
+  notKept() {
+    return false;
+  }
+  refusedBecause() {
+    return this.trouble;
+  }
+  storageFull() {
+    return this.full;
+  }
   scheduleFlush() {
     this.flushes++;
   }
@@ -139,6 +150,9 @@ export class FakeOutbox {
     this.entries = [...this.entries, entry];
     for (const l of this.listeners) l();
     return { id: entry.id, result: Promise.resolve(this.answer(name, args)) };
+  }
+  notKept() {
+    return false;
   }
   async persisted() {}
   scheduleFlush() {}

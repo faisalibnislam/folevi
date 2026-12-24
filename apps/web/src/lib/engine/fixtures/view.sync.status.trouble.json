@@ -1,0 +1,24 @@
+{
+  "kind": "view",
+  "name": "sync.status",
+  "description": "Changes to encrypted notes wait for the unlock (revision 43).",
+  "args": {},
+  "value": {
+    "state": "saving",
+    "label": "Saving…",
+    "pending": 2,
+    "conflicts": 0,
+    "online": true,
+    "authRequired": false,
+    "trouble": "Waiting to unlock your encrypted notes. Your changes are kept on this device.",
+    "unsent": 3,
+    "spaces": [
+      {
+        "space": "personal",
+        "state": "ready",
+        "have": 0,
+        "total": null
+      }
+    ]
+  }
+}

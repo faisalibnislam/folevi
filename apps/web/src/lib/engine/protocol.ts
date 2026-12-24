@@ -35,7 +35,7 @@
 export const PROTOCOL_VERSION = 1 as const;
 
 /** Bumps with every added view, command, editor command, event or field. */
-export const CONTRACT_REVISION = 42;
+export const CONTRACT_REVISION = 43;
 
 /** The `WKScriptMessageHandler` name the engine posts to. */
 export const MESSAGE_HANDLER = "foleviEngine";
@@ -711,6 +711,13 @@ export interface SyncStatusValue {
   online: boolean;
   /** The session needs signing in again before anything more can be sent. */
   authRequired: boolean;
+  /**
+   * Revision 43: why changes aren't getting through, or aren't stored on this device, in words to show (no room on the
+   * device, storage full, refused, waiting to unlock); null when there's nothing to say.
+   */
+  trouble?: string | null;
+  /** Revision 43: everything signing out here would lose: changes waiting or refused, open conflicts, files, and the rest. */
+  unsent?: number;
   spaces: SpaceSyncInfo[];
 }
 

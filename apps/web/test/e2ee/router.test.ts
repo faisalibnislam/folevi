@@ -175,8 +175,16 @@ describe("a change to a note known to be encrypted, on a device that can't tell 
   test("goes once the server said it isn't encrypted, even while another encrypted space never opens here", async () => {
     const { fake, router } = await world({ locked: true });
     const op = upsert("OPENED", para(ulid(), "plain by now"));
+    let open = false;
+    router.setEngine({ isSealedNote: () => true, knownOpen: () => open } as never);
+    // Whatever this device last knew of it: without a fresh answer it stays.
+    router.spaces.noteDocument("OPENED", PERSONAL, false);
+    expect(router.holdsOp(op, PERSONAL)).toBe(true);
     await expect(push(router, [op])).rejects.toThrow();
-    router.setEngine({ isSealedNote: () => false, knownOpen: (id: string) => id === "OPENED" } as never);
+    expect(JSON.stringify(fake.log)).not.toContain("plain by now");
+    router.spaces.forgetDocument("OPENED");
+    open = true;
+    expect(router.holdsOp(op, PERSONAL)).toBe(false);
     await push(router, [op]);
     expect(JSON.stringify(fake.log)).toContain("plain by now");
   });

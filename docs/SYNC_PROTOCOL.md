@@ -216,8 +216,9 @@ The client state is `{ entities, pending, inflight, conflicts, status }`, persis
   never goes without the folder it was made for: it stays refused, with its words.
 - The queue keeps which notes were encrypted when their changes were written (`sealedNotes`). Those changes wait until
   they can be sealed. When nothing here can seal them, the server is asked (`lib/sync/stillSealed.ts`): only its clear
-  answer that the note isn't encrypted lets them go as they are. No answer keeps them waiting; a note that's gone is
-  refused on the device.
+  answer that the note isn't encrypted lets them go as they are, and only in the next send. That answer is never kept: it
+  ends with that send whatever comes of it, on going offline, and when the encrypted places or the lock change. No answer
+  keeps them waiting (asked less and less often, up to every 15 minutes); a note that's gone is refused on the device.
 - A title based on an older one than the server's is kept as `title_conflict`; sending it again replaces theirs.
 
 ### Several tabs

@@ -14,6 +14,7 @@ import { usePendingDocs, type PendingDocument } from "@/lib/hooks/usePendingDocs
 import { localDb } from "@/lib/sync/db";
 import type { Outbox } from "@/lib/sync/outbox";
 import type { SyncEngine } from "@/lib/sync/engine";
+import { heldText, NOT_KEPT, REFUSED, storageFullText } from "@/lib/sync/trouble";
 import { useOutboxEntries } from "@/lib/sync/queryCache";
 import { t } from "@/i18n";
 import { useToast } from "@/components/ui/Toast";
@@ -178,7 +179,7 @@ export function SyncStatus({ documentId, compact = true, align = "end" }: { docu
             {status === "conflict" && t("sync.conflict.detail", { count: conflictCount })}
             {(status === "saving" || status === "syncing") && refusedBecause}
             {status === "error" &&
-              (authRequired ? "Your session needs to be refreshed. Sign in again; your changes are kept on this device." : notKept ? NOT_KEPT : storageFull && !errors.length ? storageFullText(storageFull) : "Some changes were rejected by the server and were not saved.")}
+              (authRequired ? "Your session needs to be refreshed. Sign in again; your changes are kept on this device." : notKept ? NOT_KEPT : storageFull && !errors.length ? storageFullText(storageFull) : REFUSED)}
           </p>
           <PendingList onNavigate={() => setOpen(false)} />
           <OutboxList />
@@ -386,12 +387,6 @@ function useDocumentTitles(pending: PendingDocument[]): Map<string, string> {
   }, [pending, results, cached]);
 }
 
-/** Said when what waits is only in this tab's memory. */
-export const NOT_KEPT = "Your latest changes couldn't be stored on this device. Keep Folevi open until they sync.";
-
-/** Said when files wait here for room in the person's storage. */
-export const storageFullText = (count: number) => `Your storage is full. ${count === 1 ? "1 file is kept on this device and uploads" : `${count} files are kept on this device and upload`} once there's room.`;
-
 /** What the status's word can't say: the device can't keep what waits, or the server takes nothing for now (and why). */
 export function useSyncTrouble(engine: SyncEngine | null, outbox: Outbox | null): { notKept: boolean; refusedBecause: string | null; storageFull: number } {
   const notKept = useSyncExternalStore(
@@ -412,7 +407,7 @@ export function useSyncTrouble(engine: SyncEngine | null, outbox: Outbox | null)
     () => engine?.storageFull() ?? 0,
     () => 0,
   );
-  return { notKept, storageFull, refusedBecause: reason && (reason.includes("kept on this device") ? reason : `${reason} Your changes are kept on this device.`) };
+  return { notKept, storageFull, refusedBecause: reason && heldText(reason) };
 }
 
 /** Surfaced errors compare by what they say: the sync state copies them as it changes. */

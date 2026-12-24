@@ -2,6 +2,7 @@
 // page's data layer (live queries through whichever client the page uses, the outbox and sync engine laid over
 // them, the device's kept answers while offline) and computes the protocol's view model. The host subscribes to a
 // view's signals and recomputes it at most once a frame.
+import { syncTrouble, unsentCount } from "@/lib/sync/trouble";
 import type { FunctionReference } from "convex/server";
 import type { WireScope } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
@@ -192,6 +193,8 @@ export function syncStatusValue(deps: EngineDeps): SyncStatusValue {
     conflicts: s?.conflicts.length ?? 0,
     online,
     authRequired: Boolean(s?.authRequired || outbox?.authRequired),
+    trouble: syncTrouble(engine, outbox),
+    unsent: unsentCount(engine, outbox),
     spaces: spaces.map((sp) => {
       const st = deps.spaceStatus(sp.scope);
       return { space: sp.id, state: st.state, have: st.have, total: st.total };

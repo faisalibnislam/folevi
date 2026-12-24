@@ -9,6 +9,8 @@
     "conflicts": 0,
     "online": true,
     "authRequired": false,
+    "trouble": null,
+    "unsent": 0,
     "spaces": [
       {
         "space": "personal",

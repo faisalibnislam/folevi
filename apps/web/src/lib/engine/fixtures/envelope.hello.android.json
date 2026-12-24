@@ -11,7 +11,7 @@
         "version": "1.1.00",
         "build": "1100",
         "protocol": 1,
-        "schemaHash": "cda488d1"
+        "schemaHash": "0109c2a6"
       }
     }
   ],
@@ -22,9 +22,9 @@
       "ok": true,
       "value": {
         "protocol": 1,
-        "revision": 42,
+        "revision": 43,
         "build": "dev",
-        "schemaHash": "cda488d1",
+        "schemaHash": "0109c2a6",
         "ready": true,
         "place": "acct:user_1",
         "features": [

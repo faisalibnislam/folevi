@@ -178,9 +178,12 @@ describe("web sync engine", () => {
 
 describe("changes to notes known to be encrypted, with nothing here to seal them", () => {
   /** An engine with one such change waiting (and a plain one), and a server that says what `ask` does about the note. */
-  async function waiting(account: string, ask: (name: string, args: Record<string, unknown>) => unknown, create?: Record<string, unknown>) {
+  async function waiting(account: string, ask: (name: string, args: Record<string, unknown>) => unknown, create?: Record<string, unknown>, down: () => boolean = () => false) {
     const { setActiveRouter } = await import("@/lib/e2ee/router/active");
-    const { client, calls } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
+    const { client, calls } = fakeClient((ops) => {
+      if (down()) throw new Error("network");
+      return ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 }));
+    });
     const asked: string[] = [];
     Object.assign(client, {
       query: vi.fn(async (ref: never, args: Record<string, unknown>) => {
@@ -202,7 +205,7 @@ describe("changes to notes known to be encrypted, with nothing here to seal them
       await new Promise((r) => setTimeout(r, 30));
       await engine.flush();
     };
-    return { engine, sent, settle, asked };
+    return { engine, sent, settle, asked, client, calls };
   }
   const gone = () => {
     throw new ConvexError({ code: "not_found", message: "Document not found." });
@@ -260,6 +263,148 @@ describe("changes to notes known to be encrypted, with nothing here to seal them
       const w = await waiting(`acct-place-${name}`, ask, over);
       await w.settle();
       expect([name, w.sent().includes("secret"), w.engine.state.errors.length > 0, w.engine.state.pending.length > 0]).toEqual([name, what === "sent", what === "refused", what === "waits"]);
+      w.engine.dispose();
+    }
+  });
+
+  describe("an answer that it isn't encrypted", () => {
+    /** Asked and answered "open", with the send that follows still to come (and every later one driven by hand). */
+    async function answered(account: string, down: () => boolean = () => false) {
+      let answer: unknown = null;
+      const w = await waiting(account, () => answer, undefined, down);
+      vi.spyOn(w.engine, "scheduleFlush").mockImplementation(() => undefined);
+      clearTimeout((w.engine as unknown as { retryTimer: ReturnType<typeof setTimeout> }).retryTimer);
+      await w.engine.flush();
+      await vi.waitFor(() => expect(w.engine.knownOpen("note")).toBe(true));
+      answer = { document: { id: "note" } }; // Encrypted again, elsewhere.
+      const again = async () => {
+        for (let i = 0; i < 3; i++) {
+          await w.engine.flush();
+          await new Promise((r) => setTimeout(r, 10));
+        }
+      };
+      return { ...w, again };
+    }
+
+    test("covers one send: when that fails, it's asked about again before the next", async () => {
+      let down = true;
+      const w = await answered("acct-once", () => down);
+      await w.engine.flush();
+      expect(w.calls).toHaveLength(1);
+      expect(w.engine.isSealedNote("note")).toBe(true);
+      down = false;
+      w.engine.setOnline(false);
+      w.engine.setOnline(true);
+      await w.again();
+      expect(w.calls).toHaveLength(1);
+      expect(w.asked).toHaveLength(2);
+      w.engine.dispose();
+    });
+
+    test("is dropped on going offline", async () => {
+      const w = await answered("acct-off");
+      w.engine.setOnline(false);
+      w.engine.setOnline(true);
+      await w.again();
+      expect(w.calls).toEqual([]);
+      w.engine.dispose();
+    });
+
+    test("is dropped when the list of encrypted places changes, also while the send is being got ready", async () => {
+      const { setActiveRouter } = await import("@/lib/e2ee/router/active");
+      for (const late of [false, true]) {
+        const w = await answered(`acct-list-${late}`);
+        let changed: () => void = () => undefined;
+        setActiveRouter({ spaces: { isSealed: () => false, subscribe: (cb: () => void) => ((changed = cb), () => undefined) }, holdsOp: () => !w.engine.knownOpen("note"), inner: w.client } as never);
+        if (late) {
+          // (The router coming up is a change itself: answered once more.)
+          (w.client as unknown as { query: unknown }).query = async () => null;
+          await w.engine.flush();
+          await vi.waitFor(() => expect(w.engine.knownOpen("note")).toBe(true));
+          const saving = w.engine.flush();
+          changed();
+          (w.client as unknown as { query: unknown }).query = async () => ({ document: { id: "note" } });
+          await saving;
+        } else changed();
+        expect(w.engine.knownOpen("note")).toBe(false);
+        await w.again();
+        expect(w.calls).toEqual([]);
+        w.engine.dispose();
+        setActiveRouter(null);
+      }
+    });
+
+    test("doesn't outlive a restart", async () => {
+      const w = await answered("acct-restart", () => true);
+      await w.engine.flush();
+      await w.engine.persisted();
+      w.engine.dispose();
+      const { client, calls } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
+      const next = await SyncEngine.open(client, "acct-restart", PERSONAL, "web-dev-1");
+      expect(next.isSealedNote("note")).toBe(true);
+      next.setOnline(true);
+      await next.flush();
+      expect(calls).toEqual([]);
+      next.dispose();
+    });
+  });
+
+  test("a page under one still queued, or in a folder the outbox still holds, isn't asked about yet", async () => {
+    const w = await waiting("acct-order", (name) => (name === "e2ee/spaces:get" ? { active: true, level: "full" } : gone()), { id: "parent" });
+    const { setActiveRouter } = await import("@/lib/e2ee/router/active");
+    w.engine.setOnline(false);
+    setActiveRouter({ spaces: { isSealed: () => true }, sealsCreate: () => true, holdsOp: () => true, inner: w.client } as never);
+    w.engine.createDocument({ id: "child", parentDocumentId: "parent", folderId: null, kind: "document", title: "child", icon: "x" });
+    w.engine.createDocument({ id: "filed", parentDocumentId: null, folderId: "offline-folder", kind: "document", title: "filed", icon: "x" });
+    setActiveRouter(null);
+    w.engine.setHold((op) => op.kind === "document.create" && op.document.folderId === "offline-folder");
+    w.engine.setOnline(true);
+    await w.settle();
+    expect(w.engine.state.errors.filter((e) => e.document)).toEqual([]);
+    expect(w.engine.state.pending.flatMap((op) => (op.kind === "document.create" ? [op.document.id] : []))).toEqual(["parent", "child", "filed"]);
+    w.engine.dispose();
+  });
+
+  test("it's asked less and less often, and at once when the network returns or on Retry", async () => {
+    const w = await waiting("acct-often", () => ({ document: { id: "note" } }));
+    vi.spyOn(w.engine, "scheduleFlush").mockImplementation(() => undefined);
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const tick = async () => {
+      await w.engine.flush();
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    await tick();
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      now += 60_000;
+      await tick();
+    }
+    expect(w.asked.length).toBeLessThan(110);
+    expect(w.asked.length).toBeGreaterThan(85);
+    const before = w.asked.length;
+    w.engine.setOnline(false);
+    w.engine.setOnline(true);
+    await tick();
+    expect(w.asked).toHaveLength(before + 1);
+    w.engine.retryRejected();
+    await tick();
+    expect(w.asked).toHaveLength(before + 2);
+    clock.mockRestore();
+    w.engine.dispose();
+  });
+
+  test("a question that's never answered is given up, and asked again", async () => {
+    const w = await waiting("acct-silent", () => new Promise(() => undefined));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      void w.engine.flush();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(w.asked).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(w.asked.length).toBeGreaterThan(1);
+      expect(w.sent()).not.toContain("secret");
+    } finally {
+      vi.useRealTimers();
       w.engine.dispose();
     }
   });

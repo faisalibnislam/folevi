@@ -4,6 +4,34 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.13.96: Big update
+
+Released 2026-12-23 21:26:43+06:00 (build 131, tag v1.13.96)
+
+The Mac app gets the web features it was missing, starting with workspace logos.
+
+### Added
+
+- On the Mac, upload, change or remove a workspace's logo in Settings, General.
+- On the Mac, a workspace's plan and storage, billing details, member and guest tools, and encryption settings.
+- On the Mac, change your password, set up two-step verification, manage passkeys and sign-in methods, and send support requests.
+- On the Mac, Foli AI routines, a takeout file of your notes, and Keep my notes on this Mac.
+- On the Mac, bulk actions and shared folders in Columns, search in all places, and Undo this change.
+- On the Mac, Foli AI can write in a note, read attached files, translate a whole note, and make quizzes and flashcards.
+- On the Mac, import and export for the Vault, and items other people shared with you.
+
+### Improved
+
+- Security updates for signing in.
+
+### Fixed
+
+- Delete workspace and Delete account work again on the Mac.
+- Saving a Vault note on the Mac keeps its formatting.
+- First-run setup on the Mac shows its choices again.
+- Webhooks set up on the Mac show their signing secret and can send more than one event.
+- Long Foli AI and Vault actions no longer show an error while they're still running.
+
 ## Version 1.12.96: Small update
 
 Released 2026-12-22 04:25:39+06:00 (build 130, tag v1.12.96)

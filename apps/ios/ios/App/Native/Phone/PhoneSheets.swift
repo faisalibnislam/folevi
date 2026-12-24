@@ -116,6 +116,7 @@ struct SyncSheet: View {
     @ViewBuilder private func detail(_ s: SyncStatusValue) -> some View {
         let text: String = {
             if s.authRequired { return "Sign in again to send your changes to Folevi." }
+            if let trouble = s.trouble, s.state == .error || s.state == .saving || s.state == .syncing { return trouble }
             switch s.state {
             case .saved: return s.pending == 0 ? "Everything on this iPhone is saved to Folevi." : "\(s.pending) changes are waiting to be sent."
             case .saving, .syncing: return "Sending your changes to Folevi."

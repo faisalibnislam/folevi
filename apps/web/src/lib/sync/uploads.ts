@@ -3,8 +3,9 @@
 import { localApiOf, type FoleviClient } from "@/lib/convex/client";
 import { ulid, type WireScope } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { localDb, type PendingUpload } from "./db";
-import type { SyncEngine } from "./engine";
+import { ACCOUNT_SYNC_KEY, UPLOADED_PREFIX, localDb, uploadedKeys, type PendingUpload } from "./db";
+import { journalsHoldUpload, type SyncEngine } from "./engine";
+import { ulidTime } from "./localNotes";
 import { isSealedDocument } from "@/lib/e2ee/router/hooks";
 import { compressForUpload } from "@/lib/images/compress";
 
@@ -86,15 +87,19 @@ export interface AbandonedUpload {
   blob: Blob;
   /** What is shown about it. */
   message: string;
+  /** Let go because its note is gone (or closed to this person), not for the file itself. */
+  gone: boolean;
 }
-const abandonedListeners = new Set<(file: AbandonedUpload) => void>();
+/** A listener that kept the file (saved it to the downloads) returns true: the person is told so. */
+type AbandonedListener = (file: AbandonedUpload) => unknown;
+const abandonedListeners = new Set<AbandonedListener>();
 
 /**
  * Hears every file the uploader lets go for good, just before its saved copy is deleted: the last moment its
  * bytes can be offered back (a recording saved to the downloads rather than lost). Returns the function that
  * stops listening.
  */
-export function onUploadAbandoned(listener: (file: AbandonedUpload) => void): () => void {
+export function onUploadAbandoned(listener: AbandonedListener): () => void {
   abandonedListeners.add(listener);
   return () => {
     abandonedListeners.delete(listener);
@@ -215,11 +220,29 @@ export async function enqueueUpload(
  * verification). Interrupted uploads stay queued with exponential backoff and never block other edits.
  * A file for a page made on this device waits until the page's create reached the server (the server
  * can't hand out an upload address for a page it doesn't have yet), and that wait isn't a failed try.
- * Only a refusal that can't change (the file type, the size, the storage quota) or a page that's gone
- * lets a file go; anything else is tried again, however long it takes.
+ * Only a refusal that can't change (the file type, the size) or a page that's gone lets a file go; anything
+ * else is tried again, however long it takes. No storage left can change: the file waits here until there is.
  */
 /** How often an upload for a page still on its way looks again (a local check, nothing sent). */
 const PAGE_WAIT_MS = 1000;
+/** How often a file another tab is sending is looked at again. */
+const OTHER_TAB_MS = 3000;
+/** How old a stored file no one here knows of must be before it's looked at as left over. */
+const UNCLAIMED_AFTER_MS = 7 * 24 * 60 * 60_000;
+
+/** Holds an upload for this tab (a Web Lock); null when another has it. Without locks, every tab may send it. */
+async function holdUpload(uploadId: string): Promise<(() => void) | null> {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  if (!locks) return () => undefined;
+  return await new Promise((resolve) => {
+    locks
+      .request(`folevi:upload:${uploadId}`, { ifAvailable: true }, (lock) => {
+        if (!lock) return resolve(null);
+        return new Promise<void>((release) => resolve(release));
+      })
+      .catch(() => resolve(() => undefined));
+  });
+}
 
 /** The uploaders at work (one per signed-in account), for retryUploads. */
 const uploaders = new Set<Uploader>();
@@ -229,7 +252,10 @@ const uploaders = new Set<Uploader>();
  * whose upload was interrupted).
  */
 export function retryUploads(): void {
-  for (const u of uploaders) u.retryNow();
+  for (const u of uploaders) {
+    u.told.clear();
+    u.retryNow();
+  }
 }
 
 export class Uploader {
@@ -243,6 +269,8 @@ export class Uploader {
    * back or the person asks.
    */
   private eager = true;
+  /** Files whose "no storage left" has been said (it's tried again every few minutes). */
+  readonly told = new Set<string>();
   private readonly onOnline = () => this.retryNow();
 
   constructor(
@@ -297,6 +325,32 @@ export class Uploader {
     return await this.client.action(api.files.finalize, { intentId, storageId: storageId as never, sha256: await sha256Hex(u.blob) });
   }
 
+  /**
+   * Whether a stored file is nobody's any more: this tab let it go, or it's old and neither the saved state nor any
+   * tab's journal waits for it. (Another tab's may be known to that tab only: deleted, that file was lost.)
+   */
+  private async unclaimed(u: PendingUpload): Promise<boolean> {
+    if (this.engine.hadUpload(u.uploadId)) return true;
+    if (ulidTime(u.uploadId) > Date.now() - UNCLAIMED_AFTER_MS || journalsHoldUpload(this.accountKey, u.uploadId)) return false;
+    const saved = await (await localDb(this.accountKey)).get("syncState", ACCOUNT_SYNC_KEY);
+    return !saved?.uploads.some((x) => x.uploadId === u.uploadId);
+  }
+
+  /**
+   * Files another tab uploaded and this one has a record of too: its note's block gets the same file. (Without this the
+   * record waited for a stored file that's gone.)
+   */
+  private async takeUploaded(): Promise<void> {
+    const db = await localDb(this.accountKey);
+    for (const { uploadId } of this.engine.state.uploads) {
+      const done = (await db.get("meta", UPLOADED_PREFIX + uploadId)) as { fileId: string } | undefined;
+      if (done) this.engine.uploadCompleted(uploadId, done.fileId);
+    }
+    for (const key of await db.getAllKeys("meta", uploadedKeys())) {
+      if (ulidTime(key.slice(UPLOADED_PREFIX.length)) < Date.now() - UNCLAIMED_AFTER_MS) await db.delete("meta", key);
+    }
+  }
+
   private async run() {
     const local = localApiOf(this.client);
     // A local library needs no network: its files are stored on this device.
@@ -311,14 +365,17 @@ export class Uploader {
     this.eager = false;
     try {
       const db = await localDb(this.accountKey);
+      await this.takeUploaded();
       // The engine (and its upload records) is account-wide: process every queued upload, whatever workspace is selected.
       // Smallest first: they go one at a time, and a long recording shouldn't hold up the photos behind it.
       const all = (await db.getAll("uploads")).sort((a, b) => a.size - b.size);
       let soonest = Infinity;
       for (const u of all) {
         if (!this.engine.state.uploads.some((x) => x.uploadId === u.uploadId)) {
-          await db.delete("uploads", u.uploadId);
-          releaseLocalPreview(u.uploadId);
+          if (await this.unclaimed(u)) {
+            await db.delete("uploads", u.uploadId);
+            releaseLocalPreview(u.uploadId);
+          }
           continue;
         }
         if (!eager && u.nextAttemptAt > Date.now()) {
@@ -330,7 +387,17 @@ export class Uploader {
           soonest = Math.min(soonest, Date.now() + PAGE_WAIT_MS);
           continue;
         }
+        // One tab at a time sends a file; the others look again shortly, and find it done.
+        const release = await holdUpload(u.uploadId);
+        if (!release) {
+          soonest = Math.min(soonest, Date.now() + OTHER_TAB_MS);
+          continue;
+        }
         try {
+          if (!(await db.get("uploads", u.uploadId))) {
+            await this.takeUploaded();
+            continue;
+          }
           // A picture is made smaller once, before its first try, and the smaller file is what waits from then on.
           if (u.kind === "image" && !u.compressed) {
             const c = await compressForUpload(u);
@@ -341,6 +408,7 @@ export class Uploader {
             ? await local.putFile(u.blob, { name: u.filename, mimeType: u.mimeType, kind: u.kind, documentId: u.documentId })
             : await this.uploadToServer(u);
           rememberCompleted(u.documentId, u.blockId, result.fileId);
+          await db.put("meta", { fileId: result.fileId }, UPLOADED_PREFIX + u.uploadId).catch(() => undefined);
           this.engine.uploadCompleted(u.uploadId, result.fileId);
           for (const listener of uploadedListeners) listener({ documentId: u.documentId, blockId: u.blockId, fileId: result.fileId, kind: u.kind, mimeType: result.mimeType, blob: u.blob });
           await db.delete("uploads", u.uploadId);
@@ -350,30 +418,39 @@ export class Uploader {
         } catch (e) {
           const code = (e as { data?: { code?: string; message?: string } }).data;
           const attempts = u.attempts + 1;
-          this.engine.uploadFailed(u.uploadId);
-          const permanent = code?.code === "unsupported_file" || code?.code === "invalid_argument" || code?.code === "quota_exceeded";
+          const storageFull = code?.code === "quota_exceeded";
+          this.engine.uploadFailed(u.uploadId, { storageFull });
+          const permanent = code?.code === "unsupported_file" || code?.code === "invalid_argument";
           // Not found or not allowed again and again, with the page on the server as far as this device
           // knows: it was deleted, or access went. A network failure or the server having a moment never counts.
-          const gone = (code?.code === "not_found" || code?.code === "forbidden") && attempts >= 8;
+          const missing = code?.code === "not_found" || code?.code === "forbidden" ? (u.missing ?? 0) + 1 : 0;
+          const gone = missing >= 8;
           if (permanent || gone) {
             const message = code?.message ?? `“${u.filename}” couldn't be uploaded.`;
-            this.onError(message);
+            let saved = false;
             // The bytes are about to go: whoever can still keep them (a recording, to the downloads) hears first.
             for (const listener of abandonedListeners) {
               try {
-                listener({ documentId: u.documentId, blockId: u.blockId, kind: u.kind, filename: u.filename, mimeType: u.mimeType, blob: u.blob, message });
+                if (listener({ documentId: u.documentId, blockId: u.blockId, kind: u.kind, filename: u.filename, mimeType: u.mimeType, blob: u.blob, message, gone: !permanent }) === true) saved = true;
               } catch {
                 // A listener's own trouble never keeps the queue from moving on.
               }
             }
+            this.onError(saved ? `${message} “${u.filename}” was saved to your downloads.` : message);
             this.engine.abandonUpload(u.uploadId);
             await db.delete("uploads", u.uploadId);
             releaseLocalPreview(u.uploadId);
           } else {
+            if (storageFull && !this.told.has(u.uploadId)) {
+              this.told.add(u.uploadId);
+              this.onError(`${code.message ?? "Your storage is full."} “${u.filename}” is kept on this device and uploads once there's room.`);
+            }
             const delay = Math.min(60_000 * 10, 2000 * 2 ** attempts);
-            await db.put("uploads", { ...u, attempts, nextAttemptAt: Date.now() + delay });
+            await db.put("uploads", { ...u, attempts, missing, nextAttemptAt: Date.now() + delay });
             soonest = Math.min(soonest, Date.now() + delay);
           }
+        } finally {
+          release();
         }
       }
       if (this.rerun) this.kick(0);

@@ -136,7 +136,7 @@ export function SignInMethodsCard() {
         footer={
           <>
             <Button onClick={() => setSignInAgain(false)}>Cancel</Button>
-            <Button variant="primary" onClick={() => void signOutNow(`/signin?returnTo=${encodeURIComponent(HERE)}`)}>
+            <Button variant="primary" onClick={() => void signOutNow(`/signin?returnTo=${encodeURIComponent(HERE)}`, { keepUnsent: true })}>
               Sign in again
             </Button>
           </>

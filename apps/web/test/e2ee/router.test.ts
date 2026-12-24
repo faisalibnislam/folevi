@@ -157,6 +157,43 @@ describe("sync.push sealed (§6.6)", () => {
   });
 });
 
+describe("a change to a note known to be encrypted, on a device that can't tell any more (§6.6)", () => {
+  // The engine keeps which notes were sealed when their changes were written; the index is empty after a sign-out.
+  const engineOf = (...ids: string[]) => ({ isSealedNote: (id: string) => ids.includes(id) }) as never;
+
+  test("waits while locked, in a Standard space with locked notes; a plain note's change doesn't", async () => {
+    const { fake, router } = await world({ level: "standard", lockedCount: 1, locked: true });
+    router.setEngine(engineOf("LOCKED"));
+    const [secret, plain] = [upsert("LOCKED", para(ulid(), "ZQXJ-SECRET")), upsert("PLAIN", para(ulid(), "plain words"))];
+    expect(router.holdsOp(secret, PERSONAL)).toBe(true);
+    expect(router.holdsOp(plain, PERSONAL)).toBe(false);
+    await expect(push(router, [secret])).rejects.toThrow();
+    await push(router, [plain]);
+    expect(JSON.stringify(fake.log)).not.toContain("ZQXJ");
+  });
+
+  test("goes once the server said it isn't encrypted, even while another encrypted space never opens here", async () => {
+    const { fake, router } = await world({ locked: true });
+    const op = upsert("OPENED", para(ulid(), "plain by now"));
+    await expect(push(router, [op])).rejects.toThrow();
+    router.setEngine({ isSealedNote: () => false, knownOpen: (id: string) => id === "OPENED" } as never);
+    await push(router, [op]);
+    expect(JSON.stringify(fake.log)).toContain("plain by now");
+  });
+
+  test("isn't sent as it is either once its space is all here and it isn't in it: the engine asks the server", async () => {
+    const { fake, router } = await world({ level: "standard", lockedCount: 1 });
+    router.setEngine(engineOf("GONE", "NEW"));
+    await until(() => router.status(PERSONAL).state === "ready");
+    const ops = [upsert("GONE", para(ulid(), "ZQXJ-SECRET")), create("NEW", "ZQXJ-TITLE", { folderId: "LOST-FOLDER" })];
+    for (const op of ops) {
+      expect(router.holdsOp(op, PERSONAL)).toBe(true);
+      await expect(push(router, [op])).rejects.toThrow();
+    }
+    expect(JSON.stringify(fake.log)).not.toContain("ZQXJ");
+  });
+});
+
 describe("decoders", () => {
   test("a ciphertext moved to another block (or note) doesn't open: that block reads as unreadable", async () => {
     const { fake, router } = await world();

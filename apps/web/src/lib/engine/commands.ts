@@ -213,6 +213,8 @@ export const CORE_COMMANDS = {
   "engine.refresh": {
     async run(deps, args) {
       only(args, []);
+      // Refused changes go again too: this is the native sync status's Retry. (Not a title someone else changed.)
+      deps.app.engine?.retryRejected({ titles: false });
       deps.app.engine?.scheduleFlush(0);
       deps.app.outbox?.scheduleFlush(0);
       return { ok: true };

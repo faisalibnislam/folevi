@@ -47,6 +47,7 @@ import { useOfflineQuery, useOutboxSelect } from "@/lib/sync/queryCache";
 import { pendingNoteFolders, waitingRowPage } from "@/lib/sync/overlays";
 import { formatRelative } from "@/lib/format";
 import { Avatar } from "@/components/ui/Avatar";
+import { useDuplicateNote } from "@/lib/hooks/useDuplicateNote";
 import { useAppState } from "@/lib/app/state";
 import { documentScope, inCurrentScope, type DocumentHome } from "@/lib/app/scope";
 import { AppLink, useAppRouter } from "@/lib/app/router";
@@ -1025,7 +1026,7 @@ export function DocumentView({ documentId }: { documentId: string }) {
     ...(meta?.breadcrumbs ?? []).map((b) => ({ href: `/d/${b.id}`, label: b.title || "Untitled", icon: null })),
   ];
   // Native chrome mode (the native apps): the note takes the native toolbar's and menus' commands (lib/engine).
-  const duplicateNote = useMutation(api.documents.duplicate);
+  const duplicateNote = useDuplicateNote();
   const restoreFromTrash = useMutation(api.documents.restoreFromTrash);
   const restoreToast = useToast();
   const restoreNote = () =>
@@ -1838,9 +1839,26 @@ function DocumentHeader({
     if (field && document.activeElement === field && savedTitles.current.has(title) && title !== field.value) return;
     setValue(title);
   }, [title]);
+  // Said here, the refused title leaves the sync status's list (once the answer it came with is taken in).
+  const offerTitle = useRef((_opId: string, _mine: string, _base: number | null) => undefined as void);
+  offerTitle.current = (opId, mine, base) => {
+    setTimeout(() => engine?.clearErrors([opId]), 0);
+    toastRef.current?.show("Someone else renamed this page, so your title wasn't saved.", {
+      action: {
+        label: "Use my title",
+        onClick: () => {
+          setValue(mine);
+          engine?.updateDocument(documentId, { title: mine }, base);
+        },
+      },
+    });
+  };
   // If the server refuses our title (e.g. conflict), show what the server has.
   useEffect(() => {
     if (!engine) return;
+    // Refused while the page was closed (a title written offline): said now that it's open.
+    const refused = engine.state.errors.find((e) => e.code === "title_conflict" && e.documentId === documentId);
+    if (refused?.patch?.title !== undefined) offerTitle.current(refused.opId, refused.patch.title, null);
     return engine.subscribe((e) => {
       if (e.type !== "document-result") return;
       const doc = (e.result as { document?: { id: string; title: string } }).document;
@@ -1849,18 +1867,7 @@ function DocumentHeader({
         setValue(doc.title);
         // Someone renamed the page while this edit was on its way (or offline): say so, and offer ours back.
         const mine = sentTitles.current.get(e.opId);
-        if (e.result.status === "conflict" && mine !== undefined && mine !== doc.title) {
-          const base = e.result.revision ?? null;
-          toastRef.current?.show("Someone else renamed this page, so your title wasn't saved.", {
-            action: {
-              label: "Use my title",
-              onClick: () => {
-                setValue(mine);
-                engine.updateDocument(documentId, { title: mine }, base);
-              },
-            },
-          });
-        }
+        if (e.result.status === "conflict" && mine !== undefined && mine !== doc.title) offerTitle.current(e.opId, mine, e.result.revision ?? null);
       }
       sentTitles.current.delete(e.opId);
     });
@@ -2345,7 +2352,7 @@ function useDocumentActions({
   const setArchived = useOptimisticMutation(api.documents.setArchived, archivedSet);
   const trash = useOptimisticMutation(api.documents.moveToTrash, trashed);
   const restore = useOptimisticMutation(api.documents.restoreFromTrash, restored);
-  const duplicate = useMutation(api.documents.duplicate);
+  const duplicate = useDuplicateNote();
   const toast = useToast();
   const { navigate } = useAppRouter();
   // Foli DNA of this note, wherever the map is (a library on this device has it without Related notes).

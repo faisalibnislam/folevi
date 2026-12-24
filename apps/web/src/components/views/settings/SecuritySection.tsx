@@ -461,7 +461,7 @@ function PasskeyDialogs({
         footer={
           <>
             <Button onClick={() => setSignInAgain(false)}>Cancel</Button>
-            <Button variant="primary" onClick={() => void signOutNow(`/signin?returnTo=${encodeURIComponent("/settings/security")}`)}>
+            <Button variant="primary" onClick={() => void signOutNow(`/signin?returnTo=${encodeURIComponent("/settings/security")}`, { keepUnsent: true })}>
               Sign in again
             </Button>
           </>

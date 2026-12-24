@@ -2,6 +2,7 @@
 // the app is away) saving starts again by itself, and until it does the journal keeps what IndexedDB hasn't got.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ConvexReactClient } from "convex/react";
+import { ConvexError } from "convex/values";
 import type { WireBlock, WireScope } from "@folevi/editor-schema";
 import { SyncEngine } from "@/lib/sync/engine";
 import { SYNC_BLOCK_PREFIX, localDb } from "@/lib/sync/db";
@@ -51,6 +52,106 @@ describe("saving on the device after the database went away", () => {
     await engine.persisted();
     expect(await stored("acct-stuck", "a")).toEqual([{ type: "text", text: "kept and more" }]);
     expect(journals("acct-stuck")).toHaveLength(0);
+    engine.dispose();
+  });
+
+  test("a save another tab holds up is journaled, and what's typed still goes to the server", async () => {
+    const sent: string[] = [];
+    const client = { mutation: vi.fn(async (_fn: unknown, a: { ops: { opId: string }[] }) => a.ops.map((o) => (sent.push(o.opId), { opId: o.opId, status: "applied", revision: 1 }))) } as unknown as ConvexReactClient;
+    const engine = await SyncEngine.open(client, "acct-held-up", PERSONAL, "web-dev");
+    await engine.persisted();
+    // Another tab keeps a transaction open on the same stores.
+    const other = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("folevi-acct-held-up");
+      request.onsuccess = () => resolve(request.result);
+    });
+    let hold = true;
+    const store = other.transaction(["syncState", "meta"], "readwrite").objectStore("meta");
+    const again = () => {
+      if (hold) store.get("x").onsuccess = again;
+    };
+    again();
+    engine.batch(() => engine.upsertBlock("doc", block("a", "typed"), ["content", "position"]));
+    void engine.flush();
+    await vi.waitFor(() => expect(journals("acct-held-up")).toHaveLength(1), { timeout: 5000 });
+    expect(sent).toEqual([]);
+    await vi.waitFor(() => expect(sent).toHaveLength(1), { timeout: 20_000, interval: 100 });
+    hold = false;
+    await vi.waitFor(async () => expect(await stored("acct-held-up", "a")).toEqual([{ type: "text", text: "typed" }]), { timeout: 20_000, interval: 200 });
+    await vi.waitFor(() => expect(journals("acct-held-up")).toHaveLength(0), { timeout: 5000 });
+    expect(engine.status()).toBe("saved");
+    other.close();
+    engine.dispose();
+  }, 60_000);
+
+  test("switching accounts while the last save fails: the changes are there when the account opens again", async () => {
+    const engine = await open("acct-switched");
+    await engine.persisted();
+    (await localDb("acct-switched")).close();
+    engine.batch(() => engine.upsertBlock("doc", block("a", "typed just before"), ["content", "position"]));
+    engine.dispose();
+    await engine.persisted();
+    const back = await open("acct-switched");
+    expect(back.state.pending).toHaveLength(1);
+    expect(back.documentBlocks("doc").map((b) => b.text)).toEqual([[{ type: "text", text: "typed just before" }]]);
+    back.dispose();
+  });
+
+  test("with no room in the database or the journal either, the status says it isn't saved", async () => {
+    const engine = await open("acct-no-room");
+    const full = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(full);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(full);
+    engine.batch(() => engine.upsertBlock("doc", block("a", "in memory only"), ["content", "position"]));
+    await engine.persisted();
+    expect(engine.notKept()).toBe(true);
+    expect(engine.status()).toBe("error");
+    // Room again: saved by itself, and offline as before.
+    vi.restoreAllMocks();
+    await vi.waitFor(() => expect(engine.status()).toBe("offline"), { timeout: 5000 });
+    expect(await stored("acct-no-room", "a")).toEqual([{ type: "text", text: "in memory only" }]);
+    engine.dispose();
+  });
+
+  test("a database deleted meanwhile gets every block again, not only the next change", async () => {
+    const engine = await open("acct-deleted");
+    engine.batch(() => engine.upsertBlock("doc", block("a", "one"), ["content", "position"]));
+    await engine.persisted();
+    // (This tab's connection lets go when another deletes the database: nobody waits for this tab to close.)
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase("folevi-acct-deleted");
+      request.onsuccess = () => resolve();
+      request.onblocked = () => reject(new Error("blocked"));
+    });
+    engine.batch(() => engine.upsertBlock("doc", block("b", "two"), ["content", "position"]));
+    await engine.persisted();
+    expect(await stored("acct-deleted", "a")).toEqual([{ type: "text", text: "one" }]);
+    expect(await stored("acct-deleted", "b")).toEqual([{ type: "text", text: "two" }]);
+    engine.dispose();
+  });
+});
+
+describe("everything sent is refused", () => {
+  test("the server's reason is kept to show, and goes once it takes changes again", async () => {
+    let closed = true;
+    const client = {
+      mutation: vi.fn(async (_fn: unknown, a: { ops: { opId: string }[] }) => {
+        if (closed) throw new ConvexError({ code: "maintenance", message: "Folevi is in read-only maintenance." });
+        return a.ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 }));
+      }),
+    } as unknown as ConvexReactClient;
+    const engine = await SyncEngine.open(client, "acct-refused", PERSONAL, "web-dev");
+    engine.setOnline(true);
+    engine.batch(() => engine.upsertBlock("doc", block("a", "kept"), ["content", "position"]));
+    await engine.flush();
+    expect(engine.refusedBecause()).toBe("Folevi is in read-only maintenance.");
+    expect(engine.state.pending).toHaveLength(1);
+    closed = false;
+    await engine.flush();
+    expect(engine.refusedBecause()).toBeNull();
+    expect(engine.status()).toBe("saved");
     engine.dispose();
   });
 });

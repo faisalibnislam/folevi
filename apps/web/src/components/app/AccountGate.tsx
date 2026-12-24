@@ -206,6 +206,7 @@ export function AccountGate() {
       if (!cancelled)
         await signOutNow(
           `/signin?notice=session_ended&returnTo=${encodeURIComponent(currentPath())}`,
+          { keepUnsent: true },
         );
     })();
     return () => {

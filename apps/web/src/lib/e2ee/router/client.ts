@@ -787,8 +787,34 @@ export class E2eeRouterClient {
 
   // ---- sync.push (§6.6) -----------------------------------------------------------------------------------
 
-  /** Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet. */
+  /** Whether the engine knows an op's note is encrypted, from when the change was made (this index starts empty). */
+  private mustSeal(op: SyncOp): boolean {
+    return this.engineOf()?.isSealedNote(op.kind === "document.create" ? op.document.id : op.documentId) ?? false;
+  }
+
+  /** Whether the note a create makes has to be sealed, as far as this device knows. */
+  sealsCreate(op: Extract<SyncOp, { kind: "document.create" }>, routing: WireScope): boolean {
+    return this.placeOf(op, routing)?.sealed ?? false;
+  }
+
+  /** Whether an op stays in the engine's queue for now: its note is encrypted, and can't be sealed here yet. */
+  holdsOp(op: SyncOp, routing: WireScope): boolean {
+    if (!this.mustSeal(op)) return false;
+    return !this.spacesReady || this.session.state() !== "unlocked" || this.opSealing(op, routing) === null;
+  }
+
+  /**
+   * Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet, or it's known to be
+   * encrypted and isn't here. It's never sent as it is then: the engine keeps it, and asks the server (lib/sync/stillSealed.ts).
+   */
   private opSealing(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
+    const place = this.placeOf(op, routing);
+    if (!place || place.sealed || !this.mustSeal(op)) return place;
+    // Known here, and not encrypted (any more): it goes as it is.
+    return op.kind !== "document.create" && this.spaces.document(op.documentId) ? place : null;
+  }
+
+  private placeOf(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
     if (op.kind === "document.create") {
       const d = op.document;
       if (d.parentDocumentId) {
@@ -803,6 +829,8 @@ export class E2eeRouterClient {
     }
     const doc = this.spaces.document(op.documentId);
     if (doc) return { sealed: doc.sealed, space: this.spaces.get(doc.scope) };
+    // (The engine asked the server about it.)
+    if (this.engineOf()?.knownOpen?.(op.documentId)) return { sealed: false, space: null };
     // A note the index doesn't know: a Standard one, unless an encrypted space's copy hasn't caught up yet.
     for (const s of this.spaces.list()) if (isEncryptedLevel(s) && this.replicas.status(s.scope).state !== "ready") return null;
     return { sealed: false, space: null };
@@ -909,7 +937,7 @@ export class E2eeRouterClient {
   private async pushSealed(args: { scope: WireScope; deviceId: string; ops: SyncOp[] }, ref: FunctionReference<"mutation">, options?: unknown): Promise<unknown> {
     if (args.scope) this.spaces.setContextScope(this.spaces.context ?? args.scope);
     if (!this.spacesReady) await this.ready();
-    if (!this.spaces.any) return await (this.inner.mutation as (r: unknown, a: unknown, o?: unknown) => Promise<unknown>)(ref, args, options);
+    if (!this.spaces.any && !args.ops.some((op) => this.mustSeal(op))) return await (this.inner.mutation as (r: unknown, a: unknown, o?: unknown) => Promise<unknown>)(ref, args, options);
     return await this.pushOps(args.scope, args.deviceId, args.ops);
   }
 

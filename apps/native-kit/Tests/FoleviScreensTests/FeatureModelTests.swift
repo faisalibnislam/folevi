@@ -427,6 +427,45 @@ struct CalendarModelTests {
         #expect(created["dueDate"] == .string("2026-10-30") && created["text"] == .string("Pick up the tickets"))
     }
 
+    /// The Mac and the iPad draw six weeks whatever the month's own: their events come with them.
+    @Test func theRangeCoversSixWeeks() {
+        let r = CalendarModel.range(for: "2027-02-01") // 28 days from a Monday: four weeks of its own.
+        #expect(r.from == "2027-02-01" && r.to == "2027-03-14")
+        #expect(CalendarModel.range(for: "2026-10-31").to == "2026-11-30")
+    }
+
+    @Test func anEventToMidnightLastsUntilMidnight() async {
+        let engine = featureEngine()
+        // Oct 24, 20:00 to 24:00 in Asia/Dhaka (UTC+6).
+        let start = Int(TaskDates.ms(day: "2026-10-24", timeZone: TimeZone(identifier: "Asia/Dhaka")!)) + 20 * 3_600_000
+        engine.values["calendars.events"] = .object(["events": .array([.object([
+            "id": .string("e1"), "calendarId": .string("c"), "calendarName": .string("Home"), "color": .string("moss"), "title": .string("Concert"), "location": .string(""), "description": .string(""),
+            "start": .number(Double(start)), "end": .number(Double(start + 4 * 3_600_000)), "allDay": .bool(false),
+        ])])])
+        let model = CalendarModel(client: engine.client(), defaults: testDefaults())
+        await eventually("events") { model.events.value != nil && model.session.value != nil }
+        let placed = model.eventsByDay["2026-10-24"]?.first
+        #expect(placed?.startMinute == 20 * 60 && placed?.endMinute == 24 * 60)
+        #expect(model.eventsByDay["2026-10-25"] == nil)
+    }
+
+    /// A task ticked here and reopened somewhere else shows as it is: the newer row wins over what was kept here.
+    @Test func aNewerRowWinsOverAnEditMadeHere() async throws {
+        let engine = featureEngine()
+        answerCommands(engine)
+        let model = CalendarModel(client: engine.client(), defaults: testDefaults())
+        await eventually("tasks") { model.tasks.value != nil }
+        var t = try #require(model.task(id: "blk_t2"))
+        #expect(await model.edits.update(t, TaskPatchArgs(id: t.id, checked: true)))
+        #expect(model.edits.shown(t).status == "done")
+        // The same row again (the engine hasn't answered yet): the tick stays.
+        model.edits.reconcile([t])
+        #expect(model.edits.shown(t).status == "done")
+        t.updatedAt += 1000
+        model.edits.reconcile([t])
+        #expect(model.edits.shown(t).status == "open")
+    }
+
     @Test func layoutsAndSubscriptions() async {
         let engine = featureEngine()
         answerCommands(engine)

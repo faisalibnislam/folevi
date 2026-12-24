@@ -903,14 +903,37 @@ struct MonthCell: View {
     }
 }
 
-/// Reads a dragged task's id.
-func dropTask(_ providers: [NSItemProvider], _ done: @escaping @MainActor (String) -> Void) -> Bool {
+/// Reads a dragged task's id, for a drop on a day or an hour. On the Mac it comes straight off the drag's pasteboard:
+/// macOS 27 cancels a provider's load as the drop ends, so a task let go on another day stayed where it was (DropData).
+@MainActor
+func dropTask(_ providers: [NSItemProvider], text: String? = draggedTaskText(), _ done: @escaping @MainActor (String) -> Void) -> Bool {
+    if let text, !text.isEmpty {
+        // (After the drop has answered, so the move doesn't land in the middle of it.)
+        Task { @MainActor in done(text) }
+        return true
+    }
     guard let p = providers.first else { return false }
-    _ = p.loadObject(ofClass: NSString.self) { obj, _ in
-        guard let s = obj as? String else { return }
-        Task { @MainActor in done(s) }
+    // (The load is held until it's in: one let go of is cancelled.)
+    let load = TaskDropLoad()
+    load.progress = p.loadObject(ofClass: NSString.self) { obj, _ in
+        let s = obj as? String
+        Task { @MainActor in
+            load.progress = nil
+            if let s { done(s) }
+        }
     }
     return true
+}
+
+private final class TaskDropLoad: @unchecked Sendable { var progress: Progress? }
+
+@MainActor
+func draggedTaskText() -> String? {
+    #if os(macOS)
+    DropData.draggedText
+    #else
+    nil
+    #endif
 }
 
 /// A task on a month day: accent-soft while open, struck through when done; a click edits it.

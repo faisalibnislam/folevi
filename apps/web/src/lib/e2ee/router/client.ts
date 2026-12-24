@@ -787,8 +787,37 @@ export class E2eeRouterClient {
 
   // ---- sync.push (§6.6) -----------------------------------------------------------------------------------
 
-  /** Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet. */
-  private opSealing(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
+  /** Whether the engine knows an op's note is encrypted, from when the change was made (this index starts empty). */
+  private mustSeal(op: SyncOp): boolean {
+    return this.engineOf()?.isSealedNote(op.kind === "document.create" ? op.document.id : op.documentId) ?? false;
+  }
+
+  /** Whether the note a create makes has to be sealed, as far as this device knows. */
+  sealsCreate(op: Extract<SyncOp, { kind: "document.create" }>, routing: WireScope): boolean {
+    return this.placeOf(op, routing)?.sealed ?? false;
+  }
+
+  /** Whether an op stays in the engine's queue for now: its note is encrypted, and can't be sealed here yet. */
+  holdsOp(op: SyncOp, routing: WireScope): boolean {
+    if (!this.mustSeal(op)) return false;
+    return !this.spacesReady || this.session.state() !== "unlocked" || this.opSealing(op, routing) === null;
+  }
+
+  /**
+   * Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet. `refuse`: it's
+   * known to be encrypted, but nothing here can seal it (the note, or the folder that made it so, is gone): it's never
+   * sent as it is.
+   */
+  private opSealing(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null; refuse?: true } | null {
+    const place = this.placeOf(op, routing);
+    if (!place || place.sealed || !this.mustSeal(op)) return place;
+    // Known here, and not encrypted (any more): it goes as it is.
+    if (op.kind !== "document.create" && this.spaces.document(op.documentId)) return place;
+    if (this.spaces.list().some((s) => this.replicas.status(s.scope).state !== "ready")) return null;
+    return { ...place, refuse: true };
+  }
+
+  private placeOf(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
     if (op.kind === "document.create") {
       const d = op.document;
       if (d.parentDocumentId) {
@@ -909,7 +938,7 @@ export class E2eeRouterClient {
   private async pushSealed(args: { scope: WireScope; deviceId: string; ops: SyncOp[] }, ref: FunctionReference<"mutation">, options?: unknown): Promise<unknown> {
     if (args.scope) this.spaces.setContextScope(this.spaces.context ?? args.scope);
     if (!this.spacesReady) await this.ready();
-    if (!this.spaces.any) return await (this.inner.mutation as (r: unknown, a: unknown, o?: unknown) => Promise<unknown>)(ref, args, options);
+    if (!this.spaces.any && !args.ops.some((op) => this.mustSeal(op))) return await (this.inner.mutation as (r: unknown, a: unknown, o?: unknown) => Promise<unknown>)(ref, args, options);
     return await this.pushOps(args.scope, args.deviceId, args.ops);
   }
 
@@ -999,10 +1028,15 @@ export class E2eeRouterClient {
     const sent = new Map<string, SyncOp>();
     const touched = new Map<string, { scope: WireScope; ops: SyncOp[] }>();
     const extra = new Map<string, string>();
+    const refused: OpResult[] = [];
     for (const op of ops) {
       const s = this.opSealing(op, scope);
       // This device can't tell yet whether the note is sealed: the batch waits (the engine retries it).
       if (s === null) throw new Error("This encrypted space is still downloading on this device.");
+      if (s.refuse) {
+        refused.push({ opId: op.opId, status: "rejected", error: { code: "not_found", message: op.kind === "document.create" ? "The encrypted folder it was for is gone." : "Document not found." } });
+        continue;
+      }
       if (!s.sealed) {
         wire.push(op);
         if (s.space) track(touched, s.space.scope, op);
@@ -1022,14 +1056,16 @@ export class E2eeRouterClient {
         if (op.kind === "block.upsert") this.spaces.noteRef("block", op.block.id, s.space.scope, op.documentId);
       }
     }
-    const raw = (await this.inner.mutation(api.sync.push, { scope, deviceId, ops: wire as never })) as (OpResult & { document?: unknown })[];
+    const raw = !wire.length ? [] : (await this.inner.mutation(api.sync.push, { scope, deviceId, ops: wire as never })) as (OpResult & { document?: unknown })[];
     const opened = await this.openResults(raw, sent);
     // Template blocks this router added aren't the engine's: their results stay here.
     const answer = opened.filter((r) => !extra.has(r.opId));
     const extras = [...sent.values()].filter((o) => extra.has(o.opId));
     // A device query right after this mutation already sees the change (§6.5).
     await Promise.all([...touched.values()].map(async ({ scope: s, ops: list }) => await this.replicas.get(s)?.applyAccepted(opened, [...list, ...extras])));
-    return answer;
+    if (!refused.length) return answer;
+    const order = new Map(ops.map((op, i) => [op.opId, i]));
+    return [...answer, ...refused].sort((a, b) => order.get(a.opId)! - order.get(b.opId)!);
   }
 
   // ---- the engine's unsent edits over the replica (§6.5 "Pending edits") -------------------------------------

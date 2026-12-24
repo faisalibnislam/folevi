@@ -4,6 +4,7 @@ import type { FoleviClient } from "@/lib/convex/client";
 import { ConvexError } from "convex/values";
 import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
+import { activeRouter } from "@/lib/e2ee/router/active";
 import { joinAccountTabs, type AccountTabs } from "./accountTabs";
 import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, isForgotten, localDb, onForgotten, rememberAccount, syncBlockKeys } from "./db";
 
@@ -287,6 +288,7 @@ export class SyncEngine {
       for (const e of this.state.errors) if (!next.errors.some((x) => x.opId === e.opId)) this.settled.add(e.opId);
     }
     this.state = next;
+    this.noteSealed(next);
     for (const u of next.uploads) this.uploadsSeen.add(u.uploadId);
     if (this.journaling || this.saveFailed || this.others) this.journal();
     if (this.batching) {
@@ -298,6 +300,24 @@ export class SyncEngine {
     if (this.journaling) this.writeState();
     else this.saveTimer ??= setTimeout(() => this.writeState(), SAVE_DELAY);
     this.emit({ type: "state" });
+  }
+
+  /**
+   * Keeps which notes with work here are encrypted. This device knows while they're open; after a sign-out, or while it's
+   * locked, it doesn't, and their words must not go out as they are.
+   */
+  private noteSealed(state: SyncState) {
+    const spaces = activeRouter()?.spaces;
+    if (!spaces && !state.sealedNotes?.length) return;
+    const kept = new Set(state.sealedNotes);
+    const work = new Set([...state.pending, ...state.inflight].map((op) => (op.kind === "document.create" ? op.document.id : op.documentId)));
+    for (const x of [...state.conflicts, ...state.errors]) if (x.documentId) work.add(x.documentId);
+    state.sealedNotes = [...work].filter((id) => kept.has(id) || spaces?.isSealed(id));
+  }
+
+  /** Whether a note with work here was encrypted when that was written. */
+  isSealedNote(documentId: string): boolean {
+    return this.state.sealedNotes?.includes(documentId) ?? false;
   }
 
   /**
@@ -419,6 +439,8 @@ export class SyncEngine {
   status() {
     const s = sync.syncStatus(this.state);
     if (s !== "conflict" && this.notKept()) return "error";
+    // Nothing moves but files with no room for them: not "Saving" for as long as that takes.
+    if (s === "saving" && this.storageFull() && this.state.pending.every((op) => op.kind === "block.upsert" && op.blockedBy)) return "error";
     // Keystrokes still being debounced by an editor are not saved yet either.
     return s === "saved" && this.editing.size ? "saving" : s;
   }
@@ -483,8 +505,8 @@ export class SyncEngine {
     return this.uploadsSeen.has(uploadId);
   }
 
-  uploadFailed(uploadId: string) {
-    this.commit(sync.uploadFailed(this.state, uploadId));
+  uploadFailed(uploadId: string, why?: { storageFull?: boolean }) {
+    this.commit(sync.uploadFailed(this.state, uploadId, why));
   }
 
   uploadCompleted(uploadId: string, fileId: string) {
@@ -572,7 +594,9 @@ export class SyncEngine {
     // Every note has an icon: a new one starts with a random emoji (shown right away, even offline).
     const withIcon: WireDocumentCreate = document.icon ? document : { ...document, icon: randomNoteEmoji() };
     const routed: WireDocumentCreate = withIcon.parentDocumentId || withIcon.scope || withIcon.workspaceId ? withIcon : { ...withIcon, scope: this._scope };
-    this.commit({ ...this.state, pending: [...this.state.pending, { opId, kind: "document.create", document: routed }] });
+    const op = { opId, kind: "document.create" as const, document: routed };
+    const sealed = activeRouter()?.sealsCreate(op, this._scope) || (routed.parentDocumentId ? this.isSealedNote(routed.parentDocumentId) : false);
+    this.commit({ ...this.state, pending: [...this.state.pending, op], ...(sealed ? { sealedNotes: [...(this.state.sealedNotes ?? []), routed.id] } : {}) });
     this.scheduleFlush();
     return opId;
   }
@@ -824,31 +848,44 @@ export class SyncEngine {
   /**
    * Resolves once the server has what was written in these notes (null: anywhere here): a copy is made there, from
    * what it has, and used to miss the last words typed. Other notes' changes get a few seconds (they may be sub-pages
-   * of these), but never hold it up. Rejects when offline, or after `timeoutMs`.
+   * of these), but never hold it up, and with null a file still uploading doesn't either. Rejects, with words to show,
+   * when offline, after `timeoutMs`, and (unless `copy` is false: a move takes nothing away) when the server refused
+   * some of it or it's in question, since the copy would miss that.
    */
-  whenSent(documentIds: readonly string[] | null, timeoutMs = 20_000): Promise<void> {
+  whenSent(documentIds: readonly string[] | null, { timeoutMs = 20_000, copy = true }: { timeoutMs?: number; copy?: boolean } = {}): Promise<void> {
     const named = (id: string) => documentIds === null || documentIds.includes(id);
-    const waits = (all: boolean) =>
-      [...this.editing].some((key) => all || named(key.replace(/^title:/, ""))) ||
-      [...this.state.inflight, ...this.state.pending].some((op) => {
-        const id = op.kind === "document.create" ? op.document.id : op.documentId;
-        // (A file still uploading elsewhere isn't waited for.)
-        return named(id) || (all && !(op.kind === "block.upsert" && op.blockedBy));
-      });
-    if (!waits(true)) return Promise.resolve();
-    const offline = () => this.state.connection === "offline" && waits(false);
-    if (offline()) return Promise.reject(notSent("offline"));
+    const noteOf = (op: SyncOp) => (op.kind === "document.create" ? op.document.id : op.documentId);
+    const fileOf = (op: SyncOp) => (op.kind === "block.upsert" ? op.blockedBy : undefined);
+    const ops = () => [...this.state.inflight, ...this.state.pending];
+    const typing = (all: boolean) => [...this.editing].some((key) => all || named(key.replace(/^title:/, "")));
+    const waits = (all: boolean) => typing(all) || ops().some((op) => (fileOf(op) ? documentIds !== null && named(noteOf(op)) : all || named(noteOf(op))));
+    /** Only files are left of these notes. */
+    const files = () => (typing(false) || ops().some((op) => named(noteOf(op)) && !fileOf(op)) ? [] : ops().filter((op) => documentIds !== null && named(noteOf(op))).map(fileOf));
+    const before = documentIds === null ? new Set([...this.state.conflicts.map((c) => c.id), ...this.state.errors.map((e) => e.opId)]) : null;
+    const missing = (): NotSent | null => {
+      if (!copy) return null;
+      if (this.state.conflicts.some((c) => (before ? !before.has(c.id) : named(c.documentId)))) return "conflict";
+      return this.state.errors.some((e) => (before ? !before.has(e.opId) : named(e.documentId ?? ""))) ? "refused" : null;
+    };
+    const problem = (): NotSent | null => {
+      if (this.state.connection === "offline" && waits(false)) return "offline";
+      return files().some((id) => this.state.uploads.some((u) => u.uploadId === id && u.full)) ? "storage" : null;
+    };
+    const settle = (reason: NotSent | null) => (reason ? Promise.reject(notSent(reason)) : Promise.resolve());
+    if (!waits(true)) return settle(missing());
+    const already = problem();
+    if (already) return settle(already);
     return new Promise<void>((resolve, reject) => {
-      const done = (error?: Error) => {
+      const done = (reason: NotSent | null) => {
         clearTimeout(timer);
         clearTimeout(others);
         unsubscribe();
-        if (error) reject(error);
-        else resolve();
+        settle(reason).then(resolve, reject);
       };
       const check = () => {
-        if (!waits(patient)) done();
-        else if (offline()) done(notSent("offline"));
+        const stuck = problem();
+        if (!waits(patient)) done(missing());
+        else if (stuck) done(stuck);
         // (After a failed try, the next one keeps its wait.)
         else if (this.lastError === null) this.scheduleFlush(0);
       };
@@ -857,10 +894,15 @@ export class SyncEngine {
         patient = false;
         check();
       }, Math.min(timeoutMs, 5000));
-      const timer = setTimeout(() => done(notSent("timeout")), timeoutMs);
+      const timer = setTimeout(() => done(files().length ? "file" : "timeout"), timeoutMs);
       const unsubscribe = this.subscribe((e) => e.type === "state" && check());
       this.scheduleFlush(0);
     });
+  }
+
+  /** Files that wait for room in the person's storage. */
+  storageFull(): number {
+    return this.state.uploads.filter((u) => u.full).length;
   }
 
   /**
@@ -894,11 +936,15 @@ export class SyncEngine {
   /** The ops `hold` keeps back now: the ones it names, and the ops on (or under) pages whose create it keeps. */
   private heldOps(): Set<SyncOp> {
     const held = new Set<SyncOp>();
-    if (!this.hold) return held;
+    const sealed = this.state.sealedNotes?.length;
+    if (!this.hold && !sealed) return held;
+    const router = activeRouter();
     const pages = new Set<string>();
     for (const op of this.state.pending) {
       const page = op.kind === "document.create" ? op.document.parentDocumentId : op.documentId;
-      if (!this.hold(op) && !(page && pages.has(page))) continue;
+      // (An encrypted note's change, where nothing can seal it yet.)
+      const unsealed = sealed && this.isSealedNote(op.kind === "document.create" ? op.document.id : op.documentId) && (!router || router.holdsOp(op, this._scope));
+      if (!unsealed && !this.hold?.(op) && !(page && pages.has(page))) continue;
       held.add(op);
       if (op.kind === "document.create") pages.add(op.document.id);
     }
@@ -980,7 +1026,7 @@ export class SyncEngine {
         this.retryDelay = 1000;
         this.lastError = null;
         this.refusal = null;
-        let next = sync.applyResults(this.state, results);
+        let next = sync.applyResults(this.state, results, { refile: !activeRouter() });
         for (const r of results) {
           const op = batched.inflight.find((o) => o.opId === r.opId);
           if (!op || (op.kind !== "document.create" && op.kind !== "document.update")) continue;
@@ -1015,11 +1061,18 @@ export class SyncEngine {
   }
 }
 
+type NotSent = "offline" | "timeout" | "file" | "storage" | "conflict" | "refused";
+const NOT_SENT: Record<NotSent, string> = {
+  offline: "You’re offline. This note needs to sync before you can do that.",
+  timeout: "This note hasn’t synced yet. Try again in a moment.",
+  file: "A file in this note is still uploading. Try again when it’s done.",
+  storage: "Your storage is full, so a file in this note can’t upload. Make some room first.",
+  conflict: "This note was changed in two places. Choose what to keep first, or a copy would miss it.",
+  refused: "Some changes to this note weren’t saved, so a copy would miss them. Check the sync status first.",
+};
+
 /** Why `whenSent` gave up, with words to show (as a server's refusal carries them). */
-function notSent(code: "offline" | "timeout"): Error {
-  const message = code === "offline" ? "You’re offline. This note needs to sync before you can do that." : "This note hasn’t synced yet. Try again in a moment.";
-  return Object.assign(new Error(message), { data: { code, message } });
-}
+const notSent = (code: NotSent): Error => Object.assign(new Error(NOT_SENT[code]), { data: { code, message: NOT_SENT[code] } });
 
 /** An op as the server takes it (without what only this device keeps about it). */
 function wireOp(op: SyncOp): SyncOp {
@@ -1136,6 +1189,7 @@ interface Journal {
   errors: SyncState["errors"];
   /** Of those, the ones settled in this tab (their ids). */
   settled: string[];
+  sealedNotes: string[];
   /** Written as the tab closed (not just hidden): another tab may take it over. */
   closed: boolean;
 }
@@ -1170,7 +1224,7 @@ function parseJournal(key: string, raw: string): Journal | null {
     const parsed = JSON.parse(raw) as Partial<Journal>;
     const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
     return Array.isArray(parsed.ops)
-      ? { key, raw, ops: parsed.ops, uploads: list(parsed.uploads), conflicts: list(parsed.conflicts), errors: list(parsed.errors), settled: list(parsed.settled), closed: Boolean(parsed.closed) }
+      ? { key, raw, ops: parsed.ops, uploads: list(parsed.uploads), conflicts: list(parsed.conflicts), errors: list(parsed.errors), settled: list(parsed.settled), sealedNotes: list(parsed.sealedNotes), closed: Boolean(parsed.closed) }
       : null;
   } catch {
     return null;
@@ -1183,7 +1237,7 @@ function writeJournal(key: string, state: SyncState, closed: boolean, settled: s
     const ops = signed([...state.inflight, ...state.pending]);
     const asked = settled && (state.conflicts.length || state.errors.length || settled.length) ? { conflicts: state.conflicts, errors: state.errors, settled } : null;
     if (!ops.length && !asked) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify({ ops, uploads: state.uploads, ...asked, closed, at: Date.now() }));
+    else localStorage.setItem(key, JSON.stringify({ ops, uploads: state.uploads, sealedNotes: state.sealedNotes, ...asked, closed, at: Date.now() }));
     return true;
   } catch {
     // Storage full or blocked: the IndexedDB save is still on its way.
@@ -1250,10 +1304,11 @@ function removeJournal(key: string) {
  * An op on a line (or a title) that an op of another tab waits on already was written without seeing that one: it's set
  * `apart`, so the server asks which to keep instead of taking the last. (`self`: the tab whose ops say none.)
  */
-export function mergeJournal(state: SyncState, ops: SyncOp[], uploads: SyncState["uploads"] = [], asked: Partial<Pick<SyncState, "conflicts" | "errors">> = {}, self?: string): SyncState {
+export function mergeJournal(state: SyncState, ops: SyncOp[], uploads: SyncState["uploads"] = [], asked: Partial<Pick<SyncState, "conflicts" | "errors" | "sealedNotes">> = {}, self?: string): SyncState {
   const conflicts = (asked.conflicts ?? []).filter((c) => !state.conflicts.some((x) => x.id === c.id));
   const errors = (asked.errors ?? []).filter((e) => !state.errors.some((x) => x.opId === e.opId));
   if (conflicts.length || errors.length) state = { ...state, conflicts: [...state.conflicts, ...conflicts], errors: [...state.errors, ...errors] };
+  if (asked.sealedNotes?.length) state = { ...state, sealedNotes: [...new Set([...(state.sealedNotes ?? []), ...asked.sealedNotes])] };
   if (!ops.length) return state;
   let pending = [...state.pending];
   const blocks = { ...state.blocks };

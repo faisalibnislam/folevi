@@ -104,4 +104,61 @@ describe("web sync engine", () => {
     await expect(engine.whenSent(["doc-1"])).rejects.toThrow("offline");
     engine.dispose();
   });
+
+  test("whenSent(null) doesn't wait for a file stuck anywhere; for a note named, it says it's the file", async () => {
+    const { client } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
+    const engine = await SyncEngine.open(client, "acct-sent-file", PERSONAL, "web-dev-1");
+    engine.setOnline(true);
+    engine.queueUpload("doc-1", "img", "up-1");
+    engine.upsertBlock("doc-1", { ...block("img", ""), type: "image" }, ["content", "position"]);
+    engine.uploadFailed("up-1", { storageFull: true });
+    await engine.whenSent(null, { timeoutMs: 1000 });
+    await expect(engine.whenSent(["doc-1"], { timeoutMs: 1000 })).rejects.toMatchObject({ data: { message: expect.stringContaining("storage is full") } });
+    expect(engine.storageFull()).toBe(1);
+    expect(engine.status()).toBe("error");
+    engine.uploadFailed("up-1");
+    await expect(engine.whenSent(["doc-1"], { timeoutMs: 300 })).rejects.toMatchObject({ data: { message: expect.stringContaining("still uploading") } });
+    expect(engine.storageFull()).toBe(0);
+    engine.dispose();
+  });
+
+  test("whenSent says so when the last words were refused, or are in question", async () => {
+    let answer: (o: { opId: string }) => unknown = (o) => ({ opId: o.opId, status: "rejected", error: { code: "invalid_block", message: "x" } });
+    const { client } = fakeClient((ops) => ops.map((o) => answer(o)));
+    const engine = await SyncEngine.open(client, "acct-sent-refused", PERSONAL, "web-dev-1");
+    engine.setOnline(true);
+    engine.upsertBlock("doc-1", block("b1", "refused"), ["content", "position"]);
+    await expect(engine.whenSent(["doc-1"])).rejects.toMatchObject({ data: { code: "refused" } });
+    // Settled already before asking: the copy would still miss them.
+    await expect(engine.whenSent(["doc-1"])).rejects.toMatchObject({ data: { code: "refused" } });
+    await engine.whenSent(["doc-1"], { copy: false });
+    engine.clearErrors();
+    answer = (o) => ({ opId: o.opId, status: "conflict", conflict: { reason: "content", server: { ...block("b1", "theirs"), revision: 2 }, client: null } });
+    engine.upsertBlock("doc-1", block("b1", "mine"), ["content"]);
+    await expect(engine.whenSent(["doc-1"])).rejects.toMatchObject({ data: { code: "conflict" } });
+    engine.dispose();
+  });
+
+  test("which notes are encrypted is kept with their changes, for a device that has forgotten", async () => {
+    const { setActiveRouter } = await import("@/lib/e2ee/router/active");
+    setActiveRouter({ spaces: { isSealed: (id: string) => id === "locked" }, sealsCreate: (op: { document: { folderId: string | null } }) => op.document.folderId === "locked-folder" } as never);
+    const { client, calls } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
+    const engine = await SyncEngine.open(client, "acct-sealed", PERSONAL, "web-dev-1");
+    engine.setOnline(false);
+    engine.batch(() => engine.upsertBlock("locked", block("b1", "secret"), ["content", "position"]));
+    engine.upsertBlock("plain", block("b2", "plain"), ["content", "position"]);
+    engine.createDocument({ id: "new", parentDocumentId: null, folderId: "locked-folder", kind: "document", title: "T", icon: "x" });
+    await engine.persisted();
+    engine.dispose();
+    setActiveRouter(null);
+    const next = await SyncEngine.open(client, "acct-sealed", PERSONAL, "web-dev-1");
+    expect(["locked", "plain", "new"].map((id) => next.isSealedNote(id))).toEqual([true, false, true]);
+    // With nothing here to seal them, they wait; the plain note's change goes.
+    next.setOnline(true);
+    await next.flush();
+    expect(JSON.stringify(calls)).toContain("plain");
+    expect(JSON.stringify(calls)).not.toContain("secret");
+    expect(next.state.pending).toHaveLength(2);
+    next.dispose();
+  });
 });

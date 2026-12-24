@@ -52,7 +52,7 @@ export function SyncStatus({ documentId, compact = true, align = "end" }: { docu
   const allConflicts = useEngineSelector(engine, (s) => s.conflicts.length);
   const authRequired = useEngineSelector(engine, (s) => s.authRequired);
   const errors = useEngineSelector(engine, (s) => s.errors, sameErrors);
-  const { notKept, refusedBecause } = useSyncTrouble(engine, outbox);
+  const { notKept, refusedBecause, storageFull } = useSyncTrouble(engine, outbox);
   const status = combinedStatus(useEngineStatus(engine), useOutboxStatus(outbox), online);
   const [open, setOpen] = useState(false);
   const [announce, setAnnounce] = useState("");
@@ -178,7 +178,7 @@ export function SyncStatus({ documentId, compact = true, align = "end" }: { docu
             {status === "conflict" && t("sync.conflict.detail", { count: conflictCount })}
             {(status === "saving" || status === "syncing") && refusedBecause}
             {status === "error" &&
-              (authRequired ? "Your session needs to be refreshed. Sign in again; your changes are kept on this device." : notKept ? NOT_KEPT : "Some changes were rejected by the server and were not saved.")}
+              (authRequired ? "Your session needs to be refreshed. Sign in again; your changes are kept on this device." : notKept ? NOT_KEPT : storageFull && !errors.length ? storageFullText(storageFull) : "Some changes were rejected by the server and were not saved.")}
           </p>
           <PendingList onNavigate={() => setOpen(false)} />
           <OutboxList />
@@ -389,8 +389,11 @@ function useDocumentTitles(pending: PendingDocument[]): Map<string, string> {
 /** Said when what waits is only in this tab's memory. */
 export const NOT_KEPT = "Your latest changes couldn't be stored on this device. Keep Folevi open until they sync.";
 
+/** Said when files wait here for room in the person's storage. */
+export const storageFullText = (count: number) => `Your storage is full. ${count === 1 ? "1 file is kept on this device and uploads" : `${count} files are kept on this device and upload`} once there's room.`;
+
 /** What the status's word can't say: the device can't keep what waits, or the server takes nothing for now (and why). */
-export function useSyncTrouble(engine: SyncEngine | null, outbox: Outbox | null): { notKept: boolean; refusedBecause: string | null } {
+export function useSyncTrouble(engine: SyncEngine | null, outbox: Outbox | null): { notKept: boolean; refusedBecause: string | null; storageFull: number } {
   const notKept = useSyncExternalStore(
     (cb) => {
       const offs = [engine?.subscribe(cb), outbox?.subscribe(cb)];
@@ -404,7 +407,12 @@ export function useSyncTrouble(engine: SyncEngine | null, outbox: Outbox | null)
     () => engine?.refusedBecause() ?? null,
     () => null,
   );
-  return { notKept, refusedBecause: reason && (reason.includes("kept on this device") ? reason : `${reason} Your changes are kept on this device.`) };
+  const storageFull = useSyncExternalStore(
+    (cb) => (engine ? engine.subscribe(cb) : () => undefined),
+    () => engine?.storageFull() ?? 0,
+    () => 0,
+  );
+  return { notKept, storageFull, refusedBecause: reason && (reason.includes("kept on this device") ? reason : `${reason} Your changes are kept on this device.`) };
 }
 
 /** Surfaced errors compare by what they say: the sync state copies them as it changes. */
@@ -441,6 +449,7 @@ export function describeError({ code, message, blockType, patch, document }: Syn
   // A page's own change: what it was, then the server's reason.
   if (patch || document) {
     const what = document ? `The new note “${document.title || "Untitled"}” wasn't saved.` : patch?.title !== undefined ? `Your title “${patch.title}” wasn't saved.` : "A change to a note wasn't saved.";
+    if (code === "exists") return `${what} There's already a daily note for that day.`;
     return message ? `${what} ${message}` : what;
   }
   switch (code) {

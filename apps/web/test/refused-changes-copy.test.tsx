@@ -40,6 +40,10 @@ describe("what the server refused", () => {
     expect(show([{ opId: "1", code: "forbidden", documentId: "d", patch: { icon: "x" } }]).querySelector("button")).toBeNull();
   });
 
+  test("a second daily note says why it wasn't saved", () => {
+    expect(describeError({ opId: "3", code: "exists", document: { id: "d", kind: "daily", title: "December 24", icon: null, parentDocumentId: null, folderId: null } })).toBe("The new note “December 24” wasn't saved. There's already a daily note for that day.");
+  });
+
   test("a title says whose shows now, and what Retry does", () => {
     expect(describeError({ opId: "2", code: "title_conflict", message: "Theirs", patch: { title: "Mine" } })).toBe("Someone else renamed a page to “Theirs”. Retry to use your title, “Mine”.");
   });

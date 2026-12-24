@@ -65,6 +65,8 @@ export interface PendingUpload {
   size: number;
   blob: Blob;
   attempts: number;
+  /** Tries in a row that said the note is gone, or closed to this person (nothing else says it is). */
+  missing?: number;
   nextAttemptAt: number;
   /** For an end-to-end encrypted note: encrypted on this device when sent (the blob kept here is the plaintext). */
   sealed?: true;
@@ -103,6 +105,10 @@ export const COPY_PREFIX = "copy:";
 export const COPY_ORG_PREFIX = "copyOrg:";
 export const COPY_FILE_PREFIX = "copyFile:";
 export const copyFileKeys = () => IDBKeyRange.bound(COPY_FILE_PREFIX, `${COPY_FILE_PREFIX}\uffff`);
+
+/** The file an upload ended with (`uploaded:<upload id>`), for another tab that has a record of it too; see uploads.ts. */
+export const UPLOADED_PREFIX = "uploaded:";
+export const uploadedKeys = () => IDBKeyRange.bound(UPLOADED_PREFIX, `${UPLOADED_PREFIX}\uffff`);
 
 /** The last answer of a query seen on this device, for reading it offline (`query:<name>:<args>`; see queryCache.ts). */
 export const QUERY_PREFIX = "query:";
@@ -215,6 +221,43 @@ export function localDb(accountKey: string): Promise<IDBPDatabase<FoleviDB>> {
   return db;
 }
 
+/**
+ * An account's database as it is, on a connection of its own: never made and never upgraded, whoever's it turns out to
+ * be. Null when there's none, or it isn't an account's. Rejects when it can't be opened (or something holds it up).
+ */
+export async function openExistingAccount(accountKey: string): Promise<IDBPDatabase<FoleviDB> | null> {
+  // (Profile ids have no dashes. The names with one are the library's, the encrypted copies' and the AI key's; "folevi-predict" is the
+  // spelling worker's.)
+  if (!/^[A-Za-z0-9_]{1,64}$/.test(accountKey) || accountKey === "predict") return null;
+  const request = (memoryFactory ?? indexedDB).open(`folevi-${accountKey}`);
+  return await new Promise((resolve, reject) => {
+    let missing = false;
+    let over = false;
+    const timer = setTimeout(() => {
+      over = true;
+      reject(new Error("The database didn't open."));
+    }, 3000);
+    const end = (then: () => void) => {
+      clearTimeout(timer);
+      if (!over) then();
+    };
+    request.onupgradeneeded = () => {
+      missing = true;
+      request.transaction?.abort();
+    };
+    request.onerror = (e) => {
+      e.preventDefault();
+      end(() => (missing ? resolve(null) : reject(request.error)));
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      const ours = ["meta", "syncState"].every((store) => db.objectStoreNames.contains(store));
+      if (over || !ours) db.close();
+      end(() => resolve(ours ? (wrap(db) as unknown as IDBPDatabase<FoleviDB>) : null));
+    };
+  });
+}
+
 /** Forgets the open connection (it answers with an error): the next use opens it anew. */
 export function dropLocalDb(accountKey: string): void {
   dbs.delete(`folevi-${accountKey}`);
@@ -293,13 +336,29 @@ function journalsOf(accountKey: string): StoredJournal[] {
   return out;
 }
 
-/** The op ids an account's journals hold. */
-export const journaledOps = (accountKey: string): string[] => journalsOf(accountKey).flatMap((j) => (j.ops ?? []).map((op) => op.opId));
+/** What an account's journals hold, by id: changes, and conflicts and refused changes. */
+export const journaledWork = (accountKey: string): string[] =>
+  journalsOf(accountKey).flatMap((j) => [...(j.ops ?? []).map((op) => op.opId), ...(j.conflicts ?? []).map((c) => `conflict:${c.id}`), ...(j.errors ?? []).map((e) => `refused:${e.opId}`)]);
+
+/** The accounts with a journal here. */
+export function journaledAccounts(): string[] {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "");
+    return [...new Set(keys.filter((k) => k.startsWith(JOURNAL_PREFIX)).map((k) => k.slice(JOURNAL_PREFIX.length).split(":")[0]!))];
+  } catch {
+    return [];
+  }
+}
 
 function deleteDatabase(name: string): Promise<void> {
   return new Promise<void>((resolve) => {
+    // (Behind another delete that's still held up, not even "blocked" is said: it goes once it can.)
+    const timer = setTimeout(resolve, 2000);
     const req = indexedDB.deleteDatabase(name);
-    req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    req.onsuccess = req.onerror = req.onblocked = () => {
+      clearTimeout(timer);
+      resolve();
+    };
   });
 }
 
@@ -364,6 +423,9 @@ export async function keepOnlyUnsent(profileId: string, userId?: string | null):
   // The page's engine, if it's still there, would write the whole account back. (Other tabs clear up for themselves.)
   forgotten.add(own);
   try {
+    const existing = await openExistingAccount(profileId);
+    existing?.close();
+    if (!existing) return;
     const db = await localDb(profileId);
     const tx = db.transaction(["meta", "syncState", "documents", "blocks"], "readwrite");
     const states = tx.objectStore("syncState");
@@ -384,7 +446,7 @@ export async function keepOnlyUnsent(profileId: string, userId?: string | null):
       // (States saved by older builds hold their blocks themselves.)
       ...saved.map((s, i) => states.put({ ...s, blocks: Object.fromEntries(Object.entries(s.blocks ?? {}).filter(([id]) => needed.has(id))) }, keys[i]!)),
       ...(await meta.getAllKeys())
-        .filter((k) => k !== "deviceId" && !k.startsWith(OUTBOX_PREFIX) && !(k.startsWith(SYNC_BLOCK_PREFIX) && needed.has(k.slice(SYNC_BLOCK_PREFIX.length))))
+        .filter((k) => k !== "deviceId" && !k.startsWith(OUTBOX_PREFIX) && !k.startsWith(UPLOADED_PREFIX) && !(k.startsWith(SYNC_BLOCK_PREFIX) && needed.has(k.slice(SYNC_BLOCK_PREFIX.length))))
         .map((k) => meta.delete(k)),
       tx.objectStore("documents").clear(),
       tx.objectStore("blocks").clear(),
@@ -432,13 +494,7 @@ export async function clearAllLocalData(opts: { keep?: (name: string) => boolean
   await Promise.all(
     all
       .filter((d) => d.name?.startsWith("folevi-") && !keep(d.name))
-      .map(
-        (d) =>
-          new Promise<void>((resolve) => {
-            const req = indexedDB.deleteDatabase(d.name!);
-            req.onsuccess = req.onerror = req.onblocked = () => resolve();
-          }),
-      ),
+      .map((d) => deleteDatabase(d.name!)),
   );
   if ("caches" in window) {
     for (const key of await caches.keys()) if (key.startsWith("folevi-")) await caches.delete(key);

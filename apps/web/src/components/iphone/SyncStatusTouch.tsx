@@ -10,7 +10,7 @@ import { usePendingDocs } from "@/lib/hooks/usePendingDocs";
 import { useLocalNotes } from "@/lib/hooks/useLocalNotes";
 import type { Outbox } from "@/lib/sync/outbox";
 import { useOutboxEntries } from "@/lib/sync/queryCache";
-import { combinedStatus, CopyRefusedText, describeError, NOT_KEPT, SYNC_LABELS, useSyncTrouble } from "@/components/app/SyncStatus";
+import { combinedStatus, CopyRefusedText, describeError, NOT_KEPT, storageFullText, SYNC_LABELS, useSyncTrouble } from "@/components/app/SyncStatus";
 import { t } from "@/i18n";
 import { Sheet } from "./Sheet";
 import { PillButton } from "./Glass";
@@ -61,7 +61,7 @@ function useTouchSync(documentId?: string) {
   const authRequired = useEngineSelector(engine, (s) => s.authRequired) || Boolean(outbox?.authRequired);
   const errors = useEngineSelector(engine, (s) => s.errors);
   const errorCount = errors.length;
-  const { notKept, refusedBecause } = useSyncTrouble(engine, outbox);
+  const { notKept, refusedBecause, storageFull } = useSyncTrouble(engine, outbox);
   const conflicts = useEngineSelector(engine, (s) => s.conflicts.length);
   const status = combinedStatus(useEngineStatus(engine), useOutboxStatus(outbox), online);
   const local = useBackendMode() === "local";
@@ -89,7 +89,7 @@ function useTouchSync(documentId?: string) {
     const t = setTimeout(() => setJustSynced(false), 2500);
     return () => clearTimeout(t);
   }, [status, profile.id]);
-  return { engine, outbox, online, local, status, pending, entries, authRequired, errors, errorCount, notKept, refusedBecause, conflicts, notePending, noteRefused, lastSynced, justSynced };
+  return { engine, outbox, online, local, status, pending, entries, authRequired, errors, errorCount, notKept, refusedBecause, storageFull, conflicts, notePending, noteRefused, lastSynced, justSynced };
 }
 
 type TouchSync = ReturnType<typeof useTouchSync>;
@@ -121,6 +121,8 @@ function describe(s: TouchSync): string {
         ? "Sign in again to send your changes. They’re kept on this device."
         : s.notKept
           ? NOT_KEPT
+          : s.storageFull && !s.errorCount
+            ? storageFullText(s.storageFull)
           : "Some changes weren’t accepted. They’re kept on this device, so you can try again.";
   }
 }

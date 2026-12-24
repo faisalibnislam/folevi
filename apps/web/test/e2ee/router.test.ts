@@ -157,6 +157,36 @@ describe("sync.push sealed (§6.6)", () => {
   });
 });
 
+describe("a change to a note known to be encrypted, on a device that can't tell any more (§6.6)", () => {
+  // The engine keeps which notes were sealed when their changes were written; the index is empty after a sign-out.
+  const engineOf = (...ids: string[]) => ({ isSealedNote: (id: string) => ids.includes(id) }) as never;
+
+  test("waits while locked, in a Standard space with locked notes; a plain note's change doesn't", async () => {
+    const { fake, router } = await world({ level: "standard", lockedCount: 1, locked: true });
+    router.setEngine(engineOf("LOCKED"));
+    const [secret, plain] = [upsert("LOCKED", para(ulid(), "ZQXJ-SECRET")), upsert("PLAIN", para(ulid(), "plain words"))];
+    expect(router.holdsOp(secret, PERSONAL)).toBe(true);
+    expect(router.holdsOp(plain, PERSONAL)).toBe(false);
+    await expect(push(router, [secret])).rejects.toThrow();
+    await push(router, [plain]);
+    expect(JSON.stringify(fake.log)).not.toContain("ZQXJ");
+  });
+
+  test("is refused here, never sent as it is, once its space is all here and it isn't in it", async () => {
+    const { fake, router } = await world({ level: "standard", lockedCount: 1 });
+    router.setEngine(engineOf("GONE", "NEW"));
+    await until(() => router.status(PERSONAL).state === "ready");
+    const ops = [upsert("GONE", para(ulid(), "ZQXJ-SECRET")), upsert("PLAIN", para(ulid(), "plain words")), create("NEW", "ZQXJ-TITLE", { folderId: "LOST-FOLDER" })];
+    expect(ops.map((op) => router.holdsOp(op, PERSONAL))).toEqual([false, false, false]);
+    const results = await push(router, ops);
+    expect(results.map((r) => r.opId)).toEqual(ops.map((o) => o.opId));
+    expect([results[0]!.status, results[2]!.status]).toEqual(["rejected", "rejected"]);
+    const sent = fake.log.filter((l) => l.name === "sync:push").flatMap((l) => (l.args as { ops: SyncOp[] }).ops.map((o) => o.opId));
+    expect(sent).toEqual([ops[1]!.opId]);
+    expect(JSON.stringify(fake.log)).not.toContain("ZQXJ");
+  });
+});
+
 describe("decoders", () => {
   test("a ciphertext moved to another block (or note) doesn't open: that block reads as unreadable", async () => {
     const { fake, router } = await world();

@@ -82,6 +82,8 @@ export interface UploadRecord {
   blockId: string;
   attempts: number;
   state: "queued" | "uploading" | "failed" | "done";
+  /** The last try found no storage left: it goes once there's room. */
+  full?: true;
 }
 
 export interface RefusedChange {
@@ -833,12 +835,14 @@ export function queueUpload(prev: SyncState, input: { uploadId: string; document
   return state;
 }
 
-export function uploadFailed(prev: SyncState, uploadId: string): SyncState {
+export function uploadFailed(prev: SyncState, uploadId: string, why: { storageFull?: boolean } = {}): SyncState {
   const state = clone(prev);
   const u = state.uploads.find((x) => x.uploadId === uploadId);
   if (u) {
     u.attempts += 1;
     u.state = "failed";
+    if (why.storageFull) u.full = true;
+    else delete u.full;
   }
   return state;
 }

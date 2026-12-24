@@ -19,7 +19,7 @@ const calls: { name: string; args: Record<string, unknown> }[] = [];
 let answer: (name: string, args: Record<string, unknown>) => unknown = () => ({ id: "new" });
 const toasts: string[] = [];
 /** What waits here going to the server first (lib/sync/engine.ts). */
-const whenSent = vi.fn(async (_ids: readonly string[] | null) => undefined);
+const whenSent = vi.fn(async (_ids: readonly string[] | null, _opts?: { copy?: boolean }) => undefined);
 const went: string[] = [];
 const contexts: unknown[] = [];
 
@@ -115,7 +115,7 @@ describe("Move or copy to workspace", () => {
       expect(calls).toEqual([]);
     });
     await press("Copy");
-    expect(whenSent).toHaveBeenLastCalledWith(["n1"]);
+    expect(whenSent).toHaveBeenLastCalledWith(["n1"], { copy: true });
     expect(calls).toHaveLength(1);
   });
 });

@@ -255,7 +255,15 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
     const router = activeRouter();
     if (!router || (router as unknown) !== convex || !engine) return;
     router.setEngine(engine);
-    return () => router.setEngine(null);
+    // Changes to encrypted notes wait for the unlock, and for their space to be here: they go then.
+    const go = () => {
+      if (engine.state.sealedNotes?.length && engine.pendingCount()) engine.scheduleFlush(200);
+    };
+    const offs = [router.onRoutesChanged(go), router.replicas.subscribe(go)];
+    return () => {
+      for (const off of offs) off();
+      router.setEngine(null);
+    };
   }, [convex, engine]);
   const teamIdsRef = useRef<string[]>([]);
   teamIdsRef.current = workspaces?.map((w) => w.id) ?? [];
@@ -285,6 +293,9 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
       // typed offline goes after the line; a note filed in a folder made offline goes after the folder.
       o.setWaits((after) => e.waitsToSync(after.documentId, after.blockId));
       e.setHold((op) => o.holds(op));
+      // Before anything goes: the router asks the engine which notes are encrypted.
+      const router = activeRouter();
+      if (router && (router as unknown) === convex) router.setEngine(e);
       o.onReleased = () => e.scheduleFlush(0);
       unwatch = e.subscribe((ev) => {
         if (ev.type === "state" && o.waitsForPages()) o.scheduleFlush(200);

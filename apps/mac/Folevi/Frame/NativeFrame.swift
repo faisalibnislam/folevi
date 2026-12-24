@@ -735,7 +735,7 @@ enum FrameCommands {
                 m.sidebarCollapsed = false
                 m.noteToolsShown = true
                 NotificationCenter.default.post(name: .eonFocusNoteFind, object: m)
-            } else if let win = frame.window {
+            } else if let win = frame.window, !CardFilterFocus.ask(in: win) {
                 EonCommandPalette.shared.show(model: m, parent: win)
             }
         case "edit.find-next", "edit.find-previous":

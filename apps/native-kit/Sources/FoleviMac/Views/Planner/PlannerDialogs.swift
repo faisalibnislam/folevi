@@ -354,7 +354,8 @@ struct QuickAddDialog: View {
                 }
                 if let d = dueLabel {
                     HStack(spacing: 8) {
-                        chip(icon: .calendarDays, text: "Due \(d)") { keepText = true }
+                        // (The day and time whole; the words they came from give way first.)
+                        chip(icon: .calendarDays, text: "Due \(d)") { keepText = true }.layoutPriority(1)
                         if let words = parsed?.dateText {
                             Text("from “\(words.trimmingCharacters(in: .whitespaces))”").webText(.role(.subheadline)).lineLimit(1).foregroundStyle(PV("color-ink-muted").c(scheme))
                         }

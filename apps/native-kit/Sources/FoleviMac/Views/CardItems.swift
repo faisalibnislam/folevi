@@ -256,6 +256,9 @@ struct CardFilterField: View {
     @Binding var text: String
     let width: CGFloat
     @FocusState private var focused: Bool
+    #if os(macOS)
+    @State private var anchor: NSView?
+    #endif
 
     var body: some View {
         HStack(spacing: 7) {
@@ -288,13 +291,36 @@ struct CardFilterField: View {
         .cardHitRegion()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(placeholder)
-        // ⌘F on a list goes to its filter.
-        .onReceive(NotificationCenter.default.publisher(for: CardFilterField.focusRequest)) { _ in focused = true }
+        #if os(macOS)
+        // ⌘F on a list goes to its filter, in the window that asked.
+        .background(MenuAnchor { anchor = $0 })
+        .onReceive(NotificationCenter.default.publisher(for: CardFilterFocus.request)) { note in
+            guard let ask = note.object as? CardFilterFocus, let window = anchor?.window, window === ask.window else { return }
+            focused = true
+            ask.taken = true
+        }
+        #endif
     }
-
-    /// Posted by Edit > Find on a screen that isn't a note.
-    static let focusRequest = Notification.Name("folevi.card.filter.focus")
 }
+
+#if os(macOS)
+/// Edit > Find on a screen that isn't a note: the page's own filter takes the keys, when it has one.
+@MainActor
+public final class CardFilterFocus {
+    static let request = Notification.Name("folevi.card.filter.focus")
+    weak var window: NSWindow?
+    var taken = false
+
+    private init(window: NSWindow) { self.window = window }
+
+    /// False when the page has no filter (the caller opens the search instead).
+    public static func ask(in window: NSWindow) -> Bool {
+        let ask = CardFilterFocus(window: window)
+        NotificationCenter.default.post(name: request, object: ask)
+        return ask.taken
+    }
+}
+#endif
 
 /// A segmented choice as a glass capsule: each choice a capsule inside it, the chosen one filled.
 struct CardSegmented: View {

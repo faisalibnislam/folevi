@@ -14,6 +14,9 @@ code, so they reach the Mac, iPhone and iPad with their next build.
 - Copies and duplicates include the last words typed.
 - Two tabs of one account keep a journal each and no longer add to changes the other has loaded.
 
+- After a review: nothing is moved to another place by itself, changes to encrypted notes never go out unsealed, other
+  people's unsent work and other databases are left alone at sign-out, and a full storage is said.
+
 **Checked.** New tests: `apps/web/test/sync-two-tabs`, `sign-out-unsent`, `editor-long-blocks`, and additions to
 `sync-save-recovery`, `uploads`, `outbox`, `engine`, `move-or-copy-dialog`; `tests/convex/sync-refused`. The web
 typecheck passes.

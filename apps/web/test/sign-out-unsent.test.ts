@@ -142,6 +142,49 @@ describe("signed out without asking for it", () => {
   });
 });
 
+/** A database that isn't an account's, as its owner made it. */
+const foreign = (name: string, store: string) =>
+  new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(store).put("theirs", "key");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+describe("other databases in this browser", () => {
+  test("are never opened as an account's: not upgraded, not counted, and one held open doesn't hold up signing out", async () => {
+    let worker: IDBDatabase | null = null;
+    for (const name of ["folevi-own-ai-key", "folevi-predict", "folevi-nothing"]) {
+      const db = await foreign(name, "keys");
+      if (name === "folevi-predict") worker = db;
+      else db.close();
+    }
+    (await written("acctWaiting")).dispose();
+    await signOutNow("/signin?notice=session_ended", { keepUnsent: true });
+    const versions = new Map((await indexedDB.databases()).map((d) => [d.name, d.version]));
+    expect(versions.get("folevi-acctWaiting")).toBe(3);
+    for (const name of ["folevi-own-ai-key", "folevi-predict", "folevi-nothing"]) expect(versions.get(name) ?? 1).toBe(1);
+    const { unsentOnDevice } = await import("@/components/auth/SignOut");
+    expect(await unsentOnDevice()).toBe(1);
+    expect(await unsyncedChangeCount("neverHere")).toBe(0);
+    expect((await indexedDB.databases()).map((d) => d.name)).not.toContain("folevi-neverHere");
+    worker!.close();
+  });
+});
+
+describe("someone else signs in and out afterwards", () => {
+  test("what the first person has waiting is still there", async () => {
+    (await written("acctFirst", "the first person's")).dispose();
+    await signOutNow("/signin?notice=session_ended", { keepUnsent: true });
+    (await written("acctSecond", "the second person's")).dispose();
+    await signOutNow("/", { profileId: "acctSecond" });
+    expect((await indexedDB.databases()).map((d) => d.name)).not.toContain("folevi-acctSecond");
+    const back = await open("acctFirst");
+    expect(back.state.pending).toHaveLength(1);
+    back.dispose();
+  });
+});
+
 describe("what's counted before signing out", () => {
   test("changes the server refused, which are only here", async () => {
     const engine = await written("acctRefused");
@@ -158,8 +201,16 @@ describe("what's counted before signing out", () => {
     localStorage.setItem("folevi:sync-journal:acctJournal:tab", JSON.stringify({ ops: [op, { ...op, opId: "another" }], closed: true }));
     expect(await unsyncedChangeCount("acctJournal")).toBe(2);
     localStorage.clear();
-    (await localDb("acctJournal")).close();
+    // (Its connection closed by the browser, and no new one to be had.)
+    vi.spyOn(indexedDB, "open").mockImplementation(() => {
+      throw new DOMException("broken", "UnknownError");
+    });
     expect(await unsyncedChangeCount("acctJournal")).toBeNull();
     engine.dispose();
+  });
+
+  test("a refused change or a conflict only a journal holds", async () => {
+    localStorage.setItem("folevi:sync-journal:acctOnlyJournal:tab", JSON.stringify({ ops: [], closed: true, conflicts: [{ id: "k", documentId: "d", blockId: "a", reason: "content", server: null, client: block("a", "mine") }], errors: [{ opId: "x", code: "invalid_block", documentId: "d", block: block("b", "b") }] }));
+    expect(await unsyncedChangeCount("acctOnlyJournal")).toBe(2);
   });
 });

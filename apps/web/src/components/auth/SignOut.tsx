@@ -9,7 +9,7 @@ import { nativeApp } from "@/lib/nativeApp";
 import { hostAuth } from "@/lib/auth/shellFetch";
 import { shell } from "@/lib/shell";
 import { forgetThisDevice } from "@/lib/nativeDevice";
-import { clearAccountData, clearAllLocalData, journaledOps, keepOnlyUnsent, localDb, outboxKeys } from "@/lib/sync/db";
+import { clearAccountData, clearAllLocalData, journaledAccounts, journaledWork, keepOnlyUnsent, openExistingAccount, outboxKeys } from "@/lib/sync/db";
 import { forgetLearntSpelling } from "@/lib/spelling/learnt";
 import { adoptNextSignIn, pinnedUserId } from "@/lib/places/pin";
 import { knownAccount } from "@/lib/places/registry";
@@ -25,20 +25,24 @@ import { Dialog } from "@/components/ui/Dialog";
 export async function unsyncedChangeCount(accountKey: string | null): Promise<number | null> {
   if (!accountKey) return 0;
   // What a tab couldn't store in the database (lib/sync/engine.ts), and what it has there too, counted once.
-  const ids = new Set<string>(journaledOps(accountKey));
+  const work = new Set<string>(journaledWork(accountKey));
   try {
-    const db = await localDb(accountKey);
-    let count = 0;
-    for (const state of await db.getAll("syncState")) {
-      for (const op of [...(state.pending ?? []), ...(state.inflight ?? [])]) ids.add(op.opId);
-      count += (state.conflicts?.length ?? 0) + (state.errors?.length ?? 0);
+    const db = await openExistingAccount(accountKey);
+    if (!db) return work.size;
+    try {
+      for (const state of await db.getAll("syncState")) {
+        for (const op of [...(state.pending ?? []), ...(state.inflight ?? [])]) work.add(op.opId);
+        for (const c of state.conflicts ?? []) work.add(`conflict:${c.id}`);
+        for (const e of state.errors ?? []) work.add(`refused:${e.opId}`);
+      }
+      const uploads = db.objectStoreNames.contains("uploads") ? await db.count("uploads") : 0;
+      // Folders, moves, comments and table changes waiting in the outbox (lib/sync/outbox.ts).
+      return work.size + uploads + (await db.count("meta", outboxKeys()));
+    } finally {
+      db.close();
     }
-    count += await db.count("uploads");
-    // Folders, moves, comments and table changes waiting in the outbox (lib/sync/outbox.ts).
-    count += await db.count("meta", outboxKeys());
-    return count + ids.size;
   } catch {
-    return ids.size || null;
+    return work.size || null;
   }
 }
 
@@ -50,13 +54,11 @@ function lastAccount(): string | null {
   }
 }
 
-/** The accounts with a copy on this device that holds work the server doesn't have (or that can't be read). */
+/** The accounts with a copy on this device that holds work the server doesn't have (or that can't be read), by database name. */
 async function accountsWithUnsent(): Promise<Set<string>> {
+  const names = ((await indexedDB.databases?.().catch(() => [])) ?? []).flatMap((d) => (d.name?.startsWith("folevi-") ? [d.name.slice("folevi-".length)] : []));
   const out = new Set<string>();
-  for (const { name } of (await indexedDB.databases?.().catch(() => [])) ?? []) {
-    if (!name?.startsWith("folevi-") || name.startsWith("folevi-local-") || name.startsWith("folevi-e2ee")) continue;
-    if ((await unsyncedChangeCount(name.slice("folevi-".length))) !== 0) out.add(name);
-  }
+  for (const key of new Set([...names, ...journaledAccounts()])) if ((await unsyncedChangeCount(key)) !== 0) out.add(`folevi-${key}`);
   return out;
 }
 
@@ -94,7 +96,13 @@ export async function signOutNow(destination = signedOutDestination(), opts: { f
   // Decided before the session ends, while it still knows which it was.
   const forget = opts.forget ?? !again;
   const keepE2ee = keepOnSignOut(forget)("folevi-e2ee");
-  const unsent = opts.keepUnsent ? await accountsWithUnsent() : new Set<string>();
+  // Of the accounts with unsent work, a chosen sign-out deletes its own only: nobody was asked about the others'.
+  const unsent = await accountsWithUnsent();
+  if (!opts.keepUnsent) {
+    const user = hostAuth() ? (shell()?.places?.current ?? "").replace(/^acct:/, "") : pinnedUserId();
+    const own = opts.profileId ?? (user ? knownAccount(user)?.profileId : null) ?? lastAccount();
+    if (own) unsent.delete(`folevi-${own}`);
+  }
   const keep = (name: string) => (name === "folevi-e2ee" && keepE2ee) || unsent.has(name);
   const clearAccount = async (profileId: string, userId?: string | null) => {
     if (unsent.has(`folevi-${profileId}`)) await reduce(profileId, userId);

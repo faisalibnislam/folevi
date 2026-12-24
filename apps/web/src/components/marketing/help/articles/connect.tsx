@@ -334,10 +334,10 @@ curl https://app.folevi.com/api/v1/tasks \\
     section: "trouble",
     title: "Can’t sign in to Folevi",
     nav: "Sign-in problems",
-    description: "Reset a forgotten Folevi password, sign in with a backup code when you lose your authenticator, fix passkeys in the apps, and connect to your own server again.",
+    description: "Reset a forgotten Folevi password, sign in with a backup code when you lose your authenticator, and fix passkeys in the apps.",
     keywords: ["forgot password", "reset password", "can't log in", "login", "backup code", "lost phone", "authenticator", "2fa", "locked out", "passkey"],
     published: HELP_REWRITE,
-    updated: HELP_REWRITE,
+    updated: "2026-12-24",
     faq: [
       { q: "I lost the phone with my authenticator app. How do I sign in?", a: "On the code step, choose Use a backup code instead and enter one of the backup codes you saved when you set up two-step verification." },
     ],
@@ -364,7 +364,6 @@ curl https://app.folevi.com/api/v1/tasks \\
         <h2 id="apps">In the apps</h2>
         <ul>
           <li>The Mac, iPhone and iPad apps can’t add a passkey yet. Add one in a browser.</li>
-          <li>If your own server says it needs a newer version of Folevi, update the app first.</li>
           <li>A free library needs no sign-in. If it asks for a passphrase, see <HelpLink slug="move-a-library" hash="passphrase">library passphrases</HelpLink>.</li>
         </ul>
         <p>

@@ -270,13 +270,13 @@ export function TransitPicture() {
   );
 }
 
-/* Host it yourself: "Your own server" on the sign-in screen (server/OwnServerSignIn.tsx) ------------------------- */
+/* Folevi Server: "Your own server" on the sign-in screen (server/OwnServerSignIn.tsx) ------------------------- */
 
 export function OwnServerFormPicture() {
   return (
     <Panel
       inner="max-w-[400px]"
-      label="Your own server, on the Folevi app's sign-in screen. On this network lists Home NAS, found on the home network. The Server address field below holds notes.example.com, with a Continue button and Scan QR code."
+      label="A preview of signing in to your own server, which is coming soon. On this network lists Home NAS, found on the home network. The Server address field below holds notes.example.com, with a Continue button and Scan QR code."
     >
       <div className="px-4 pb-4 pt-4">
         <p className="font-semibold text-(--color-heading)">Your own server</p>

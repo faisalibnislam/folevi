@@ -8,7 +8,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 - Move or copy to workspace (2026-12-21, `components/views/MoveOrCopyDialog.tsx`): one dialog for notes, folders and mixed selections, in note menus, folder menus and the selection bar. An open note or folder that moves is followed to its new place.
 - Home is a customizable dashboard (2026-11-28): design version 19: the greeting, the Foli AI summary (only while Foli AI is on) and the capture field, then sections (Recent notes, Bookmarks, Today and My tasks beside Foli DNA, Recent folders; Shared with me, Pinned note and Templates to add) that Customize moves, removes and adds, saved per person in `convex/homePrefs.ts` (`apps/web/src/lib/app/homeLayout.ts`, `HomeBlocks.tsx`, `HomeSummary.tsx`, `HomeLists.tsx`).
 
-- Live at folevi.com and app.folevi.com from `main`; the sign-in page offers "Sign in to your own server", and `/downloads` lists every download.
+- Live at folevi.com and app.folevi.com from `main`; only the web, Mac, iPhone and iPad are offered. The sign-in page says Folevi Server is coming soon, and `/downloads` lists it, Android, Windows and Linux as Coming soon (`test/paused-platforms-public.test.tsx` checks every marketing page).
 - Closing a dialog or the command palette: the dialog closes first and its picture fades as an inert popover (`components/ui/closing.ts`), so the page takes the keyboard back at once.
 - iPhone and Android swipe rows (`components/iphone/Swipe.tsx`) run on Pointer Events and close on a touch outside their list.
 - Float this note shipped in 1.7.78 (`components/app/FloatNote.tsx`); the note's colour edge to edge (PR 135) merged after that release and is live on the web, not yet in a released app.

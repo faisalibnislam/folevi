@@ -61,8 +61,30 @@ done, or `[-]` with why not.
 
 ## D. Settings, Foli AI, Foli DNA, Vault, Help, Shared, Reviews
 
-- [ ] Settings: headings start 4 pt right of their cards; "Foli AI" twice on one page; import buttons stacked with uneven icons; card words wrap early.
-- [ ] Foli AI: the conversation's title is the start of the answer with a raw "[1]"; the composer is a grey box with a heavy ring.
-- [ ] Foli DNA: its rows start left of the title; an empty library says "Nothing matches these filters".
-- [ ] Vault: a lighter band across the top fades to black.
-- [ ] Help: the page's column starts nowhere near the title.
+- [x] Settings: headings start 4 pt right of their cards; "Foli AI" twice on one page; import buttons stacked with uneven icons; card words wrap early. The page's title, headings, lines and cards share one edge. The switch is a row, "Use Foli AI", under the page's title. Files, Folder and Apple Notes are three rows with a button each. Words run to the card's edge.
+- [x] Foli AI: the conversation's title is the start of the answer with a raw "[1]"; the composer is a grey box with a heavy ring. Citation marks are dropped where a title is made (`cleanTitle`) and where one is shown (`AiTitle`). The composer is a white box with a hairline, and its send button's arrow reads when there is nothing to send.
+- [x] Foli DNA: its rows start left of the title; an empty library says "Nothing matches these filters". The count, the search, Map or List and "…" are in the page's bar; the filters and the map's switches are the one row under it. The empty page says no notes link to each other yet, with Show unlinked notes, or offers Clear filters.
+- [x] Vault: a lighter band across the top fades to black. The Vault draws its own fade in its own color; the card's is hidden there.
+- [x] Help: the page's column starts nowhere near the title. It starts under it.
+
+Found on the way and fixed:
+
+- [x] Every system push button and pop-up button wrote its words in San Francisco (Settings, the Vault, Help, dialogs). A font set round a system button never reaches its label, so it is set on the label (`WebButton`, `NativeSettingsButton`); Settings' pop-up is drawn (`NativeSettingsPopUp`).
+- [x] Settings: the sentences beside Foli AI's switches (Memory, Suggestions and the rest) took half the card.
+- [x] Settings: names asked for in semibold came out regular (`.weight()` on a Core Text font). The same in notifications, the Vault's CSV preview and a quiz's answer.
+- [x] Settings: long pages opened 4 pt higher than short ones; gaps between cards were 20 on one page and 28 on another. One gap (24), one top.
+- [x] Settings: searching "quick add" opened General and went nowhere (the card is called Menu bar note now); Note lists and Foli AI's On this Mac couldn't be found; a workspace's encryption result went nowhere. A test holds every result to something on a page.
+- [x] Settings: Members (or another workspace page) stayed as a title over an empty page once Personal was open.
+- [x] Settings: choosing System left the Settings window in the old theme until it was opened again.
+- [x] Settings: Save was on with nothing to save; a disabled Save was light words on mid grey; fields looked off on a grey card; examples in fields were nearly as dark as typed words; "What each choice means" looked like plain text; About's links were blue; three buttons stacked where two fit on a line; the light and dark theme tiles had no edge.
+- [x] Settings in a library on this Mac said "Import into Personal". It says "your library".
+- [x] Foli AI: the conversations didn't line up with the title, and in a narrow window left the chat 270 pt. Under 640 pt they are a menu in the bar. The floating chat said "Foli AI" twice.
+- [x] Foli DNA: a search went to whichever match sorted first by its id. It goes to a title that starts with the words, then to the most connected note. The Insights and connections card covered part of the map; the map fits beside it. The zoom buttons let names show through.
+- [x] Foli DNA, Insights, the share panel and the time zones wrote their headings in capitals.
+- [x] A disabled icon button looked like one that works.
+- [x] Vault: two rows of controls are one where they fit; its search and passcode are the app's fields; a stored file wore Upload's arrow; a file held over the page shows where it goes; a file over 50 MB was read whole before it was refused; a late answer could rate a password for fewer letters than it has; Return saves its dialogs; a Vault note is written in Folevi's fonts.
+- [x] Shared with me and Changes in a library on this Mac asked to sign in with no way to. They have the button.
+- [x] Shared with me, Changes and Reviews: a page that couldn't load was a title over nothing. It says so. Their column was a fixed width that ran past a narrow window.
+- [x] Help pointed at folevi.com/docs; the web's Help points at the Help Center.
+- [-] The page title sits 4 pt higher on a page with no controls in its bar (Help, Shared with me) than on one with some: `CardControls`, the main session's.
+- [-] The encryption dialog's steps keep one height, so short steps have an empty middle. Left as it is: the buttons stay put from step to step.

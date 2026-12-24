@@ -520,7 +520,7 @@ struct PasscodeInput: View {
             .font(WebFont.ui(NativeField.textSize))
             .modifier(NativeFieldBox(focused: focused))
             .contentShape(Rectangle())
-            .onTapGesture { focused = true }
+            .onTapGesture { focused = true } // (no hover: a field, the click puts the cursor in it)
             .accessibilityLabel(label)
             #else
             .webText(input.text)

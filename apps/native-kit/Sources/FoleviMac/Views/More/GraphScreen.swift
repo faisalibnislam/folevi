@@ -1138,12 +1138,9 @@ struct GraphScreen: View {
 /// panel's glass and its icons were hard to tell from them.
 struct DnaOverMap: ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.nativeChrome) private var chrome
     func body(content: Content) -> some View {
-        #if os(macOS)
-        content.background(moreVar("color-surface", scheme), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        #else
-        content
-        #endif
+        content.background(moreVar("color-surface", scheme).opacity(MacLook.pick(chrome != nil, false) ? 1 : 0), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

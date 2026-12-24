@@ -143,7 +143,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         let syncAppearance: @MainActor () -> Void = { [weak self, weak frame] in
             guard let self, let frame else { return }
-            let target = FrameController.appearance(frame.session.value?.appearance) ?? NSApp.appearance
+            // (Nil for System, so the window follows the app's own appearance as it changes. A copy of the app's was taken
+            // before the app had let go of Light or Dark: choosing System left this window in the old theme.)
+            let target = FrameController.appearance(frame.session.value?.appearance)
             if self.window?.appearance?.name != target?.name {
                 self.window?.appearance = target
             }

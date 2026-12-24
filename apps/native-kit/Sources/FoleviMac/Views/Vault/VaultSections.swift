@@ -217,7 +217,8 @@ struct VaultFiles: View {
                     WebButton(parent.flatMap { name($0) } ?? "Files & Notes", icon: .chevronLeft, variant: .quiet) { model.folderId = parent }
                         .padding(.leading, -8)
                     Text(name(current) ?? "Folder").font(MacLook.Text.title3Strong).lineLimit(1).truncationMode(.middle).foregroundStyle(title.color.color)
-                    Text(count == 1 ? "1 item" : "\(count) items").font(MacLook.Text.body).lineLimit(1).fixedSize().foregroundStyle(VS.color("ink-muted", scheme))
+                    // (An empty folder says so under this line.)
+                    Text(count == 0 ? "" : count == 1 ? "1 item" : "\(count) items").font(MacLook.Text.body).lineLimit(1).fixedSize().foregroundStyle(VS.color("ink-muted", scheme))
                     Spacer(minLength: 0)
                 }
                 .padding(.bottom, MacLook.Space.m)

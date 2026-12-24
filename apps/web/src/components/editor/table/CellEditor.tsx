@@ -306,6 +306,46 @@ export class CellEditor {
     this.load(cell, this.editor.state.selection.from);
   }
 
+  /** The place in the cell's text at a point of the page (kept inside the text), or null when there is none. */
+  private placeAt(point: { x: number; y: number }): number | null {
+    if (this.editor.isDestroyed) return null;
+    const { view } = this.editor;
+    const at = view.posAtCoords({ left: point.x, top: point.y });
+    return at ? Math.max(1, Math.min(view.state.doc.content.size - 1, at.pos)) : null;
+  }
+
+  private select(from: number, to: number): void {
+    const { view } = this.editor;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)).setMeta("addToHistory", false));
+  }
+
+  /** Selects the word at a point (a double click) or the whole text (a triple click). False when there is none there. */
+  selectAt(point: { x: number; y: number }, what: "word" | "all"): boolean {
+    const at = this.placeAt(point);
+    if (at === null) return false;
+    const { doc } = this.editor.state;
+    if (what === "all") {
+      this.select(1, doc.content.size - 1);
+      return true;
+    }
+    const text = doc.textBetween(1, doc.content.size - 1, undefined, "\ufffc");
+    // (The last word's own when the click was past its end.)
+    const offset = Math.min(at - 1, text.length - 1);
+    for (const word of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)) {
+      if (offset < word.index || offset >= word.index + word.segment.length) continue;
+      this.select(1 + word.index, 1 + word.index + word.segment.length);
+      return true;
+    }
+    return false;
+  }
+
+  /** Selects the text between two points: a drag that began with the press that opened the cell. */
+  selectBetween(from: { x: number; y: number }, to: { x: number; y: number }): void {
+    const anchor = this.placeAt(from);
+    const head = this.placeAt(to);
+    if (anchor !== null && head !== null) this.select(anchor, head);
+  }
+
   /** Puts `text` at the caret (or over `range`), the caret after it; returns where it went. */
   insert(text: string, range?: { from: number; to: number }): { from: number; to: number } | null {
     if (this.editor.isDestroyed) return null;

@@ -32,6 +32,7 @@ import { keyLabel } from "@/lib/shortcuts";
 import { useAiEnabled } from "@/components/ai/useAi";
 import { AiIcon } from "@/components/ai/AiIcon";
 import { useIphoneApp } from "@/lib/iphone";
+import { touchPrimary } from "@/lib/platform";
 import { useScrollEdges } from "../scrollEdges";
 import { endHistoryGroup } from "../commands";
 import { useEditable } from "../useEditable";
@@ -797,6 +798,8 @@ export function TableView({ node, selected, updateAttributes, editor, getPos }: 
   const refDrag = useRef<{ from: { r: number; c: number }; range: { from: number; to: number } } | null>(null);
   // The cell the mouse went down on: moving onto another cell with the button held selects from it to there.
   const cellDrag = useRef<Cell | null>(null);
+  /** The press that opened the cell being edited, for the clicks and the drag that go on from it. */
+  const opening = useRef<{ r: number; c: number; x: number; y: number; down: boolean } | null>(null);
   useEffect(() => {
     const up = () => {
       refDrag.current = null;
@@ -838,11 +841,43 @@ export function TableView({ node, selected, updateAttributes, editor, getPos }: 
       return;
     }
     cellDrag.current = { r, c };
-    // (In the open cell the click is the cell editor's: it places the caret, or starts selecting text.)
-    if (here) return;
+    const mouse = !touchPrimary();
+    // (In the open cell the click is the cell editor's: it places the caret, or starts selecting text.) Except the
+    // second and third press of a double or triple click whose first one opened the cell: the browser counts them from
+    // the cell as it was drawn before, so the word (then the whole text) is selected here.
+    if (here) {
+      const press = opening.current;
+      if (mouse && e.detail > 1 && press && press.r === r && press.c === c && cellEd.current?.selectAt({ x: e.clientX, y: e.clientY }, e.detail === 2 ? "word" : "all")) {
+        e.preventDefault();
+        if (e.detail > 2) opening.current = null;
+      } else opening.current = null;
+      return;
+    }
     e.preventDefault();
     open(r, c, { x: e.clientX, y: e.clientY });
+    opening.current = mouse ? { r, c, x: e.clientX, y: e.clientY, down: true } : null;
   };
+  // The press that opened a cell goes on selecting its text while the button is down, as in any text (the browser started
+  // no selection of its own: the text it was pressed on is not the editor's that took its place).
+  useEffect(() => {
+    const move = (e: MouseEvent) => {
+      const press = opening.current;
+      if (!press?.down || !(e.buttons & 1) || rangeRef.current) return;
+      if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) < 3) return;
+      const { r, c } = press;
+      const over = e.target instanceof Element ? e.target.closest("[data-cell-at]")?.getAttribute("data-cell-at") : null;
+      if (over === `${r}:${c}`) cellEd.current?.selectBetween(press, { x: e.clientX, y: e.clientY });
+    };
+    const up = () => {
+      if (opening.current) opening.current.down = false;
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, []);
   // The mouse, its button still down, came onto a cell: a reference being dragged out grows to it, or the
   // cells from where it went down to here are selected (a click that never left its cell just opened it).
   const onCellMouseEnter = (r: number, c: number) => (e: React.MouseEvent) => {

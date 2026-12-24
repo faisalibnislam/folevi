@@ -93,8 +93,9 @@ struct HelpScreen: View {
                 .padding(insets(column))
                 // At most the web's column, and no wider than the screen (the owner, 28 November 2026: on a phone
                 // the fixed column ran past both sides).
-                .frame(maxWidth: column.width, alignment: .topLeading)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: Self.columnWidth(column), alignment: .topLeading)
+                // (The Mac: the column starts under the page's title in the card's bar.)
+                .frame(maxWidth: .infinity, alignment: MacLook.pick(.leading, .center))
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
             // Help > Keyboard Shortcuts opens the page at its shortcuts table (the web's /help#h-shortcuts).
@@ -109,7 +110,16 @@ struct HelpScreen: View {
     /// The web's column padding; under the iPhone's bar, the phone's 16 pt margin (the large title's) and a short gap
     /// under the title.
     private func insets(_ column: WebComputedStyle) -> EdgeInsets {
-        underPhoneBar ? EdgeInsets(top: 8, leading: 16, bottom: column.padding.bottom, trailing: 16) : column.padding.edgeInsets
+        #if os(macOS)
+        return EdgeInsets(top: MacLook.contentTop, leading: MacLook.contentInset, bottom: max(column.padding.bottom, AiAskOverlay.clearance), trailing: MacLook.contentInset)
+        #else
+        return underPhoneBar ? EdgeInsets(top: 8, leading: 16, bottom: column.padding.bottom, trailing: 16) : column.padding.edgeInsets
+        #endif
+    }
+
+    /// The web's column (its words' width, whatever the page's margins).
+    private static func columnWidth(_ column: WebComputedStyle) -> CGFloat {
+        MacLook.pick(column.width - column.padding.left - column.padding.right + 2 * MacLook.contentInset, column.width)
     }
 
     private func showShortcuts(_ proxy: ScrollViewProxy) {
@@ -121,16 +131,16 @@ struct HelpScreen: View {
 
     private var header: some View {
         let h2 = s("h2"), intro = s("intro"), link = s("link")
-        let words = "The full guide lives at folevi.com/docs. Questions or problems? Contact support below, or write to support@folevi.com. Security reports: security@folevi.com."
+        let words = "The full guide lives at folevi.com/help-center. Questions or problems? Contact support below, or write to support@folevi.com. Security reports: security@folevi.com."
         // The web's balanced lines where the column has the web's width; narrower, the text wraps on its own.
         let column = s("title")
         let inner = available - insets(column).leading - insets(column).trailing
         var text = AttributedString(inner >= intro.width ? WebPrettyWrap.lines(words, style: intro.text, width: intro.width).joined(separator: "\n") : words)
         // Only the link's words open the guide (MAC-55), as links in a sentence do; the addresses open mail.
-        if let r = text.range(of: "folevi.com/docs") {
+        if let r = text.range(of: "folevi.com/help-center") {
             text[r].foregroundColor = link.color.color
             text[r].underlineStyle = .single
-            text[r].link = URL(string: "https://folevi.com/docs")
+            text[r].link = URL(string: "https://folevi.com/help-center")
         }
         for address in ["support@folevi.com", "security@folevi.com"] {
             if let r = text.range(of: address) { text[r].link = URL(string: "mailto:\(address)") }

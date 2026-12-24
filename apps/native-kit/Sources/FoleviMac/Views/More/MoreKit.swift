@@ -9,6 +9,7 @@ import UIKit
 #endif
 import SwiftUI
 import FoleviDesign
+import FoleviEngine
 
 /// `<EmptyState>` at page size: an icon in a soft tile, a Spectral title, a muted line and a fainter hint.
 struct MoreEmptyState: View {
@@ -16,6 +17,8 @@ struct MoreEmptyState: View {
     let title: String
     var message: String? = nil
     var hint: String? = nil
+    /// The one thing to do about it, a button under the words (the Mac).
+    var action: (title: String, run: () -> Void)? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
     /// The width the empty state is offered: on a phone it's narrower than the web's box.
@@ -46,11 +49,34 @@ struct MoreEmptyState: View {
             if let hint {
                 WebPrettyText(hint, style: h.text, alignment: .center, width: inner).foregroundStyle(h.color.color).padding(.top, h.margin.top)
             }
+            if let action { WebButton(action.title, action: action.run).padding(.top, 20) }
         }
         .padding(box.padding.edgeInsets)
         .frame(maxWidth: box.width)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
+    }
+}
+
+/// A page whose list hasn't arrived: a quiet block where it goes, or, once the engine says why it can't come, that. (On
+/// the Mac the block was the page's own white, so a page that never loaded was a title over nothing.)
+struct PageWaiting: View {
+    let error: EngineError?
+    let radius: CGFloat
+    let height: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        #if os(macOS)
+        if let error {
+            MoreEmptyState(icon: .cloudOff, title: "This page didn’t load", message: error.message)
+        } else {
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(moreVar("glass-hover", scheme)).frame(height: height)
+                .accessibilityLabel("Loading")
+        }
+        #else
+        RoundedRectangle(cornerRadius: radius, style: .circular).fill(moreVar("color-surface", scheme)).frame(height: height).padding(.top, 24)
+        #endif
     }
 }
 

@@ -570,7 +570,7 @@ struct DnaSectionHead: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         HStack {
-            Text(verbatim: title.uppercased()).webText(.caps).foregroundStyle(moreVar("color-ink-muted", scheme)).lineLimit(1)
+            DnaListHeading(title).lineLimit(1)
             Spacer(minLength: 8)
             if let count { Text(verbatim: "\(count)").webText(.role(.caption1, weight: 600)).monospacedDigit().foregroundStyle(moreVar("color-ink-faint", scheme)) }
         }

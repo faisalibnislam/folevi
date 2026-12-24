@@ -202,7 +202,15 @@ export function localDb(accountKey: string): Promise<IDBPDatabase<FoleviDB>> {
     const drop = () => {
       if (dbs.get(name) === opened) dbs.delete(name);
     };
-    opened.then((d) => d.addEventListener("close", drop), drop);
+    opened.then((d) => {
+      d.addEventListener("close", drop);
+      // Another tab is deleting this copy (signing out, clearing it): kept open, that delete, and everyone opening
+      // the database after it, would wait for this tab to close.
+      d.addEventListener("versionchange", () => {
+        drop();
+        d.close();
+      });
+    }, drop);
   }
   return db;
 }
@@ -210,6 +218,38 @@ export function localDb(accountKey: string): Promise<IDBPDatabase<FoleviDB>> {
 /** Forgets the open connection (it answers with an error): the next use opens it anew. */
 export function dropLocalDb(accountKey: string): void {
   dbs.delete(`folevi-${accountKey}`);
+}
+
+/**
+ * Account databases this page deleted because the person signed out or cleared them. Nothing of theirs is written
+ * again while the page closes (the engine's journal would leave the words they chose to delete in localStorage).
+ */
+const forgotten = new Set<string>();
+export const isForgotten = (accountKey: string): boolean => forgotten.has(`folevi-${accountKey}`);
+/** The account is opened again (its engine starts anew). */
+export const rememberAccount = (accountKey: string): void => void forgotten.delete(`folevi-${accountKey}`);
+
+/** Tells this browser's other tabs that a copy is being deleted on purpose (engine.ts reloads them). */
+const FORGET_CHANNEL = "folevi-forget";
+function forget(name: string) {
+  forgotten.add(name);
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel(FORGET_CHANNEL);
+  channel.postMessage(name);
+  channel.close();
+}
+
+/** Calls `then` once another tab deletes this account's copy on purpose; what this tab holds of it goes too. */
+export function onForgotten(accountKey: string, then: () => void): () => void {
+  if (typeof BroadcastChannel === "undefined") return () => undefined;
+  const channel = new BroadcastChannel(FORGET_CHANNEL);
+  channel.onmessage = (e) => {
+    // (This page's own deletes are heard here too: those it knows already.)
+    if (e.data !== `folevi-${accountKey}` || isForgotten(accountKey)) return;
+    forgotten.add(`folevi-${accountKey}`);
+    then();
+  };
+  return () => channel.close();
 }
 
 export async function deviceId(accountKey: string): Promise<string> {
@@ -225,6 +265,22 @@ export async function deviceId(accountKey: string): Promise<string> {
 const ACCOUNT_KEY_PREFIXES = ["folevi:device-copy:", "folevi:tabs:", "folevi:home-href:", "folevi:context:", "folevi:e2ee:", "folevi:sync-journal:", "folevi:iphone-tabs:"];
 
 const JOURNAL_PREFIX = "folevi:sync-journal:";
+
+/** The op ids an account's journals hold: changes a tab wrote there because its database might not have them. */
+export function journaledOps(accountKey: string): string[] {
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k !== `${JOURNAL_PREFIX}${accountKey}` && !k?.startsWith(`${JOURNAL_PREFIX}${accountKey}:`)) continue;
+      const { ops } = JSON.parse(localStorage.getItem(k) ?? "{}") as { ops?: { opId: string }[] };
+      for (const op of ops ?? []) out.push(op.opId);
+    }
+  } catch {
+    /* storage unavailable, or not a journal */
+  }
+  return out;
+}
 
 function deleteDatabase(name: string): Promise<void> {
   return new Promise<void>((resolve) => {
@@ -242,10 +298,11 @@ export async function clearAccountData(profileId: string, userId?: string | null
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(profileId)) return;
   const ids = [profileId, ...(userId && /^[A-Za-z0-9_-]{1,64}$/.test(userId) ? [userId] : [])];
   const own = `folevi-${profileId}`;
+  forget(own);
   const replicas = `folevi-e2ee-${profileId}-`;
   for (const [name, db] of [...dbs]) {
     if (name !== own) continue;
-    (await db).close();
+    await db.then((d) => d.close(), () => undefined);
     dbs.delete(name);
   }
   const all = (await indexedDB.databases?.()) ?? [];
@@ -282,6 +339,8 @@ export async function clearAllLocalData(opts: { keep?: (name: string) => boolean
   // A local library's copy on this device (`folevi-local-*`) isn't the account's: signing out of an account
   // never touches it. Only an explicit `library: true` (removing the library itself) clears it.
   const keep = (name: string) => (!opts.library && name.startsWith("folevi-local-")) || Boolean(opts.keep?.(name));
+  const known = new Set([...dbs.keys(), ...((await indexedDB.databases?.()) ?? []).flatMap((d) => (d.name?.startsWith("folevi-") ? [d.name] : []))]);
+  for (const name of known) if (!keep(name)) forget(name);
   clearCatchUps();
   // The person's own AI keys this browser kept (lib/ai/ownKey.ts). An app's keychain keeps its copy.
   await clearPageOwnKeys();
@@ -301,7 +360,8 @@ export async function clearAllLocalData(opts: { keep?: (name: string) => boolean
     /* storage unavailable */
   }
   for (const [name, db] of dbs) {
-    (await db).close();
+    // (One that never opened has nothing to close.)
+    await db.then((d) => d.close(), () => undefined);
     dbs.delete(name);
   }
   const all = (await indexedDB.databases?.()) ?? [];

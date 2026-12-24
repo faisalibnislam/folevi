@@ -101,6 +101,10 @@ export class FakeEngine {
     return String(document.id);
   }
   async persisted() {}
+  retryRejected() {
+    return 0;
+  }
+  async whenSent() {}
   scheduleFlush() {
     this.flushes++;
   }

@@ -87,4 +87,21 @@ describe("web sync engine", () => {
     expect(engine.state.pending).toHaveLength(1);
     expect(engine.status()).toBe("error");
   });
+
+  test("whenSent waits for these notes' last changes, not for a file still uploading elsewhere, and refuses offline", async () => {
+    const { client, calls } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
+    const engine = await SyncEngine.open(client, "acct-when-sent", PERSONAL, "web-dev-1");
+    engine.setOnline(true);
+    await engine.whenSent(["doc-1"]);
+    engine.queueUpload("doc-2", "img", "up-1");
+    engine.upsertBlock("doc-2", { ...block("img", ""), type: "image" }, ["content", "position"]);
+    engine.upsertBlock("doc-1", block("b1", "the last words"), ["content", "position"]);
+    await engine.whenSent(["doc-1"]);
+    expect(calls.flatMap((c) => (c as { ops: { block: { id: string } }[] }).ops.map((o) => o.block.id))).toEqual(["b1"]);
+    expect(engine.hasLocalWork("doc-1")).toBe(false);
+    engine.setOnline(false);
+    engine.upsertBlock("doc-1", block("b1", "offline"), ["content"]);
+    await expect(engine.whenSent(["doc-1"])).rejects.toThrow("offline");
+    engine.dispose();
+  });
 });

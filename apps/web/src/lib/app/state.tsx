@@ -9,7 +9,8 @@ import { api } from "@/lib/convex/api";
 import { SyncEngine } from "@/lib/sync/engine";
 import { Outbox } from "@/lib/sync/outbox";
 import { deviceId as loadDeviceId, memoryLocalDbIfPublic } from "@/lib/sync/db";
-import { Uploader } from "@/lib/sync/uploads";
+import { Uploader, onUploadAbandoned } from "@/lib/sync/uploads";
+import { saveToDownloads } from "@/lib/files/saveToDownloads";
 import { useAuthPhase, useBackendAuthed } from "@/lib/convex/provider";
 import { useEngineSelector } from "@/lib/hooks/useEngine";
 import { activeRouter } from "@/lib/e2ee/router/active";
@@ -343,6 +344,18 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
     }, delay);
     return () => clearTimeout(timer);
   }, [engine, outbox, engineAuth, outboxAuth, effectivelyOnline, local]);
+
+  // A file the server won't take is offered back before its copy here goes. One whose note is gone went with the
+  // note, except a recording: it can't be made again.
+  useEffect(
+    () =>
+      onUploadAbandoned((f) => {
+        if (f.gone && f.kind !== "audio") return false;
+        saveToDownloads(f.blob, f.filename);
+        return true;
+      }),
+    [],
+  );
 
   // New attachments (Editor.insertFiles) start uploading right away, not on the next reload/reconnect.
   useEffect(() => {

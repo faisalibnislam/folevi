@@ -5,7 +5,7 @@ import type { FunctionArgs } from "convex/server";
 import { ConvexError } from "convex/values";
 import { ulid, type SyncOp } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { OUTBOX_PREFIX, localDb, outboxKeys } from "./db";
+import { OUTBOX_PREFIX, dropLocalDb, isForgotten, localDb, outboxKeys } from "./db";
 
 /**
  * The changes that wait in the outbox when there's no connection: folders, notes moved between them,
@@ -187,9 +187,18 @@ export class Outbox {
     };
   }
 
+  private disposed = false;
+
   dispose() {
+    this.disposed = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.writeTimer) {
+      // One last try for what the device hasn't stored.
+      clearTimeout(this.writeTimer);
+      this.writeTimer = null;
+      this.persistChain = this.persistChain.then(() => this.writeOut());
+    }
     this.channel?.close();
     this.channel = null;
     this.listeners.clear();
@@ -304,8 +313,16 @@ export class Outbox {
     return this.persistChain;
   }
 
-  /** Entries changed (or, as null, removed) here and not yet written to IndexedDB. */
+  /** Entries changed (or, as null, removed) here and not yet written to IndexedDB. They stay until a write succeeds. */
   private unwritten = new Map<string, OutboxEntry | null>();
+  /** Writing failed: tried again by itself (sooner at first, then every half minute). */
+  private writeRetry = 0;
+  private writeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** The device couldn't store some of what waits: it's in this tab's memory only. */
+  notKept(): boolean {
+    return this.writeRetry > 0 && [...this.unwritten.values()].some(Boolean);
+  }
 
   private write(entry: OutboxEntry) {
     this.store(entry.id, entry);
@@ -313,17 +330,34 @@ export class Outbox {
 
   private store(id: string, entry: OutboxEntry | null) {
     this.unwritten.set(id, entry);
-    this.persistChain = this.persistChain
-      .then(async () => {
-        const db = await localDb(this.accountKey);
+    this.persistChain = this.persistChain.then(() => this.writeOut());
+  }
+
+  /** Writes what isn't on disk yet. What fails stays in `unwritten`, so a reload never takes it for sent. */
+  private async writeOut(): Promise<void> {
+    if (!this.unwritten.size || isForgotten(this.accountKey)) return;
+    try {
+      const db = await localDb(this.accountKey);
+      for (const [id, entry] of [...this.unwritten]) {
         if (entry) await db.put("meta", entry, OUTBOX_PREFIX + id);
         else await db.delete("meta", OUTBOX_PREFIX + id);
-        this.channel?.postMessage("changed");
-      })
-      .catch(() => undefined)
-      .finally(() => {
         if (this.unwritten.get(id) === entry) this.unwritten.delete(id);
-      });
+      }
+      const failing = this.writeRetry > 0;
+      this.writeRetry = 0;
+      this.channel?.postMessage("changed");
+      if (failing) this.emit();
+    } catch {
+      // Over a new connection next time (the browser may have closed this one).
+      dropLocalDb(this.accountKey);
+      const delay = Math.min(30_000, 1000 * 2 ** this.writeRetry++);
+      this.emit();
+      if (this.disposed) return;
+      this.writeTimer ??= setTimeout(() => {
+        this.writeTimer = null;
+        this.persistChain = this.persistChain.then(() => this.writeOut());
+      }, delay);
+    }
   }
 
   private replace(entry: OutboxEntry) {
@@ -436,9 +470,9 @@ export class Outbox {
     return "stop";
   }
 
-  /** Whether anything is waiting, being sent, or set aside. */
+  /** Whether anything is waiting, being sent, or set aside (or, with no connection, on neither the server nor this device). */
   status(): "idle" | "waiting" | "sending" | "failed" {
-    if (this.entries.some((e) => e.failed) || this.authRequired) return "failed";
+    if (this.entries.some((e) => e.failed) || this.authRequired || (!this.online && this.notKept())) return "failed";
     if (this.sending) return "sending";
     return this.entries.length ? "waiting" : "idle";
   }

@@ -3,8 +3,9 @@
 import { localApiOf, type FoleviClient } from "@/lib/convex/client";
 import { ulid, type WireScope } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { localDb, type PendingUpload } from "./db";
-import type { SyncEngine } from "./engine";
+import { ACCOUNT_SYNC_KEY, localDb, type PendingUpload } from "./db";
+import { journalsHoldUpload, type SyncEngine } from "./engine";
+import { ulidTime } from "./localNotes";
 import { isSealedDocument } from "@/lib/e2ee/router/hooks";
 import { compressForUpload } from "@/lib/images/compress";
 
@@ -86,15 +87,19 @@ export interface AbandonedUpload {
   blob: Blob;
   /** What is shown about it. */
   message: string;
+  /** Let go because its note is gone (or closed to this person), not for the file itself. */
+  gone: boolean;
 }
-const abandonedListeners = new Set<(file: AbandonedUpload) => void>();
+/** A listener that kept the file (saved it to the downloads) returns true: the person is told so. */
+type AbandonedListener = (file: AbandonedUpload) => unknown;
+const abandonedListeners = new Set<AbandonedListener>();
 
 /**
  * Hears every file the uploader lets go for good, just before its saved copy is deleted: the last moment its
  * bytes can be offered back (a recording saved to the downloads rather than lost). Returns the function that
  * stops listening.
  */
-export function onUploadAbandoned(listener: (file: AbandonedUpload) => void): () => void {
+export function onUploadAbandoned(listener: AbandonedListener): () => void {
   abandonedListeners.add(listener);
   return () => {
     abandonedListeners.delete(listener);
@@ -215,11 +220,13 @@ export async function enqueueUpload(
  * verification). Interrupted uploads stay queued with exponential backoff and never block other edits.
  * A file for a page made on this device waits until the page's create reached the server (the server
  * can't hand out an upload address for a page it doesn't have yet), and that wait isn't a failed try.
- * Only a refusal that can't change (the file type, the size, the storage quota) or a page that's gone
- * lets a file go; anything else is tried again, however long it takes.
+ * Only a refusal that can't change (the file type, the size) or a page that's gone lets a file go; anything
+ * else is tried again, however long it takes. No storage left can change: the file waits here until there is.
  */
 /** How often an upload for a page still on its way looks again (a local check, nothing sent). */
 const PAGE_WAIT_MS = 1000;
+/** How old a stored file no one here knows of must be before it's looked at as left over. */
+const UNCLAIMED_AFTER_MS = 7 * 24 * 60 * 60_000;
 
 /** The uploaders at work (one per signed-in account), for retryUploads. */
 const uploaders = new Set<Uploader>();
@@ -229,7 +236,10 @@ const uploaders = new Set<Uploader>();
  * whose upload was interrupted).
  */
 export function retryUploads(): void {
-  for (const u of uploaders) u.retryNow();
+  for (const u of uploaders) {
+    u.told.clear();
+    u.retryNow();
+  }
 }
 
 export class Uploader {
@@ -243,6 +253,8 @@ export class Uploader {
    * back or the person asks.
    */
   private eager = true;
+  /** Files whose "no storage left" has been said (it's tried again every few minutes). */
+  readonly told = new Set<string>();
   private readonly onOnline = () => this.retryNow();
 
   constructor(
@@ -297,6 +309,17 @@ export class Uploader {
     return await this.client.action(api.files.finalize, { intentId, storageId: storageId as never, sha256: await sha256Hex(u.blob) });
   }
 
+  /**
+   * Whether a stored file is nobody's any more: this tab let it go, or it's old and neither the saved state nor any
+   * tab's journal waits for it. (Another tab's may be known to that tab only: deleted, that file was lost.)
+   */
+  private async unclaimed(u: PendingUpload): Promise<boolean> {
+    if (this.engine.hadUpload(u.uploadId)) return true;
+    if (ulidTime(u.uploadId) > Date.now() - UNCLAIMED_AFTER_MS || journalsHoldUpload(this.accountKey, u.uploadId)) return false;
+    const saved = await (await localDb(this.accountKey)).get("syncState", ACCOUNT_SYNC_KEY);
+    return !saved?.uploads.some((x) => x.uploadId === u.uploadId);
+  }
+
   private async run() {
     const local = localApiOf(this.client);
     // A local library needs no network: its files are stored on this device.
@@ -317,8 +340,10 @@ export class Uploader {
       let soonest = Infinity;
       for (const u of all) {
         if (!this.engine.state.uploads.some((x) => x.uploadId === u.uploadId)) {
-          await db.delete("uploads", u.uploadId);
-          releaseLocalPreview(u.uploadId);
+          if (await this.unclaimed(u)) {
+            await db.delete("uploads", u.uploadId);
+            releaseLocalPreview(u.uploadId);
+          }
           continue;
         }
         if (!eager && u.nextAttemptAt > Date.now()) {
@@ -351,25 +376,30 @@ export class Uploader {
           const code = (e as { data?: { code?: string; message?: string } }).data;
           const attempts = u.attempts + 1;
           this.engine.uploadFailed(u.uploadId);
-          const permanent = code?.code === "unsupported_file" || code?.code === "invalid_argument" || code?.code === "quota_exceeded";
+          const permanent = code?.code === "unsupported_file" || code?.code === "invalid_argument";
           // Not found or not allowed again and again, with the page on the server as far as this device
           // knows: it was deleted, or access went. A network failure or the server having a moment never counts.
           const gone = (code?.code === "not_found" || code?.code === "forbidden") && attempts >= 8;
           if (permanent || gone) {
             const message = code?.message ?? `“${u.filename}” couldn't be uploaded.`;
-            this.onError(message);
+            let saved = false;
             // The bytes are about to go: whoever can still keep them (a recording, to the downloads) hears first.
             for (const listener of abandonedListeners) {
               try {
-                listener({ documentId: u.documentId, blockId: u.blockId, kind: u.kind, filename: u.filename, mimeType: u.mimeType, blob: u.blob, message });
+                if (listener({ documentId: u.documentId, blockId: u.blockId, kind: u.kind, filename: u.filename, mimeType: u.mimeType, blob: u.blob, message, gone: !permanent }) === true) saved = true;
               } catch {
                 // A listener's own trouble never keeps the queue from moving on.
               }
             }
+            this.onError(saved ? `${message} “${u.filename}” was saved to your downloads.` : message);
             this.engine.abandonUpload(u.uploadId);
             await db.delete("uploads", u.uploadId);
             releaseLocalPreview(u.uploadId);
           } else {
+            if (code?.code === "quota_exceeded" && !this.told.has(u.uploadId)) {
+              this.told.add(u.uploadId);
+              this.onError(`${code.message ?? "Your storage is full."} “${u.filename}” is kept on this device and uploads once there's room.`);
+            }
             const delay = Math.min(60_000 * 10, 2000 * 2 ** attempts);
             await db.put("uploads", { ...u, attempts, nextAttemptAt: Date.now() + delay });
             soonest = Math.min(soonest, Date.now() + delay);

@@ -4,7 +4,7 @@ import type { FoleviClient } from "@/lib/convex/client";
 import { ConvexError } from "convex/values";
 import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, localDb, syncBlockKeys } from "./db";
+import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, isForgotten, localDb, onForgotten, rememberAccount, syncBlockKeys } from "./db";
 
 export type EngineEvent =
   | { type: "state" }
@@ -33,6 +33,8 @@ export class SyncEngine {
   private retryDelay = 1000;
   private persistChain: Promise<void> = Promise.resolve();
   lastError: string | null = null;
+  /** What the server said when it last refused everything sent (read-only maintenance, an account being deleted). */
+  private refusal: string | null = null;
   private editing = new Set<string>();
 
   private _scope: WireScope;
@@ -62,7 +64,10 @@ export class SyncEngine {
    */
   static async open(client: FoleviClient, accountKey: string, scope: WireScope, deviceId: string, teamWorkspaceIds?: readonly string[]): Promise<SyncEngine> {
     const engine = new SyncEngine(client, accountKey, scope, deviceId);
+    rememberAccount(accountKey);
     const loaded = await loadAccountState(accountKey);
+    engine.savedOn = await localDb(accountKey);
+    for (const u of loaded?.state.uploads ?? []) engine.uploadsSeen.add(u.uploadId);
     if (loaded) {
       const saved = loaded.state;
       // Anything in flight when the page closed may or may not have landed: resend (ops are idempotent), as
@@ -143,7 +148,7 @@ export class SyncEngine {
       this.journaling = true;
       // Closing fires pagehide and then visibilitychange: once closing, it stays closing.
       this.journalClosing = this.journalClosing || closing;
-      writeJournal(key, this.state, this.journalClosing);
+      this.journal();
       // A save still waiting for its moment starts now: timers may not run again in a hidden page.
       this.writeState();
       // Edits waiting for the next batch go now too.
@@ -196,7 +201,10 @@ export class SyncEngine {
     window.addEventListener("folevi:app-inactive", onAppInactive, { capture: true });
     window.addEventListener("folevi:app-active", onPageShow);
     document.addEventListener("visibilitychange", onVisibility, { capture: true });
+    // Another tab signed out or cleared this copy on purpose: this one lets go of it too.
+    const unhear = onForgotten(this.accountKey, () => window.location.reload());
     this.unwatch = () => {
+      unhear();
       window.removeEventListener("pagehide", onPageHide, { capture: true });
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("storage", onStorage);
@@ -217,7 +225,8 @@ export class SyncEngine {
 
   private commit(next: SyncState) {
     this.state = next;
-    if (this.journaling || this.saveFailed) writeJournal(journalKey(this.accountKey, ownTab()), next, this.journalClosing);
+    for (const u of next.uploads) this.uploadsSeen.add(u.uploadId);
+    if (this.journaling || this.saveFailed) this.journal();
     if (this.batching) {
       this.batchDirty = true;
       return;
@@ -242,6 +251,25 @@ export class SyncEngine {
    */
   private saveFailed = false;
   private saveRetry = 0;
+  /** The connection the last save went over: a new one may lead to a database that was deleted meanwhile. */
+  private savedOn: unknown = null;
+  /** The journal couldn't be written (no room there either). */
+  private journalFailed = false;
+
+  private journal() {
+    if (isForgotten(this.accountKey)) return;
+    this.journalFailed = !writeJournal(journalKey(this.accountKey, ownTab()), this.state, this.journalClosing);
+  }
+
+  /** What waits here is only in this tab's memory: the device couldn't store it, and it isn't getting to the server. */
+  notKept(): boolean {
+    return this.saveFailed && this.journalFailed && this.pendingCount() > 0 && (this.state.connection === "offline" || this.lastError !== null);
+  }
+
+  /** Why nothing is being taken by the server, in its words; null while it is (or it can't be reached). */
+  refusedBecause(): string | null {
+    return this.pendingCount() ? this.refusal : null;
+  }
   /** The blocks as the last save wrote them (each one a record of its own); null when every block must be written. */
   private savedBlocks: SyncState["blocks"] | null = null;
 
@@ -250,36 +278,32 @@ export class SyncEngine {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    if (!this.unsaved) return;
+    if (!this.unsaved || isForgotten(this.accountKey)) return;
     this.unsaved = false;
     const snapshot = this.state;
     // Only the blocks that changed since the last save: the reducers replace an entity when they change it,
     // so an unchanged one is the same object.
     const saved = this.savedBlocks;
-    const changed: string[] = [];
-    const removed: string[] = [];
-    if (snapshot.blocks !== saved) {
-      for (const id in snapshot.blocks) if (!saved || saved[id] !== snapshot.blocks[id]) changed.push(id);
-      if (saved) for (const id in saved) if (!(id in snapshot.blocks)) removed.push(id);
-    }
     this.savedBlocks = snapshot.blocks;
     this.persistChain = this.persistChain
       .then(async () => {
-        const db = await localDb(this.accountKey);
-        const tx = db.transaction(["syncState", "meta"], "readwrite");
-        const meta = tx.objectStore("meta");
-        await Promise.all([
-          // The first save (or one after a failed save) writes every block, in place of whatever was there.
-          ...(saved ? [] : [meta.delete(syncBlockKeys())]),
-          ...changed.map((id) => meta.put(snapshot.blocks[id], SYNC_BLOCK_PREFIX + id)),
-          ...removed.map((id) => meta.delete(SYNC_BLOCK_PREFIX + id)),
-          tx.objectStore("syncState").put({ ...snapshot, blocks: {} }, ACCOUNT_SYNC_KEY),
-          tx.done,
-        ]);
+        // A save another tab holds up may never end: the journal has the changes soon, and it's given up in time.
+        let late = false;
+        const slow = setTimeout(() => {
+          this.saveFailed = true;
+          this.journal();
+        }, SLOW_SAVE);
+        try {
+          await withTimeout(this.save(snapshot, saved, () => late), SAVE_TIMEOUT);
+        } finally {
+          late = true;
+          clearTimeout(slow);
+        }
         if (!this.saveFailed) return;
         this.saveFailed = false;
         this.saveRetry = 0;
         if (!this.journaling) removeJournal(journalKey(this.accountKey, ownTab()));
+        this.emit({ type: "state" });
       })
       .catch(() => {
         // Not saved: the next save writes every block again, over a new connection.
@@ -287,10 +311,37 @@ export class SyncEngine {
         this.unsaved = true;
         this.saveFailed = true;
         dropLocalDb(this.accountKey);
+        // Replaced (another account opened): no more tries, so the journal is left for this account's next opening.
+        if (!this.unwatch) this.journalClosing = true;
+        this.journal();
+        this.emit({ type: "state" });
         if (typeof window === "undefined" || !this.unwatch) return;
-        writeJournal(journalKey(this.accountKey, ownTab()), this.state, this.journalClosing);
         this.saveTimer ??= setTimeout(() => this.writeState(), Math.min(30_000, 1000 * 2 ** this.saveRetry++));
       });
+  }
+
+  /** One save: the blocks that differ from `saved`, or every block where that isn't what the database holds. */
+  private async save(snapshot: SyncState, saved: SyncState["blocks"] | null, late: () => boolean) {
+    const db = await localDb(this.accountKey);
+    if (late() || isForgotten(this.accountKey)) throw new Error("late");
+    if (this.savedOn !== db) saved = null;
+    const changed: string[] = [];
+    const removed: string[] = [];
+    if (snapshot.blocks !== saved) {
+      for (const id in snapshot.blocks) if (!saved || saved[id] !== snapshot.blocks[id]) changed.push(id);
+      if (saved) for (const id in saved) if (!(id in snapshot.blocks)) removed.push(id);
+    }
+    const tx = db.transaction(["syncState", "meta"], "readwrite");
+    const meta = tx.objectStore("meta");
+    await Promise.all([
+      // The first save (or one after a failed save) writes every block, in place of whatever was there.
+      ...(saved ? [] : [meta.delete(syncBlockKeys())]),
+      ...changed.map((id) => meta.put(snapshot.blocks[id], SYNC_BLOCK_PREFIX + id)),
+      ...removed.map((id) => meta.delete(SYNC_BLOCK_PREFIX + id)),
+      tx.objectStore("syncState").put({ ...snapshot, blocks: {} }, ACCOUNT_SYNC_KEY),
+      tx.done,
+    ]);
+    this.savedOn = db;
   }
 
   /** Resolves once everything committed so far is on disk. */
@@ -301,6 +352,7 @@ export class SyncEngine {
 
   status() {
     const s = sync.syncStatus(this.state);
+    if (s !== "conflict" && this.notKept()) return "error";
     // Keystrokes still being debounced by an editor are not saved yet either.
     return s === "saved" && this.editing.size ? "saving" : s;
   }
@@ -356,6 +408,13 @@ export class SyncEngine {
 
   queueUpload(documentId: string, blockId: string, uploadId: string) {
     this.commit(sync.queueUpload(this.state, { uploadId, documentId, blockId }));
+  }
+
+  /** Uploads this tab has had a record of: one that's gone since was let go here (its block deleted, or it's done). */
+  private uploadsSeen = new Set<string>();
+
+  hadUpload(uploadId: string): boolean {
+    return this.uploadsSeen.has(uploadId);
   }
 
   uploadFailed(uploadId: string) {
@@ -510,18 +569,19 @@ export class SyncEngine {
     this.scheduleFlush();
   }
 
-  clearErrors() {
-    this.commit(sync.clearErrors(this.state));
+  clearErrors(opIds?: string[]) {
+    this.commit(sync.clearErrors(this.state, opIds));
   }
 
   /**
    * Retry for refused changes: blocks whose content was kept are sent again (with a valid rank where theirs
-   * was refused), and the open editor shows them again. Returns how many were sent again.
+   * was refused), and the open editor shows them again. Returns how many were sent again. `titles: false` leaves
+   * the titles of pages someone else renamed (ours would replace theirs).
    */
-  retryRejected(): number {
+  retryRejected(opts?: { titles?: boolean }): number {
     const docs = new Set(this.state.errors.flatMap((e) => (e.block && e.documentId ? [e.documentId] : [])));
     const before = this.state.pending.length;
-    const next = sync.retryRejected(this.state);
+    const next = sync.retryRejected(this.state, opts);
     if (next.errors.length === this.state.errors.length && next.pending.length === before) return 0;
     this.commit(next);
     for (const documentId of docs) this.emit({ type: "remote", documentId });
@@ -696,6 +756,48 @@ export class SyncEngine {
   }
 
   /**
+   * Resolves once the server has what was written in these notes (null: anywhere here): a copy is made there, from
+   * what it has, and used to miss the last words typed. Other notes' changes get a few seconds (they may be sub-pages
+   * of these), but never hold it up. Rejects when offline, or after `timeoutMs`.
+   */
+  whenSent(documentIds: readonly string[] | null, timeoutMs = 20_000): Promise<void> {
+    const named = (id: string) => documentIds === null || documentIds.includes(id);
+    const waits = (all: boolean) =>
+      [...this.editing].some((key) => all || named(key.replace(/^title:/, ""))) ||
+      [...this.state.inflight, ...this.state.pending].some((op) => {
+        const id = op.kind === "document.create" ? op.document.id : op.documentId;
+        // (A file still uploading elsewhere isn't waited for.)
+        return named(id) || (all && !(op.kind === "block.upsert" && op.blockedBy));
+      });
+    if (!waits(true)) return Promise.resolve();
+    const offline = () => this.state.connection === "offline" && waits(false);
+    if (offline()) return Promise.reject(notSent("offline"));
+    return new Promise<void>((resolve, reject) => {
+      const done = (error?: Error) => {
+        clearTimeout(timer);
+        clearTimeout(others);
+        unsubscribe();
+        if (error) reject(error);
+        else resolve();
+      };
+      const check = () => {
+        if (!waits(patient)) done();
+        else if (offline()) done(notSent("offline"));
+        // (After a failed try, the next one keeps its wait.)
+        else if (this.lastError === null) this.scheduleFlush(0);
+      };
+      let patient = true;
+      const others = setTimeout(() => {
+        patient = false;
+        check();
+      }, Math.min(timeoutMs, 5000));
+      const timer = setTimeout(() => done(notSent("timeout")), timeoutMs);
+      const unsubscribe = this.subscribe((e) => e.type === "state" && check());
+      this.scheduleFlush(0);
+    });
+  }
+
+  /**
    * Whether something this device queued for a block (or, with no block, for nothing but the page's own
    * create) hasn't reached the server yet: a change in the outbox that names it (a comment on it) waits.
    */
@@ -798,8 +900,10 @@ export class SyncEngine {
             45_000,
           )) as (OpResult & { document?: unknown })[];
         } catch (error) {
-          const code = error instanceof ConvexError ? (error.data as { code?: string })?.code : undefined;
+          const data = error instanceof ConvexError ? (error.data as { code?: string; message?: string } | undefined) : undefined;
+          const code = data?.code;
           this.lastError = code ?? "network";
+          this.refusal = code && code !== "rate_limited" && code !== "e2ee_busy" ? (data?.message ?? null) : null;
           if (code === "unauthenticated" || code === "profile_missing") this.commit(sync.batchFailed(this.state, "unauthenticated"));
           else if (!code) this.commit(sync.batchFailed(this.state, navigator.onLine ? "server" : "network"));
           else this.commit(sync.batchFailed(this.state, "server"));
@@ -809,6 +913,7 @@ export class SyncEngine {
         }
         this.retryDelay = 1000;
         this.lastError = null;
+        this.refusal = null;
         let next = sync.applyResults(this.state, results);
         for (const r of results) {
           const op = batched.inflight.find((o) => o.opId === r.opId);
@@ -844,6 +949,12 @@ export class SyncEngine {
   }
 }
 
+/** Why `whenSent` gave up, with words to show (as a server's refusal carries them). */
+function notSent(code: "offline" | "timeout"): Error {
+  const message = code === "offline" ? "You’re offline. This note needs to sync before you can do that." : "This note hasn’t synced yet. Try again in a moment.";
+  return Object.assign(new Error(message), { data: { code, message } });
+}
+
 /** An op as the server takes it (without what only this device keeps about it). */
 function wireOp(op: SyncOp): SyncOp {
   if (!("sent" in op)) return op;
@@ -864,6 +975,9 @@ const SHARED_SAVE_DELAY = 400;
 
 /** How long a commit may wait for others to share its save (see `writeState`). */
 const SAVE_DELAY = 100;
+/** A save still running after this is journaled as well; after SAVE_TIMEOUT it's given up and tried anew. */
+const SLOW_SAVE = 1000;
+const SAVE_TIMEOUT = 10_000;
 
 const sameItems = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -963,13 +1077,16 @@ function parseJournal(key: string, raw: string): Journal | null {
   }
 }
 
-function writeJournal(key: string, state: SyncState, closed: boolean) {
+/** Whether the journal holds the changes now. */
+function writeJournal(key: string, state: SyncState, closed: boolean): boolean {
   try {
     const ops = [...state.inflight, ...state.pending];
     if (!ops.length) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify({ ops, uploads: state.uploads, closed, at: Date.now() }));
+    return true;
   } catch {
     // Storage full or blocked: the IndexedDB save is still on its way.
+    return false;
   }
 }
 
@@ -999,6 +1116,19 @@ async function readJournals(accountKey: string): Promise<Journal[]> {
     return out;
   } catch {
     return [];
+  }
+}
+
+/** Whether a tab's journal still waits for this upload. */
+export function journalsHoldUpload(accountKey: string, uploadId: string): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(journalPrefix(accountKey)) && localStorage.getItem(key)?.includes(uploadId)) return true;
+    }
+    return false;
+  } catch {
+    return true;
   }
 }
 

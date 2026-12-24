@@ -4,9 +4,9 @@ import type { FoleviClient } from "@/lib/convex/client";
 import { ConvexError } from "convex/values";
 import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { activeRouter, onActiveRouter } from "@/lib/e2ee/router/active";
+import { accountUnencrypted, activeRouter, onActiveRouter } from "@/lib/e2ee/router/active";
 import { joinAccountTabs, type AccountTabs } from "./accountTabs";
-import { stillSealed, type SealVerdict } from "./stillSealed";
+import { assertSealed } from "./sealedOnly";
 import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, isForgotten, localDb, onForgotten, rememberAccount, syncBlockKeys } from "./db";
 
 export type EngineEvent =
@@ -94,7 +94,8 @@ export class SyncEngine {
       void engine.persisted();
     }
     engine.watchUnload();
-    engine.unwatchSealing = engine.watchSealing();
+    // The router comes up, or the account turns out to have no encryption: what waits for that is looked at again.
+    engine.unwatchSealing = onActiveRouter(() => engine.state.sealedNotes && engine.scheduleFlush(0));
     if (teamWorkspaceIds) {
       const adopted = adoptLegacyCreates(engine.state, teamWorkspaceIds);
       if (adopted !== engine.state) engine.commit(adopted);
@@ -312,115 +313,58 @@ export class SyncEngine {
    */
   private noteSealed(state: SyncState) {
     const spaces = activeRouter()?.spaces;
-    if (!spaces && !state.sealedNotes?.length) return;
-    const kept = new Set(state.sealedNotes);
-    const work = new Set([...state.pending, ...state.inflight].map((op) => (op.kind === "document.create" ? op.document.id : op.documentId)));
-    for (const x of [...state.conflicts, ...state.errors]) if (x.documentId) work.add(x.documentId);
-    // (Until the server has them: that a note isn't encrypted now is never remembered, only used for one send.)
-    state.sealedNotes = [...work].filter((id) => kept.has(id) || spaces?.isSealed(id));
-  }
-
-  /** Notes the server just said aren't encrypted, and until when that counts: for the next send, whatever comes of it. */
-  private openUntil = new Map<string, number>();
-
-  knownOpen(documentId: string): boolean {
-    return (this.openUntil.get(documentId) ?? 0) > Date.now();
-  }
-
-  /** What the server said of the notes that wait here, and when to ask again. */
-  private verdicts = new Map<string, { verdict: SealVerdict | null; next: number; tries: number }>();
-
-  /** What the answers rest on changed (the encrypted places, an unlock, the connection): they're asked for anew. */
-  private readonly sealingChanged = () => {
-    this.openUntil.clear();
-    this.verdicts.clear();
-    if (this.state.sealedNotes?.length) this.scheduleFlush(0);
-  };
-
-  /** Hears the router's list of encrypted places change, and this device being unlocked or locked. */
-  private watchSealing(): () => void {
-    let offs: (() => void)[] = [];
-    const bind = () => {
-      for (const off of offs) off();
-      const router = activeRouter();
-      offs = router ? [router.spaces.subscribe?.(this.sealingChanged), router.env?.session.subscribe(this.sealingChanged)].filter((off) => off !== undefined) : [];
-    };
-    bind();
-    const off = onActiveRouter(() => {
-      bind();
-      this.sealingChanged();
-    });
-    return () => {
-      off();
-      for (const o of offs) o();
-    };
-  }
-
-  /** Whether an op is an encrypted note's, and nothing here can seal it (for now, or any more). */
-  private waitsForSeal(op: SyncOp): boolean {
-    if (!this.isSealedNote(noteOf(op)) || this.knownOpen(noteOf(op))) return false;
-    const router = activeRouter();
-    return !router || router.holdsOp(op, this._scope);
-  }
-
-  /**
-   * Asks the server about encrypted notes whose changes wait here with nothing to seal them. Only its clear word that a
-   * note isn't encrypted lets them go as they are; one that's gone is refused here, with its words.
-   */
-  private askAboutSealed() {
-    if (this.state.connection === "offline" || this.state.authRequired || (this.unwatch === null && typeof window !== "undefined")) return;
-    const creates = new Map([...this.state.inflight, ...this.state.pending].flatMap((op) => (op.kind === "document.create" ? [[op.document.id, op] as const] : [])));
-    // Not about a note whose page above, or folder, is still on its way from here: the server doesn't have it yet.
-    const early = (id: string) => {
-      const create = creates.get(id);
-      return create !== undefined && (creates.has(create.document.parentDocumentId ?? "") || Boolean(this.hold?.(create)));
-    };
-    const waiting = new Set(this.state.pending.filter((op) => this.waitsForSeal(op) && !this.hold?.(op) && !early(noteOf(op))).map(noteOf));
-    const now = Date.now();
-    let soonest = Infinity;
-    for (const id of waiting) {
-      const known = this.verdicts.get(id);
-      if (known && (known.verdict === null || known.next > now)) {
-        soonest = Math.min(soonest, known.next);
-        continue;
-      }
-      const entry = { verdict: null, next: Infinity, tries: (known?.tries ?? 0) + 1 };
-      this.verdicts.set(id, entry);
-      withTimeout(stillSealed(activeRouter()?.inner ?? this.client, id, creates.get(id)?.document ?? null, this._scope), ASK_TIMEOUT)
-        .catch((): SealVerdict => "unknown")
-        // (An answer from before something changed says nothing any more.)
-        .then((verdict) => this.verdicts.get(id) === entry && this.heardOfSealed(id, verdict, entry.tries));
+    if (!spaces && !state.sealedNotes) return;
+    const work = new Set([...state.pending, ...state.inflight].map(noteOf));
+    // (What was refused for good here doesn't count: what's written in that note from then on is an ordinary note's.)
+    for (const x of [...state.conflicts, ...state.errors.filter((e) => e.code !== sync.UNSEALED)]) if (x.documentId) work.add(x.documentId);
+    const sealed: Record<string, string | null> = {};
+    for (const id of work) {
+      if (id in (state.sealedNotes ?? {})) sealed[id] = state.sealedNotes![id]!;
+      else if (spaces?.isSealed(id)) sealed[id] = spaces.document(id)?.scope ?? null;
     }
-    if (soonest !== Infinity) this.scheduleFlush(Math.max(0, soonest - now));
+    if (Object.keys(sealed).length) state.sealedNotes = sealed;
+    else delete state.sealedNotes;
   }
 
-  private heardOfSealed(id: string, verdict: SealVerdict, tries: number) {
-    if (this.unwatch === null && typeof window !== "undefined") return;
-    // Asked again soon when there was no answer, a minute later when it's still encrypted, and ever less often.
-    const wait = Math.min(ASK_MOST, (verdict === "sealed" ? 60_000 : 5000) * 2 ** (tries - 1));
-    if (verdict === "open") {
-      this.verdicts.delete(id);
-      this.openUntil.set(id, Date.now() + ASK_TIMEOUT);
-    } else this.verdicts.set(id, { verdict, next: Date.now() + wait, tries });
-    this.emit({ type: "state" });
-    this.scheduleFlush(verdict === "sealed" || verdict === "unknown" ? wait : 0);
+  /** What becomes of an op of a note that was encrypted when it was written; "seal" for any other's. */
+  private sealing(op: SyncOp): "seal" | "wait" | "never" | "gone" {
+    if (!this.isSealedNote(noteOf(op))) return "seal";
+    const router = activeRouter();
+    if (!router || (router as unknown) !== this.client) return !router && accountUnencrypted() ? "never" : "wait";
+    // A note made here goes as its page above, or its own create, does: the router knows neither before that.
+    let about = op;
+    for (let depth = 0; depth < 20; depth++) {
+      const id = about.kind === "document.create" ? about.document.parentDocumentId : noteOf(about);
+      const create = [...this.state.inflight, ...this.state.pending].find((o) => o.kind === "document.create" && o.document.id === id);
+      if (!create) break;
+      about = create;
+    }
+    // (And one in a folder that's still on its way waits for that, not for a key.)
+    return this.hold?.(about) ? "seal" : router.sealing(about, this._scope);
   }
 
-  /** Changes to encrypted notes that are gone from the server, refused as it would (none was sent). */
-  private refuseGone() {
-    const gone = this.state.pending.filter((op) => this.verdicts.get(noteOf(op))?.verdict === "gone" && this.waitsForSeal(op));
-    if (!gone.length || this.state.inflight.length) return;
-    const all = new Set(gone);
-    const results = gone.map((op) => ({ opId: op.opId, status: "rejected" as const, error: { code: "not_found", message: op.kind === "document.create" ? "The encrypted place it was for is gone." : "Document not found." } }));
-    const next = sync.applyResults({ ...this.state, inflight: gone, pending: this.state.pending.filter((op) => !all.has(op)) }, results, { refile: false });
-    for (const op of gone) this.verdicts.delete(noteOf(op));
-    this.commit(next);
-    for (const id of new Set(gone.map(noteOf))) this.emit({ type: "remote", documentId: id });
+  /** Refuses, with their words, the changes that can't ever be sealed: they're not sent as they are, now or later. */
+  private refuseUnsealable() {
+    if (!this.state.sealedNotes || this.state.inflight.length) return;
+    const refused = new Map<SyncOp, "never" | "gone">();
+    for (const op of this.state.pending) {
+      const what = this.sealing(op);
+      if (what === "never" || what === "gone") refused.set(op, what);
+    }
+    if (!refused.size) return;
+    const results = [...refused].map(([op, what]) => ({ opId: op.opId, status: "rejected" as const, error: { code: sync.UNSEALED, message: UNSEALABLE[what] } }));
+    this.commit(sync.applyResults({ ...this.state, inflight: [...refused.keys()], pending: this.state.pending.filter((op) => !refused.has(op)) }, results, { refile: false }));
+    for (const id of new Set([...refused.keys()].map(noteOf))) this.emit({ type: "remote", documentId: id });
   }
 
   /** Whether a note with work here was encrypted when that was written. */
   isSealedNote(documentId: string): boolean {
-    return this.state.sealedNotes?.includes(documentId) ?? false;
+    return documentId in (this.state.sealedNotes ?? {});
+  }
+
+  /** The place it was in then (its scope key), if that's known. */
+  sealedScope(documentId: string): string | null {
+    return this.state.sealedNotes?.[documentId] ?? null;
   }
 
   /**
@@ -454,7 +398,7 @@ export class SyncEngine {
   /** Why nothing is being taken by the server, in its words; null while it is (or it can't be reached). */
   refusedBecause(): string | null {
     if (!this.pendingCount()) return null;
-    return this.refusal ?? (this.state.pending.some((op) => this.waitsForSeal(op)) ? "Waiting to unlock your encrypted notes." : null);
+    return this.refusal ?? (this.state.sealedNotes && this.state.pending.some((op) => this.sealing(op) === "wait") ? "Waiting to unlock your encrypted notes." : null);
   }
   /** The blocks as the last save wrote them (each one a record of its own); null when every block must be written. */
   private savedBlocks: SyncState["blocks"] | null = null;
@@ -699,8 +643,10 @@ export class SyncEngine {
     const withIcon: WireDocumentCreate = document.icon ? document : { ...document, icon: randomNoteEmoji() };
     const routed: WireDocumentCreate = withIcon.parentDocumentId || withIcon.scope || withIcon.workspaceId ? withIcon : { ...withIcon, scope: this._scope };
     const op = { opId, kind: "document.create" as const, document: routed };
-    const sealed = activeRouter()?.sealsCreate(op, this._scope) || (routed.parentDocumentId ? this.isSealedNote(routed.parentDocumentId) : false);
-    this.commit({ ...this.state, pending: [...this.state.pending, op], ...(sealed ? { sealedNotes: [...(this.state.sealedNotes ?? []), routed.id] } : {}) });
+    const above = routed.parentDocumentId ?? "";
+    const place = activeRouter()?.sealsCreate(op, this._scope) ?? null;
+    const sealed = place !== null || this.isSealedNote(above);
+    this.commit({ ...this.state, pending: [...this.state.pending, op], ...(sealed ? { sealedNotes: { ...this.state.sealedNotes, [routed.id]: place ?? this.sealedScope(above) } } : {}) });
     this.scheduleFlush();
     return opId;
   }
@@ -773,7 +719,6 @@ export class SyncEngine {
    * the titles of pages someone else renamed (ours would replace theirs).
    */
   retryRejected(opts?: { titles?: boolean }): number {
-    this.sealingChanged();
     const docs = new Set(this.state.errors.flatMap((e) => (e.block && e.documentId ? [e.documentId] : [])));
     const before = this.state.pending.length;
     const next = sync.retryRejected(this.state, opts);
@@ -963,7 +908,7 @@ export class SyncEngine {
     const fileOf = (op: SyncOp) => (op.kind === "block.upsert" ? op.blockedBy : undefined);
     const ops = () => [...this.state.inflight, ...this.state.pending];
     /** An encrypted note's change with nothing to seal it: it goes when it can, not soon. */
-    const sealed = (op: SyncOp) => this.waitsForSeal(op);
+    const sealed = (op: SyncOp) => this.sealing(op) !== "seal";
     const typing = (all: boolean) => [...this.editing].some((key) => all || named(key.replace(/^title:/, "")));
     const waits = (all: boolean) => typing(all) || ops().some((op) => (sealed(op) ? documentIds !== null && named(noteOf(op)) : fileOf(op) ? copy && documentIds !== null && named(noteOf(op)) : all || named(noteOf(op))));
     /** Only files are left of these notes. */
@@ -976,7 +921,7 @@ export class SyncEngine {
     };
     const problem = (): NotSent | null => {
       if (this.state.connection === "offline" && waits(false)) return "offline";
-      if (documentIds !== null && ops().some((op) => named(noteOf(op)) && sealed(op) && this.verdicts.get(noteOf(op))?.verdict != null)) return "encrypted";
+      if (documentIds !== null && ops().some((op) => named(noteOf(op)) && sealed(op))) return "encrypted";
       return files().some((id) => this.state.uploads.some((u) => u.uploadId === id && u.full)) ? "storage" : null;
     };
     const settle = (reason: NotSent | null) => (reason ? Promise.reject(notSent(reason)) : Promise.resolve());
@@ -1044,13 +989,13 @@ export class SyncEngine {
   /** The ops `hold` keeps back now: the ones it names, and the ops on (or under) pages whose create it keeps. */
   private heldOps(): Set<SyncOp> {
     const held = new Set<SyncOp>();
-    const sealed = this.state.sealedNotes?.length;
+    const sealed = this.state.sealedNotes !== undefined;
     if (!this.hold && !sealed) return held;
     const pages = new Set<string>();
     for (const op of this.state.pending) {
       const page = op.kind === "document.create" ? op.document.parentDocumentId : op.documentId;
       // (An encrypted note's change, where nothing can seal it yet.)
-      const unsealed = sealed && this.waitsForSeal(op);
+      const unsealed = sealed && this.sealing(op) !== "seal";
       if (!unsealed && !this.hold?.(op) && !(page && pages.has(page))) continue;
       held.add(op);
       if (op.kind === "document.create") pages.add(op.document.id);
@@ -1065,10 +1010,8 @@ export class SyncEngine {
   // ------------------------------------------------------------------ network
 
   setOnline(online: boolean) {
-    const was = this.state.connection;
     const next = sync.setConnection(this.state, online ? "online" : "offline");
     if (next !== this.state) this.commit(next);
-    if (was !== this.state.connection) this.sealingChanged();
     if (online) this.scheduleFlush(0);
   }
 
@@ -1099,10 +1042,7 @@ export class SyncEngine {
     // Whether the rounds below ran out with more to send (a very long paste, a long time offline).
     let more = false;
     try {
-      if (this.state.sealedNotes?.length) {
-        this.refuseGone();
-        this.askAboutSealed();
-      }
+      this.refuseUnsealable();
       for (let rounds = 0; ; rounds++) {
         if (rounds === 20) {
           more = true;
@@ -1118,14 +1058,10 @@ export class SyncEngine {
         const batched = held.size ? { ...taken, pending: [...taken.pending, ...held].sort((a, b) => order.get(a)! - order.get(b)!) } : taken;
         this.commit(batched);
         await this.persisted();
-        // Said meanwhile to be encrypted after all, or no longer surely not: nothing goes.
-        if (batched.inflight.some((op) => this.waitsForSeal(op))) {
-          this.commit(sync.batchFailed(this.state, "server"));
-          this.scheduleFlush(1000);
-          return;
-        }
         let results: (OpResult & { document?: unknown })[];
         try {
+          // (With no router in between, nothing seals: the last look before it leaves.)
+          if ((activeRouter() as unknown) !== this.client) assertSealed(batched.inflight, (id) => this.isSealedNote(id));
           results = (await withTimeout(
             this.client.mutation(api.sync.push, { scope: this._scope, deviceId: this.deviceId, ops: batched.inflight.map(wireOp) as never }),
             45_000,
@@ -1141,8 +1077,6 @@ export class SyncEngine {
           this.retryDelay = Math.min(this.retryDelay * 2, 60_000);
           if (code !== "unauthenticated") this.scheduleFlush(this.retryDelay);
           return;
-        } finally {
-          this.openUntil.clear();
         }
         this.retryDelay = 1000;
         this.lastError = null;
@@ -1174,8 +1108,6 @@ export class SyncEngine {
         }
         for (const documentId of touched) this.emit({ type: "remote", documentId });
       }
-      // (What's left of a note's changes, more than one send took: asked about again.)
-      if (this.state.sealedNotes?.length) this.askAboutSealed();
     } finally {
       this.flushing = false;
       // The rest goes in a turn of its own (it used to wait, showing "Saving", for the next edit or reconnect).
@@ -1220,9 +1152,11 @@ const SHARED_SAVE_DELAY = 400;
 
 /** How long a commit may wait for others to share its save (see `writeState`). */
 const SAVE_DELAY = 100;
-/** How long a question about a note's encryption waits for its answer (and how long that answer counts); the longest between two. */
-const ASK_TIMEOUT = 10_000;
-const ASK_MOST = 15 * 60_000;
+/** Why a change to a note that was encrypted is refused here, and what to do with its words. */
+const UNSEALABLE = {
+  never: "This note isn't encrypted anymore, so this change wasn't sent. Copy the text to add it again.",
+  gone: "This note isn't in its encrypted place anymore, so this change wasn't sent. Copy the text to keep it.",
+};
 /** A save still running after this is journaled as well; after SAVE_TIMEOUT it's given up and tried anew. */
 const SLOW_SAVE = 1000;
 const SAVE_TIMEOUT = 10_000;
@@ -1319,7 +1253,7 @@ interface Journal {
   errors: SyncState["errors"];
   /** Of those, the ones settled in this tab (their ids). */
   settled: string[];
-  sealedNotes: string[];
+  sealedNotes: Record<string, string | null>;
   /** Written as the tab closed (not just hidden): another tab may take it over. */
   closed: boolean;
 }
@@ -1354,7 +1288,7 @@ function parseJournal(key: string, raw: string): Journal | null {
     const parsed = JSON.parse(raw) as Partial<Journal>;
     const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
     return Array.isArray(parsed.ops)
-      ? { key, raw, ops: parsed.ops, uploads: list(parsed.uploads), conflicts: list(parsed.conflicts), errors: list(parsed.errors), settled: list(parsed.settled), sealedNotes: list(parsed.sealedNotes), closed: Boolean(parsed.closed) }
+      ? { key, raw, ops: parsed.ops, uploads: list(parsed.uploads), conflicts: list(parsed.conflicts), errors: list(parsed.errors), settled: list(parsed.settled), sealedNotes: parsed.sealedNotes && typeof parsed.sealedNotes === "object" ? parsed.sealedNotes : {}, closed: Boolean(parsed.closed) }
       : null;
   } catch {
     return null;
@@ -1438,7 +1372,7 @@ export function mergeJournal(state: SyncState, ops: SyncOp[], uploads: SyncState
   const conflicts = (asked.conflicts ?? []).filter((c) => !state.conflicts.some((x) => x.id === c.id));
   const errors = (asked.errors ?? []).filter((e) => !state.errors.some((x) => x.opId === e.opId));
   if (conflicts.length || errors.length) state = { ...state, conflicts: [...state.conflicts, ...conflicts], errors: [...state.errors, ...errors] };
-  if (asked.sealedNotes?.length) state = { ...state, sealedNotes: [...new Set([...(state.sealedNotes ?? []), ...asked.sealedNotes])] };
+  if (asked.sealedNotes && Object.keys(asked.sealedNotes).length) state = { ...state, sealedNotes: { ...asked.sealedNotes, ...state.sealedNotes } };
   if (!ops.length) return state;
   let pending = [...state.pending];
   const blocks = { ...state.blocks };

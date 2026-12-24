@@ -190,7 +190,7 @@ describe("a page's own changes", () => {
     for (const how of ["known", "unsure"] as const) {
       const d = device(p, `device-${how}`, how === "unsure" ? { refile: false } : undefined);
       const doc = d.create({ folderId: ulid() });
-      if (how === "known") d.state.sealedNotes = [doc];
+      if (how === "known") d.state.sealedNotes = { [doc]: "personal" };
       d.write(doc, para(ulid(), "secret"));
       await d.send();
       expect(await p.as.query(api.documents.get, { documentId: doc })).toBeNull();

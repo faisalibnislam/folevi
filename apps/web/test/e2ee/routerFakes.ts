@@ -188,6 +188,12 @@ export class FakeConvex {
     for (const w of [...this.watchers]) w();
   }
 
+  /** The encrypted places change (elsewhere). */
+  setSpaces(spaces: MineSpaceRow[]) {
+    this.spaces = spaces;
+    this.bump();
+  }
+
   private answer(name: string, args: Record<string, unknown>): unknown {
     const custom = this.extra.get(name);
     if (custom) return custom(args);

@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { ConvexReactClient } from "convex/react";
 import { getFunctionName } from "convex/server";
 import { useAccountClient } from "@/lib/convex/provider";
-import { activeRouter } from "@/lib/e2ee/router/active";
+import { accountUnencrypted, activeRouter } from "@/lib/e2ee/router/active";
 import type { E2eeRouterClient } from "@/lib/e2ee/router/client";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -73,6 +73,19 @@ describe("the account's client", () => {
     });
     expect(seen.at(-1)!.client).toBe(raw.client);
     expect(make).not.toHaveBeenCalled();
+  });
+
+  test("only the server's own word that nothing is set up counts as an account without encryption", async () => {
+    const raw = rawClient(undefined);
+    mount(raw.client, async () => ({ dispose: async () => undefined }) as unknown as E2eeRouterClient);
+    expect(accountUnencrypted()).toBe(false);
+    act(() => raw.set(null as never));
+    expect(accountUnencrypted()).toBe(false);
+    act(() => raw.set({ setUp: false }));
+    expect(accountUnencrypted()).toBe(true);
+    // Signed out: not an answer about this account any more.
+    act(() => raw.set(null as never));
+    expect(accountUnencrypted()).toBe(false);
   });
 
   test("an account with E2EE set up gets the router, which becomes the active one", async () => {

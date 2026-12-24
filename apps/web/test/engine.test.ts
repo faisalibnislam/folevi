@@ -1,11 +1,9 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { SyncEngine } from "@/lib/sync/engine";
-import type { WireScope } from "@folevi/editor-schema";
+import type { SyncOp, WireScope } from "@folevi/editor-schema";
 
 const PERSONAL: WireScope = { kind: "personal" };
 import type { ConvexReactClient } from "convex/react";
-import { getFunctionName } from "convex/server";
-import { ConvexError } from "convex/values";
 
 function fakeClient(respond: (ops: { opId: string; kind: string; block?: { id: string } }[]) => unknown[]) {
   const calls: unknown[] = [];
@@ -141,29 +139,6 @@ describe("web sync engine", () => {
     engine.dispose();
   });
 
-  test("which notes are encrypted is kept with their changes, for a device that has forgotten", async () => {
-    const { setActiveRouter } = await import("@/lib/e2ee/router/active");
-    setActiveRouter({ spaces: { isSealed: (id: string) => id === "locked" }, sealsCreate: (op: { document: { folderId: string | null } }) => op.document.folderId === "locked-folder" } as never);
-    const { client, calls } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
-    const engine = await SyncEngine.open(client, "acct-sealed", PERSONAL, "web-dev-1");
-    engine.setOnline(false);
-    engine.batch(() => engine.upsertBlock("locked", block("b1", "secret"), ["content", "position"]));
-    engine.upsertBlock("plain", block("b2", "plain"), ["content", "position"]);
-    engine.createDocument({ id: "new", parentDocumentId: null, folderId: "locked-folder", kind: "document", title: "T", icon: "x" });
-    await engine.persisted();
-    engine.dispose();
-    setActiveRouter(null);
-    const next = await SyncEngine.open(client, "acct-sealed", PERSONAL, "web-dev-1");
-    expect(["locked", "plain", "new"].map((id) => next.isSealedNote(id))).toEqual([true, false, true]);
-    // With nothing here to seal them, they wait; the plain note's change goes.
-    next.setOnline(true);
-    await next.flush();
-    expect(JSON.stringify(calls)).toContain("plain");
-    expect(JSON.stringify(calls)).not.toContain("secret");
-    expect(next.state.pending).toHaveLength(2);
-    next.dispose();
-  });
-
   test("a move doesn't wait for a file, whatever keeps it here", async () => {
     const { client } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
     const engine = await SyncEngine.open(client, "acct-move-file", PERSONAL, "web-dev-1");
@@ -176,236 +151,151 @@ describe("web sync engine", () => {
   });
 });
 
-describe("changes to notes known to be encrypted, with nothing here to seal them", () => {
-  /** An engine with one such change waiting (and a plain one), and a server that says what `ask` does about the note. */
-  async function waiting(account: string, ask: (name: string, args: Record<string, unknown>) => unknown, create?: Record<string, unknown>, down: () => boolean = () => false) {
+describe("changes to notes that were encrypted when they were written", () => {
+  type Say = "seal" | "wait" | "never" | "gone";
+  /** What the router says of each op, by note id (null: no router at all). */
+  async function setRouter(say: ((op: SyncOp) => Say) | null, client?: unknown) {
     const { setActiveRouter } = await import("@/lib/e2ee/router/active");
+    const spaces = { isSealed: (id: string) => id.startsWith("note"), document: (id: string) => (id.startsWith("note") ? { scope: "personal", sealed: true } : null) };
+    setActiveRouter(say ? (Object.assign(client as object, { spaces, sealsCreate: () => "personal", sealing: say }) as never) : null);
+  }
+  /** An engine with a change to an encrypted note waiting, and a plain one's. `down`: the server can't be reached. */
+  async function waiting(account: string, say: ((op: SyncOp) => Say) | null, before?: (engine: SyncEngine) => void) {
+    let down = false;
     const { client, calls } = fakeClient((ops) => {
-      if (down()) throw new Error("network");
+      if (down) throw new Error("network");
       return ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 }));
     });
-    const asked: string[] = [];
-    Object.assign(client, {
-      query: vi.fn(async (ref: never, args: Record<string, unknown>) => {
-        asked.push(getFunctionName(ref));
-        return ask(getFunctionName(ref), args);
-      }),
-    });
-    setActiveRouter({ spaces: { isSealed: () => true }, sealsCreate: () => true, holdsOp: () => true, inner: client } as never);
+    const asked = vi.fn();
+    Object.assign(client, { query: asked });
+    await setRouter(() => "wait", client);
     const engine = await SyncEngine.open(client, account, PERSONAL, "web-dev-1");
     engine.setOnline(false);
-    if (create) engine.createDocument({ id: "note", parentDocumentId: null, folderId: null, kind: "document", title: "secret title", icon: "x", ...create } as never);
-    engine.upsertBlock("note", block("b1", "secret"), ["content", "position"]);
+    before?.(engine);
+    engine.upsertBlock("note", block("b1", "SECRET"), ["content", "position"]);
+    engine.upsertBlock("plain", block("b2", "open words"), ["content", "position"]);
     await engine.persisted();
-    setActiveRouter(null);
-    engine.setOnline(true);
-    const sent = () => JSON.stringify(calls);
+    await setRouter(say, client);
     const settle = async () => {
-      await engine.flush();
-      await new Promise((r) => setTimeout(r, 30));
-      await engine.flush();
+      engine.setOnline(true);
+      for (let i = 0; i < 3; i++) await engine.flush();
     };
-    return { engine, sent, settle, asked, client, calls };
+    return { engine, client, calls, asked, settle, sent: () => JSON.stringify(calls), setDown: (v: boolean) => (down = v) };
   }
-  const gone = () => {
-    throw new ConvexError({ code: "not_found", message: "Document not found." });
-  };
-
-  test("the server says it isn't encrypted any more: it goes", async () => {
-    const w = await waiting("acct-unsealed", () => null);
-    await w.settle();
-    expect(w.asked).toEqual(["e2ee/pull:document"]);
-    expect(w.sent()).toContain("secret");
-    expect(w.engine.status()).toBe("saved");
-    w.engine.dispose();
+  const WAITING = "Waiting to unlock your encrypted notes.";
+  afterEach(async () => {
+    const { setAccountUnencrypted } = await import("@/lib/e2ee/router/active");
+    setAccountUnencrypted(false);
+    await setRouter(null);
   });
 
-  test("still encrypted, or no answer: it's never sent, and the wait has a reason", async () => {
-    for (const [i, ask] of [() => ({ document: { id: "note" } }), () => Promise.reject(new Error("network")), () => undefined, () => Promise.reject(new ConvexError({ code: "unauthenticated", message: "Sign in." }))].entries()) {
-      const w = await waiting(`acct-still-${i}`, ask);
+  test("while nothing is certain they wait, with the reason; other notes' go, and nothing is asked", async () => {
+    for (const [i, say] of [() => "wait" as const, null].entries()) {
+      const w = await waiting(`acct-wait-${i}`, say);
       await w.settle();
-      expect(w.sent()).not.toContain("secret");
-      expect(w.engine.state.pending).toHaveLength(1);
-      expect(w.engine.refusedBecause()).toBe("Waiting to unlock your encrypted notes.");
+      expect(w.sent()).toContain("open words");
+      expect(w.sent()).not.toContain("SECRET");
+      expect(w.engine.refusedBecause()).toBe(WAITING);
+      expect(w.asked).not.toHaveBeenCalled();
       await expect(w.engine.whenSent(["note"])).rejects.toMatchObject({ data: { code: "encrypted" } });
       await w.engine.whenSent(null, { timeoutMs: 1000 });
       w.engine.dispose();
     }
   });
 
-  test("gone from the server: refused here with its words, and Retry asks again", async () => {
-    let answer: () => unknown = gone;
-    const w = await waiting("acct-gone", () => answer());
+  test("certainly not encrypted any more: refused here with its words, and Retry leaves it and sends the others", async () => {
+    const w = await waiting("acct-never", () => "never");
     await w.settle();
-    expect(w.sent()).not.toContain("secret");
-    expect(w.engine.state.errors).toMatchObject([{ code: "not_found", block: { id: "b1" } }]);
-    answer = () => null;
-    w.engine.retryRejected();
+    const message = "This note isn't encrypted anymore, so this change wasn't sent. Copy the text to add it again.";
+    expect(w.engine.state.errors).toMatchObject([{ code: "unsealed", message, block: { text: [{ text: "SECRET" }] } }]);
+    expect(w.engine.state.pending).toEqual([]);
+    expect(w.engine.refusedBecause()).toBeNull();
+    // The person goes on in the note, which is an ordinary one now.
+    await setRouter(null);
+    w.engine.upsertBlock("note", block("b3", "written since"), ["content", "position"]);
+    w.engine.state = { ...w.engine.state, errors: [...w.engine.state.errors, { opId: "other", code: "forbidden", documentId: "plain", block: block("b4", "to retry") }] };
+    expect(w.engine.retryRejected()).toBe(1);
     await w.settle();
-    expect(w.sent()).toContain("secret");
+    expect(w.sent()).toContain("written since");
+    expect(w.sent()).toContain("to retry");
+    expect(w.sent()).not.toContain("SECRET");
+    expect(w.engine.state.errors.map((e) => e.code)).toEqual(["unsealed"]);
+    await w.engine.whenSent(null, { timeoutMs: 1000 });
+    w.engine.clearErrors();
+    expect(w.engine.status()).toBe("saved");
+    w.engine.dispose();
+  });
+
+  test("the account has no encryption any more: the same, once the server said so", async () => {
+    const { setAccountUnencrypted } = await import("@/lib/e2ee/router/active");
+    const w = await waiting("acct-none", null);
+    await w.settle();
     expect(w.engine.state.errors).toEqual([]);
-    w.engine.dispose();
-  });
-
-  test("a new note: only where its place surely has no encryption, with its folder there and open", async () => {
-    const place = (active: boolean, folders: object[]) => (name: string) => (name === "e2ee/spaces:get" ? { active, level: "standard", lockedCount: active ? 1 : 0 } : name === "organization:index" ? { folders, tags: [] } : gone());
-    const folder = { id: "f", parentFolderId: "top" };
-    const cases: [string, (name: string) => unknown, Record<string, unknown>, "sent" | "waits" | "refused"][] = [
-      ["off", place(false, []), {}, "sent"],
-      ["open-folder", place(true, [folder, { id: "top", parentFolderId: null }]), { folderId: "f" }, "sent"],
-      ["locked-above", place(true, [folder, { id: "top", parentFolderId: null, locked: true }]), { folderId: "f" }, "waits"],
-      ["lost-folder", place(false, []), { folderId: "f" }, "refused"],
-      ["full", (name) => (name === "e2ee/spaces:get" ? { active: true, level: "full", lockedCount: 0 } : gone()), {}, "waits"],
-      ["left", gone, { scope: { kind: "workspace", workspaceId: "w" } }, "refused"],
-      ["lost-parent", gone, { parentDocumentId: "parent" }, "refused"],
-    ];
-    for (const [name, ask, over, what] of cases) {
-      const w = await waiting(`acct-place-${name}`, ask, over);
-      await w.settle();
-      expect([name, w.sent().includes("secret"), w.engine.state.errors.length > 0, w.engine.state.pending.length > 0]).toEqual([name, what === "sent", what === "refused", what === "waits"]);
-      w.engine.dispose();
-    }
-  });
-
-  describe("an answer that it isn't encrypted", () => {
-    /** Asked and answered "open", with the send that follows still to come (and every later one driven by hand). */
-    async function answered(account: string, down: () => boolean = () => false) {
-      let answer: unknown = null;
-      const w = await waiting(account, () => answer, undefined, down);
-      vi.spyOn(w.engine, "scheduleFlush").mockImplementation(() => undefined);
-      clearTimeout((w.engine as unknown as { retryTimer: ReturnType<typeof setTimeout> }).retryTimer);
-      await w.engine.flush();
-      await vi.waitFor(() => expect(w.engine.knownOpen("note")).toBe(true));
-      answer = { document: { id: "note" } }; // Encrypted again, elsewhere.
-      const again = async () => {
-        for (let i = 0; i < 3; i++) {
-          await w.engine.flush();
-          await new Promise((r) => setTimeout(r, 10));
-        }
-      };
-      return { ...w, again };
-    }
-
-    test("covers one send: when that fails, it's asked about again before the next", async () => {
-      let down = true;
-      const w = await answered("acct-once", () => down);
-      await w.engine.flush();
-      expect(w.calls).toHaveLength(1);
-      expect(w.engine.isSealedNote("note")).toBe(true);
-      down = false;
-      w.engine.setOnline(false);
-      w.engine.setOnline(true);
-      await w.again();
-      expect(w.calls).toHaveLength(1);
-      expect(w.asked).toHaveLength(2);
-      w.engine.dispose();
-    });
-
-    test("is dropped on going offline", async () => {
-      const w = await answered("acct-off");
-      w.engine.setOnline(false);
-      w.engine.setOnline(true);
-      await w.again();
-      expect(w.calls).toEqual([]);
-      w.engine.dispose();
-    });
-
-    test("is dropped when the list of encrypted places changes, also while the send is being got ready", async () => {
-      const { setActiveRouter } = await import("@/lib/e2ee/router/active");
-      for (const late of [false, true]) {
-        const w = await answered(`acct-list-${late}`);
-        let changed: () => void = () => undefined;
-        setActiveRouter({ spaces: { isSealed: () => false, subscribe: (cb: () => void) => ((changed = cb), () => undefined) }, holdsOp: () => !w.engine.knownOpen("note"), inner: w.client } as never);
-        if (late) {
-          // (The router coming up is a change itself: answered once more.)
-          (w.client as unknown as { query: unknown }).query = async () => null;
-          await w.engine.flush();
-          await vi.waitFor(() => expect(w.engine.knownOpen("note")).toBe(true));
-          const saving = w.engine.flush();
-          changed();
-          (w.client as unknown as { query: unknown }).query = async () => ({ document: { id: "note" } });
-          await saving;
-        } else changed();
-        expect(w.engine.knownOpen("note")).toBe(false);
-        await w.again();
-        expect(w.calls).toEqual([]);
-        w.engine.dispose();
-        setActiveRouter(null);
-      }
-    });
-
-    test("doesn't outlive a restart", async () => {
-      const w = await answered("acct-restart", () => true);
-      await w.engine.flush();
-      await w.engine.persisted();
-      w.engine.dispose();
-      const { client, calls } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
-      const next = await SyncEngine.open(client, "acct-restart", PERSONAL, "web-dev-1");
-      expect(next.isSealedNote("note")).toBe(true);
-      next.setOnline(true);
-      await next.flush();
-      expect(calls).toEqual([]);
-      next.dispose();
-    });
-  });
-
-  test("a page under one still queued, or in a folder the outbox still holds, isn't asked about yet", async () => {
-    const w = await waiting("acct-order", (name) => (name === "e2ee/spaces:get" ? { active: true, level: "full" } : gone()), { id: "parent" });
-    const { setActiveRouter } = await import("@/lib/e2ee/router/active");
-    w.engine.setOnline(false);
-    setActiveRouter({ spaces: { isSealed: () => true }, sealsCreate: () => true, holdsOp: () => true, inner: w.client } as never);
-    w.engine.createDocument({ id: "child", parentDocumentId: "parent", folderId: null, kind: "document", title: "child", icon: "x" });
-    w.engine.createDocument({ id: "filed", parentDocumentId: null, folderId: "offline-folder", kind: "document", title: "filed", icon: "x" });
-    setActiveRouter(null);
-    w.engine.setHold((op) => op.kind === "document.create" && op.document.folderId === "offline-folder");
-    w.engine.setOnline(true);
+    setAccountUnencrypted(true);
     await w.settle();
-    expect(w.engine.state.errors.filter((e) => e.document)).toEqual([]);
-    expect(w.engine.state.pending.flatMap((op) => (op.kind === "document.create" ? [op.document.id] : []))).toEqual(["parent", "child", "filed"]);
+    expect(w.engine.state.errors).toMatchObject([{ code: "unsealed" }]);
+    expect(w.sent()).not.toContain("SECRET");
     w.engine.dispose();
   });
 
-  test("it's asked less and less often, and at once when the network returns or on Retry", async () => {
-    const w = await waiting("acct-often", () => ({ document: { id: "note" } }));
-    vi.spyOn(w.engine, "scheduleFlush").mockImplementation(() => undefined);
-    let now = Date.now();
-    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-    const tick = async () => {
-      await w.engine.flush();
-      await new Promise((r) => setTimeout(r, 0));
-    };
-    await tick();
-    for (let minute = 0; minute < 24 * 60; minute++) {
-      now += 60_000;
-      await tick();
-    }
-    expect(w.asked.length).toBeLessThan(110);
-    expect(w.asked.length).toBeGreaterThan(85);
-    const before = w.asked.length;
-    w.engine.setOnline(false);
+  test("a failed send, a restart and encryption back on: it's as encrypted as before", async () => {
+    const w = await waiting("acct-again", () => "seal");
+    w.setDown(true);
     w.engine.setOnline(true);
-    await tick();
-    expect(w.asked).toHaveLength(before + 1);
-    w.engine.retryRejected();
-    await tick();
-    expect(w.asked).toHaveLength(before + 2);
-    clock.mockRestore();
+    await w.engine.flush();
+    const tries = w.calls.length;
+    await w.engine.persisted();
+    w.engine.dispose();
+    await setRouter(null);
+    const { client, calls } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 1 })));
+    const next = await SyncEngine.open(client, "acct-again", PERSONAL, "web-dev-1");
+    expect([next.isSealedNote("note"), next.sealedScope("note"), next.isSealedNote("plain")]).toEqual([true, "personal", false]);
+    next.setOnline(true);
+    await next.flush();
+    await next.flush();
+    expect(JSON.stringify(calls)).not.toContain("SECRET");
+    expect(tries).toBeGreaterThan(0);
+    next.dispose();
+  });
+
+  test("the encryption goes away while the send is being got ready: a plain connection never gets the words", async () => {
+    const w = await waiting("acct-late", () => "seal");
+    w.engine.setOnline(true);
+    const sending = w.engine.flush();
+    await setRouter(null);
+    await sending;
+    expect(w.sent()).not.toContain("SECRET");
     w.engine.dispose();
   });
 
-  test("a question that's never answered is given up, and asked again", async () => {
-    const w = await waiting("acct-silent", () => new Promise(() => undefined));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    try {
-      void w.engine.flush();
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(w.asked).toHaveLength(1);
-      await vi.advanceTimersByTimeAsync(40_000);
-      expect(w.asked.length).toBeGreaterThan(1);
-      expect(w.sent()).not.toContain("secret");
-    } finally {
-      vi.useRealTimers();
-      w.engine.dispose();
-    }
+  test("a new note in an unlocked place: sent once, and never said to be waiting", async () => {
+    const said: (string | null)[] = [];
+    // (Its lines aren't known to the router before it's made.)
+    const w = await waiting("acct-new", null, (engine) => {
+      engine.subscribe(() => said.push(engine.refusedBecause()));
+    });
+    said.length = 0;
+    await setRouter((op) => (op.kind === "document.create" || op.documentId !== "note-new" ? "seal" : "wait"), w.client);
+    w.engine.createDocument({ id: "note-new", parentDocumentId: null, folderId: null, kind: "document", title: "New", icon: "x" });
+    w.engine.upsertBlock("note-new", block("n1", "line"), ["content", "position"]);
+    await w.settle();
+    expect(said.filter(Boolean)).toEqual([]);
+    expect(w.calls.flatMap((c) => (c as { ops: { kind: string }[] }).ops).filter((o) => o.kind === "document.create")).toHaveLength(1);
+    w.engine.dispose();
+  });
+
+  test("a page under one still queued follows it, and one in a folder the outbox holds waits", async () => {
+    const w = await waiting("acct-order", null);
+    const say = (op: SyncOp): Say => (op.kind === "document.create" && op.document.id === "note-top" ? "seal" : "gone");
+    await setRouter(say, w.client);
+    w.engine.createDocument({ id: "note-top", parentDocumentId: null, folderId: null, kind: "document", title: "top", icon: "x" });
+    w.engine.createDocument({ id: "note-under", parentDocumentId: "note-top", folderId: null, kind: "document", title: "under", icon: "x" });
+    w.engine.createDocument({ id: "note-filed", parentDocumentId: null, folderId: "offline-folder", kind: "document", title: "filed", icon: "x" });
+    w.engine.setHold((op) => op.kind === "document.create" && op.document.folderId === "offline-folder");
+    await w.settle();
+    expect(w.sent()).toContain("note-under");
+    expect(w.engine.state.errors.filter((e) => e.document)).toEqual([]);
+    expect(w.engine.state.pending.map((op) => op.kind === "document.create" && op.document.id)).toEqual(["note-filed"]);
+    w.engine.dispose();
   });
 });

@@ -2,7 +2,7 @@
 // push round trip; decoders refuse a ciphertext moved to another block; locked sessions; sealed variants;
 // device routes answered by the replica; Standard spaces with locks merged.
 import { describe, expect, test } from "vitest";
-import { canonicalJson, SCHEMA_VERSION, ulid, type SyncOp, type WireBlock, type WireScope } from "@folevi/editor-schema";
+import { canonicalJson, SCHEMA_VERSION, sync, ulid, type SyncOp, type WireBlock, type WireScope } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
 import { E2eeRouterClient } from "@/lib/e2ee/router/client";
 import { SpaceIndex } from "@/lib/e2ee/router/spaces";
@@ -157,48 +157,91 @@ describe("sync.push sealed (§6.6)", () => {
   });
 });
 
-describe("a change to a note known to be encrypted, on a device that can't tell any more (§6.6)", () => {
-  // The engine keeps which notes were sealed when their changes were written; the index is empty after a sign-out.
-  const engineOf = (...ids: string[]) => ({ isSealedNote: (id: string) => ids.includes(id) }) as never;
+describe("changes to notes that were encrypted when they were written (§6.6): sealed, or not at all", () => {
+  /** The engine's side: which notes those are, and where they were. */
+  const engineOf = (notes: Record<string, string | null>) => ({ isSealedNote: (id: string) => id in notes, sealedScope: (id: string) => notes[id] ?? null, state: sync.emptySyncState(), documentBlocks: () => [], subscribe: () => () => undefined }) as never;
+  const secret = (id: string) => upsert(id, para(ulid(), "ZQXJ-SECRET"));
+  /** Whatever the queue decided, a push that comes anyway never leaves in plain words. */
+  const never = async (w: Awaited<ReturnType<typeof world>>, op: SyncOp) => {
+    await push(w.router, [op]).catch(() => undefined);
+    expect(JSON.stringify(w.fake.log)).not.toContain("ZQXJ");
+    expect(w.fake.stored()).not.toContain("ZQXJ");
+  };
 
-  test("waits while locked, in a Standard space with locked notes; a plain note's change doesn't", async () => {
-    const { fake, router } = await world({ level: "standard", lockedCount: 1, locked: true });
-    router.setEngine(engineOf("LOCKED"));
-    const [secret, plain] = [upsert("LOCKED", para(ulid(), "ZQXJ-SECRET")), upsert("PLAIN", para(ulid(), "plain words"))];
-    expect(router.holdsOp(secret, PERSONAL)).toBe(true);
-    expect(router.holdsOp(plain, PERSONAL)).toBe(false);
-    await expect(push(router, [secret])).rejects.toThrow();
-    await push(router, [plain]);
-    expect(JSON.stringify(fake.log)).not.toContain("ZQXJ");
+  test("while locked they wait; a plain note's change doesn't", async () => {
+    const w = await world({ level: "standard", lockedCount: 1, locked: true });
+    w.router.setEngine(engineOf({ LOCKED: "personal" }));
+    expect(w.router.sealing(secret("LOCKED"), PERSONAL)).toBe("wait");
+    await never(w, secret("LOCKED"));
+    await push(w.router, [upsert("PLAIN", para(ulid(), "plain words"))]);
+    expect(JSON.stringify(w.fake.log)).toContain("plain words");
   });
 
-  test("goes once the server said it isn't encrypted, even while another encrypted space never opens here", async () => {
-    const { fake, router } = await world({ locked: true });
-    const op = upsert("OPENED", para(ulid(), "plain by now"));
-    let open = false;
-    router.setEngine({ isSealedNote: () => true, knownOpen: () => open } as never);
-    // Whatever this device last knew of it: without a fresh answer it stays.
-    router.spaces.noteDocument("OPENED", PERSONAL, false);
-    expect(router.holdsOp(op, PERSONAL)).toBe(true);
-    await expect(push(router, [op])).rejects.toThrow();
-    expect(JSON.stringify(fake.log)).not.toContain("plain by now");
-    router.spaces.forgetDocument("OPENED");
-    open = true;
-    expect(router.holdsOp(op, PERSONAL)).toBe(false);
-    await push(router, [op]);
-    expect(JSON.stringify(fake.log)).toContain("plain by now");
+  test("a new note in an unlocked encrypted place is sealed at once", async () => {
+    const w = await world();
+    w.router.setEngine(engineOf({ NEW: "personal" }));
+    const op = create("NEW", "ZQXJ-TITLE");
+    expect(w.router.sealing(op, PERSONAL)).toBe("seal");
+    expect((await push(w.router, [op, secret("NEW")])).map((r) => r.status)).toEqual(["applied", "applied"]);
+    expect(w.router.sealing(secret("NEW"), PERSONAL)).toBe("seal");
+    expect(w.fake.stored()).not.toContain("ZQXJ");
   });
 
-  test("isn't sent as it is either once its space is all here and it isn't in it: the engine asks the server", async () => {
-    const { fake, router } = await world({ level: "standard", lockedCount: 1 });
-    router.setEngine(engineOf("GONE", "NEW"));
-    await until(() => router.status(PERSONAL).state === "ready");
-    const ops = [upsert("GONE", para(ulid(), "ZQXJ-SECRET")), create("NEW", "ZQXJ-TITLE", { folderId: "LOST-FOLDER" })];
-    for (const op of ops) {
-      expect(router.holdsOp(op, PERSONAL)).toBe(true);
-      await expect(push(router, [op])).rejects.toThrow();
-    }
-    expect(JSON.stringify(fake.log)).not.toContain("ZQXJ");
+  test("encryption turned off for the space: they're never sent, and that's certain", async () => {
+    // Another space is still encrypted; then this one is there for its locked notes only, and this note isn't one.
+    const other: WireScope = { kind: "workspace", workspaceId: "W" };
+    const w = await world({ level: "standard", lockedCount: 1 });
+    w.router.setEngine(engineOf({ OFF: "workspace:W", PLAIN: "personal", LOST: "personal", UNKNOWN: null }));
+    await until(() => w.router.status(PERSONAL).state === "ready");
+    expect(w.router.sealing(secret("OFF"), PERSONAL)).toBe("never");
+    expect(w.router.sealing(create("NEW", "x", { scope: other }), PERSONAL)).toBe("never");
+    w.router.spaces.noteDocument("PLAIN", PERSONAL, false);
+    expect(w.router.sealing(secret("PLAIN"), PERSONAL)).toBe("never");
+    expect(w.router.sealing(secret("LOST"), PERSONAL)).toBe("gone");
+    // Where it was isn't known: nothing certain can be said.
+    expect(w.router.sealing(secret("UNKNOWN"), PERSONAL)).toBe("wait");
+    for (const id of ["OFF", "PLAIN", "LOST", "UNKNOWN"]) await never(w, secret(id));
+  });
+
+  test("an empty list says so only while signed in, and a failed one never", async () => {
+    const w = await world();
+    w.router.setEngine(engineOf({ NOTE: "personal" }));
+    w.fake.setSpaces([]);
+    await until(() => !w.router.spaces.any);
+    expect(w.router.sealing(secret("NOTE"), PERSONAL)).toBe("never");
+    await never(w, secret("NOTE"));
+    w.fake.extra.set("users:me", () => ({ state: "signed_out" }));
+    w.fake.setSpaces([]);
+    await until(() => w.router.sealing(secret("NOTE"), PERSONAL) === "wait");
+    w.fake.extra.delete("users:me");
+    w.fake.extra.set("e2ee/spaces:mine", () => {
+      throw new Error("network");
+    });
+    w.fake.setSpaces([]);
+    await until(() => w.router.sealing(secret("NOTE"), PERSONAL) === "wait");
+    await never(w, secret("NOTE"));
+  });
+
+  test("turned off and on again, the note not converted yet: it's converted first, or nothing goes", async () => {
+    const w = await world();
+    w.router.setEngine(engineOf({ NOTE: "personal" }));
+    await until(() => w.router.status(PERSONAL).state === "ready");
+    w.router.spaces.noteDocument("NOTE", PERSONAL, false);
+    expect(w.router.sealing(secret("NOTE"), PERSONAL)).toBe("seal");
+    await never(w, secret("NOTE"));
+  });
+
+  test("the device learns the note is sealed just before the send, or loses the space just then", async () => {
+    const w = await world({ level: "standard", lockedCount: 1 });
+    w.router.setEngine(engineOf({ NOTE: "personal" }));
+    await until(() => w.router.status(PERSONAL).state === "ready");
+    w.router.spaces.noteDocument("NOTE", PERSONAL, false);
+    const sending = never(w, secret("NOTE"));
+    w.router.spaces.noteDocument("NOTE", PERSONAL, true);
+    await sending;
+    const again = never(w, secret("NOTE"));
+    w.fake.setSpaces([]);
+    await again;
   });
 });
 

@@ -8,6 +8,7 @@ import type { ConvexReactClient } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { SyncOp, WireScope } from "@folevi/editor-schema";
 import { SyncEngine } from "@/lib/sync/engine";
+import { serverGot } from "./e2ee/nothingUnsealed";
 import { localDb } from "@/lib/sync/db";
 import { completedUploadFor, enqueueUpload, imageFileSize, localPreviewUrl, onUploadAbandoned, PREVIEW_RELEASE_MS, retryUploads, Uploader } from "@/lib/sync/uploads";
 
@@ -22,6 +23,7 @@ function fakeServer() {
   let failNext: unknown = null;
   const client = {
     mutation: vi.fn(async (_fn: unknown, args: { ops?: SyncOp[]; documentId?: string }) => {
+      serverGot("mutation", args);
       if (args.ops) {
         return args.ops.map((o) => {
           if (o.kind === "document.create") pages.add(o.document.id);
@@ -281,6 +283,22 @@ describe("what a finished or abandoned upload leaves behind", () => {
     expect(engine.documentBlocks("doc-there")[0]!.props).toMatchObject({ fileId: "file-1" });
     uploader.stop();
   });
+});
+
+test("a file whose note can't take it any more is offered back, then forgotten", async () => {
+  const { engine, uploader, errors } = await setUp("acct-refused-file");
+  engine.setOnline(true);
+  const uploadId = await enqueueUpload("acct-refused-file", engine, { documentId: "doc", blockId: "img-r", file: file("png", "a.png", "image/png"), kind: "image" });
+  engine.state = { ...engine.state, uploads: engine.state.uploads.map((u) => ({ ...u, refused: "This note isn't encrypted anymore." })) };
+  const offered: string[] = [];
+  const stop = onUploadAbandoned((f) => (offered.push(`${f.filename} ${f.gone}`), true));
+  await pass(uploader);
+  stop();
+  expect(offered).toEqual(["a.png false"]);
+  expect(errors).toEqual(["This note isn't encrypted anymore. “a.png” was saved to your downloads."]);
+  expect(engine.state.uploads).toEqual([]);
+  expect(await (await localDb("acct-refused-file")).get("uploads", uploadId)).toBeUndefined();
+  uploader.stop();
 });
 
 describe("tries that say nothing about the note", () => {

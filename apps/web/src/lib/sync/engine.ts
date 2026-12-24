@@ -6,14 +6,18 @@ import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, sync, typ
 import { api } from "@/lib/convex/api";
 import { accountUnencrypted, activeRouter, onActiveRouter } from "@/lib/e2ee/router/active";
 import { joinAccountTabs, type AccountTabs } from "./accountTabs";
-import { assertSealed } from "./sealedOnly";
+import { assertSealed, carriesWords, placeGone, refusedFor, UNSEALABLE, type Sealing } from "./sealedOnly";
 import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, isForgotten, localDb, onForgotten, rememberAccount, syncBlockKeys } from "./db";
 
 export type EngineEvent =
   | { type: "state" }
   | { type: "upload-complete"; blockId: string; documentId: string; fileId: string }
   | { type: "document-result"; opId: string; result: OpResult & { document?: unknown } }
-  | { type: "remote"; documentId: string };
+  | { type: "remote"; documentId: string }
+  /** What's being written in this note is to be handed over now. A view in the middle of something says it's `busy`. */
+  | { type: "settle"; documentId: string; busy: boolean }
+  /** Words of this note were refused for good: views forget them (what they'd undo, a title they still show). */
+  | { type: "refused"; documentId: string };
 
 type Listener = (e: EngineEvent) => void;
 
@@ -313,7 +317,8 @@ export class SyncEngine {
    */
   private noteSealed(state: SyncState) {
     const spaces = activeRouter()?.spaces;
-    if (!spaces && !state.sealedNotes) return;
+    if (!spaces && !state.sealedNotes && !state.sealedKept) return;
+    const kept = state.sealedKept ?? {};
     const work = new Set([...state.pending, ...state.inflight].map(noteOf));
     // (What was refused for good here doesn't count: what's written in that note from then on is an ordinary note's.)
     for (const x of [...state.conflicts, ...state.errors.filter((e) => e.code !== sync.UNSEALED)]) if (x.documentId) work.add(x.documentId);
@@ -321,16 +326,21 @@ export class SyncEngine {
     for (const id of work) {
       if (id in (state.sealedNotes ?? {})) sealed[id] = state.sealedNotes![id]!;
       else if (spaces?.isSealed(id)) sealed[id] = spaces.document(id)?.scope ?? null;
+      // (Its lines here were an encrypted note's, and nothing here says it's an ordinary one since.)
+      else if (id in kept && !spaces?.document(id)) sealed[id] = kept[id]!;
     }
+    if (Object.keys(sealed).some((id) => !(id in kept))) state.sealedKept = { ...kept, ...sealed };
     if (Object.keys(sealed).length) state.sealedNotes = sealed;
     else delete state.sealedNotes;
   }
 
   /** What becomes of an op of a note that was encrypted when it was written; "seal" for any other's. */
-  private sealing(op: SyncOp): "seal" | "wait" | "never" | "gone" {
+  private sealing(op: SyncOp): Sealing {
     if (!this.isSealedNote(noteOf(op))) return "seal";
     const router = activeRouter();
-    if (!router || (router as unknown) !== this.client) return !router && accountUnencrypted() ? "never" : "wait";
+    // (A change with no words in it needs no key: it goes once it's certain that nothing here has one.)
+    const certain = (what: Sealing) => (what === "wait" || carriesWords(op) ? what : "seal");
+    if (!router || (router as unknown) !== this.client) return certain(!router && accountUnencrypted() ? "never" : "wait");
     // A note made here goes as its page above, or its own create, does: the router knows neither before that.
     let about = op;
     for (let depth = 0; depth < 20; depth++) {
@@ -340,21 +350,96 @@ export class SyncEngine {
       about = create;
     }
     // (And one in a folder that's still on its way waits for that, not for a key.)
-    return this.hold?.(about) ? "seal" : router.sealing(about, this._scope);
+    if (this.hold?.(about)) return "seal";
+    return certain(placeGone(router.sealing(about, this._scope), this.sealedScope(noteOf(about)), this.workspaces));
   }
 
-  /** Refuses, with their words, the changes that can't ever be sealed: they're not sent as they are, now or later. */
+  /** The workspaces this person is in; null while that isn't known. */
+  private workspaces: ReadonlySet<string> | null = null;
+
+  setWorkspaces(ids: readonly string[] | null) {
+    this.workspaces = ids && new Set(ids);
+    if (this.state.sealedNotes) this.scheduleFlush(0);
+  }
+
+  /**
+   * Refuses the changes that can't ever be sealed. Their words are kept in the refused changes, and nowhere else: the
+   * lines here are the server's again, so nothing done with them later can send the words from there.
+   */
   private refuseUnsealable() {
     if (!this.state.sealedNotes || this.state.inflight.length) return;
-    const refused = new Map<SyncOp, "never" | "gone">();
-    for (const op of this.state.pending) {
+    const certain = () => new Map(this.state.pending.flatMap((op) => {
       const what = this.sealing(op);
-      if (what === "never" || what === "gone") refused.set(op, what);
+      return refusedFor(what) ? [[op, what] as const] : [];
+    }));
+    const notes = new Set([...certain().keys()].map(noteOf));
+    if (!notes.size) return;
+    // What's being typed in them is theirs too. (Not under someone's hands: it's asked again shortly.)
+    let busy = false;
+    for (const documentId of notes) {
+      const event = { type: "settle" as const, documentId, busy: false };
+      this.emit(event);
+      busy ||= event.busy;
     }
-    if (!refused.size) return;
-    const results = [...refused].map(([op, what]) => ({ opId: op.opId, status: "rejected" as const, error: { code: sync.UNSEALED, message: UNSEALABLE[what] } }));
-    this.commit(sync.applyResults({ ...this.state, inflight: [...refused.keys()], pending: this.state.pending.filter((op) => !refused.has(op)) }, results, { refile: false }));
-    for (const id of new Set([...refused.keys()].map(noteOf))) this.emit({ type: "remote", documentId: id });
+    if (busy) return this.scheduleFlush(1000);
+    const refused = certain();
+    const why = new Map([...refused].map(([op, what]) => [noteOf(op), UNSEALABLE[what as keyof typeof UNSEALABLE]]));
+    const unmade = new Set([...refused.keys()].flatMap((op) => (op.kind === "document.create" ? [op.document.id] : [])));
+    // A move beside a title goes on without it; what a note that's never made has besides words, goes with it.
+    const pending = this.state.pending.flatMap((op): SyncOp[] => {
+      if (!refused.has(op)) return unmade.has(noteOf(op)) ? [] : [op];
+      if (op.kind !== "document.update") return [];
+      const { folderId, parentDocumentId } = op.patch;
+      const move = { ...(folderId !== undefined ? { folderId } : {}), ...(parentDocumentId !== undefined ? { parentDocumentId } : {}) };
+      return Object.keys(move).length ? [{ ...op, patch: move }] : [];
+    });
+    const results = [...refused.keys()].map((op) => ({ opId: op.opId, status: "rejected" as const, error: { code: sync.UNSEALED, message: why.get(noteOf(op))! } }));
+    const next = sync.applyResults({ ...this.state, inflight: [...refused.keys()], pending }, results, { refile: false });
+    // The note's other words here go the same way: what was refused before, and what's in question.
+    const asked = next.conflicts.filter((c) => notes.has(c.documentId) && c.reason !== "edited");
+    next.errors = [
+      ...next.errors.map((e) => (notes.has(e.documentId ?? e.document?.id ?? "") ? { ...e, code: sync.UNSEALED, message: why.get(e.documentId ?? e.document!.id) ?? e.message } : e)),
+      ...asked.map((c) => ({ opId: c.id, code: sync.UNSEALED, message: why.get(c.documentId), documentId: c.documentId, blockType: c.client.type, block: c.client, revertedTo: null })),
+    ];
+    next.conflicts = next.conflicts.filter((c) => !notes.has(c.documentId));
+    next.uploads = next.uploads.map((u) => (notes.has(u.documentId) ? { ...u, refused: why.get(u.documentId) } : u));
+    this.commit(next);
+    this.forgetWords(next.errors.flatMap((e) => (e.block && notes.has(e.documentId ?? "") ? [[e.documentId!, e.block.id] as const] : [])), notes);
+    // (Not for someone who was taken out of it: it's as encrypted as it was.)
+    this.forgetKept([...notes].filter((id) => why.get(id) !== UNSEALABLE.access));
+  }
+
+  /** These notes are ordinary ones from now on. */
+  private forgetKept(ids: readonly string[]) {
+    if (!ids.some((id) => id in (this.state.sealedKept ?? {}))) return;
+    this.commit({ ...this.state, sealedKept: Object.fromEntries(Object.entries(this.state.sealedKept!).filter(([id]) => !ids.includes(id))) });
+  }
+
+  /** The blocks here that hold words the server doesn't have, back to what it has (or gone, until it's heard from). */
+  private forgetWords(lines: readonly (readonly [documentId: string, blockId: string])[], notes: ReadonlySet<string>) {
+    const waiting = new Set(this.state.pending.flatMap((op) => (op.kind === "block.upsert" ? [op.block.id] : op.kind === "block.delete" ? [op.blockId] : [])));
+    const blocks = { ...this.state.blocks };
+    for (const [, id] of lines) if (!waiting.has(id)) delete blocks[id];
+    this.commit({ ...this.state, blocks });
+    for (const id of notes) {
+      const rows = this.lastRows.get(id);
+      if (rows) this.reconcileDocument(id, rows);
+      this.emit({ type: "refused", documentId: id });
+      this.emit({ type: "remote", documentId: id });
+    }
+  }
+
+  /** The server's blocks of the notes last heard from, as they came. */
+  private lastRows = new Map<string, WireBlock[]>();
+
+  /** Files whose notes can't take them any more, for the uploader to offer back. */
+  refusedUploads(): { uploadId: string; message: string }[] {
+    return this.state.uploads.flatMap((u) => (u.refused ? [{ uploadId: u.uploadId, message: u.refused }] : []));
+  }
+
+  /** The uploader is done with a refused file. */
+  letGoUpload(uploadId: string) {
+    this.commit({ ...this.state, uploads: this.state.uploads.filter((u) => u.uploadId !== uploadId) });
   }
 
   /** Whether a note with work here was encrypted when that was written. */
@@ -362,7 +447,13 @@ export class SyncEngine {
     return documentId in (this.state.sealedNotes ?? {});
   }
 
-  /** The place it was in then (its scope key), if that's known. */
+  /** The place of a note whose words here are an encrypted note's (null: not known which); undefined for any other. */
+  sealedHere(documentId: string): string | null | undefined {
+    const { sealedNotes, sealedKept } = this.state;
+    return sealedNotes && documentId in sealedNotes ? sealedNotes[documentId] : sealedKept?.[documentId];
+  }
+
+  /** Where an encrypted note with work here was (its scope key), if that's known. */
   sealedScope(documentId: string): string | null {
     return this.state.sealedNotes?.[documentId] ?? null;
   }
@@ -710,7 +801,10 @@ export class SyncEngine {
   }
 
   clearErrors(opIds?: string[]) {
+    // An encrypted note's words go with the change they were in: nothing would say any more that they were.
+    const lines = this.state.errors.flatMap((e) => (e.block && e.documentId && (!opIds || opIds.includes(e.opId)) && this.isSealedNote(e.documentId) ? [[e.documentId, e.block.id] as const] : []));
     this.commit(sync.clearErrors(this.state, opIds));
+    if (lines.length) this.forgetWords(lines, new Set(lines.map(([id]) => id)));
   }
 
   /**
@@ -733,6 +827,13 @@ export class SyncEngine {
 
   /** Server rows for one document (subscription). Also drops rows the server no longer has. */
   reconcileDocument(documentId: string, serverBlocks: WireBlock[]) {
+    const spaces = activeRouter()?.spaces;
+    if (spaces?.isSealed(documentId)) {
+      if (!(documentId in (this.state.sealedKept ?? {}))) this.commit({ ...this.state, sealedKept: { ...this.state.sealedKept, [documentId]: spaces.document(documentId)?.scope ?? null } });
+    } else if (spaces?.document(documentId)) this.forgetKept([documentId]);
+    this.lastRows.delete(documentId);
+    this.lastRows.set(documentId, serverBlocks);
+    if (this.lastRows.size > 16) this.lastRows.delete(this.lastRows.keys().next().value!);
     let next = sync.remoteUpdates(
       this.state,
       serverBlocks.map((block) => ({ documentId, block, deleted: false })),
@@ -1152,11 +1253,6 @@ const SHARED_SAVE_DELAY = 400;
 
 /** How long a commit may wait for others to share its save (see `writeState`). */
 const SAVE_DELAY = 100;
-/** Why a change to a note that was encrypted is refused here, and what to do with its words. */
-const UNSEALABLE = {
-  never: "This note isn't encrypted anymore, so this change wasn't sent. Copy the text to add it again.",
-  gone: "This note isn't in its encrypted place anymore, so this change wasn't sent. Copy the text to keep it.",
-};
 /** A save still running after this is journaled as well; after SAVE_TIMEOUT it's given up and tried anew. */
 const SLOW_SAVE = 1000;
 const SAVE_TIMEOUT = 10_000;
@@ -1280,7 +1376,10 @@ function besideOthers(state: SyncState, theirs: ReadonlySet<string>, accountKey:
     /* storage unavailable */
   }
   const pending = freeze(state.pending.map((op) => written.get(op.opId) ?? op));
-  return { ...state, pending: pending.filter((op) => !(op.kind === "block.upsert" && op.blockedBy && theirs.has(op.blockedBy))), uploads: state.uploads.filter((u) => !theirs.has(u.uploadId)) };
+  // (Of an encrypted note, its words here too: this tab has no change of its own that says they are.)
+  const blocks = { ...state.blocks };
+  for (const op of pending) if (op.kind === "block.upsert" && op.blockedBy && theirs.has(op.blockedBy) && op.documentId in (state.sealedNotes ?? {})) delete blocks[op.block.id];
+  return { ...state, blocks, pending: pending.filter((op) => !(op.kind === "block.upsert" && op.blockedBy && theirs.has(op.blockedBy))), uploads: state.uploads.filter((u) => !theirs.has(u.uploadId)) };
 }
 
 function parseJournal(key: string, raw: string): Journal | null {

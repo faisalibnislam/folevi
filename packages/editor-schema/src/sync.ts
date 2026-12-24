@@ -84,6 +84,8 @@ export interface UploadRecord {
   state: "queued" | "uploading" | "failed" | "done";
   /** The last try found no storage left: it goes once there's room. */
   full?: true;
+  /** Its note can't take it any more (why, in words): it's offered to the person, then forgotten. */
+  refused?: string;
 }
 
 /** The code of a change refused here because its note isn't encrypted any more. It's never sent again (`retryRejected`). */
@@ -126,6 +128,8 @@ export interface SyncState {
    * (its scope key; null when that isn't known). Their changes go out sealed, or not at all.
    */
   sealedNotes?: Record<string, string | null>;
+  /** The same for notes whose lines are here with no change waiting: an edit to one is an encrypted note's too. */
+  sealedKept?: Record<string, string | null>;
 }
 
 export type SyncStatus = "saved" | "saving" | "offline" | "syncing" | "conflict" | "error";

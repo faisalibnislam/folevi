@@ -154,6 +154,9 @@ export class FakeOutbox {
   notKept() {
     return false;
   }
+  waitsForUnlock() {
+    return false;
+  }
   async persisted() {}
   scheduleFlush() {}
 }

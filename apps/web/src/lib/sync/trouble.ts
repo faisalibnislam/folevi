@@ -16,14 +16,21 @@ export const storageFullText = (count: number) => `Your storage is full. ${count
 /** Why nothing goes for now (the server's words, or the wait for an unlock), and that nothing is lost by it. */
 export const heldText = (reason: string) => (reason.includes("kept on this device") ? reason : `${reason} Your changes are kept on this device.`);
 
+/** Said while changes to encrypted notes wait for their place to be unlocked. */
+export const WAITING_TO_UNLOCK = "Waiting to unlock your encrypted notes.";
+
+/** Why nothing goes for now, if there's a reason to give. */
+export const heldBecause = (engine: Pick<SyncEngine, "refusedBecause"> | null, outbox: Pick<Outbox, "waitsForUnlock"> | null): string | null =>
+  engine?.refusedBecause() ?? (outbox?.waitsForUnlock() ? WAITING_TO_UNLOCK : null);
+
 type Engine = Pick<SyncEngine, "state" | "notKept" | "storageFull" | "refusedBecause">;
 
-export function syncTrouble(engine: Engine | null, outbox: Pick<Outbox, "entries" | "notKept"> | null): string | null {
+export function syncTrouble(engine: Engine | null, outbox: Pick<Outbox, "entries" | "notKept" | "waitsForUnlock"> | null): string | null {
   if (engine?.notKept() || outbox?.notKept()) return NOT_KEPT;
   if (engine?.state.errors.length || outbox?.entries.some((e) => e.failed)) return REFUSED;
   const full = engine?.storageFull() ?? 0;
   if (full) return storageFullText(full);
-  const held = engine?.refusedBecause();
+  const held = heldBecause(engine, outbox);
   return held ? heldText(held) : null;
 }
 

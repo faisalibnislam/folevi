@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SyncEngine } from "@/lib/sync/engine";
+import { activeRouter } from "@/lib/e2ee/router/active";
+import { serverGot } from "./e2ee/nothingUnsealed";
 import type { SyncOp, WireScope } from "@folevi/editor-schema";
 
 const PERSONAL: WireScope = { kind: "personal" };
@@ -7,15 +9,15 @@ import type { ConvexReactClient } from "convex/react";
 
 function fakeClient(respond: (ops: { opId: string; kind: string; block?: { id: string } }[]) => unknown[]) {
   const calls: unknown[] = [];
-  return {
-    calls,
-    client: {
+  const client = {
       mutation: vi.fn(async (_fn: unknown, args: { ops: { opId: string; kind: string }[] }) => {
         calls.push(args);
+        // (Standing in for the encryption router, it isn't the server yet.)
+        if ((activeRouter() as unknown) !== client) serverGot("sync:push", args);
         return respond(args.ops as never);
       }),
-    } as unknown as ConvexReactClient,
-  };
+    } as unknown as ConvexReactClient;
+  return { calls, client };
 }
 
 const block = (id: string, text: string) => ({ id, type: "paragraph", parentId: null, rank: "V", schemaVersion: 1, text: [{ type: "text" as const, text }], props: {} });
@@ -297,5 +299,138 @@ describe("changes to notes that were encrypted when they were written", () => {
     expect(w.engine.state.errors.filter((e) => e.document)).toEqual([]);
     expect(w.engine.state.pending.map((op) => op.kind === "document.create" && op.document.id)).toEqual(["note-filed"]);
     w.engine.dispose();
+  });
+
+  test("an edit to a line the server has: refused, the line is the server's again, and moving it sends none of the words", async () => {
+    const w = await waiting("acct-line", () => "never", (engine) => {
+      engine.reconcileDocument("note", [{ ...block("b1", "as the server has it"), revision: 4 }, { ...block("b9", "below"), rank: "X", revision: 1 }]);
+    });
+    await w.settle();
+    expect(w.engine.state.errors).toMatchObject([{ code: "unsealed", block: { text: [{ text: "SECRET" }] } }]);
+    const line = w.engine.documentBlocks("note").find((b) => b.id === "b1")!;
+    expect(line.text).toEqual([{ type: "text", text: "as the server has it" }]);
+    expect(w.engine.serverRevision("b1")).toBe(4);
+    await setRouter(null);
+    w.engine.upsertBlock("note", { ...line, rank: "Z" }, ["position"]);
+    await w.settle();
+    expect(w.sent()).toContain('"rank":"Z"');
+    w.engine.dispose();
+  });
+
+  test("other refused changes and open questions of the note are its words too: none is left to be sent by Retry, or after Dismiss", async () => {
+    const w = await waiting("acct-others", () => "never", (engine) => {
+      engine.reconcileDocument("note", [{ ...block("b1", "one"), revision: 1 }, { ...block("b5", "five"), revision: 1 }, { ...block("b6", "six"), revision: 1 }]);
+      engine.upsertBlock("note", block("b5", "SECRET refused before"), ["content"]);
+      engine.state = {
+        ...engine.state,
+        pending: engine.state.pending.filter((op) => op.kind !== "block.upsert" || op.block.id !== "b5"),
+        errors: [{ opId: "e", code: "forbidden", documentId: "note", block: block("b5", "SECRET refused before"), revertedTo: null }],
+        conflicts: [{ id: "c", documentId: "note", blockId: "b6", reason: "content", server: block("b6", "six"), client: block("b6", "SECRET in question") }],
+      };
+    });
+    await w.settle();
+    expect(w.engine.state.errors.map((e) => [e.code, (e.block!.text[0] as { text: string }).text]).sort()).toEqual([["unsealed", "SECRET"], ["unsealed", "SECRET in question"], ["unsealed", "SECRET refused before"]]);
+    expect(w.engine.state.conflicts).toEqual([]);
+    await setRouter(null);
+    w.engine.retryRejected();
+    w.engine.clearErrors();
+    for (const b of w.engine.documentBlocks("note")) w.engine.upsertBlock("note", { ...b, rank: "Y" }, ["position"]);
+    await w.settle();
+    expect(w.engine.status()).toBe("saved");
+    w.engine.dispose();
+  });
+
+  test("Dismiss of a refused change in a note that's still encrypted takes the words with it", async () => {
+    const w = await waiting("acct-dismiss", () => "wait", (engine) => {
+      engine.reconcileDocument("note", [{ ...block("b5", "five"), revision: 1 }]);
+      engine.upsertBlock("note", block("b5", "SECRET too long"), ["content"]);
+      engine.state = { ...engine.state, pending: [], errors: [{ opId: "e", code: "forbidden", documentId: "note", block: block("b5", "SECRET too long"), revertedTo: null }] };
+    });
+    w.engine.state = { ...w.engine.state, pending: [] };
+    w.engine.clearErrors();
+    expect(w.engine.documentBlocks("note").map((b) => (b.text[0] as { text: string }).text)).toContain("five");
+    expect(JSON.stringify(w.engine.documentBlocks("note").filter((b) => b.id === "b5"))).not.toContain("SECRET");
+    w.engine.dispose();
+  });
+
+  test("deletes and moves have no words in them: they go, a title beside a move doesn't", async () => {
+    const w = await waiting("acct-wordless", () => "never", (engine) => {
+      engine.reconcileDocument("note", [{ ...block("b7", "seven"), revision: 2 }]);
+      engine.deleteBlock("note", "b7");
+      engine.updateDocument("note", { title: "SECRET title", folderId: "f" }, 1);
+    });
+    await w.settle();
+    const ops = w.calls.flatMap((c) => (c as { ops: SyncOp[] }).ops).filter((op) => op.kind !== "document.create" && op.documentId === "note");
+    expect(ops).toMatchObject([{ kind: "block.delete", blockId: "b7" }, { kind: "document.update", patch: { folderId: "f" } }]);
+    expect(w.engine.state.errors.map((e) => e.patch?.title ?? (e.block?.text[0] as { text: string }).text).sort()).toEqual(["SECRET", "SECRET title"]);
+    w.engine.dispose();
+  });
+
+  test("while the note is being composed in, nothing is taken from under it", async () => {
+    const w = await waiting("acct-busy", () => "never");
+    let busy = true;
+    w.engine.subscribe((e) => {
+      if (e.type === "settle" && busy) e.busy = true;
+    });
+    await w.settle();
+    expect(w.engine.state.errors).toEqual([]);
+    busy = false;
+    await w.settle();
+    expect(w.engine.state.errors).toHaveLength(1);
+    w.engine.dispose();
+  });
+
+  test("a file in a refused note is handed over, and nothing says \"Saving\" after Dismiss", async () => {
+    const w = await waiting("acct-file", () => "never", (engine) => {
+      engine.queueUpload("note", "img", "up-1");
+      engine.upsertBlock("note", { ...block("img", ""), type: "image", text: [] }, ["content", "position"]);
+    });
+    await w.settle();
+    expect(w.engine.refusedUploads()).toMatchObject([{ uploadId: "up-1", message: expect.stringContaining("isn't encrypted anymore") }]);
+    w.engine.letGoUpload("up-1");
+    w.engine.clearErrors();
+    expect(w.engine.status()).toBe("saved");
+    w.engine.dispose();
+  });
+
+  test("taken out of an encrypted workspace: it says that, and waits until it's sure of it", async () => {
+    const { setActiveRouter } = await import("@/lib/e2ee/router/active");
+    const w = await waiting("acct-out", () => "never");
+    w.engine.state = { ...w.engine.state, sealedNotes: { note: "workspace:W" } };
+    await w.settle();
+    expect(w.engine.state.errors).toEqual([]);
+    w.engine.setWorkspaces(["W"]);
+    w.engine.setWorkspaces([]);
+    await w.settle();
+    expect(w.engine.state.errors).toMatchObject([{ message: "You don't have access to this note anymore, so this change wasn't sent. Copy the text to keep it." }]);
+    setActiveRouter(null);
+    w.engine.dispose();
+  });
+
+  test("a note this device still shows after a restart, before anything here knows it's encrypted: an edit isn't sent as it is", async () => {
+    const { setAccountUnencrypted } = await import("@/lib/e2ee/router/active");
+    const w = await waiting("acct-shown", () => "seal", (engine) => engine.reconcileDocument("note-read", [{ ...block("r1", "read before"), revision: 1 }]));
+    await w.settle();
+    await w.engine.persisted();
+    w.engine.dispose();
+    await setRouter(null);
+    const { client, calls } = fakeClient((ops) => ops.map((o) => ({ opId: o.opId, status: "applied", revision: 2 })));
+    const next = await SyncEngine.open(client, "acct-shown", PERSONAL, "web-dev-1");
+    expect(next.documentBlocks("note-read")).toHaveLength(1);
+    next.upsertBlock("note-read", block("r1", "SECRET edit"), ["content"]);
+    next.upsertBlock("plain", block("b2", "open words"), ["content"]);
+    next.setOnline(true);
+    await next.flush();
+    expect(JSON.stringify(calls)).toContain("open words");
+    expect(next.isSealedNote("note-read")).toBe(true);
+    expect(next.state.pending).toHaveLength(1);
+    // No encryption any more: that edit is refused, and what's written from then on is an ordinary note's.
+    setAccountUnencrypted(true);
+    await next.flush();
+    expect(next.state.errors).toMatchObject([{ code: "unsealed" }]);
+    next.upsertBlock("note-read", block("r2", "written since"), ["content", "position"]);
+    await next.flush();
+    expect(JSON.stringify(calls)).toContain("written since");
+    next.dispose();
   });
 });

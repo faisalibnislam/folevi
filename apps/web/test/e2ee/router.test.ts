@@ -159,7 +159,7 @@ describe("sync.push sealed (§6.6)", () => {
 
 describe("changes to notes that were encrypted when they were written (§6.6): sealed, or not at all", () => {
   /** The engine's side: which notes those are, and where they were. */
-  const engineOf = (notes: Record<string, string | null>) => ({ isSealedNote: (id: string) => id in notes, sealedScope: (id: string) => notes[id] ?? null, state: sync.emptySyncState(), documentBlocks: () => [], subscribe: () => () => undefined }) as never;
+  const engineOf = (notes: Record<string, string | null>) => ({ isSealedNote: (id: string) => id in notes, sealedScope: (id: string) => notes[id] ?? null, sealedHere: (id: string) => notes[id], state: sync.emptySyncState(), hasLocalWork: () => false, documentBlocks: () => [], subscribe: () => () => undefined }) as never;
   const secret = (id: string) => upsert(id, para(ulid(), "ZQXJ-SECRET"));
   /** Whatever the queue decided, a push that comes anyway never leaves in plain words. */
   const never = async (w: Awaited<ReturnType<typeof world>>, op: SyncOp) => {

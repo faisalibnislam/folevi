@@ -7,6 +7,7 @@
 //   (e2ee.spaces.mine, users.me, sync.push, e2ee.pull.*, blocks.list, documents.get, e2ee.content.*) as an
 //   in-memory server that stores what it's sent, never opens anything, and refuses plaintext for sealed notes
 //   as WP3's sync engine does. Watches re-run after every mutation.
+import { serverGot } from "./nothingUnsealed";
 import { ConvexError } from "convex/values";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ctx as aad, deriveNoteKeys, deriveSpaceKeys, openRecord, randomBytes, sealRecord, toWireBytes, type NoteKeys, type SpaceKeys } from "@folevi/local-store/e2ee";
@@ -421,6 +422,7 @@ export class FakeConvex {
     },
     mutation: async (ref: FunctionReference<"mutation">, args: Record<string, unknown> = {}) => {
       const name = getFunctionName(ref);
+      serverGot(name, args);
       this.log.push({ name, args });
       const r = this.mutate(name, args);
       queueMicrotask(() => this.bump());
@@ -428,6 +430,7 @@ export class FakeConvex {
     },
     action: async (ref: FunctionReference<"action">, args: Record<string, unknown> = {}) => {
       const name = getFunctionName(ref);
+      serverGot(name, args);
       this.log.push({ name, args });
       return this.mutate(name, args);
     },

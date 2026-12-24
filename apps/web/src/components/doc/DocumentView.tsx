@@ -1830,6 +1830,8 @@ function DocumentHeader({
   // Every title this field saved. The server's copy can arrive late, and out of order with newer saves: one
   // of these coming back is our own earlier version, never a reason to replace what's being typed.
   const savedTitles = useRef(new Set<string>());
+  const titleNow = useRef(title);
+  titleNow.current = title;
   useEffect(() => {
     if (pendingTitle.current !== null) {
       if (title !== pendingTitle.current) return;
@@ -1860,6 +1862,15 @@ function DocumentHeader({
     const refused = engine.state.errors.find((e) => e.code === "title_conflict" && e.documentId === documentId);
     if (refused?.patch?.title !== undefined) offerTitle.current(refused.opId, refused.patch.title, null);
     return engine.subscribe((e) => {
+      // A title of an encrypted note, refused for good: what's still being typed is part of it, then the server's shows.
+      if (e.type === "settle" && e.documentId === documentId) return flushTitle.current?.();
+      if (e.type === "refused" && e.documentId === documentId) {
+        if (pendingTitle.current === null) return;
+        pendingTitle.current = null;
+        savedTitles.current.clear();
+        setValue(titleNow.current);
+        return;
+      }
       if (e.type !== "document-result") return;
       const doc = (e.result as { document?: { id: string; title: string } }).document;
       if (doc?.id === documentId && e.result.status !== "applied" && e.result.status !== "duplicate") {

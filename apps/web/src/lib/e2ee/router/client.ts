@@ -14,7 +14,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { canonicalJson, DEFAULT_COVER, DEFAULT_DOCUMENT_STYLE, randomNoteEmoji, sanitizeTitle, type OpResult, type SyncOp, type WireBlock, type WireScope } from "@folevi/editor-schema";
 import type { ConvexReactClient } from "convex/react";
 import { api } from "@/lib/convex/api";
-import { assertSealed } from "@/lib/sync/sealedOnly";
+import { assertSealed, carriesWords, type Sealing } from "@/lib/sync/sealedOnly";
 import type { SyncEngine } from "@/lib/sync/engine";
 import type { LocalProfile } from "@/lib/local/functions/shared";
 import type { LocalBlock, LocalDocument, LocalFile as LocalFileRow } from "@/lib/local/store";
@@ -741,7 +741,7 @@ export class E2eeRouterClient {
     return await this.routedCall(ref, kind, name, args, forward);
   }
 
-  private async routedCall(ref: AnyRef, kind: "mutation" | "action", name: string, args: Args, forward: () => Promise<unknown>): Promise<unknown> {
+  private async routedCall(ref: AnyRef, kind: "mutation" | "action", name: string, args: Args, forward: () => Promise<unknown>, sealedOnly = false): Promise<unknown> {
     const route = routeOf(name);
     if (route.kind === "pass") return await forward();
     if (!this.spacesReady) await this.ready();
@@ -757,6 +757,8 @@ export class E2eeRouterClient {
     switch (route.kind) {
       case "sealed": {
         const { calls, result } = await route.seal(call, this.env);
+        // (The sealer found nothing to seal, and passes the call on as it is.)
+        if (sealedOnly && calls.some((c) => getFunctionName(c.ref as never) === name)) return await forward();
         const results: unknown[] = [];
         for (const c of calls) results.push(await (this.inner.mutation as (r: unknown, a: unknown) => Promise<unknown>)(c.ref, c.args));
         // Device-made answers (records) are a workspace's when the call was about one.
@@ -804,30 +806,90 @@ export class E2eeRouterClient {
     return place?.sealed ? scopeKeyOf(place.space?.scope ?? op.document.scope ?? routing) : null;
   }
 
-  /**
-   * What becomes of a change to a note that was encrypted when it was written, from what this device has synced. "seal": it
-   * can go, sealed. "wait": it's locked, or that isn't certain yet. "never": the note, or its place, surely isn't
-   * encrypted any more. "gone": it surely isn't in its place any more.
-   */
-  sealing(op: SyncOp, routing: WireScope): "seal" | "wait" | "never" | "gone" {
+  /** What becomes of a change to a note that was encrypted when it was written, from what this device has synced. */
+  sealing(op: SyncOp, routing: WireScope): Sealing {
     const place = this.placeOf(op, routing);
-    const unlocked = this.session.state() === "unlocked";
-    if (!this.spacesReady) return "wait";
-    if (place?.sealed) return unlocked ? "seal" : "wait";
-    // An empty list is an answer only for someone signed in; a failed one never is.
-    if (!this.spacesAnswered || !(this.spaces.any || this.signedIn)) return "wait";
+    if (this.spacesReady && place?.sealed) return this.session.state() === "unlocked" ? "seal" : "wait";
     const create = op.kind === "document.create" ? op.document : null;
     const about = create ? (create.parentDocumentId ?? null) : (op as { documentId: string }).documentId;
-    const known = about ? this.spaces.document(about) : null;
-    const key = known?.scope ?? (about ? (this.engineOf()?.sealedScope(about) ?? this.engineOf()?.sealedScope(create?.id ?? about)) : scopeKeyOf(create!.scope ?? routing));
-    if (!key) return "wait";
-    const space = this.spaces.get(key);
+    const engine = this.engineOf();
+    const key = about ? (engine?.sealedScope(about) ?? (create && engine?.sealedScope(create.id)) ?? null) : scopeKeyOf(create!.scope ?? routing);
+    const what = this.standing(about, key);
+    // Here but not converted yet: it's converted before it's edited (sealBeforeEditing), and before a page goes under it.
+    if (what === "convert") return create ? "wait" : "seal";
+    return what === "sealed" ? "seal" : what;
+  }
+
+  /** The same for a note (or, with none, a place) by name: `key` is where it was. "convert": in an encrypted place, not sealed yet. */
+  private standing(documentId: string | null, key: string | null): "sealed" | "convert" | "wait" | "never" | "gone" {
+    if (!this.spacesReady) return "wait";
+    const unlocked = this.session.state() === "unlocked";
+    const known = documentId ? this.spaces.document(documentId) : null;
+    if (known?.sealed) return unlocked ? "sealed" : "wait";
+    // An empty list is an answer only for someone signed in; a failed one never is.
+    if (!this.spacesAnswered || !(this.spaces.any || this.signedIn)) return "wait";
+    const at = known?.scope ?? key;
+    if (!at) return "wait";
+    const space = this.spaces.get(at);
     if (!space) return "never";
-    // Here but not converted yet: it's converted before it's edited (sealBeforeEditing).
-    if (known && isEncryptedLevel(space) && !create) return unlocked && space.state !== "disabling" ? "seal" : "wait";
+    if (known && isEncryptedLevel(space)) return unlocked && space.state !== "disabling" ? "convert" : "wait";
     if (space.state === "disabling" || this.replicas.status(space.scope).state !== "ready") return "wait";
-    if (known || !about) return "never";
-    return "gone";
+    if (documentId) return known ? "never" : "gone";
+    return isEncryptedLevel(space) ? "sealed" : "never";
+  }
+
+  // ---- the outbox's changes with words (lib/sync/outboxSealing.ts) ------------------------------------------
+
+  /** The encrypted note or place a call's words belong to; null when they surely belong to none, undefined when that isn't known. */
+  markCall(args: Args, about?: string): { documentId: string | null; scope: string | null } | null | undefined {
+    const named = about ?? (typeof args.documentId === "string" ? args.documentId : null);
+    const kept = named && !this.spaces.document(named) ? this.engineOf()?.sealedHere(named) : undefined;
+    if (kept !== undefined) return { documentId: named, scope: kept };
+    if (!this.spacesReady) return undefined;
+    const res = this.spaces.resolve(about ? { documentId: about } : args);
+    const parent = typeof args.parentFolderId === "string" ? this.spaces.ref("folder", args.parentFolderId) : null;
+    const locked = typeof args.folderId === "string" ? this.spaces.ref("folder", args.folderId) : parent;
+    const doc = res.documentId ? this.spaces.document(res.documentId) : null;
+    if (res.sealed) return { documentId: res.documentId, scope: doc?.scope ?? null };
+    if (locked && this.spaces.get(locked.scope)) return { documentId: null, scope: locked.scope };
+    if (isEncryptedLevel(res.space)) return { documentId: res.documentId, scope: scopeKeyOf(res.space!.scope) };
+    if (doc) return null;
+    // Nothing here knows what it names: plain, once every encrypted place is here and it's in none.
+    const sure = this.spacesAnswered && (this.spaces.any || this.signedIn) && this.spaces.list().every((s) => this.replicas.status(s.scope).state === "ready");
+    return sure ? null : undefined;
+  }
+
+  /** Whether this device knows which places are encrypted (their notes may still be on their way). */
+  placesKnown(): boolean {
+    return this.spacesReady && this.spacesAnswered;
+  }
+
+  /** What becomes of a waiting call with words, by its mark (undefined: queued without one). "plain": it's about nothing encrypted. */
+  callSealing(args: Args, mark: { documentId: string | null; scope: string | null } | null | undefined): Sealing | "plain" {
+    const at = mark ?? this.markCall(args);
+    if (at === undefined) return mark === null ? "plain" : "wait";
+    if (at === null) return "plain";
+    const what = this.standing(at.documentId, at.scope);
+    if (what === "sealed") return "seal";
+    if (what === "convert") return "wait";
+    // A folder that's Always fully encrypted, in a place that otherwise isn't.
+    const folder = at.documentId ? null : (args.folderId ?? args.parentFolderId);
+    if (what === "never" && typeof folder === "string" && this.spaces.get(at.scope) && this.spaces.ref("folder", folder)) return this.session.state() === "unlocked" ? "seal" : "wait";
+    return what;
+  }
+
+  /** Sends a call whose words belong to an encrypted note or place: sealed, or it rejects and nothing is sent. */
+  async mutationSealed(ref: FunctionReference<"mutation">, args: Args, mark: { documentId: string | null; scope: string | null } | null): Promise<unknown> {
+    const scope = mark?.documentId ? this.spaces.document(mark.documentId)?.scope : undefined;
+    // What the call names may not be known here yet (a thread made on this device): it's that note's.
+    if (mark?.documentId && scope) {
+      for (const [arg, kind] of [["threadId", "thread"], ["commentId", "comment"], ["collectionId", "collection"]] as const) {
+        const id = args[arg];
+        if (typeof id === "string" && !this.spaces.ref(kind, id)) this.spaces.noteRef(kind, id, scope, mark.documentId);
+      }
+    }
+    const plain = () => Promise.reject(new Error("An encrypted note's change can't be sent as it is."));
+    return await this.routedCall(ref, "mutation", getFunctionName(ref), args, plain, true);
   }
 
   /** Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet. */
@@ -1046,6 +1108,10 @@ export class E2eeRouterClient {
     for (const op of ops) {
       const s = this.placeOf(op, scope);
       // This device can't tell yet whether the note is sealed: the batch waits (the engine retries it).
+      if (s === null && !carriesWords(op)) {
+        wire.push(op);
+        continue;
+      }
       if (s === null) throw new Error("This encrypted space is still downloading on this device.");
       if (!s.sealed) {
         wire.push(op);

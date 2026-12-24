@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ConvexReactClient } from "convex/react";
 import type { SyncOp, WireBlock, WireScope } from "@folevi/editor-schema";
 import { clearAllLocalData } from "@/lib/sync/db";
+import { serverGot } from "./e2ee/nothingUnsealed";
 
 const PERSONAL: WireScope = { kind: "personal" };
 const block = (id: string, text: string, rank = "V"): WireBlock => ({ id, type: "paragraph", parentId: null, rank, schemaVersion: 1, text: text ? [{ type: "text", text }] : [], props: {} });
@@ -45,7 +46,7 @@ function server() {
     blocks.set(op.block.id, next);
     return { opId: op.opId, status: "applied", revision: next.revision, block: next, deleted: false };
   };
-  const client = { mutation: vi.fn(async (_fn: unknown, args: { ops: SyncOp[] }) => args.ops.map(answer)) } as unknown as ConvexReactClient;
+  const client = { mutation: vi.fn(async (_fn: unknown, args: { ops: SyncOp[] }) => (serverGot("sync:push", args), args.ops.map(answer))) } as unknown as ConvexReactClient;
   return { client, blocks, note };
 }
 
@@ -283,5 +284,38 @@ describe("two tabs of one account", () => {
     expect(localStorage.getItem("folevi:sync-journal:one-merge:busy")).toContain("op-r");
     put.mockRestore();
     a.dispose();
+  });
+
+  test("an encrypted note's words that both tabs hold are refused in both, and moving the line sends them from neither", async () => {
+    const s = server();
+    s.blocks.set("x", { ...block("x", "as the server has it"), revision: 1 });
+    /** (Each tab has its own modules, as a page has.) */
+    const active = () => import("@/lib/e2ee/router/active");
+    const a = await tab("two-sealed", s.client);
+    const ofA = await active();
+    ofA.setActiveRouter({ spaces: { isSealed: () => true, document: () => ({ scope: "personal", sealed: true }) }, sealing: () => "wait" } as never);
+    a.reconcileDocument("doc", [s.blocks.get("x")!]);
+    a.upsertBlock("doc", block("x", "SECRET words"), ["content"]);
+    await a.persisted();
+    const b = await tab("two-sealed", s.client);
+    const ofB = await active();
+    expect(b.isSealedNote("doc")).toBe(true);
+    ofA.setActiveRouter(null);
+    for (const [engine, m] of [[a, ofA], [b, ofB]] as const) {
+      engine.setOnline(true);
+      await engine.flush();
+      m.setAccountUnencrypted(true);
+      await engine.flush();
+      expect(engine.state.errors).toMatchObject([{ code: "unsealed" }]);
+      engine.reconcileDocument("doc", [s.blocks.get("x")!]);
+      const line = engine.documentBlocks("doc")[0]!;
+      expect(words(line)).toBe("as the server has it");
+      engine.upsertBlock("doc", { ...line, rank: engine === a ? "X" : "Z" }, ["position"]);
+      await engine.flush();
+      engine.retryRejected();
+      await engine.flush();
+    }
+    expect(s.blocks.get("x")!.rank).toBe("Z");
+    for (const e of [a, b]) e.dispose();
   });
 });

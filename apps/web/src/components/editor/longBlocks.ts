@@ -31,19 +31,21 @@ function cutsOf(node: PMNode): number[] {
 
 /** The transaction that cuts every block over its limit, the caret staying where it was in the text; null when none is. */
 export function splitLongBlocks(state: EditorState): Transaction | null {
-  const long: { node: PMNode; offset: number; cuts: number[] }[] = [];
-  state.doc.forEach((node, offset) => {
+  const long: { node: PMNode; offset: number; cuts: number[]; nests: boolean }[] = [];
+  state.doc.forEach((node, offset, index) => {
     if (!node.isTextblock) return;
     const cuts = cutsOf(node);
-    if (cuts.length) long.push({ node, offset, cuts });
+    const next = state.doc.maybeChild(index + 1);
+    if (cuts.length) long.push({ node, offset, cuts, nests: Number(next?.attrs.depth ?? 0) > Number(node.attrs.depth ?? 0) });
   });
   if (!long.length) return null;
   const { tr, schema } = state;
   // From the end back, so the places before a cut stay where they are.
-  for (const { node, offset, cuts } of long.reverse()) {
+  for (const { node, offset, cuts, nests } of long.reverse()) {
     // (As a long paste: more of a quote is a quote, more of anything else is a line.)
     const type = node.type.name === "codeBlock" || node.type.name === "quote" ? node.type : schema.nodes.paragraph!;
-    const attrs = type === node.type ? node.attrs : { depth: node.attrs.depth };
+    // With lines nested under it, the rest goes first among them: beside it, it would take them for its own.
+    const attrs = { ...(type === node.type ? node.attrs : {}), depth: Number(node.attrs.depth ?? 0) + (nests ? 1 : 0) };
     for (const cut of cuts.reverse()) {
       const pos = offset + 1 + cut;
       const after = [{ type, attrs: { ...attrs, id: ulid() } }];
@@ -53,5 +55,6 @@ export function splitLongBlocks(state: EditorState): Transaction | null {
       if (node.textBetween(cut - 1, cut) === "\n") tr.delete(pos - 1, pos);
     }
   }
-  return tr.docChanged ? tr : null;
+  // One step to undo with the typing that made it too long (alone, undoing it only had it cut again).
+  return tr.docChanged ? tr.setMeta("appendedTransaction", state.tr) : null;
 }

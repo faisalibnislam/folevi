@@ -102,4 +102,28 @@ describe("typing past the longest a block can be", () => {
     for (const p of saved) expect(p.code.length).toBeLessThanOrEqual(LIMITS.maxCodeLength);
     engine.dispose();
   });
+
+  test("a toggle that continues keeps its lines, and undo takes the typing back for good", async () => {
+    const full = "word ".repeat(LIMITS.maxTextLength / 5 - 1);
+    const toggle = { ...block("T", full, "V", 1), type: "toggle", props: { collapsed: false } };
+    const child = { ...block("K", "inside the toggle", "V", 1), parentId: "T" };
+    const { engine, handle } = await open("acct-long-toggle", [toggle, child], [{ ...toggle }, { ...child }]);
+    const ed = handle.current!.editor!;
+    const end = () => ed.state.doc.child(0).nodeSize - 1;
+    await act(async () => {
+      ed.commands.setTextSelection(end());
+      ed.view.dispatch(ed.state.tr.insertText("typed at the end"));
+      handle.current!.flush();
+    });
+    const saved = new Map(engine.documentBlocks("doc").map((b) => [b.id, b]));
+    expect(saved.size).toBe(3);
+    expect(saved.get("K")!.parentId).toBe("T");
+    await act(async () => {
+      ed.commands.undo();
+      handle.current!.flush();
+    });
+    expect(ed.state.doc.childCount).toBe(2);
+    expect(ed.state.doc.child(0).textContent).toBe(full);
+    engine.dispose();
+  });
 });

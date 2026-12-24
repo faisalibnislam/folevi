@@ -519,6 +519,13 @@ public final class ContentViewController: NSViewController {
             look = NSAppearance(named: view.effectiveAppearance.isDark ? .aqua : .darkAqua)
         }
         (view as? ContentCard)?.fillAppearance = look
+        if look != nil {
+            // The Vault's canvas is its own colour, darker than the card's.
+            let canvas = WebStyles.named("vault.view")
+            (edge as? ScrollEdgeBand)?.fill = MacLook.dynamic(light: NSColor((canvas.dark.background).color), dark: NSColor((canvas.light.background).color))
+        } else {
+            (edge as? ScrollEdgeBand)?.fill = .controlBackgroundColor
+        }
         for v in [edge, controls, askAiView, toasts] as [NSView?] where v?.appearance?.name != look?.name {
             v?.appearance = look
         }
@@ -771,16 +778,12 @@ public final class ContentViewController: NSViewController {
 /// effect instead of a solid or semi-opaque background color beneath them"): what scrolls under the screen's title
 /// is blurred within the window, fading out `fade` points below the controls so there is no hard line.
 @MainActor
-final class ScrollEdgeBand: NSVisualEffectView {
+final class ScrollEdgeBand: NSView {
     static let fade: CGFloat = 18
     private let fadeMask = CAGradientLayer()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        // (The card's own content background, so it reads as the card under the title, not as a bar.)
-        material = .contentBackground
-        blendingMode = .withinWindow
-        state = .active
         wantsLayer = true
         fadeMask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
         layer?.mask = fadeMask
@@ -788,6 +791,23 @@ final class ScrollEdgeBand: NSVisualEffectView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    /// The page's own fill, so the band reads as the card under the title and not as a bar over it. (As a system
+    /// material it took the wallpaper's tint, which the page under it doesn't: a blue stripe over every dark page.)
+    var fill: NSColor = .controlBackgroundColor {
+        didSet { if fill != oldValue { needsDisplay = true } }
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = fill.withAlphaComponent(0.97).cgColor
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
 
     override func layout() {
         super.layout()

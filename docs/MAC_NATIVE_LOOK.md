@@ -10,6 +10,27 @@ category list, and the accent is black and white rather than brown).
 
 Branch: `mac-native-look`. Not released: the owner approves the look first.
 
+**Changed 2026-12-24** (the owner: the Mac app "needs huge UI improvement, alignment improvement"; every screen was
+looked at on screen, `docs/audit/MAC-UI-AUDIT-2026-12-24.md`). Where this section and the rest differ, this wins:
+
+- **One typeface.** Interface words are Instrument Sans everywhere, the card included, titles are Spectral, codes
+  JetBrains Mono, as in the web app and in the frame round the card. Use `MacLook.Text.*`, `WebFont.ui(size, weight)`
+  and `WebFont.uiMono`; never `.font(.system(size:))` on words, and never `.weight()` on these (it doesn't reach a
+  variable font: use `bodyMedium`, `headline`, `smallStrong`). The iPad keeps iPadOS's text styles.
+- **One page bar.** The title (Spectral 20) and its count, then the filter, Sort, the view switch and the page's
+  actions, on one line. A page's filter is `CardGroup.filter`, never a field of its own under the bar. Home has no
+  title: its greeting starts at the card's top. There is no second search button in the card.
+- **One pair of edges.** The bar and the page under it start and end `MacLook.contentInset` (32 pt) from the card's
+  edges, and a page of cards, folders or days runs to the window's width (`contentMaxWidth`).
+- **Dark paper.** A plain note card is a step lighter than the page with a hairline round it (`WebNoteCard.darkPaper`).
+- **The band under the bar** is the page's own fill, never a system material (it takes the wallpaper's tint).
+
+Traps found on macOS 27: a drop must read its items off the drag's pasteboard (`DropData`; a provider's load is
+cancelled as the drop ends) and never ask for them while the drag hovers; a menu item's picture is hidden, so a tick
+is a `Toggle`; a `GlassEffectContainer` ignores a clip or mask inside it, so clip outside it; a clip only hides, so
+content scrolled out of it needs `.contentShape` or it keeps taking clicks; a panel at `.floating` stays over every
+other app's windows, so a dialog is a child window at `.normal`.
+
 ## Owner decisions (picker, 2026-11-18)
 
 | Topic | Decision |

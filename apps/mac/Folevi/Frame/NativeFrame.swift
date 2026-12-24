@@ -44,9 +44,22 @@ enum NativeFrame {
         FrameRootViewController.nativeGates = env["FOLEVI_WEB_GATES"] != "1"
         EonModalFixer.install()
         installSearchShortcut()
+        // A menu closes when the person switches to another app (⌘Tab leaves no click to close it with, and these
+        // stand over every app's windows).
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { closeMenus() }
+        }
         #if DEBUG
         installEval()
         #endif
+    }
+
+    /// The frame's small menus and popovers, all closed.
+    static func closeMenus() {
+        EonAccountMenu.shared.close()
+        EonSyncPopover.shared.close()
+        EonNotificationsPopover.shared.close()
+        EonSidebarMenuPopover.shared.close()
     }
 
     /// Open Quickly (⌘K) while the editor has keyboard focus runs immediately so typed keys go to search.

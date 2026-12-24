@@ -419,6 +419,22 @@ struct EmptyListTrashSheet: View {
     }
 }
 
+/// The folder search's box: the app's own field in the native look (as the frame's Move dialog has), the web's field
+/// elsewhere. (The native look strips a web box of its edges, which left a bare magnifier and words.)
+private struct FolderSearchBox: ViewModifier {
+    let native: Bool
+    let focused: Bool
+    let style: WebStylePair
+    let height: CGFloat?
+    func body(content: Content) -> some View {
+        if native {
+            content.modifier(NativeFieldBox(focused: focused))
+        } else {
+            content.padding(.horizontal, 10).frame(height: height).webBox(style)
+        }
+    }
+}
+
 /// The folder search and list (FolderPicker): Drafts or the top level first, then the tree; while searching
 /// each match says where it is. ↑/↓ choose, Return picks; the current folder can't be picked.
 struct FolderPickerView: View {
@@ -523,10 +539,8 @@ struct FolderPickerView: View {
                         .accessibilityLabel(naming ? "New folder name" : "Search folders")
                 }
             }
-            .padding(.horizontal, 10)
-            .frame(height: i.height)
             .foregroundStyle(i.color.color)
-            .webBox(input)
+            .modifier(FolderSearchBox(native: chrome != nil, focused: focused, style: input, height: i.height))
             if naming {
                 HStack(spacing: 12) {
                     let name = query.trimmingCharacters(in: .whitespaces)

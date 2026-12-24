@@ -231,6 +231,12 @@ enum NativeFrame {
             if let cardRect = cgRectDict(activeCardRect) { navOut["cardCGRect"] = cardRect }
             done(navOut)
         }
+        // Posts a notification the screens listen to in tests ("folevi.calendar.layout", "folevi.planner.show", ...).
+        MacEval.commands["post"] = { req, done in
+            guard let name = req["name"] as? String else { return done(["error": "missing name"]) }
+            NotificationCenter.default.post(name: .init(name), object: req["value"] as? String)
+            done(["value": true])
+        }
         MacEval.commands["eonShot"] = { req, done in
             guard let path = req["out"] as? String else { return done(["error": "missing out"]) }
             let target = req["target"] as? String ?? "main"

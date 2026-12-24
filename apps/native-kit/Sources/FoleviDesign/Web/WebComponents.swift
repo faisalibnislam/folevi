@@ -656,9 +656,9 @@ public struct WebDialog<Body: View, Footer: View>: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.primary).lineLimit(1).truncationMode(.middle)
+                    Text(title).font(WebFont.ui(15, 600)).foregroundStyle(Color.primary).lineLimit(1).truncationMode(.middle)
                     if let description {
-                        Text(description).font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
+                        Text(description).font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

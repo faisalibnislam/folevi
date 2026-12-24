@@ -71,7 +71,7 @@ enum QAText {
         switch self {
         case .small: MacLook.Text.small
         case .body: MacLook.Text.body
-        case .bodyStrong: MacLook.Text.body.weight(.semibold)
+        case .bodyStrong: MacLook.Text.headline
         case .title3: MacLook.Text.title3
         }
     }
@@ -815,7 +815,7 @@ private struct PanelField: View {
 
     var body: some View {
         TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(faint.color))
-            .font(chrome != nil ? .system(size: 17) : Font(WebTextStyle(size: 17, leading: 22, letterSpacing: Self.kern).ctFont))
+            .font(chrome != nil ? WebFont.ui(17) : Font(WebTextStyle(size: 17, leading: 22, letterSpacing: Self.kern).ctFont))
             .tracking(chrome != nil ? 0 : Self.kern)
             .foregroundStyle(ink.color)
             .textFieldStyle(.plain)

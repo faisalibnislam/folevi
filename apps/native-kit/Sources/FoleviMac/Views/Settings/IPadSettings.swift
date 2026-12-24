@@ -74,7 +74,7 @@ struct IPadSettingsSheet: View {
         }
         .overlay(alignment: .topTrailing) {
             Button("Done", action: close)
-                .font(MacLook.Text.body.weight(.semibold))
+                .font(MacLook.Text.headline)
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
                 .keyboardShortcut(.cancelAction)

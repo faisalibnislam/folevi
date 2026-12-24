@@ -170,7 +170,7 @@ extension View {
 private struct SettingsMono: ViewModifier {
     @Environment(\.settingsNative) private var native
     func body(content: Content) -> some View {
-        content.font(native ? Font.subheadline.monospaced() : WebFont.font(.mono, size: 12))
+        content.font(native ? MacLook.pick(WebFont.uiMono(11), Font.subheadline.monospaced()) : WebFont.font(.mono, size: 12))
     }
 }
 

@@ -355,7 +355,7 @@ enum VaultPill {
 
         func body(content: Content) -> some View {
             content
-                .font(.system(size: 13, weight: on ? .semibold : .regular))
+                .font(WebFont.ui(13, on ? 600 : 400))
                 .foregroundStyle(on ? Color.primary : Color.primary.opacity(0.62))
                 .padding(.horizontal, icon ? 0 : 12)
                 .frame(width: icon ? 34 : nil, height: height)

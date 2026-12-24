@@ -279,7 +279,7 @@ struct MemberCodeDialog: View {
     var body: some View {
         SettingsDialogView(title: "Security code for \(name)", description: "Compare these numbers with \(name), in person or on a call. If they match, the key Folevi gave you is really theirs.", width: 400, close: { SettingsDialogWindow.closeCurrent() }) {
             if let code {
-                Text(Self.groups(code)).font(.system(size: 22, weight: .semibold, design: .monospaced)).textSelection(.enabled)
+                Text(Self.groups(code)).font(WebFont.uiMono(22, 600)).textSelection(.enabled)
                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                     .accessibilityLabel(code.map(String.init).joined(separator: " "))
             } else { SMuted(note) }

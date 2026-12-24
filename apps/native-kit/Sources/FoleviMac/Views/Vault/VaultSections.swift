@@ -147,7 +147,7 @@ struct VaultSelect: View {
             let row = HStack(spacing: inForm ? 8 : s.gap) {
                 if let icon { WebIconView(icon, size: 15).opacity(0.75) }
                 if inForm {
-                    Text(label).font(.system(size: NativeField.textSize)).lineLimit(1)
+                    Text(label).font(WebFont.ui(NativeField.textSize)).lineLimit(1)
                 } else {
                     Text(label).webText(s.text).lineLimit(1)
                 }
@@ -881,10 +881,10 @@ struct VaultSettingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
                     Circle().fill(Color.green).frame(width: 7, height: 7)
-                    Text("Open on this device").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.primary)
+                    Text("Open on this device").font(WebFont.ui(15, 600)).foregroundStyle(Color.primary)
                 }
                 Text("It locks itself after \(minutes) idle \(minutes == 1 ? "minute" : "minutes"). Everything in it is encrypted on this device before it leaves it.")
-                    .font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.62))
+                    .font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.62))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -899,7 +899,7 @@ struct VaultSettingsView: View {
     /// A named group: its name, then one card holding its rows.
     private func group<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.primary)
+            Text(title).font(WebFont.ui(13, 600)).foregroundStyle(Color.primary)
                 .padding(.leading, 4)
             VaultList { rows() }
         }
@@ -913,8 +913,8 @@ struct VaultSettingsView: View {
                 .frame(width: 32, height: 32)
                 .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.primary)
-                Text(hint).font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.6))
+                Text(title).font(WebFont.ui(13, 500)).foregroundStyle(Color.primary)
+                Text(hint).font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

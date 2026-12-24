@@ -71,7 +71,7 @@ struct AccountSettingsView: View {
                         SettingsLabelled(label: "Email", hint: "Your sign-in address. Contact support to change it.") {
                             if native {
                                 // A value, not a field: it can't be changed here.
-                                Text(a?.email ?? "").font(.body).foregroundStyle(SettingsColor.v("color-ink-muted", scheme)).textSelection(.enabled)
+                                Text(a?.email ?? "").font(MacLook.Text.body).foregroundStyle(SettingsColor.v("color-ink-muted", scheme)).textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             } else {
                             Text(a?.email ?? "").webText(SettingsStyle.pair("input").resolve(scheme).text).foregroundStyle(SettingsColor.v("color-ink-muted", scheme))

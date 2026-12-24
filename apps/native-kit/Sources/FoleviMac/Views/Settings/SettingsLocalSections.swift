@@ -1154,7 +1154,7 @@ private struct NoteListsTiles: View {
                     .padding(.top, 1)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name)
-                            .font(selected ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                            .font(selected ? MacLook.Text.headline : MacLook.Text.body)
                             .foregroundStyle(MacLook.Colors.label)
                         Text(caption)
                             .font(MacLook.Text.small)

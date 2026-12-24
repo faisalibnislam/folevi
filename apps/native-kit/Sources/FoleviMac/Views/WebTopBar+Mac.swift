@@ -393,7 +393,7 @@ extension WebTopBar {
             if t.isJoined, let panes = t.panes {
                 macJoinedSections(t, panes, active: active)
             } else {
-                MacTruncatingText(text: label, font: active ? MacLook.Text.body.weight(.medium) : MacLook.Text.body)
+                MacTruncatingText(text: label, font: active ? MacLook.Text.bodyMedium : MacLook.Text.body)
             }
             if !t.isJoined, let id = route.noteId, model.floatingNotes.contains(id) { macFloatingBadge(id, label: label) }
         }
@@ -410,7 +410,7 @@ extension WebTopBar {
                 HStack(spacing: 5) {
                     MacSymbol("doc.text", size: 11)
                     if !t.pinned {
-                        MacTruncatingText(text: model.tabs.paneTitles[id] ?? "Untitled", font: here ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                        MacTruncatingText(text: model.tabs.paneTitles[id] ?? "Untitled", font: here ? MacLook.Text.headline : MacLook.Text.body)
                             .opacity(active && !here ? 0.85 : 1)
                     }
                 }
@@ -510,7 +510,7 @@ struct MacNewNotePill: View {
         let button = Button { model.newNote() } label: {
             HStack(spacing: height == nil ? 5 : 6) {
                 MacSymbol("plus", size: height == nil ? 13 : 15, weight: .semibold)
-                Text("New note").font(height == nil ? .system(size: 13, weight: .semibold) : MacLook.Text.headline)
+                Text("New note").font(MacLook.Text.headline)
             }
             .foregroundStyle(dark ? Color.black : Color.white)
             .padding(.horizontal, height == nil ? 14 : 18)

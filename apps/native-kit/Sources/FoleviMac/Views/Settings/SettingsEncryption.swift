@@ -654,7 +654,7 @@ struct EncryptionKeyCard: View {
                 ForEach(Array(groups.enumerated()), id: \.offset) { i, g in
                     HStack(spacing: 6) {
                         Text("\(i + 1)").font(MacLook.Text.small).foregroundStyle(MacLook.Colors.secondary)
-                        Text(g).font(.system(.body, design: .monospaced)).foregroundStyle(MacLook.Colors.label)
+                        Text(g).font(MacLook.pick(WebFont.uiMono(13), .system(.body, design: .monospaced))).foregroundStyle(MacLook.Colors.label)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)

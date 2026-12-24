@@ -83,7 +83,14 @@ public enum MacLook {
     public static let barSpacing: CGFloat = pick(8, 10)
     /// A screen's title: inset from the controls' leading edge so that it starts where the screens' content does
     /// (34 pt from the card's edge).
-    public static let titleInset: CGFloat = pick(22, 20)
+    public static let titleInset: CGFloat = pick(0, 20)
+    /// The page's own side margin on the Mac: the title, the controls at the bar's end and the content under them all
+    /// start and end here, so nothing in the card has an edge of its own.
+    public static let contentInset: CGFloat = pick(32, 20)
+    /// From the bar to the page's first row.
+    public static let contentTop: CGFloat = 12
+    /// How wide a page of cards, folders or days grows before it stays centred.
+    public static let contentMaxWidth: CGFloat = pick(1680, 1180)
     /// The gap over a note's sheet: nothing floats over a note, so it is the sheet's least gap at its sides (the
     /// page's px-3), whatever the window's width.
     public static let notePageTop: CGFloat = 12
@@ -168,25 +175,32 @@ public enum MacLook {
         public static let xxl: CGFloat = 32
     }
 
-    // MARK: Type: the system font in four sizes, for every piece of interface text
+    // MARK: Type: Folevi's own faces in four sizes, for every piece of interface text
 
+    /// On the Mac every interface word is Instrument Sans and a title is Spectral, as in the web app and in the
+    /// sidebar, the tabs and the dialogs round the card (one typeface in one window; before 2026-12-24 the card drew
+    /// San Francisco inside a frame in Instrument Sans). The iPad keeps iPadOS's text styles, which follow the
+    /// person's text size. Weights are their own fonts here: `.weight()` doesn't reach a variable Core Text font.
     public enum Text {
-        /// 11 pt (iPad 15, iPadOS's subheadline: the guide's four styles, 2026-11-23): secondary text, captions,
-        /// sidebar and form section headings.
-        public static let small = Font.subheadline
-        public static let smallStrong = small.weight(.semibold)
+        /// 11 pt (iPad 15, iPadOS's subheadline): secondary text, captions, sidebar and form section headings.
+        public static let small = pick(WebFont.ui(11), Font.subheadline)
+        public static let smallMedium = pick(WebFont.ui(11, 500), Font.subheadline.weight(.medium))
+        public static let smallStrong = pick(WebFont.ui(11, 600), Font.subheadline.weight(.semibold))
         /// 13 pt (iPad 17): almost everything.
-        public static let body = Font.body
-        public static let headline = Font.headline
-        /// 15 pt (iPad 20): section and page titles.
-        public static let title3 = Font.title3
-        public static let title3Strong = Font.title3.weight(.semibold)
+        public static let body = pick(WebFont.ui(13), Font.body)
+        public static let bodyMedium = pick(WebFont.ui(13, 500), Font.body.weight(.medium))
+        public static let headline = pick(WebFont.ui(13, 600), Font.headline)
+        /// 15 pt (iPad 20): section titles.
+        public static let title3 = pick(WebFont.ui(15), Font.title3)
+        public static let title3Strong = pick(WebFont.ui(15, 600), Font.title3.weight(.semibold))
+        /// A page's own title in the card's bar, in the display face.
+        public static let pageTitle = pick(WebFont.font(.display, size: 20, weight: 600), Font.title3.weight(.semibold))
         /// 22 pt (iPad 28): large numbers and hero text, rarely.
-        public static let title = Font.title
-        public static let titleStrong = Font.title.weight(.semibold)
+        public static let title = pick(WebFont.ui(22), Font.title)
+        public static let titleStrong = pick(WebFont.ui(22, 600), Font.title.weight(.semibold))
         /// A tab's title in the strip: the body size on the Mac, iPadOS's subheadline (15) on the iPad, so a strip of
         /// tabs keeps its titles.
-        public static let tab = pick(Font.body, Font.subheadline)
+        public static let tab = pick(WebFont.ui(13), Font.subheadline)
 
         /// The four styles' point sizes, for text laid out by size (the shared web components under NativeChrome).
         public enum Size {
@@ -289,7 +303,7 @@ public enum MacLook {
     /// What the shared web components (FoleviDesign) draw natively inside the card's screens and their dialogs:
     /// interface text in the four sizes, the accent for the one prominent action, the hover fill.
     public static let chrome = NativeChrome(title: Text.Size.title, title3: Text.Size.title3, body: Text.Size.body, small: Text.Size.small,
-                                            accent: Colors.accent, onAccent: Colors.onAccent, hover: Colors.hover)
+                                            accent: Colors.accent, onAccent: Colors.onAccent, hover: Colors.hover, brandText: pick(true, false))
 
     // MARK: Motion
 
@@ -368,6 +382,10 @@ struct MacNativeChromeModifier: ViewModifier {
             // system's large controls, 28 pt push buttons, pop-up buttons and fields with 13 pt labels. A control
             // that must be smaller says so itself (a spinner inside a button, a row's inline action).
             .controlSize(native ? MacLook.controlSize : .regular)
+            #if os(macOS)
+            // (Words with no font of their own, a system button's label among them.)
+            .font(native ? MacLook.Text.body : nil)
+            #endif
     }
 }
 

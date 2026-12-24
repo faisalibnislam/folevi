@@ -231,7 +231,7 @@ struct WebAvatar: View {
     /// An initial's font: the system's on the Mac (an interface mark), the web's elsewhere.
     static func initialFont(size: CGFloat) -> Font {
         #if os(macOS)
-        .system(size: size, weight: .semibold)
+        WebFont.ui(size, 600)
         #else
         Font(WebFont.ctFont(.sans, size: size, weight: 600))
         #endif

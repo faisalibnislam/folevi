@@ -169,7 +169,7 @@ public struct BarButtonStyle: ButtonStyle {
         @State private var hovered = false
         var body: some View {
             configuration.label
-                .font(MacLook.Text.body.weight(.medium))
+                .font(MacLook.Text.bodyMedium)
                 .foregroundStyle(MacLook.Colors.label)
                 .padding(.horizontal, 8)
                 .frame(minWidth: 32, minHeight: MacLook.barControlHeight - MacLook.capsuleInset * 2)
@@ -316,7 +316,7 @@ public struct CapsuleTrack<Item: Hashable, Label: View>: View {
                     withAnimation(MacLook.animation(reduceMotion)) { selection = item }
                 } label: {
                     label(item, selected)
-                        .font(selected ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                        .font(selected ? MacLook.Text.headline : MacLook.Text.body)
                         .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
                         .padding(.horizontal, 10)
                         .frame(maxWidth: equalWidths ? .infinity : nil)
@@ -383,7 +383,7 @@ public struct SidebarRow<Trailing: View>: View {
         HStack(spacing: MacLook.rowIconGap) {
             if let icon {
                 icon
-                    .font(.system(size: MacLook.rowSymbolSize))
+                    .font(WebFont.ui(MacLook.rowSymbolSize))
                     .frame(width: MacLook.rowIconSlot, height: MacLook.rowIconSlot, alignment: .center)
             } else if let symbol {
                 Group {
@@ -398,7 +398,7 @@ public struct SidebarRow<Trailing: View>: View {
                 .frame(width: MacLook.rowIconSlot, alignment: .center)
             }
             Text(title)
-                .font(selected ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                .font(selected ? MacLook.Text.headline : MacLook.Text.body)
                 .foregroundStyle(MacLook.Colors.label)
                 .lineLimit(1)
                 .truncationMode(.tail)

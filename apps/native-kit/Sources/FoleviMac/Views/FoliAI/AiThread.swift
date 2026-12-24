@@ -558,7 +558,7 @@ struct AiComposer: View {
                 TextField("", text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     // (The system font under the Mac's native look, as the placeholder over it.)
-                    .font(chrome.map { .system(size: $0.body) } ?? Font(input.text.ctFont))
+                    .font(chrome.map { WebFont.ui($0.body) } ?? Font(input.text.ctFont))
                     .tracking(chrome == nil ? input.letterSpacing : 0)
                     .lineSpacing(chrome == nil ? max(0, line - 17) : 2)
                     .foregroundStyle(look.ink)

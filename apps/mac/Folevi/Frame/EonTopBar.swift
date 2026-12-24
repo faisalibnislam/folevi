@@ -166,10 +166,8 @@ private struct EonTabStripView: View {
                 .fixedSize()
 
             if !nonHome.isEmpty {
-                GlassEffectContainer(spacing: 4) {
-                    tabsTrack(nonHome)
-                }
-                .layoutPriority(1)
+                tabsTrack(nonHome)
+                    .layoutPriority(1)
             }
         }
         .coordinateSpace(name: stripSpace)
@@ -191,6 +189,10 @@ private struct EonTabStripView: View {
             let maxScroll = max(0, contentW - avail)
             let clampedScroll = min(maxScroll, max(0, scrollOffset))
 
+            // (The container draws its glass, and every tab in it, itself: a clip or a mask inside it is ignored, and
+            // tabs scrolled out of the track ran on over Back, Home, the sidebar's button and the traffic lights.
+            // So the container goes inside the clip.)
+            GlassEffectContainer(spacing: 4) {
             HStack(spacing: tabGap) {
                 ForEach(Array(listed.enumerated()), id: \.element.id) { idx, t in
                     let prev = idx > 0 ? listed[idx - 1] : nil
@@ -204,6 +206,7 @@ private struct EonTabStripView: View {
             .offset(x: -clampedScroll)
             .padding(.horizontal, trackInset)
             .frame(width: fittedTrackW, height: trackHeight, alignment: .leading)
+            }
             .modifier(EonConditionalEdgeFade(enabled: hasOverflow, leading: canScrollLeft, trailing: canScrollRight, trailingInset: hasOverflow ? 46 : 0))
             .clipped()
             .overlay(alignment: .trailing) {
@@ -217,14 +220,6 @@ private struct EonTabStripView: View {
                         }
                     }
                     .padding(.trailing, trackInset)
-                    .background(
-                        LinearGradient(
-                            colors: [.clear, MacLook.Colors.window.opacity(0.85)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .frame(width: 56)
-                    )
                 }
             }
             .overlay {

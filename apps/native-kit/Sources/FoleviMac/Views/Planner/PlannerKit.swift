@@ -491,7 +491,7 @@ struct PlannerFilterField: View {
             WebIconView(.funnel, size: 14).foregroundStyle(Color.secondary)
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: NativeField.textSize))
+                .font(WebFont.ui(NativeField.textSize))
                 .lineLimit(1)
                 .focused(focused)
             if !text.isEmpty {

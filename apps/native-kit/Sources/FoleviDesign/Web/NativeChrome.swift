@@ -306,7 +306,7 @@ public struct NativeFieldLabel: View {
     let text: String
     public init(_ text: String) { self.text = text }
     public var body: some View {
-        Text(text).font(.system(size: NativeField.labelSize, weight: .medium)).foregroundStyle(Color.primary.opacity(0.72)).lineLimit(1)
+        Text(text).font(WebFont.ui(NativeField.labelSize, 500)).foregroundStyle(Color.primary.opacity(0.72)).lineLimit(1)
     }
 }
 
@@ -317,7 +317,7 @@ struct NativeTextFieldModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .textFieldStyle(.plain)
-            .font(.system(size: NativeField.textSize))
+            .font(WebFont.ui(NativeField.textSize))
             .lineLimit(1)
             .focused($focused)
             .modifier(NativeFieldBox(focused: focused, height: height))

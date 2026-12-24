@@ -256,7 +256,7 @@ struct AiConversationList: View {
                 if history.search.isEmpty { Text("Search conversations").webText(look.text("ai.list.search.input")).lineLimit(1).foregroundStyle(look.faint) }
                 TextField("", text: $history.search)
                     .textFieldStyle(.plain)
-                    .font(chrome.map { .system(size: $0.body) } ?? Font(look.text("ai.list.search.input").ctFont))
+                    .font(chrome.map { WebFont.ui($0.body) } ?? Font(look.text("ai.list.search.input").ctFont))
                     .foregroundStyle(look.ink)
                     .accessibilityLabel("Search conversations")
             }

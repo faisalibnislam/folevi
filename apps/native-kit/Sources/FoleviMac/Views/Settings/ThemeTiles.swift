@@ -65,7 +65,7 @@ private struct ThemeTile: View {
                 .frame(width: 15, height: 15)
                 .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(choice.name).font(selected ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                    Text(choice.name).font(selected ? MacLook.Text.headline : MacLook.Text.body)
                         .foregroundStyle(MacLook.Colors.label)
                     Text(choice.caption).font(MacLook.Text.small).foregroundStyle(MacLook.Colors.secondary)
                 }

@@ -515,7 +515,6 @@ final class EonWindowRootViewController: NSViewController {
         coordinatorView = coord
 
         let contentView = frameRoot.split.content.view
-        hideRedundantCardSearchButton(in: contentView)
         removeLegacyTabOverviewHost(in: contentView)
         contentView.postsFrameChangedNotifications = true
         let nc = NotificationCenter.default
@@ -525,42 +524,6 @@ final class EonWindowRootViewController: NSViewController {
             }
         }
         frameObservers.append(token)
-    }
-
-    /// Clips out FoleviMac's redundant top-right CardSearch pill (`🔍 ⌄`) inside ContentViewController's
-    /// clipped card container (`CardClipView`, masksToBounds = true) without modifying read-only FoleviMac.
-    /// Extending the controls hosting view's trailing anchor by `CardSearch width (56 pt) + barSpacing (8 pt)`
-    /// shifts every screen's trailing controls (`+`, Sort, Grid/List, `…`) flush to the right card margin
-    /// (`12 pt`) while keeping `CardSearch` completely invisible and unreachable outside `CardClipView`.
-    private func hideRedundantCardSearchButton(in contentView: NSView) {
-        let searchSlotOffset: CGFloat = 56 + MacLook.barSpacing
-        for clip in contentView.subviews {
-            let clipClass = NSStringFromClass(type(of: clip))
-            guard clipClass.contains("CardClipView") else { continue }
-            for sub in clip.subviews {
-                let subClass = NSStringFromClass(type(of: sub))
-                guard subClass.contains("PassThroughControlsHostingView") else { continue }
-                var updated = false
-                for c in clip.constraints {
-                    if (c.firstItem as? NSView) === sub,
-                       (c.secondItem as? NSView) === clip,
-                       c.firstAttribute == .trailing,
-                       c.secondAttribute == .trailing {
-                        c.constant = searchSlotOffset
-                        updated = true
-                    } else if (c.firstItem as? NSView) === clip,
-                              (c.secondItem as? NSView) === sub,
-                              c.firstAttribute == .trailing,
-                              c.secondAttribute == .trailing {
-                        c.constant = -searchSlotOffset
-                        updated = true
-                    }
-                }
-                if !updated {
-                    sub.trailingAnchor.constraint(equalTo: clip.trailingAnchor, constant: searchSlotOffset).isActive = true
-                }
-            }
-        }
     }
 
     func stop() {

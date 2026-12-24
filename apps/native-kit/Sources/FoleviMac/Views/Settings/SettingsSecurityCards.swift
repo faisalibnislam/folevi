@@ -287,7 +287,7 @@ struct TwoFactorScanDialog: View {
                             .accessibilityLabel("QR code for your authenticator app")
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(TotpKey.grouped(uri)).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)
+                        Text(TotpKey.grouped(uri)).font(WebFont.uiMono(13)).textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                             .privacySensitive()
                         SText("Time-based, 6 digits, every 30 seconds.", "row.hint")
@@ -355,7 +355,7 @@ struct BackupCodesDialog: View {
                            width: 440, close: closeDialog) {
             VStack(alignment: .leading, spacing: 12) {
                 LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 8) {
-                    ForEach(codes, id: \.self) { Text($0).font(.system(size: 13, design: .monospaced)).textSelection(.enabled) }
+                    ForEach(codes, id: \.self) { Text($0).font(WebFont.uiMono(13)).textSelection(.enabled) }
                 }
                 .privacySensitive()
                 SettingsButtons {

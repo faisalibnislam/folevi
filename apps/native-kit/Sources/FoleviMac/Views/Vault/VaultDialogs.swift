@@ -74,14 +74,14 @@ private struct DialogField: View {
             NativeFieldLabel(label)
             if multiline {
                 TextEditor(text: $text)
-                    .font(mono ? .system(size: 12.5, design: .monospaced) : .system(size: NativeField.textSize))
+                    .font(mono ? WebFont.uiMono(12.5) : WebFont.ui(NativeField.textSize))
                     .scrollContentBackground(.hidden)
                     .focused($focused)
                     // (A text editor keeps 5 pt of its own before its words: 12 in all, as a field's.)
                     .padding(.horizontal, -5)
                     .modifier(NativeFieldBox(focused: focused, height: CGFloat(rows) * 18 + 18, vertical: 8))
             } else if mono {
-                TextField(placeholder, text: $text).font(.system(size: 12.5, design: .monospaced)).nativeTextField()
+                TextField(placeholder, text: $text).font(WebFont.uiMono(12.5)).nativeTextField()
             } else {
                 TextField(placeholder, text: $text).nativeTextField()
             }
@@ -123,7 +123,7 @@ private struct VaultFieldAction: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 WebIconView(icon, size: 12)
-                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                Text(title).font(WebFont.ui(12, 500)).lineLimit(1)
             }
             .foregroundStyle(Color.primary.opacity(0.82))
             .padding(.horizontal, 10)
@@ -149,7 +149,7 @@ private struct VaultStrengthMeter: View {
                     Capsule().fill(i < max(1, score) ? tint : Color.primary.opacity(0.14)).frame(width: 22, height: 4)
                 }
             }
-            Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.primary.opacity(0.72)).lineLimit(1).fixedSize()
+            Text(label).font(WebFont.ui(11, 500)).foregroundStyle(Color.primary.opacity(0.72)).lineLimit(1).fixedSize()
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
@@ -407,7 +407,7 @@ private struct HistoryDialog: View {
                     ForEach(v.fields, id: \.key) { f in
                         HStack(alignment: .top, spacing: 8) {
                             Text(f.label).webText(d.text).foregroundStyle(d.color.color).frame(width: 112, alignment: .leading)
-                            Text(f.value).font(.system(size: 12, design: f.type == "secret" ? .monospaced : .default)).textSelection(.enabled)
+                            Text(f.value).font(f.type == "secret" ? WebFont.uiMono(12) : WebFont.ui(12)).textSelection(.enabled)
                         }
                     }
                 }
@@ -489,7 +489,7 @@ private struct ShareDialog: View {
                 }
                 if let made {
                     HStack(spacing: 8) {
-                        Text(made).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Text(made).font(WebFont.uiMono(12)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Spacer(minLength: 0)
                         WebButton("Copy", icon: .copy, size: .sm) {
                             NSPasteboard.general.clearContents()
@@ -630,7 +630,7 @@ private struct VaultFileBody: View {
         case "text":
             ScrollView {
                 Text(String(decoding: bytes.prefix(800_000), as: UTF8.self) + (bytes.count > 800_000 ? "\n\n… Download it for the rest." : ""))
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(WebFont.uiMono(12))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)

@@ -1414,6 +1414,10 @@ struct WebNoteBrowser: View {
         }
     }
 
+    /// The Mac's page runs to the window's own width (its cards add columns), so its bar and its cards share their
+    /// edges; the web's column stays 1180.
+    private var pageWidth: CGFloat { slot != nil ? MacLook.contentMaxWidth : 1180 }
+
     var body: some View {
         let content = notesStyle("browser.content", scheme)
         GeometryReader { geo in
@@ -1421,24 +1425,16 @@ struct WebNoteBrowser: View {
             // window's): the grid fills exactly the title row's and toolbar's width, edge to edge.
             // (With the page's controls in the card's glass controls there's no header row to measure: the column is
             // the scroll view's own width, which a wide grid can't feed back into.)
-            let inner = columnWidth > 0 && slot == nil ? columnWidth : min(1180, geo.size.width) - content.padding.left - content.padding.right
+            let inner = columnWidth > 0 && slot == nil ? columnWidth : min(pageWidth, geo.size.width) - content.padding.left - content.padding.right
             ZStack(alignment: .bottom) {
                 QuietScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {
                         // A folder's page: one compact title row with Sort and the view switch, no toolbar under it.
                         Group {
                             if slot != nil {
-                                // The page's controls are in the card's glass controls; "Filter notes" stays on the
-                                // page, as on the Folders page (this row also keeps the column's measure).
-                                if showsFilter {
-                                    NativeSearchField(placeholder: "Filter notes", text: $model.filter, width: 260, filter: true)
-                                        .frame(maxWidth: 260)
-                                        .padding(.top, 12)
-                                        .padding(.bottom, 24)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                } else {
-                                    Color.clear.frame(maxWidth: .infinity).frame(height: 12)
-                                }
+                                // Every control of the page is in the card's bar, on one line with its title
+                                // (this row only keeps the column's measure).
+                                Color.clear.frame(maxWidth: .infinity).frame(height: MacLook.contentTop)
                             } else if model.kind.view == .folder { folderHeader } else { toolbar }
                         }
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
@@ -1468,7 +1464,7 @@ struct WebNoteBrowser: View {
                         }
                     }
                     .padding(content.padding.edgeInsets)
-                    .frame(maxWidth: 1180, alignment: .topLeading)
+                    .frame(maxWidth: pageWidth, alignment: .topLeading)
                     .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
                     // A click on empty space clears the selection, a drag there picks the cards it touches.
                     .selectionSurface(cards, enabled: model.selectable, shown: { model.selectableOrder }, picked: { model.selection }, pick: { model.selection = $0 })
@@ -1511,7 +1507,7 @@ struct WebNoteBrowser: View {
 
     /// Everything the card's controls show for this page.
     private var cardKey: String {
-        [layoutRaw, "\(model.sort)", "\(model.total)", "\(model.isLoading)", "\(model.isFiltering ? model.slots.count : -1)", model.title,
+        [layoutRaw, "\(showsFilter)", model.filter, "\(model.sort)", "\(model.total)", "\(model.isLoading)", "\(model.isFiltering ? model.slots.count : -1)", model.title,
          model.ancestors.map(\.id).joined(separator: "/"), "\(frame.session.value?.capabilities.sharing ?? false)",
          "\(model.screenActions.contains(.generateTemplate))", "\(builtIns.count)", "\(model.menuFolder(model.kind.folderId ?? "") != nil)"].joined(separator: "|")
     }
@@ -1524,8 +1520,11 @@ struct WebNoteBrowser: View {
         if !model.isLoading {
             items.subtitle = model.kind.view == .templates ? NotesListModel.templatesCountText(builtIn: builtIns.count, custom: n) : n.formatted()
         }
-        // Sort, then the view switch, as the web's page has them.
+        // The filter, Sort, then the view switch, as the web's page has them.
         let model = self.model
+        if showsFilter {
+            items.trailing.append(.filter(model.kind.view == .templates ? "Filter templates" : "Filter notes", text: Binding(get: { model.filter }, set: { model.filter = $0 })))
+        }
         items.trailing.append(.sort(model.sortOptions.map { ($0.0, $0.1) }, value: model.sort) { model.sort = $0 })
         let layouts: [(WebNotesLayout, WebIcon, String)] = [(.grid, .layoutGrid, "Grid"), (.list, .list, "List")]
         items.trailing.append(.segmented("layout", "View as", layouts.map { CardOption(id: $0.0.rawValue, title: $0.2, symbol: WebSegmented<WebNotesLayout>.symbol($0.1)) }, selected: layout.rawValue) { id in
@@ -1772,7 +1771,7 @@ struct WebNoteBrowser: View {
     private func builtInTemplates(width: CGFloat) -> some View {
         // Tailwind's sm/lg breakpoints are the window's width: the content card plus the sidebar and gutters.
         let viewport = width + 64 + 272
-        let cols = viewport >= 1024 ? 3 : viewport >= 640 ? 2 : 1
+        let cols = slot != nil ? max(1, Int((width + 12) / (260 + 12))) : viewport >= 1024 ? 3 : viewport >= 640 ? 2 : 1
         var card = WebStyles.named("card")
         card = WebStylePair(light: Self.radius(card.light, 10), dark: Self.radius(card.dark, 10))
         return VStack(alignment: .leading, spacing: 0) {
@@ -1794,6 +1793,9 @@ struct WebNoteBrowser: View {
                         .padding(16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .webBox(card)
+                        // (The native look drops the web card's soft lift; without an edge the tiles floated on
+                        // the page with nothing to hold them.)
+                        .overlay { if chrome != nil { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator, lineWidth: 1) } }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.webHover(radius: 10))
@@ -2261,19 +2263,16 @@ struct WebFoldersIndex: View {
         let shown = list
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         GeometryReader { geo in
-        let inner = min(1180, geo.size.width) - 64
+        let pageWidth: CGFloat = slot != nil ? MacLook.contentMaxWidth : 1180
+        let inner = min(pageWidth, geo.size.width) - 64
         ZStack(alignment: .bottom) {
         QuietScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 // One compact title row (the owner, 6 November 2026): Folders and its count, then the search, Sort, the
                 // view switch and New folder (the top bar keeps only New note here).
                 if slot != nil {
-                    // The Mac's native look: Sort, the view switch and New folder are in the card's glass controls;
-                    // the page's own filter stays here.
-                    NativeSearchField(placeholder: "Filter folders", text: $query, width: 260, filter: true)
-                        .frame(maxWidth: 260)
-                        .padding(.top, 12)
-                        .padding(.bottom, 24)
+                    // The filter, Sort, the view switch and New folder are in the card's bar.
+                    Color.clear.frame(height: MacLook.contentTop)
                 } else {
                 WebListPageHeader(title: "Folders", count: allFolders.value == nil ? "Loading…" : searching ? "\(shown.count) of \(total) folders" : "\(shown.count) \(shown.count == 1 ? "folder" : "folders")") {
                     // (Its width follows the window's, up to 300: the web's clamp(10rem, 26vw, 300px).)
@@ -2332,7 +2331,7 @@ struct WebFoldersIndex: View {
                 }
             }
             .padding(content.padding.edgeInsets)
-            .frame(maxWidth: 1180, alignment: .topLeading)
+            .frame(maxWidth: slot != nil ? MacLook.contentMaxWidth : 1180, alignment: .topLeading)
             .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
             // A click on empty space clears the selection, a drag there picks the folders it touches.
             .selectionSurface(cards, shown: { list.map(\.id) }, picked: { selection.picked }, pick: { selection.picked = $0 })
@@ -2371,8 +2370,9 @@ struct WebFoldersIndex: View {
     private var cardItems: CardItems {
         var items = CardItems()
         if let total = allFolders.value?.folders.count {
-            items.subtitle = query.trimmingCharacters(in: .whitespaces).isEmpty ? total.formatted() : "\(list.count) of \(total)"
+            items.subtitle = query.trimmingCharacters(in: .whitespaces).isEmpty ? list.count.formatted() : "\(list.count) of \(total)"
         }
+        if (allFolders.value?.folders.count ?? 0) > 0 { items.trailing.append(.filter("Filter folders", text: $query)) }
         items.trailing.append(.sort(FoldersSort.options, value: sort) { sortRaw = $0.rawValue })
         items.trailing.append(.segmented("layout", "View as", [CardOption(id: "grid", title: "Grid", symbol: "square.grid.2x2"), CardOption(id: "list", title: "List", symbol: "list.bullet")], selected: layoutRaw) { id in
             layoutRaw = id
@@ -2843,10 +2843,8 @@ struct WebTagsIndex: View {
         QuietScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
                 if slot != nil {
-                    // The Mac's native look: Sort is in the card's glass controls; the page's own filter stays here.
-                    NativeSearchField(placeholder: "Filter tags", text: $query, width: 260, filter: true)
-                        .frame(maxWidth: 260)
-                        .padding(.top, 12)
+                    // The filter and Sort are in the card's bar.
+                    Color.clear.frame(height: MacLook.contentTop)
                 } else if chrome != nil {
                     WebListPageHeader(title: "Tags", count: tags.value == nil ? "Loading…" : !needle.isEmpty ? "\(shown.count) of \(all.count) tags" : "\(all.count) \(all.count == 1 ? "tag" : "tags")") {
                         WebIndexSearch(placeholder: "Filter tags", text: $query, width: 220)
@@ -2898,13 +2896,14 @@ struct WebTagsIndex: View {
                 }
             }
             .padding(content.padding.edgeInsets)
-            .frame(maxWidth: 1180, alignment: .topLeading)
+            .frame(maxWidth: slot != nil ? MacLook.contentMaxWidth : 1180, alignment: .topLeading)
             .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("screen.tags")
-        .cardItems(key: "\(sort)|\(tags.value?.tags.count ?? -1)") {
+        .cardItems(key: "\(sort)|\(tags.value?.tags.count ?? -1)|\(query)") {
             var items = CardItems()
             if let n = tags.value?.tags.count { items.subtitle = n.formatted() }
+            if (tags.value?.tags.count ?? 0) > 0 { items.trailing.append(.filter("Filter tags", text: $query)) }
             items.trailing.append(.sort([("name", "Name"), ("count", "Most used"), ("created", "Newest")], value: sort) { sort = $0 })
             return items
         }

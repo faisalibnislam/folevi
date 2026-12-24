@@ -1527,7 +1527,7 @@ struct GraphCanvasView: View {
                 let c = GraphMath.screen(fitT, p)
                 ctx.fill(GraphMath.shape(n.kind, r, at: c) ?? Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(colors[n.id] ?? .gray))
                 if labelled.contains(n.id) {
-                    ctx.draw(Text(verbatim: GraphMath.shortLabel(n.label)).font(.system(size: 11.5)).foregroundColor(.black), at: CGPoint(x: c.x, y: c.y + r + 12), anchor: .bottom)
+                    ctx.draw(Text(verbatim: GraphMath.shortLabel(n.label)).font(WebFont.ui(11.5)).foregroundColor(.black), at: CGPoint(x: c.x, y: c.y + r + 12), anchor: .bottom)
                 }
             }
         }

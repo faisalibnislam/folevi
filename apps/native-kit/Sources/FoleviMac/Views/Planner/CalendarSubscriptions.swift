@@ -97,7 +97,7 @@ struct ColorPicker: View {
         VStack(alignment: .leading, spacing: NativeField.labelGap) {
             HStack(spacing: 6) {
                 NativeFieldLabel("Color")
-                Text(colors.first { $0.0 == value }?.1 ?? "").font(.system(size: NativeField.labelSize)).foregroundStyle(Color.secondary)
+                Text(colors.first { $0.0 == value }?.1 ?? "").font(WebFont.ui(NativeField.labelSize)).foregroundStyle(Color.secondary)
             }
             HStack(spacing: 6) {
                 ForEach(colors, id: \.0) { id, label in
@@ -367,7 +367,7 @@ struct CalendarFeedDialog: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Copy this link now. For your privacy, it isn’t shown again.").webText(.role(.footnote, weight: 500))
                         HStack(spacing: 8) {
-                            Text(link).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                            Text(link).font(WebFont.uiMono(12)).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                                 .padding(.horizontal, 8).frame(height: 28).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(RoundedRectangle(cornerRadius: 6).fill(PV("glass-hover").c(scheme)))
                             PlannerButton("Copy", icon: .copy, iconSize: 13, style: "edit.cancel") {

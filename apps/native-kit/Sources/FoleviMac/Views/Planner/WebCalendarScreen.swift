@@ -193,7 +193,7 @@ struct WebCalendarScreen: View {
                 .animation(WebMotion.change(WebMotion.viewSwitch), value: state.layout)
             }
             .padding(contentInsets(content))
-            .frame(maxWidth: 1180)
+            .frame(maxWidth: MacLook.pick(MacLook.contentMaxWidth, 1180))
             .frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }

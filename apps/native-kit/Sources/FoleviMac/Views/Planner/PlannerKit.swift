@@ -154,12 +154,22 @@ enum PlannerDates {
         return format(day, year == thisYear ? "EEEMMMd" : "EEEMMMdyyyy")
     }
 
-    /// ui/DateField.tsx timeLabel: "9:15 AM".
-    static func timeLabel(_ time: String) -> String {
-        let p = time.split(separator: ":").compactMap { Int($0) }
-        guard p.count == 2 else { return time }
-        let h12 = p[0] % 12 == 0 ? 12 : p[0] % 12
-        return "\(h12):\(String(format: "%02d", p[1])) \(p[0] < 12 ? "AM" : "PM")"
+    /// "9:15 AM", or "09:15" where the Mac's clock is 24-hour (System Settings > General > Date & Time), for a stored
+    /// "HH:MM". Every time on Tasks and the Calendar is written by this one or `clock`, so no screen says 15:00 where
+    /// another says 3:00 PM.
+    static func timeLabel(_ time: String, h24: Bool = DayClock.is24Hour) -> String {
+        guard let m = TaskDates.minutes(time) else { return time }
+        return clock(m, h24: h24)
+    }
+
+    /// Minutes after midnight as the Mac writes a time: "3:00 PM" or "15:00". `short` (a month's chip, the hours of
+    /// the week) leaves out ":00" on a 12-hour clock: "3 PM".
+    static func clock(_ minutes: Int, short: Bool = false, h24: Bool = DayClock.is24Hour) -> String {
+        let m = min(max(0, minutes), 24 * 60 - 1)
+        if h24 { return time(m) }
+        let h = m / 60 % 12 == 0 ? 12 : m / 60 % 12
+        let half = m < 12 * 60 ? "AM" : "PM"
+        return short && m % 60 == 0 ? "\(h) \(half)" : "\(h):\(String(format: "%02d", m % 60)) \(half)"
     }
 
     /// calendarLayout.ts minutesToTime.
@@ -176,6 +186,37 @@ enum PlannerDates {
 
     static func shiftMonth(_ month: String, _ delta: Int) -> String {
         String(TaskDates.addMonths("\(month)-01", delta).prefix(7))
+    }
+}
+
+/// Whether this Mac (or iPad) writes times on a 24-hour clock. Read once and again when the setting changes: every task
+/// row and chip asks.
+enum DayClock {
+    private final class Kept: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Bool?
+        init() {
+            NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
+                guard let self else { return }
+                self.lock.withLock { self.value = nil }
+            }
+        }
+        func read() -> Bool {
+            lock.withLock {
+                if let value { return value }
+                let v = DayClock.is24Hour(.autoupdatingCurrent)
+                value = v
+                return v
+            }
+        }
+    }
+    private static let kept = Kept()
+
+    static var is24Hour: Bool { kept.read() }
+
+    /// A locale's own answer ("j" is the hour as the person writes it: with AM and PM, or without).
+    static func is24Hour(_ locale: Locale) -> Bool {
+        !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? "h a").contains("a")
     }
 }
 
@@ -297,7 +338,7 @@ struct PlannerButton: View {
         let s = PS(style).light
         let label = HStack(spacing: 5) {
             if let icon { WebIconView(icon, size: min(iconSize, 13)) }
-            if !title.isEmpty { Text(title).lineLimit(1).fixedSize() }
+            if !title.isEmpty { Text(title).lineLimit(1).fixedSize().modifier(MacControlFont()) }
         }
         if s.background.a > 0.5, s.background.luminance < 0.2 {
             Button(action: action) { label.modifier(NativeAccentInk(chrome)) }
@@ -479,8 +520,8 @@ struct PlannerField: View {
     }
 }
 
-/// A list's filter in the Mac's native look: the app's field (NativeField) with a magnifier before its words and
-/// Clear after them, as a search field has. (Without the magnifier it read as a box to type a new task into.)
+/// A list's filter where the screen keeps its own controls (the iPad): the app's field (NativeField) with a funnel before
+/// its words and Clear after them. On the Mac the filter is in the page's bar, as every list's (`CardGroup.filter`).
 struct PlannerFilterField: View {
     let placeholder: String
     @Binding var text: String

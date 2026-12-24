@@ -17,6 +17,12 @@ public final class TaskRowsMemo {
     /// How many times the list was sorted (tests).
     public private(set) var sorts = 0
 
+    /// The view's tasks before the filter, as last worked out.
+    public var total: Int { sorted.count }
+
+    /// Letters match whatever their case or accents ("cafe" finds "Café"), as on the phone.
+    private static let loose: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+
     public init() {}
 
     /// The rows of `value` (none while it's another view's), less `gone`, matching `filter`.
@@ -35,9 +41,10 @@ public final class TaskRowsMemo {
                 if at != bt { return at < bt }
                 return a.updatedAt > b.updatedAt
             }
-            sorted = ordered.map { ($0, $0.title.lowercased(), $0.noteTitle.lowercased()) }
+            sorted = ordered.map { ($0, $0.title.folding(options: Self.loose, locale: nil), $0.noteTitle.folding(options: Self.loose, locale: nil)) }
         }
-        let needle = filter.lowercased()
+        // (Spaces round the words don't count: "invoice " found nothing.)
+        let needle = filter.trimmingCharacters(in: .whitespaces).folding(options: Self.loose, locale: nil)
         if let f = filtered, f.needle == needle { return f.rows }
         let rows = needle.isEmpty ? sorted.map(\.row) : sorted.filter { $0.title.contains(needle) || $0.note.contains(needle) }.map(\.row)
         filtered = (needle, rows)

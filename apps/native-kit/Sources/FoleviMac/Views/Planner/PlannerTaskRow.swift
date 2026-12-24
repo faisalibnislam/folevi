@@ -81,7 +81,7 @@ final class PlannerTasks {
         case .some(.none): field = .clear
         case .some(.some(let v)):
             field = .set(v)
-            when += ", \(v)"
+            when += ", \(PlannerDates.timeLabel(v))"
         }
         let edits = self.edits
         let frame = self.frame
@@ -113,9 +113,26 @@ final class PlannerTasks {
     }
 }
 
+/// A task row's measures. The Mac's are the web's of 28 November 2026 (TasksView.tsx: a 20 pt check, a 14 pt title on a
+/// 22 pt line, 10 pt above and below); the iPad keeps the ones it has.
+enum TaskRowLook {
+    /// The row's room at its sides, inside its hover fill. On the Mac the fill reaches past the words (`outdent`), so the
+    /// checks stand on the page's own edge, under its title and over the next heading.
+    static let side: CGFloat = MacLook.pick(12, PS("tasks.row").light.padding.left)
+    static let outdent: CGFloat = MacLook.pick(12, 0)
+    /// Where a group's heading starts: over the checks.
+    static var headingInset: CGFloat { side - outdent }
+    static let check: CGFloat = MacLook.pick(20, PS("tasks.check").light.width)
+    static let checkTop: CGFloat = MacLook.pick(1, PS("tasks.check").light.margin.top)
+    /// The title's line (the Mac; the iPad's is the style's own).
+    static let titleLine: CGFloat = 22
+}
+
 /// The checkbox (role=checkbox): open, done (the moss gradient and a tick), or canceled (a dash).
 struct TaskBox: View {
     let status: String
+    /// Late: the box's edge is a quiet red, as its date (the web's Tasks page; the Mac).
+    var late = false
     let toggle: () -> Void
 
     /// The check's box with its corners fully round (a circle).
@@ -131,6 +148,9 @@ struct TaskBox: View {
         // Round, as the web's Tasks page draws it (the owner, 28 November 2026: a Reminders-style row).
         let style = Self.round(PS(done ? "tasks.check.done" : "tasks.check"))
         let s = style.resolve(scheme)
+        #if os(macOS)
+        mac(s, done: done)
+        #else
         Button(action: toggle) {
             ZStack {
                 if status == "canceled" {
@@ -159,8 +179,75 @@ struct TaskBox: View {
         .onHover { over = $0 }
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(done ? "checked" : "unchecked")
+        #endif
+    }
+
+    #if os(macOS)
+    /// The web's check of 28 November 2026: a 20 pt ring; moss under the pointer with a faint tick to come; done, moss
+    /// with Folevi's tick; canceled, sunken with a dash.
+    private func mac(_ s: WebComputedStyle, done: Bool) -> some View {
+        let moss = PV("color-moss").c(scheme)
+        let edge = over ? moss : late ? PV("color-danger").c(scheme).opacity(0.7) : PV("color-line-strong").c(scheme)
+        return Button(action: toggle) {
+            ZStack {
+                if done {
+                    Circle().fill(moss)
+                    WebIconView(.check, size: 12).foregroundStyle(Color.white)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                } else if status == "canceled" {
+                    Circle().fill(PV("color-surface-sunken").c(scheme))
+                    Circle().strokeBorder(PV("color-line-strong").c(scheme), lineWidth: 1.5)
+                    WebIconView(.minus, size: 12).foregroundStyle(PV("color-ink-faint").c(scheme))
+                } else {
+                    Circle().strokeBorder(edge, lineWidth: 1.5)
+                    if over { WebIconView(.check, size: 12).foregroundStyle(moss) }
+                }
+            }
+            .frame(width: TaskRowLook.check, height: TaskRowLook.check)
+            // (Drawn 20 points round, it takes clicks 5 points round it.)
+            .padding(5)
+            .contentShape(Circle())
+            .padding(-5)
+            .animation(WebMotion.reduced ? nil : .easeOut(duration: 0.15), value: status)
+        }
+        .buttonStyle(PlainPress())
+        .onHover { over = $0 }
+        .foleviTooltip(done ? "Mark as not done" : status == "canceled" ? "Reopen" : "Mark as done")
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(done ? "checked" : "unchecked")
+    }
+    #endif
+}
+
+#if os(macOS)
+/// A priority's flag as a picture that sits in a line of text, right after the task's last word (the web's inline flag).
+enum PriorityFlag {
+    static let image: NSImage = {
+        let size = NSSize(width: 12, height: 12)
+        let image = NSImage(size: size, flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            // (Half the line inside the picture on every side, so no edge is cut.)
+            let path = WebIconShape(icon: .flag).path(in: rect.insetBy(dx: 0.5, dy: 0.5)).cgPath
+            context.addPath(path)
+            context.fillPath()
+            context.addPath(path)
+            context.setLineWidth(1.25)
+            context.setLineJoin(.round)
+            context.setLineCap(.round)
+            context.strokePath()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
+    static func name(_ priority: String) -> String { "\(priority.prefix(1).uppercased() + priority.dropFirst()) priority" }
+
+    static func ink(_ priority: String, _ scheme: ColorScheme) -> Color {
+        PV(priority == "high" ? "color-coral-ink" : priority == "medium" ? "color-marigold-ink" : "color-ink-faint").c(scheme)
     }
 }
+#endif
 
 /// One task (TaskItem). `action` goes under the facts (the Calendar's "Schedule for today").
 struct PlannerTaskRow<Action: View>: View {
@@ -170,6 +257,8 @@ struct PlannerTaskRow<Action: View>: View {
     @ViewBuilder var action: () -> Action
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
+    /// The list is a narrow column (the calendar's side list on the Mac).
+    @Environment(\.taskListIsNarrow) private var narrow
     @State private var over = false
     @State private var overLink = false
 
@@ -181,28 +270,41 @@ struct PlannerTaskRow<Action: View>: View {
         let overdue = t.status == "open" && (t.dueDate.map { $0 < today } ?? false)
         let muted = PV("color-ink-muted").c(scheme)
         HStack(alignment: .top, spacing: row.gap) {
-            TaskBox(status: t.status) { tasks.toggle(t) }
-                .padding(.top, PS("tasks.check").resolve(scheme).margin.top)
+            TaskBox(status: t.status, late: overdue) { tasks.toggle(t) }
+                .padding(.top, TaskRowLook.checkTop)
                 .topAligned()
                 .accessibilityLabel(t.status == "done" ? "Mark “\(t.title)” as not done" : t.status == "canceled" ? "Reopen canceled task “\(t.title)”" : "Mark “\(t.title)” as done")
             VStack(alignment: .leading, spacing: 0) {
                 let title = PS(closed ? "tasks.title.done" : "tasks.title").resolve(scheme)
+                #if os(macOS)
+                macTitle(t, title, closed: closed, ink: closed ? muted : title.color.color)
+                #else
                 PrettyText(t.title.isEmpty ? "Untitled task" : t.title, title.text, strike: closed)
                     .foregroundStyle(closed ? muted : title.color.color)
+                #endif
                 meta(t)
                     .padding(.top, PS("tasks.meta").resolve(scheme).margin.top)
                 let extra = action()
                 if !(extra is EmptyView) {
-                    extra.padding(.top, 6)
+                    extra.padding(.top, MacLook.pick(0, 6)) // (The Mac's has its own room, for its hover.)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .topAligned()
-            // Priority as a small flag (the web's Tasks page); the date and repeat moved into the details line.
+            // Priority as a small flag (the web's Tasks page); the date and repeat moved into the details line. (On the Mac
+            // it follows the title's last word: at the row's end it stood a window's width from its task.)
+            #if os(iOS)
             if let p = t.priority, p != "none" { priority(p).topAligned() }
-            if editable { editButton(t).topAligned() }
+            #endif
+            if editable, !narrow { editButton(t).topAligned() }
         }
-        .padding(row.padding.edgeInsets)
+        .padding(.vertical, row.padding.top)
+        .padding(.horizontal, TaskRowLook.side)
+        // A narrow list (the calendar's side column) keeps the title its whole width: Edit is over the row's end, on the
+        // details' line, while the row is under the pointer.
+        .overlay(alignment: .bottomTrailing) {
+            if editable, narrow { editButton(t).padding(.trailing, TaskRowLook.side - 4).padding(.bottom, 3) }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The native look: a rounded hover highlight, clear of the separators above and below (2 pt each way).
         .background {
@@ -214,9 +316,31 @@ struct PlannerTaskRow<Action: View>: View {
         }
         .contentShape(Rectangle())
         .onHover { over = $0 }
+        #if os(macOS)
+        // (A double click opens a task, as it does a row in the Mac's own lists; the check and the note's link keep
+        // theirs. The edit button is drawn only under the pointer, so VoiceOver has it as the row's action.)
+        .onTapGesture(count: 2) { if editable { tasks.edit(t) } }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Edit task") { if editable { tasks.edit(t) } }
+        #endif
         .webContextMenu { tasks.menu(t, canEdit: editable) }
         .onDrag { NSItemProvider(object: t.id as NSString) }
+        .padding(.horizontal, -TaskRowLook.outdent)
     }
+
+    #if os(macOS)
+    /// The title and, right after its last word, the priority's flag.
+    private func macTitle(_ t: TaskRow, _ style: WebComputedStyle, closed: Bool, ink: Color) -> some View {
+        let words = Text(t.title.isEmpty ? "Untitled task" : t.title).strikethrough(closed).foregroundStyle(ink)
+        let p = t.priority.flatMap { $0 == "none" ? nil : $0 }
+        let flag = Text(Image(nsImage: PriorityFlag.image)).foregroundStyle(closed ? PV("color-ink-faint").c(scheme) : PriorityFlag.ink(p ?? "low", scheme))
+        return (p == nil ? words : Text("\(words)\u{00A0}\u{00A0}\(flag)"))
+            .webText(style.text.leading(TaskRowLook.titleLine))
+            .fixedSize(horizontal: false, vertical: true)
+            .foleviTooltip(p.map(PriorityFlag.name))
+            .accessibilityLabel([t.title.isEmpty ? "Untitled task" : t.title, p.map(PriorityFlag.name)].compactMap { $0 }.joined(separator: ", "))
+    }
+    #endif
 
     private func meta(_ t: TaskRow) -> some View {
         let m = PS("tasks.meta").resolve(scheme)
@@ -233,13 +357,14 @@ struct PlannerTaskRow<Action: View>: View {
                     .webText(m.text)
                     .lineLimit(1)
                     .fixedSize()
+                    .monospacedDigit()
                     .foregroundStyle(overdue ? PV("color-danger").c(scheme) : m.color.color)
                 Text("·").webText(m.text)
             }
             if let r = t.repeat, !r.isEmpty {
                 HStack(spacing: 3) {
                     WebIconView(.repeat, size: 11)
-                    Text(r).webText(m.text).lineLimit(1).fixedSize()
+                    Text(r).webText(m.text).lineLimit(1).fixedSize(horizontal: !MacLook.pick(true, false), vertical: true)
                 }
                 Text("·").webText(m.text)
             }
@@ -285,8 +410,35 @@ struct PlannerTaskRow<Action: View>: View {
     private func editButton(_ t: TaskRow) -> some View {
         let e = PS("tasks.edit").resolve(scheme)
         return EditTaskButton(size: e.width, radius: e.radius, color: e.color.color, visible: over) { tasks.edit(t) }
-            .padding(.vertical, e.margin.top)
+            .padding(.vertical, MacLook.pick(-3, e.margin.top)) // (Centred on the title's 22 pt line on the Mac.)
             .accessibilityLabel("Edit “\(t.title.isEmpty ? "Untitled task" : t.title)”: date, priority, assignee, status")
+    }
+}
+
+extension EnvironmentValues {
+    /// A task list in a narrow column: its rows keep Edit off the title's line (the Mac's calendar).
+    @Entry var taskListIsNarrow = false
+}
+
+/// A heading over a group of tasks (Overdue, Today, a day): the tasks' own edge, how many there are after it, Overdue in
+/// the warning colour, as the web's Tasks page has them (in words, not capitals).
+struct TaskGroupHeading: View {
+    let title: String
+    var count: Int?
+    var late = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title).font(NativeLook.heading)
+            if let count { Text("\(count)").font(MacLook.Text.small).monospacedDigit().opacity(0.8) }
+        }
+        .lineLimit(1)
+        .foregroundStyle(late ? PV("color-danger").c(scheme) : NativeLook.secondary)
+        .padding(.leading, TaskRowLook.headingInset)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(count.map { "\(title), \($0 == 1 ? "1 task" : "\($0) tasks")" } ?? title)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

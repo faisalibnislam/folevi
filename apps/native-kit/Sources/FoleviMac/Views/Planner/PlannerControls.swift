@@ -36,6 +36,7 @@ struct PlannerSelect: View {
                 ForEach(options, id: \.id) { Text($0.title).tag($0.id) }
             }
             .labelsHidden()
+            .modifier(MacControlFont())
             .fixedSize()
             .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
         } else {
@@ -73,6 +74,18 @@ struct PlannerSelect: View {
     }
 }
 
+/// The words on a dialog's buttons in the app's own face on the Mac (the system sets them in San Francisco, beside labels
+/// in Instrument Sans).
+struct MacControlFont: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.font(MacLook.Text.body)
+        #else
+        content
+        #endif
+    }
+}
+
 /// A field's label over it (`text-subheadline`, the label muted, 4 pt to the control).
 struct FieldLabel<Control: View>: View {
     let title: String
@@ -104,6 +117,8 @@ struct PlannerDateField: View {
     var placeholder = "No date"
     var clearable = true
     var width: CGFloat = 176
+    /// The width it has in a form's column of controls (nil: its words').
+    var formWidth: CGFloat?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
     @State private var anchor = PlannerAnchor()
@@ -121,8 +136,11 @@ struct PlannerDateField: View {
                 HStack(spacing: 6) {
                     WebIconView(.calendarDays, size: 14).foregroundStyle(Color.secondary)
                     Text(has ? PlannerDates.fieldLabel(value) : placeholder).foregroundStyle(has ? Color.primary : Color.secondary).lineLimit(1)
+                    if formWidth != nil { Spacer(minLength: 0) }
                 }
+                .modifier(MacControlFont())
             }
+            .frame(width: formWidth)
             .plannerAnchor(anchor)
             .accessibilityLabel("\(label): \(has ? PlannerDates.fieldLabel(value) : placeholder)")
             if clearable && has {
@@ -395,6 +413,8 @@ struct PlannerTimeField: View {
     @Binding var value: String
     var emptyLabel = "All day"
     var width: CGFloat = 128
+    /// The width it has in a form's column of controls (nil: its words').
+    var formWidth: CGFloat?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
     @State private var anchor = PlannerAnchor()
@@ -410,10 +430,14 @@ struct PlannerTimeField: View {
         Button { open() } label: {
             HStack(spacing: 6) {
                 Text(value.isEmpty ? emptyLabel : PlannerDates.timeLabel(value)).lineLimit(1)
+                if formWidth != nil { Spacer(minLength: 0) }
                 // (The pop-up button's own arrows, so the row reads as the pop-up buttons above and below it.)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .bold)).accessibilityHidden(true)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: MacLook.pick(12, 10), weight: .bold)).accessibilityHidden(true)
+                    .padding(.trailing, formWidth == nil ? 0 : -4)
             }
+            .modifier(MacControlFont())
         }
+        .frame(width: formWidth)
         .plannerAnchor(anchor)
         .fixedSize()
         .accessibilityLabel("Due time: \(value.isEmpty ? emptyLabel : PlannerDates.timeLabel(value))")

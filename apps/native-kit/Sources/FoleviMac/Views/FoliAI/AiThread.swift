@@ -305,13 +305,17 @@ struct AiFloatingIntro: View {
     let model: FoliChatModel
     let host: AiHost
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.nativeChrome) private var chrome
 
     var body: some View {
         let look = AiLook(scheme: scheme)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: look.s("ai.panel.intro.title").gap) {
-                AiMarkGlyph(size: 16)
-                Text("Foli AI").webText(look.text("ai.panel.intro.title")).lineLimit(1).foregroundStyle(look.heading)
+            // (The Mac: the chat's own header right above says "Foli AI" with the flower.)
+            if MacLook.pick(chrome == nil, true) {
+                HStack(spacing: look.s("ai.panel.intro.title").gap) {
+                    AiMarkGlyph(size: 16)
+                    Text("Foli AI").webText(look.text("ai.panel.intro.title")).lineLimit(1).foregroundStyle(look.heading)
+                }
             }
             AiIntroBody(model: model, host: host, lead: "ai.panel.intro.lead", list: "ai.panel.intro.list", item: "ai.panel.intro.item")
             AiTryAsking(style: "ai.panel.try")
@@ -558,7 +562,7 @@ struct AiComposer: View {
                 TextField("", text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     // (The system font under the Mac's native look, as the placeholder over it.)
-                    .font(chrome.map { .system(size: $0.body) } ?? Font(input.text.ctFont))
+                    .font(chrome.map { WebFont.ui($0.body) } ?? Font(input.text.ctFont))
                     .tracking(chrome == nil ? input.letterSpacing : 0)
                     .lineSpacing(chrome == nil ? max(0, line - 17) : 2)
                     .foregroundStyle(look.ink)
@@ -591,11 +595,13 @@ struct AiComposer: View {
                 if model.canAttach { AiAttachButton(model: model) }
                 Button { if canSend { model.send() } } label: {
                     if let chrome {
-                        // The Mac's native look: a round send button in the accent (grey with nothing to send).
+                        // The Mac's native look: a round send button in the accent. With nothing to send, a quiet circle
+                        // whose arrow still reads (the accent at 30% left a white arrow on grey).
+                        let ready = MacLook.pick(canSend, true)
                         WebIconView(.arrowUp, size: 15, strokeWidth: 2.4)
                             .frame(width: 28, height: 28)
-                            .foregroundStyle(chrome.onAccent)
-                            .background(Circle().fill(chrome.accent))
+                            .foregroundStyle(ready ? chrome.onAccent : MacLook.Colors.secondary)
+                            .background(Circle().fill(ready ? chrome.accent : MacLook.Colors.hover))
                             .contentShape(Circle())
                     } else {
                         WebIconView(.arrowUp, size: 16)
@@ -608,13 +614,16 @@ struct AiComposer: View {
                 .buttonStyle(.webHover(radius: send.radius, selected: !canSend))
                 // (Not `.disabled`: AppKit would dim it again; the web's `disabled:opacity-30` is the whole look.)
                 .compositingGroup()
-                .opacity(canSend ? 1 : send.opacity)
+                .opacity(canSend || MacLook.pick(chrome != nil, false) ? 1 : send.opacity)
+                .foleviTooltip(model.effectiveMode == .research ? "Start research (Return)" : "Ask (Return)")
                 .accessibilityAddTraits(canSend ? [] : .isStaticText)
                 .accessibilityLabel(model.effectiveMode == .research ? "Start research" : "Ask")
             }
-            .padding(bar.padding.edgeInsets)
+            .padding(MacLook.pick(chrome != nil ? EdgeInsets(top: 0, leading: 8, bottom: 8, trailing: 8) : bar.padding.edgeInsets, bar.padding.edgeInsets))
         }
-        .background(RoundedRectangle(cornerRadius: box.radius).fill(box.background.color))
+        // (The Mac: a writing box on the page, white with a hairline, rounded to the send button in its corner. The
+        // web's grey well read as a disabled field.)
+        .background(RoundedRectangle(cornerRadius: radius(box), style: .continuous).fill(MacLook.pick(chrome != nil, false) ? (scheme == .dark ? Color.white.opacity(0.06) : Color.white) : box.background.color))
         .overlay {
             // `focus-within:shadow-[inset_0_0_0_1.5px_...heading 22%]`, only while the window has the keys (as
             // WebKit draws it); without it, the box's 1 pt hairline (`--glass-border`).
@@ -622,7 +631,7 @@ struct AiComposer: View {
             if let chrome {
                 // (The Mac's native look: a hairline that darkens with the keyboard's focus, never a thick ring.)
                 let on = focused.wrappedValue && (controlActive == .key || controlActive == .active)
-                RoundedRectangle(cornerRadius: box.radius).strokeBorder(on ? chrome.accent.opacity(0.35) : look.glassBorder, lineWidth: 1)
+                RoundedRectangle(cornerRadius: radius(box), style: .continuous).strokeBorder(on ? chrome.accent.opacity(MacLook.pick(0.45, 0.35)) : MacLook.pick(MacLook.Colors.label.opacity(0.16), look.glassBorder), lineWidth: 1)
             } else if focused.wrappedValue, controlActive == .key || controlActive == .active, let ring {
                 RoundedRectangle(cornerRadius: box.radius).strokeBorder(ring.color.color, lineWidth: ring.spread)
             } else {
@@ -632,6 +641,8 @@ struct AiComposer: View {
         .contentShape(Rectangle())
         .onTapGesture { focused.wrappedValue = true } // (no hover: a field, the click puts the cursor in it)
     }
+
+    private func radius(_ box: WebComputedStyle) -> CGFloat { MacLook.pick(chrome != nil ? 18 : box.radius, box.radius) }
 
     private var placeholder: String {
         if model.effectiveMode == .research { return "What should I research?" }

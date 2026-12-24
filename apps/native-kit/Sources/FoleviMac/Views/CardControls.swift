@@ -46,10 +46,10 @@ struct CardControls: View {
             }
         }
         .padding(.top, MacLook.barPaddingTop)
-        .padding(.leading, MacLook.barPaddingSides)
+        .padding(.leading, MacLook.pick(MacLook.contentInset, MacLook.barPaddingSides))
         // On a note with the page's own panel open beside it, the card's controls end where the note's card does (in
         // a window too narrow for both the panel lies over the note, and they keep the card's edge).
-        .padding(.trailing, MacLook.barPaddingSides + (Self.panelBeside(model, width: width) ? MacLook.inspectorWidth : 0))
+        .padding(.trailing, MacLook.pick(MacLook.contentInset, MacLook.barPaddingSides) + (Self.panelBeside(model, width: width) ? MacLook.inspectorWidth : 0))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .macClickThrough()
@@ -61,10 +61,10 @@ struct CardControls: View {
     /// One line of the controls at a fit.
     private func row(note: Bool, items: CardItems?, fit: CardFit) -> some View {
         HStack(spacing: MacLook.barSpacing) {
-            if !note {
+            if !note, Self.showsTitle(model) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(Self.title(model))
-                        .font(MacLook.Text.title3Strong)
+                        .font(MacLook.Text.pageTitle)
                         .foregroundStyle(MacLook.Colors.label)
                         .accessibilityAddTraits(.isHeader)
                     if let sub = items?.subtitle, !sub.isEmpty {
@@ -86,15 +86,28 @@ struct CardControls: View {
                 if let items {
                     CardGroupsView(groups: fit == .folded ? items.leading + items.trailing : items.trailing, fit: fit)
                 }
+                #if !os(macOS)
                 CardSearch(model: model)
+                #endif
             }
         }
+        // (As tall as its controls, with or without any: a page that has none kept its title 4 pt higher.)
+        .frame(minHeight: MacLook.pick(note ? 0 : MacLook.barControlHeight, 0))
     }
 
     /// A note's own panel (Style, Format, Insert, Foli AI) has the card's last `inspectorWidth` points beside the note:
     /// open, and the card wide enough to keep `inspectorMinContent` for the note.
     static func panelBeside(_ model: FrameModel, width: CGFloat) -> Bool {
         model.route.isNote && model.editorPanel != nil && width - MacLook.inspectorWidth >= MacLook.inspectorMinContent
+    }
+
+    /// Home greets the person by itself: a title over the greeting only pushed the page down.
+    static func showsTitle(_ model: FrameModel) -> Bool {
+        #if os(macOS)
+        model.route != .home
+        #else
+        true
+        #endif
     }
 
     /// The title for what's on screen: a folder's name, a view's name (the tab's label).

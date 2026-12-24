@@ -955,5 +955,32 @@ final class EonTests: XCTestCase {
         XCTAssertEqual(f.overlayBar.height, 36)
         XCTAssertGreaterThan(f.editorTopInset, 28)
     }
-}
 
+    /// A tab scrolled into the strip lands clear of the fades at both ends, not half under one.
+    @MainActor
+    func testRevealedTabClearsTheFades() {
+        typealias Strip = EonTabStripView
+        // In the middle, clear of both ends: the strip stays put.
+        XCTAssertEqual(Strip.revealOffset(x: 300, width: 90, offset: 200, available: 500, limit: 600), 200)
+        // Inside the edge but under the trailing fade.
+        XCTAssertEqual(Strip.revealOffset(x: 600, width: 90, offset: 200, available: 500, limit: 600), 216)
+        // Under the leading fade, and past it.
+        XCTAssertEqual(Strip.revealOffset(x: 210, width: 90, offset: 200, available: 500, limit: 600), 184)
+        XCTAssertEqual(Strip.revealOffset(x: 0, width: 90, offset: 200, available: 500, limit: 600), 0)
+        // The last tab goes to the very end, the first to the very start.
+        XCTAssertEqual(Strip.revealOffset(x: 1010, width: 90, offset: 200, available: 500, limit: 600), 600)
+        XCTAssertEqual(Strip.revealOffset(x: 0, width: 90, offset: 0, available: 500, limit: 600), 0)
+    }
+
+    /// A tab scrolled out of the strip takes no clicks where it's hidden (it lay over the sidebar's button).
+    @MainActor
+    func testHiddenTabsTakeNoClicks() {
+        let r = EonTabFrameRegistry()
+        r.trackFrame = CGRect(x: 100, y: 0, width: 400, height: 34)
+        r.stripFrames = ["gone": CGRect(x: -80, y: 3, width: 90, height: 28), "half": CGRect(x: 60, y: 3, width: 90, height: 28), "on": CGRect(x: 200, y: 3, width: 90, height: 28)]
+        XCTAssertFalse(r.shows("gone", at: 45))
+        XCTAssertFalse(r.shows("half", at: 10))
+        XCTAssertTrue(r.shows("half", at: 60))
+        XCTAssertTrue(r.shows("on", at: 45))
+    }
+}

@@ -222,9 +222,7 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
             state: state,
             chrome: chromeState,
             toggleOnTop: { [weak self] in self?.toggleOnTop() },
-            openInMain: {
-                WindowManager.shared.showMain(path: "/d/\(noteId)")
-            }
+            openInMain: { [weak self] in self?.showInMain("/d/\(noteId)") }
         )
         .environment(\.nativeChrome, EonFonts.brandChrome)
         .font(EonFonts.body)
@@ -288,9 +286,24 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
         })
     }
 
+    /// Opens a path in a main window of this note's own place. The front window can be in another one (a second account,
+    /// a library on this Mac), where the note's address leads nowhere.
+    private func showInMain(_ path: String) {
+        let windows = WindowManager.shared
+        guard let place, ShellPlaces.has(place), let front = windows.frontMain, front.place != place else { return windows.showMain(path: path) }
+        guard let main = windows.mains.first(where: { $0.place == place }) else {
+            windows.showMain()
+            return Places.shared.switchTo(place, path: path, later: true)
+        }
+        main.showWindow(nil)
+        main.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        windows.navigate(main.view, to: path)
+    }
+
     private func sendAway(_ route: FrameRoute) {
         guard model.route.noteId != noteId else { return }
-        if route != .home { WindowManager.shared.showMain(path: route.path) }
+        if route != .home { showInMain(route.path) }
         model.open(.note(noteId))
         model.closeOtherTabs(model.tabs.activeID)
     }
@@ -344,12 +357,12 @@ final class FloatingNoteController: NSWindowController, NSWindowDelegate, FrameH
     func frameDownloadFile(_ id: String) { main?.frameDownloadFile(id) }
     func frameMoveOrCopy() { main?.frameMoveOrCopy() }
     func frameMoveOrCopy(folders: [String], notes: [String]) { main?.frameMoveOrCopy(folders: folders, notes: notes) }
-    func frameOpenHelp() { WindowManager.shared.showMain(path: "/help") }
+    func frameOpenHelp() { showInMain("/help") }
 
     func frameOpenExternal(_ url: URL) {
         guard let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) else { return }
         switch Links.target(url) {
-        case .app(let path): WindowManager.shared.showMain(path: path)
+        case .app(let path): showInMain(path)
         case .browser: Navigation.shared.openExternally(url)
         case .ignore: break
         }
@@ -400,15 +413,6 @@ private struct EonFloatingNoteBar: View {
 
     private var title: String { FloatingNoteBar.title(model) }
 
-    private var emoji: String? {
-        guard let icon = model.activeNote?.icon,
-              icon.count == 1,
-              icon.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0xFF) }) else {
-            return nil
-        }
-        return icon
-    }
-
     var body: some View {
         HStack(spacing: 6) {
             ZStack(alignment: .leading) {
@@ -417,19 +421,13 @@ private struct EonFloatingNoteBar: View {
                     Color.clear
                         .frame(width: state.buttonsWidth)
                     if !title.isEmpty {
-                        HStack(spacing: 4) {
-                            if let emoji {
-                                Text(emoji)
-                                    .font(.system(size: 11.5))
-                            }
-                            Text(verbatim: title)
-                                .font(EonFonts.smallStrong)
-                                .foregroundStyle(MacLook.Colors.label)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 22)
+                        Text(verbatim: title)
+                            .font(EonFonts.smallStrong)
+                            .foregroundStyle(MacLook.Colors.label)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .padding(.horizontal, 10)
+                            .frame(height: 24)
                         .glassEffect(.regular, in: Capsule())
                         .opacity(chrome.isHovered ? 1 : 0)
                         .animation(EonMotion.subtle(reduceMotion: reduceMotion), value: chrome.isHovered)
@@ -443,23 +441,27 @@ private struct EonFloatingNoteBar: View {
             HStack(spacing: 2) {
                 if chrome.isHovered {
                     Button(action: openInMain) {
-                        MacSymbol("macwindow", size: 11, weight: .medium)
+                        WebIconView(.appWindowMac, size: 14)
                             .foregroundStyle(MacLook.Colors.secondary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 24, height: 24)
                             .contentShape(Circle())
                     }
                     .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                    .foleviTooltip("Open in Main Window")
-                    .accessibilityLabel("Open in main window")
+                    .foleviTooltip("Open in the main window")
+                    .accessibilityLabel("Open in the main window")
                     .transition(.opacity.combined(with: .scale(scale: 0.88)))
                 }
 
                 let on = state.onTop
                 let hint = on ? "Stop keeping on top" : "Keep on top"
                 Button(action: toggleOnTop) {
-                    MacSymbol(on ? "pin.fill" : "pin", size: 11.5, weight: .medium)
-                        .foregroundStyle(on ? MacLook.Colors.label : MacLook.Colors.secondary)
-                        .frame(width: 22, height: 22)
+                    // (Folevi's pin, filled while the note stays on top.)
+                    ZStack {
+                        if on { WebIconShape(icon: .pin).fill().frame(width: 14, height: 14) }
+                        WebIconView(.pin, size: 14)
+                    }
+                    .foregroundStyle(on ? MacLook.Colors.label : MacLook.Colors.secondary)
+                    .frame(width: 24, height: 24)
                         .contentShape(Circle())
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))

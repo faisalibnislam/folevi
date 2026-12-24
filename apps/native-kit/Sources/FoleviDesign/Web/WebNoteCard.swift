@@ -372,6 +372,20 @@ public struct WebNoteCard: View {
         .frame(width: w, height: h, alignment: .topLeading)
     }
 
+    /// A plain note's paper in the Mac's dark window. The card's fill there is the system's control background, the very
+    /// grey of the web's dark paper: a note card was a few dots on the page. This is a step lighter, as the paper is on
+    /// the web's darker canvas, with a hairline round it where no shadow shows.
+    static let darkPaper = RGBA(43, 43, 46)
+
+    /// Drawn in the Mac's native look (not the iPad's or the web's layouts, which tests picture on a Mac too).
+    private var macLook: Bool {
+        #if os(macOS)
+        chrome != nil
+        #else
+        false
+        #endif
+    }
+
     private func face(width w: CGFloat, height h: CGFloat, behind withBehind: Bool) -> some View {
         let cq = w / 100
         let sheetStyle = s("sheet")
@@ -383,7 +397,7 @@ public struct WebNoteCard: View {
         let shape = phone ? WebCornersShape.phoneNoteCard : WebCornersShape.noteCard
         let sheetW = w - cq, sheetH = h - cq
         let look = model.look
-        let paper = pal?.paper ?? sheetStyle.background
+        let paper = pal?.paper ?? (macLook && scheme == .dark ? Self.darkPaper : sheetStyle.background)
         // `color-mix(in oklab, var(--color-heading) p%, var(--color-surface))`: on the cover the note's colours (outside
         // it the app's: behind).
         let tint = { (p: Double) in heading.oklabMix(paper, p / 100) }
@@ -446,7 +460,7 @@ public struct WebNoteCard: View {
             .clipShape(shape)
             .overlay(WebShapeBox(shape: shape, fill: nil, shadows: s("edge").visibleShadows))
             .overlay {
-                if phone && scheme == .dark {
+                if (phone || macLook) && scheme == .dark {
                     shape.stroke(Color.white.opacity(0.08), lineWidth: 1).clipShape(shape)
                 }
             }
@@ -466,7 +480,7 @@ public struct WebNoteCard: View {
 
     @ViewBuilder private var spine: some View {
         if case .plain = model.cover {
-            s("spine").background.color
+            (macLook && scheme == .dark ? RGBA(58, 58, 62) : s("spine").background).color
         } else {
             CoverFill(model.cover).clipped()
         }

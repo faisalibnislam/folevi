@@ -86,7 +86,7 @@ struct LibrarySettings: View {
     var body: some View {
         let store = model.query(.library)
         if let d = store.data(LibraryData.self) {
-            VStack(alignment: .leading, spacing: SettingsStyle.pair("card").light.margin.bottom) {
+            VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
                 placeCard(d)
                 if let devices = d.devices { devicesCard(devices) }
                 if let h = d.health { healthCard(h) }
@@ -135,7 +135,7 @@ struct LibrarySettings: View {
             } else {
                 if c.state == "connected" || c.state == "offline" {
                     (Text("Connected as ") + Text(c.account).foregroundColor(SettingsColor.v("color-heading", scheme)) + Text(c.offline ?? "").foregroundColor(SettingsColor.v("color-ink-muted", scheme)))
-                        .sFont(SettingsStyle.pair("dd").resolve(scheme).text, .body).fixedSize(horizontal: false, vertical: true)
+                        .sFont(SettingsStyle.pair("dd").resolve(scheme).text, MacLook.Text.body).fixedSize(horizontal: false, vertical: true)
                 } else {
                     SText(c.text, c.state == "reconnect" ? "dd" : "muted")
                 }
@@ -370,8 +370,8 @@ private struct PassphraseDialog: View {
                 if kind != .remove {
                     HStack(alignment: .top, spacing: 10) {
                         SIcon(.shieldAlert, size: 18).foregroundStyle(SettingsColor.v("color-danger", scheme))
-                        (Text("If you lose this passphrase, nobody can open the synced copy of your notes.").bold() + Text(" Folevi can't reset it or recover it. Write it down and keep it somewhere safe."))
-                            .sFont(.role(.body), .body).foregroundStyle(SettingsColor.v("color-ink", scheme)).fixedSize(horizontal: false, vertical: true)
+                        (Text("If you lose this passphrase, nobody can open the synced copy of your notes.").font(MacLook.Text.headline) + Text(" Folevi can't reset it or recover it. Write it down and keep it somewhere safe."))
+                            .sFont(.role(.body), MacLook.Text.body).foregroundStyle(SettingsColor.v("color-ink", scheme)).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
                     .background(RoundedRectangle(cornerRadius: 10).fill(SettingsColor.v("color-danger", scheme).opacity(0.09)))
@@ -380,7 +380,7 @@ private struct PassphraseDialog: View {
                     SMuted("Use at least \(min) characters. A few unrelated words are easy to remember and hard to guess.")
                     SCheckbox("I understand Folevi can't recover a lost passphrase", isOn: $understood)
                 }
-                if let problem { Text(problem).sFont(.role(.body), .body).foregroundStyle(SettingsColor.v("color-danger", scheme)) }
+                if let problem { Text(problem).sFont(.role(.body), MacLook.Text.body).foregroundStyle(SettingsColor.v("color-danger", scheme)) }
             }
             .onChange(of: current) { problem = nil }
             .onChange(of: passphrase) { problem = nil }
@@ -429,12 +429,13 @@ struct LocalAiSettings: View {
     let model: MacSettingsModel
     @State private var keyBusy = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.settingsNative) private var native
 
     var body: some View {
         let store = model.query(.localAi)
         if let d = store.data(LocalAiData.self) {
-            VStack(alignment: .leading, spacing: SettingsStyle.pair("card").light.margin.bottom) {
-                toggleCard("Foli AI", text: d.onText, isOn: d.on, label: "Foli AI") { on in
+            VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
+                toggleCard("Foli AI", row: "Use Foli AI", text: d.onText, isOn: d.on, label: "Foli AI", named: false) { on in
                     await model.mutate("users.updateProfile", ["aiEnabled": .bool(on)], done: on ? "Foli AI turned on" : "Foli AI turned off") != nil
                 }
                 if !d.hosted {
@@ -448,7 +449,7 @@ struct LocalAiSettings: View {
                         SettingsDivided(d.keys, gap: 14) { k in KeyRow(model: model, key: k, busy: $keyBusy) }
                     }
                     modelCard(d.model)
-                    toggleCard("Conversations", text: d.historyText, isOn: d.history, label: "Keep conversations") { on in
+                    toggleCard("Conversations", row: "Keep conversations", text: d.historyText, isOn: d.history, label: "Keep conversations") { on in
                         await model.mutate("users.updateProfile", ["aiPrefs": .object(["history": .bool(on)])], done: on ? "Conversations are kept" : "New conversations aren't kept") != nil
                     }
                     if d.memory { MemoryCard(model: model) }
@@ -459,13 +460,21 @@ struct LocalAiSettings: View {
         }
     }
 
-    private func toggleCard(_ title: String, text: String, isOn: Bool, label: String, save: @escaping (Bool) async -> Bool) -> some View {
+    /// `row`: the setting's own name in the Settings window, where a switch is a row as every other. `named` false: no
+    /// heading over the card there (the page's title already says "Foli AI").
+    @ViewBuilder private func toggleCard(_ title: String, row: String, text: String, isOn: Bool, label: String, named: Bool = true, save: @escaping (Bool) async -> Bool) -> some View {
+        if MacLook.pick(native, false) {
+            SettingsCard(named ? title : "", anchor: title) {
+                SettingsSwitchRow(label: row, hint: text, isOn: isOn, save: save)
+            }
+        } else {
         SettingsCard(title) {
             HStack(alignment: .top, spacing: SettingsStyle.pair("toggle.row").light.gap) {
                 SText(text, "toggle.text").frame(maxWidth: 65 * 8.6, alignment: .leading)
                 Spacer(minLength: 0)
                 SettingsSwitch(isOn: isOn, label: label, save: save)
             }
+        }
         }
     }
 
@@ -816,7 +825,7 @@ struct AppearanceSettingsView: View {
         let stored = a?.appearance.rawValue ?? model.session?.appearance.rawValue ?? "system"
         let current = theme.shown(stored)
         let storedZoom = a?.editorZoom ?? 1
-        VStack(alignment: .leading, spacing: SettingsStyle.pair("card").light.margin.bottom) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             SettingsCard("Theme", description: "Dark mode has its own colors: document colors are softened and code stays readable.") {
                 HStack(spacing: SettingsStyle.pair("theme.grid").light.gap) {
                     tile("light", "Light", .sun, current)
@@ -944,7 +953,7 @@ struct DesktopSettingsView: View {
                 SMuted("You're using Folevi in a browser.")
             }
         } else if let s = d?.settings {
-            VStack(alignment: .leading, spacing: SettingsStyle.pair("card").light.margin.bottom) {
+            VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
                 SettingsCard("Menu bar note", description: "Write a note from any app: it opens under the menu bar icon and is saved to Drafts, or the folder you pick, like any other note. Quick Add Task is in its menu.") {
                     if native { nativeShortcut(s) } else { shortcut(s) }
                 }
@@ -1154,7 +1163,7 @@ private struct NoteListsTiles: View {
                     .padding(.top, 1)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name)
-                            .font(selected ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                            .font(selected ? MacLook.Text.headline : MacLook.Text.body)
                             .foregroundStyle(MacLook.Colors.label)
                         Text(caption)
                             .font(MacLook.Text.small)

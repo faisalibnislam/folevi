@@ -498,7 +498,9 @@ public final class ContentViewController: NSViewController {
         let note = model.route.isNote && body.isHidden
         (view as? ContentCard)?.drawsCard = !note
         clip.layer?.masksToBounds = !note
-        edge.isHidden = note || model.route.isNote
+        // (Home has no title for its content to run under: the band only hid its date and Customize. The Vault draws its
+        // own in its own canvas color: the card's fill over it was a lighter stripe that faded to black.)
+        edge.isHidden = note || model.route.isNote || model.route == .home || Self.drawsOtherTheme(model.route)
         syncChromeAppearance()
     }
 
@@ -523,13 +525,28 @@ public final class ContentViewController: NSViewController {
         }
     }
 
-    /// Toasts sit at the bottom centre of the window, as the web's fixed toast region (not of the content card).
+    /// Centring a toast never resizes the window. At `.defaultHigh` it outranked the window's own size: with the card's
+    /// left edge past the window's middle (Columns in a narrow window) AppKit made the window wider, up to 1116 pt, to
+    /// keep even an empty toast region centred.
+    public static let toastCentrePriority = NSLayoutConstraint.Priority.dragThatCannotResizeWindow
+
+    /// Toasts sit at the bottom centre of the window, as the web's fixed toast region. Where the card starts far to one
+    /// side (Columns, or a note beside the inspector) that point is at the card's edge, which squeezed the words onto
+    /// two lines: there they centre on the card.
     public override func viewDidAppear() {
         super.viewDidAppear()
+        centreToasts()
+    }
+
+    private func centreToasts() {
         guard let toasts, let cv = view.window?.contentView, toasts.isDescendant(of: cv) else { return }
+        let card = clip.convert(clip.bounds, to: cv)
+        let onCard = abs(card.midX - cv.bounds.midX) > 150 || card.width < 480
+        let target: NSView = onCard ? clip : cv
+        guard toastCentre?.secondItem as? NSView !== target || toastCentre?.isActive != true else { return }
         toastCentre?.isActive = false
-        toastCentre = toasts.centerXAnchor.constraint(equalTo: cv.centerXAnchor)
-        toastCentre?.priority = .defaultHigh
+        toastCentre = toasts.centerXAnchor.constraint(equalTo: target.centerXAnchor)
+        toastCentre?.priority = Self.toastCentrePriority
         toastCentre?.isActive = true
     }
 
@@ -539,6 +556,7 @@ public final class ContentViewController: NSViewController {
         // window): the card's height less the controls' room and the chat's lift above the card's bottom edge.
         let h = view.bounds.height - MacLook.barHeight - AiAskOverlay.panelLift
         if abs(askAi.maxHeight - h) > 0.5 { askAi.maxHeight = h }
+        centreToasts()
     }
 
     public override func viewDidLoad() {
@@ -768,18 +786,14 @@ public final class ContentViewController: NSViewController {
 
 /// The soft scroll edge effect under the card's floating controls on a screen (HIG Liquid Glass: "use a scroll edge
 /// effect instead of a solid or semi-opaque background color beneath them"): what scrolls under the screen's title
-/// is blurred within the window, fading out `fade` points below the controls so there is no hard line.
+/// goes under the card's own fill, fading out `fade` points below the controls so there is no hard line.
 @MainActor
-final class ScrollEdgeBand: NSVisualEffectView {
+final class ScrollEdgeBand: NSView {
     static let fade: CGFloat = 18
     private let fadeMask = CAGradientLayer()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        // (The card's own content background, so it reads as the card under the title, not as a bar.)
-        material = .contentBackground
-        blendingMode = .withinWindow
-        state = .active
         wantsLayer = true
         fadeMask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
         layer?.mask = fadeMask
@@ -787,6 +801,19 @@ final class ScrollEdgeBand: NSVisualEffectView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    /// The page's own fill, so the band reads as the card under the title and not as a bar over it. (As a system
+    /// material it took the wallpaper's tint, which the page under it doesn't: a blue stripe over every dark page.)
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.97).cgColor
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
 
     override func layout() {
         super.layout()

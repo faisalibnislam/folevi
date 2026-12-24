@@ -93,7 +93,7 @@ struct VaultRow<Trailing: View>: View {
         }
         .padding(row.padding.edgeInsets)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? VS.color("glass-active", scheme) : over && action != nil ? VS.color("surface", scheme) : .clear)
+        .background(fill)
         .contentShape(Rectangle())
         .onHover { over = $0 }
         if let action {
@@ -101,6 +101,15 @@ struct VaultRow<Trailing: View>: View {
         } else {
             content
         }
+    }
+
+    private var fill: Color {
+        #if os(macOS)
+        // (The web's glass is white in the light Vault: the chosen row couldn't be told from the others.)
+        selected ? Color.primary.opacity(0.1) : over && action != nil ? Color.primary.opacity(0.05) : .clear
+        #else
+        selected ? VS.color("glass-active", scheme) : over && action != nil ? VS.color("surface", scheme) : .clear
+        #endif
     }
 }
 
@@ -147,7 +156,7 @@ struct VaultSelect: View {
             let row = HStack(spacing: inForm ? 8 : s.gap) {
                 if let icon { WebIconView(icon, size: 15).opacity(0.75) }
                 if inForm {
-                    Text(label).font(.system(size: NativeField.textSize)).lineLimit(1)
+                    Text(label).font(WebFont.ui(NativeField.textSize)).lineLimit(1)
                 } else {
                     Text(label).webText(s.text).lineLimit(1)
                 }
@@ -193,6 +202,7 @@ struct VaultFiles: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
     @State private var busy = false
+    @State private var dropping = false
     @State private var hoveredLayout: String?
 
     var body: some View {
@@ -204,6 +214,25 @@ struct VaultFiles: View {
         let bar = VS.style("vault.files.bar", scheme)
         let title = VS.style("vault.files.title", scheme)
         VStack(alignment: .leading, spacing: 0) {
+            #if os(macOS)
+            VaultBar(model: model, room: 340) {
+                HStack(spacing: bar.gap) { layoutSwitch; actions }.fixedSize()
+            }
+            if let current = model.folderId {
+                // A folder open: the way back, its name and how much is in it.
+                let parent = all.first { $0.id == current }?.parentId
+                let count = here.count + (items.value?.items.count ?? 0)
+                HStack(spacing: 6) {
+                    WebButton(parent.flatMap { name($0) } ?? "Files & Notes", icon: .chevronLeft, variant: .quiet) { model.folderId = parent }
+                        .padding(.leading, -8)
+                    Text(name(current) ?? "Folder").font(MacLook.Text.title3Strong).lineLimit(1).truncationMode(.middle).foregroundStyle(title.color.color)
+                    // (An empty folder says so under this line.)
+                    Text(count == 0 ? "" : count == 1 ? "1 item" : "\(count) items").font(MacLook.Text.body).lineLimit(1).fixedSize().foregroundStyle(VS.color("ink-muted", scheme))
+                    Spacer(minLength: 0)
+                }
+                .padding(.bottom, MacLook.Space.m)
+            }
+            #else
             HStack(spacing: bar.gap) {
                 if let current = model.folderId {
                     let parent = all.first { $0.id == current }?.parentId
@@ -219,13 +248,11 @@ struct VaultFiles: View {
                 }
                 Spacer(minLength: 0)
                 layoutSwitch
-                WebButton("Folder", icon: .folderPlus) { model.dialog = .newFolder }
-                WebButton("Note", icon: .filePlusCorner) { model.dialog = .newNote }
-                WebButton(busy ? "Encrypting…" : "Upload", icon: .upload, variant: .primary) { upload() }
-                    .disabled(busy)
+                actions
             }
             .frame(height: bar.height)
             .padding(.bottom, bar.margin.bottom)
+            #endif
             if !here.isEmpty { folderList(here) }
             if let entries = items.value?.items {
                 if entries.isEmpty {
@@ -243,7 +270,16 @@ struct VaultFiles: View {
                 }
             }
         }
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+        #if os(macOS)
+        // A file held over the page: where letting go puts it.
+        .overlay {
+            if dropping {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                    .padding(-10).allowsHitTesting(false)
+            }
+        }
+        #endif
+        .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
                     if let url { Task { @MainActor in send(url) } }
@@ -251,6 +287,13 @@ struct VaultFiles: View {
             }
             return true
         }
+    }
+
+    @ViewBuilder private var actions: some View {
+        WebButton("Folder", icon: .folderPlus) { model.dialog = .newFolder }
+        WebButton("Note", icon: .filePlusCorner) { model.dialog = .newNote }
+        WebButton(busy ? "Encrypting…" : "Upload", icon: .upload, variant: .primary) { upload() }
+            .disabled(busy)
     }
 
     private var grid: [GridItem] {
@@ -355,6 +398,11 @@ struct VaultFiles: View {
         .buttonStyle(.webHover(radius: VS.style("vault.files.folder", scheme).radius))
     }
 
+    static let maxBytes = 50 * 1024 * 1024
+
+    /// A stored file's icon: a file, on the Mac (the web's is Upload's arrow, the button beside it).
+    static let fileIcon: WebIcon = MacLook.pick(.file, .upload)
+
     private func card(_ e: VaultItemRow, all: [VaultItemRow]) -> some View {
         let s = VS.style("vault.files.card", scheme)
         let icon = VS.style("vault.files.card.icon", scheme)
@@ -362,7 +410,7 @@ struct VaultFiles: View {
         let d = VS.style("vault.files.card.detail", scheme)
         return Button { open(e, all: all) } label: {
             VStack(alignment: .leading, spacing: s.gap) {
-                WebIconView(e.kind == "file" ? .upload : .fileText, size: 17).foregroundStyle(icon.color.color)
+                WebIconView(e.kind == "file" ? Self.fileIcon : .fileText, size: 17).foregroundStyle(icon.color.color)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(e.title).webText(t.text).lineLimit(1).foregroundStyle(t.color.color)
                     Text([e.detail, VaultTime.relative(e.updatedAt)].filter { !$0.isEmpty }.joined(separator: " · ")).webText(d.text).lineLimit(1).foregroundStyle(d.color.color)
@@ -403,8 +451,10 @@ struct VaultFiles: View {
 
     /// A file sent to the engine, which seals it before it goes anywhere (50 MB at most, as any attachment).
     private func send(_ url: URL) {
+        // (Its size first: a film dropped here was read whole into memory only to be turned away.)
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > Self.maxBytes { return model.toast("Files up to 50 MB go in the Vault.", tone: .error) }
         guard let data = try? Data(contentsOf: url) else { return model.toast("That file couldn't be read.", tone: .error) }
-        guard data.count <= 50 * 1024 * 1024 else { return model.toast("Files up to 50 MB go in the Vault.", tone: .error) }
+        guard data.count <= Self.maxBytes else { return model.toast("Files up to 50 MB go in the Vault.", tone: .error) }
         let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         let name = url.lastPathComponent
         let folder = model.folderId
@@ -429,7 +479,7 @@ private struct VaultFileLine: View {
         let d = VS.style("vault.row.detail", scheme)
         Button(action: action) {
             HStack(spacing: 12) {
-                WebIconView(entry.kind == "file" ? .upload : .fileText, size: 15).foregroundStyle(d.color.color)
+                WebIconView(entry.kind == "file" ? VaultFiles.fileIcon : .fileText, size: 15).foregroundStyle(d.color.color)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(entry.title).webText(t.text).lineLimit(1).foregroundStyle(t.color.color)
                     Text(entry.detail.isEmpty ? " " : entry.detail).webText(d.text).lineLimit(1).foregroundStyle(d.color.color)
@@ -451,6 +501,7 @@ struct VaultPasswords: View {
     let vaultId: String
     @State private var query = ""
     @State private var kind = "all"
+    @FocusState private var searching: Bool
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -458,13 +509,19 @@ struct VaultPasswords: View {
         let kinds = items.value?.kinds ?? []
         let bar = VS.style("vault.pw.bar", scheme)
         VStack(alignment: .leading, spacing: 0) {
+            #if os(macOS)
+            VaultBar(model: model, room: 420) {
+                HStack(spacing: bar.gap) { search; kindSelect(kinds); add }
+            }
+            #else
             HStack(spacing: bar.gap) {
                 search
-                VaultSelect(style: "vault.pw.kind", label: kind == "all" ? "All kinds" : kinds.first { $0.kind == kind }?.label ?? "All kinds", options: [("all", "All kinds")] + kinds.map { ($0.kind, $0.label) }, selected: kind) { kind = $0 }
-                WebButton("Add", icon: .plus, variant: .primary) { model.dialog = .addItem }
+                kindSelect(kinds)
+                add
             }
             .frame(height: bar.height)
             .padding(.bottom, bar.margin.bottom)
+            #endif
             if let all = items.value?.items {
                 let shown = filtered(all)
                 VaultColumns(gap: 24, twoFrom: VaultColumns.lgWidth(bar)) {
@@ -496,7 +553,40 @@ struct VaultPasswords: View {
         }
     }
 
-    private var search: some View {
+    private var add: some View { WebButton("Add", icon: .plus, variant: .primary) { model.dialog = .addItem } }
+
+    private func kindSelect(_ kinds: [VaultKindDef]) -> some View {
+        VaultSelect(style: "vault.pw.kind", label: kind == "all" ? "All kinds" : kinds.first { $0.kind == kind }?.label ?? "All kinds", options: [("all", "All kinds")] + kinds.map { ($0.kind, $0.label) }, selected: kind, height: MacLook.pick(NativeField.height, nil)) { kind = $0 }
+    }
+
+    @ViewBuilder private var search: some View {
+        #if os(macOS)
+        HStack(spacing: 7) {
+            WebIconView(.funnel, size: 14).foregroundStyle(Color.primary.opacity(0.62)).accessibilityHidden(true)
+            TextField("", text: $query, prompt: Text("Filter passwords").foregroundStyle(Color.primary.opacity(0.62)))
+                .textFieldStyle(.plain)
+                .font(MacLook.Text.body)
+                .focused($searching)
+                .onExitCommand { if query.isEmpty { searching = false } else { query = "" } }
+                .accessibilityLabel("Filter passwords")
+            if !query.isEmpty {
+                Button { query = "" } label: { WebIconView(.x, size: 12).frame(width: 20, height: 20).contentShape(Circle()) }
+                    .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
+                    .foregroundStyle(Color.primary.opacity(0.62))
+                    .foleviTooltip("Clear filter")
+                    .accessibilityLabel("Clear filter")
+            }
+        }
+        .modifier(NativeFieldBox(focused: searching))
+        .contentShape(Rectangle())
+        .onTapGesture { searching = true } // (no hover: a field, the click puts the cursor in it)
+        .frame(maxWidth: .infinity)
+        #else
+        webSearch
+        #endif
+    }
+
+    private var webSearch: some View {
         let s = VS.style("vault.pw.search", scheme)
         let icon = VS.style("vault.pw.search.icon", scheme)
         return ZStack(alignment: .leading) {
@@ -614,7 +704,7 @@ struct VaultItemPanel: View {
                     if !item.notes.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Notes").webText(d.text).foregroundStyle(d.color.color)
-                            Text(item.notes).webText(VS.style("vault.row.title", scheme).text).fontWeight(.regular).textSelection(.enabled)
+                            Text(item.notes).webText(VS.style("vault.row.title", scheme).text.weight(400)).textSelection(.enabled)
                         }
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -881,10 +971,10 @@ struct VaultSettingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
                     Circle().fill(Color.green).frame(width: 7, height: 7)
-                    Text("Open on this device").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.primary)
+                    Text("Open on this device").font(WebFont.ui(15, 600)).foregroundStyle(Color.primary)
                 }
                 Text("It locks itself after \(minutes) idle \(minutes == 1 ? "minute" : "minutes"). Everything in it is encrypted on this device before it leaves it.")
-                    .font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.62))
+                    .font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.62))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -899,8 +989,8 @@ struct VaultSettingsView: View {
     /// A named group: its name, then one card holding its rows.
     private func group<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.primary)
-                .padding(.leading, 4)
+            Text(title).font(WebFont.ui(13, 600)).foregroundStyle(Color.primary)
+                .padding(.leading, MacLook.pick(0, 4))
             VaultList { rows() }
         }
     }
@@ -913,8 +1003,8 @@ struct VaultSettingsView: View {
                 .frame(width: 32, height: 32)
                 .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.primary)
-                Text(hint).font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.6))
+                Text(title).font(WebFont.ui(13, 500)).foregroundStyle(Color.primary)
+                Text(hint).font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

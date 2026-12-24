@@ -30,7 +30,7 @@ struct WritingSettings: View {
     var body: some View {
         let store = model.convex("spelling.get")
         let s = J(store.value?.data)
-        VStack(alignment: .leading, spacing: SettingsStyle.pair("card").light.margin.bottom) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             SettingsCard("Spelling and prediction", description: "Folevi's own spell check and next words, the same in every app and offline. Your settings follow you to all your devices.") {
                 if store.value == nil {
                     SMuted("Loading…")
@@ -43,7 +43,7 @@ struct WritingSettings: View {
                             }
                         case .english:
                             HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 0) {
+                                VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                     SText("English", "row.label")
                                     SText("Which spelling English notes are checked against.", "row.hint")
                                 }

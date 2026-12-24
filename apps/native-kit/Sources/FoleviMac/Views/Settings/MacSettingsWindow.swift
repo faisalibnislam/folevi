@@ -359,7 +359,7 @@ struct MacSettingsHeader: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .frame(maxWidth: MacSettingsLook.contentMaxWidth, alignment: .leading)
-            .padding(.horizontal, MacSettingsLook.contentMargin + MacLook.Space.xs)
+            .padding(.horizontal, MacSettingsLook.contentMargin + NativeSettingsHeading.inset)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
             .contentShape(Rectangle())
             .windowDrag()
@@ -562,7 +562,7 @@ struct SettingsSearchField: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
         field.placeholderString = "Search"
-        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.font = WebFont.nsFont(.sans, size: MacLook.Text.Size.body)
         field.controlSize = .large
         // (The window doesn't open with the cursor in the search field and its focus ring lit: System Settings
         // doesn't either. ⌘F and a click put it there.)
@@ -651,12 +651,13 @@ public struct MacSettingsNativePane: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id(Self.top)
+                    // (The page's top with the air over its first card: scrolling to a bare point under that air cut
+                    // it off, so long pages started 4 pt higher than short ones.)
+                    Color.clear.frame(height: MacLook.Space.xs).id(Self.top)
                     SettingsContent(model: model, section: section, windowed: true)
                 }
                 .frame(maxWidth: MacSettingsLook.contentMaxWidth, alignment: .topLeading)
                 .padding(.horizontal, MacSettingsLook.contentMargin)
-                .padding(.top, MacLook.Space.xs)
                 .padding(.bottom, MacLook.Space.xxl)
                 .frame(maxWidth: .infinity)
             }
@@ -666,6 +667,9 @@ public struct MacSettingsNativePane: View {
             .onChange(of: MacSettingsCategories.groups(model), initial: true) { _, groups in
                 if state.groups != groups { state.groups = groups }
                 state.local = model.isLocal
+                // The page that was open went with its workspace: the list and the title follow to the one shown.
+                let shown = model.shown(MacSettingsSection(rawValue: state.selection)).rawValue
+                if model.session != nil, !state.selection.isEmpty, shown != state.selection { state.select(shown) }
                 connect()
             }
             .onChange(of: model.aiOn) { connect() }

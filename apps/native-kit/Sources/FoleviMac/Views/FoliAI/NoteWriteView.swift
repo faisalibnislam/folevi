@@ -183,7 +183,7 @@ public struct NoteWriteView: View {
                 icon(.x, "Discard") { model.discard() }
             }
             if r.isTitle {
-                Text(r.text).font(.system(size: 16, weight: .semibold)).foregroundStyle(MacLook.Colors.label).textSelection(.enabled)
+                Text(r.text).font(WebFont.ui(16, 600)).foregroundStyle(MacLook.Colors.label).textSelection(.enabled)
             } else if !r.changes.isEmpty {
                 Self.changes(r.changes).font(MacLook.Text.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Text("Struck out: removed. Underlined: added.").font(MacLook.Text.small).foregroundStyle(MacLook.Colors.secondary)

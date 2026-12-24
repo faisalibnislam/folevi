@@ -53,7 +53,7 @@ public enum SettingsSearch {
     /// Everything the sections hold, in the order the pages show it.
     public static let entries: [SettingsSearchEntry] = [
         // General (the Mac app's own settings, DesktopSettingsView)
-        card("desktop", "Quick Add", ["shortcut", "keyboard", "hotkey", "global", "task", "inbox"]),
+        card("desktop", "Menu bar note", ["quick add", "shortcut", "keyboard", "hotkey", "global", "task", "capture", "menu bar"]),
         row("desktop", "Open at login", ["startup", "launch", "login items", "start"]),
         row("desktop", "Menu bar icon", ["status", "menu bar", "tray"]),
         row("desktop", "Mac notifications", ["alerts", "dock", "badge", "unread"]),
@@ -79,6 +79,7 @@ public enum SettingsSearch {
         card("ai", "Export", ["download", "conversations", "chats", "zip", "markdown"], anchor: "ai-export", local: false),
         // Foli AI (a library's)
         card("ai", "Foli AI", ["ai", "assistant", "turn on", "turn off"], local: true),
+        card("ai", "On this \(ThisDevice.noun)", ["apple intelligence", "on device", "offline", "private"], local: true),
         card("ai", "Your own keys", ["api key", "openai", "anthropic", "claude", "gemini", "google", "key"], local: true),
         card("ai", "Model", ["provider", "model", "apple intelligence"], local: true),
         card("ai", "Conversations", ["history", "keep conversations", "chats"], local: true),
@@ -109,6 +110,7 @@ public enum SettingsSearch {
         card("connected-apps", "Webhooks", ["webhook", "post", "events", "developer"]),
         // Appearance
         card("appearance", "Theme", ["dark mode", "light mode", "dark", "light", "system", "colors"]),
+        card("appearance", "Note lists", ["cards", "rows", "columns", "grid", "layout", "list"]),
         card("appearance", "Editor text size", ["font size", "zoom", "text size", "bigger", "smaller", "larger"]),
         // Writing
         card("writing", "Spelling and prediction", ["spell check", "spelling", "spellcheck", "autocorrect", "typos", "prediction", "autocomplete", "next word", "tab", "language", "english", "british", "american"]),
@@ -121,7 +123,7 @@ public enum SettingsSearch {
         card("notifications", "Muted notes", ["mute", "follow", "unfollow", "quiet"]),
         // Offline & sync
         card("sync", "This \(ThisDevice.noun)", ["offline", "storage", "download", "keep all notes", "cache", "space used", "remove copy", "sync now", "conflicts", "uploads"]),
-        row("sync", "Keep all notes on this Mac", ["offline", "download"]),
+        row("sync", "Keep all notes on this \(ThisDevice.noun)", ["offline", "download"]),
         // Library (a library's)
         card("library", "Where your library is", ["location", "folder", "sync now", "move library", "icloud", "dropbox", "google drive", "onedrive"]),
         card("library", "Devices", ["synced", "devices"], anchor: "Devices"),
@@ -145,7 +147,7 @@ public enum SettingsSearch {
         card("members", "Members", ["people", "roles", "admin", "owner", "team"]),
         card("members", "Invitations", ["pending", "invites", "revoke"]),
         card("workspace-privacy", "Foli AI", ["ai", "foli ai", "turn off", "disable"], anchor: "workspace-ai"),
-        card("workspace-privacy", "End-to-end encryption", ["e2ee", "encrypt", "lock", "private"]),
+        card("workspace-privacy", "End-to-end encryption", ["e2ee", "encrypt", "lock", "private"], anchor: "How private your notes are"),
         card("workspace-guests", "Guests", ["guests", "outside", "share", "make member"]),
         card("workspace-billing", "Workspace plan", ["plan", "billing", "seats", "subscription", "cancel", "resume", "credits", "storage"]),
         card("workspace-billing", "Billing history", ["invoices", "payments", "receipts"]),

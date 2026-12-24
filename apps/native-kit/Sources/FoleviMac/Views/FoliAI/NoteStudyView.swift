@@ -42,7 +42,7 @@ public struct NoteStudyView: View {
                 if model.others > 0 { useAll }
             } else {
                 box {
-                    Text("Nothing to study yet").font(MacLook.Text.body.weight(.semibold)).foregroundStyle(MacLook.Colors.label)
+                    Text("Nothing to study yet").font(MacLook.Text.headline).foregroundStyle(MacLook.Colors.label)
                     note("Make flashcards or a quiz from this note (or the text you've selected). You'll see them before they're added, then study them here.")
                     make
                     if model.others > 0 {
@@ -61,7 +61,7 @@ public struct NoteStudyView: View {
         progress(model.known.count, model.cards.count, "\(model.known.count) of \(model.cards.count) known", model.again.isEmpty ? "" : "\(model.again.count) to go over again", label: "Cards known")
         if let card = model.card {
             box {
-                Text(card.question).font(MacLook.Text.body.weight(.semibold)).foregroundStyle(MacLook.Colors.label).fixedSize(horizontal: false, vertical: true)
+                Text(card.question).font(MacLook.Text.headline).foregroundStyle(MacLook.Colors.label).fixedSize(horizontal: false, vertical: true)
                 if model.flipped {
                     Text(card.answer).font(MacLook.Text.body).foregroundStyle(MacLook.Colors.label).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 } else {
@@ -76,7 +76,7 @@ public struct NoteStudyView: View {
             note("Keys: F flips, A again, K know it.")
         } else {
             box {
-                Text("You know all \(model.cards.count) cards.").font(MacLook.Text.body.weight(.semibold)).foregroundStyle(MacLook.Colors.label)
+                Text("You know all \(model.cards.count) cards.").font(MacLook.Text.headline).foregroundStyle(MacLook.Colors.label)
                 if !model.again.isEmpty { note(model.again.count == 1 ? "One needed another go." : "\(model.again.count) needed another go.") }
                 Button("Study again") { model.restartCards() }
             }
@@ -88,17 +88,17 @@ public struct NoteStudyView: View {
     @ViewBuilder private var quiz: some View {
         if model.done {
             box {
-                Text("You got \(model.score) of \(model.quiz.count) right.").font(MacLook.Text.body.weight(.semibold)).foregroundStyle(MacLook.Colors.label)
+                Text("You got \(model.score) of \(model.quiz.count) right.").font(MacLook.Text.headline).foregroundStyle(MacLook.Colors.label)
                 Button("Try again") { model.restartQuiz() }
             }
         } else if let q = model.question {
             let options = q.options ?? []
             progress(model.index + (model.answer == nil ? 0 : 1), model.quiz.count, "Question \(model.index + 1) of \(model.quiz.count)", "\(model.score) right", label: "Quiz progress")
-            Text(q.question).font(MacLook.Text.body.weight(.semibold)).foregroundStyle(MacLook.Colors.label).fixedSize(horizontal: false, vertical: true)
+            Text(q.question).font(MacLook.Text.headline).foregroundStyle(MacLook.Colors.label).fixedSize(horizontal: false, vertical: true)
             ForEach(Array(options.enumerated()), id: \.offset) { i, text in option(i, text, q) }
             if let answer = model.answer {
                 let right = answer == q.correct
-                Text("\(Text(right ? "Right." : "Not quite. It's \(NoteStudyModel.letter(Int(q.correct ?? 0))).").bold()) \(q.answer)")
+                Text("\(Text(right ? "Right." : "Not quite. It's \(NoteStudyModel.letter(Int(q.correct ?? 0))).").font(MacLook.Text.headline)) \(q.answer)")
                     .font(MacLook.Text.body).foregroundStyle(MacLook.Colors.label).fixedSize(horizontal: false, vertical: true)
                 Button(model.index + 1 >= model.quiz.count ? "See your score" : "Next question") { act(model.next) }.buttonStyle(.borderedProminent)
             } else if options.count > 1 {

@@ -246,6 +246,62 @@ struct SettingsWindowTests {
         #expect(SettingsSearch.results("members", categories: cats, local: false).isEmpty)
     }
 
+    /// Every card or row the search can open is on a page: a result whose anchor nothing has ("Quick Add", once the card
+    /// was called Menu bar note) opened its page without going anywhere.
+    @Test func everyResultGoesToSomethingOnAPage() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/FoleviMac/Views/Settings").standardizedFileURL
+        let sources = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "SettingsSearch.swift" }
+            .map { try String(contentsOf: $0, encoding: .utf8).replacingOccurrences(of: "\\(ThisDevice.noun)", with: ThisDevice.noun) }
+            .joined()
+        for e in SettingsSearch.entries {
+            guard let anchor = e.anchor, let colon = anchor.firstIndex(of: ":") else { continue }
+            let name = String(anchor[anchor.index(after: colon)...])
+            // (The engine words a library's on-device card: localAi's onDevice.title.)
+            if e.section == "ai", e.local == true, name == "On this \(ThisDevice.noun)" { continue }
+            #expect(sources.contains("\"\(name)\""), "\(e.section): nothing is called \(name)")
+        }
+        let cats: [(id: String, title: String)] = [("desktop", "General"), ("appearance", "Appearance")]
+        #expect(SettingsSearch.results("quick add", categories: cats, local: true).first?.entry.anchor == SettingsAnchor.card("Menu bar note"))
+        #expect(SettingsSearch.results("columns", categories: cats, local: true).first?.entry.anchor == SettingsAnchor.card("Note lists"))
+    }
+
+    /// A workspace's page with no workspace open is another page, not a title over nothing.
+    @Test func aWorkspacesPageNeedsTheWorkspace() async {
+        let personal = FrameModel(client: SettingsFixtureEngine(local: false).client())
+        defer { personal.stop() }
+        await eventually("session") { personal.session.value != nil }
+        let model = MacSettingsModel(frame: personal)
+        #expect(MacSettingsCategories.resolve("members", model: model) != "members")
+        #expect(MacSettingsCategories.resolve("workspace-data", model: model) == "data")
+        let team = FrameModel(client: SettingsFixtureEngine(local: false, workspace: "owner").client())
+        defer { team.stop() }
+        await eventually("workspace") { team.session.value?.space == "ws_airly" }
+        #expect(MacSettingsCategories.resolve("members", model: MacSettingsModel(frame: team)) == "members")
+    }
+
+    /// Instrument Sans has no `.weight()`: each weight is a font of its own.
+    @Test func aHeavierSettingsTextIsAHeavierFont() {
+        #expect(SettingsNativeText.font("dd", weight: 600) == WebFont.ui(13, 600))
+        #expect(SettingsNativeText.font("dd", weight: nil) == WebFont.ui(13))
+        #expect(SettingsNativeText.font("row.hint", weight: 500) == WebFont.ui(11, 500))
+        #expect(SettingsNativeText.font("dd", weight: 600) != SettingsNativeText.font("dd", weight: nil))
+    }
+
+    @Test func saveWaitsForANewName() {
+        #expect(!AccountSettingsView.canSave(nil, stored: "Sam"))
+        #expect(!AccountSettingsView.canSave("  ", stored: "Sam"))
+        #expect(!AccountSettingsView.canSave("Sam ", stored: "Sam"))
+        #expect(AccountSettingsView.canSave("Sam Rivera", stored: "Sam"))
+    }
+
+    /// A library kept on this Mac has no "Personal".
+    @Test func importAndExportNameThePlace() {
+        #expect(DataSettings.place(workspace: nil, local: true) == "your library")
+        #expect(DataSettings.place(workspace: nil, local: false) == "Personal")
+        #expect(DataSettings.place(workspace: "Airly Studio", local: false) == "Airly Studio")
+    }
+
     @Test func returnOpensTheFirstResultAndTheArrowsMove() {
         let state = MacSettingsState()
         state.groups = [MacSettingsGroup(label: nil, items: [

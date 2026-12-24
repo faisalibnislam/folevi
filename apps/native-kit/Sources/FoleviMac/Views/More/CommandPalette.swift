@@ -340,7 +340,7 @@ struct MacCommandPaletteView: View {
                 if selected { Image(systemName: "return").font(MacLook.Text.small).foregroundStyle(MacLook.Colors.secondary) }
             case .action(_, let title, let hint, let icon, let ai, _):
                 Group { symbol(icon, ai: ai) }
-                    .font(.system(size: MacLook.rowSymbolSize))
+                    .font(WebFont.ui(MacLook.rowSymbolSize))
                     .foregroundStyle(MacLook.Colors.secondary)
                     .frame(width: MacLook.rowIconSlot)
                 Text(verbatim: title).font(MacLook.Text.body).foregroundStyle(MacLook.Colors.label).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)

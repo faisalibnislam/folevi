@@ -26,7 +26,7 @@ struct SyncPopover: View {
         return VStack(alignment: .leading, spacing: MacLook.Space.s) {
             HStack(spacing: MacLook.Space.s) {
                 Image(systemName: Self.symbol(state))
-                    .font(.system(size: 15, weight: .medium))
+                    .font(WebFont.ui(15, 500))
                     .foregroundStyle(Self.tone(state))
                     .accessibilityHidden(true)
                 Text(s?.headline ?? "Connecting…").font(MacLook.Text.headline).foregroundStyle(MacLook.Colors.label)
@@ -234,7 +234,7 @@ private struct ToastControl: View {
                         .frame(width: 20, height: 20)
                         .background(Circle().fill(hovered ? MacLook.Colors.hover : .clear))
                 } else {
-                    Text(verbatim: label).font(MacLook.Text.body.weight(.semibold)).lineLimit(1).fixedSize()
+                    Text(verbatim: label).font(MacLook.Text.headline).lineLimit(1).fixedSize()
                         .padding(.horizontal, 10).padding(.vertical, 3)
                         .background(Capsule().fill(MacLook.Colors.hover.opacity(hovered ? 1.6 : 1)))
                 }

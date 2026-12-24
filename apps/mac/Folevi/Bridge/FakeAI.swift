@@ -26,7 +26,8 @@ enum FakeAI {
     static func generate(_ req: AiRequest, onChunk: @escaping (String) -> Void) async -> AiResult {
         let system = (req.system ?? "").lowercased()
         if req.json { return AiResult(text: "{}", stopReason: "end", error: nil, errorCode: nil) }
-        if system.contains("title") && !system.contains("answer") {
+        // (packages/ai-prompts chatTitleRequest: "You name conversations in a notes app.")
+        if system.contains("name conversations") || (system.contains("title") && !system.contains("answer")) {
             return AiResult(text: "Three days in Kyoto", stopReason: "end", error: nil, errorCode: nil)
         }
         // FOLEVI_FAKE_AI_WAIT_MS: a pause before the first words, so a script can picture the chat while it's working.

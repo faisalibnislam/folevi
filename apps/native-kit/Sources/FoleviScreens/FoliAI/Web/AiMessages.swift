@@ -422,7 +422,15 @@ public struct AiAssistantMessage: View {
         .padding(.top, sec.margin.top)
     }
 
+    /// The row under an answer. Too narrow for its words (the Mac's note inspector): shorter ones, never cut ones.
     private func actions(look: AiLook, job: ResearchJob?, busy: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            actionRow(look: look, job: job, busy: busy, short: false)
+            actionRow(look: look, job: job, busy: busy, short: true)
+        }
+    }
+
+    private func actionRow(look: AiLook, job: ResearchJob?, busy: Bool, short: Bool) -> some View {
         let row = look.s("ai.answer.actions")
         return HStack(spacing: row.gap) {
             if !message.text.isEmpty {
@@ -433,9 +441,10 @@ public struct AiAssistantMessage: View {
                 }
             }
             if let insert = model.onInsert, !message.text.isEmpty, message.agentSteps.isEmpty, message.agentRun == nil {
-                AiRowButton(icon: .cornerDownLeft, title: "Insert into note") { insert(message.text) }
+                AiRowButton(icon: .cornerDownLeft, title: short ? "Insert" : "Insert into note") { insert(message.text) }
+                    .accessibilityLabel("Insert into note")
             }
-            if last { AiRowButton(icon: .rotateCcw, title: "Regenerate") { model.regenerate() }.disabled(busy) }
+            if last { AiRowButton(icon: .rotateCcw, title: short ? "Redo" : "Regenerate") { model.regenerate() }.disabled(busy).accessibilityLabel("Regenerate") }
             if let job {
                 if job.status == "cancelled" {
                     Text("Research canceled").webText(.role(.footnote)).foregroundStyle(look.faint).padding(.horizontal, 6)

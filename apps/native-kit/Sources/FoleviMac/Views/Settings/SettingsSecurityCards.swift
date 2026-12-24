@@ -287,7 +287,7 @@ struct TwoFactorScanDialog: View {
                             .accessibilityLabel("QR code for your authenticator app")
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(TotpKey.grouped(uri)).font(.system(size: 13, design: .monospaced)).textSelection(.enabled)
+                        Text(TotpKey.grouped(uri)).font(WebFont.uiMono(13)).textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                             .privacySensitive()
                         SText("Time-based, 6 digits, every 30 seconds.", "row.hint")
@@ -355,7 +355,7 @@ struct BackupCodesDialog: View {
                            width: 440, close: closeDialog) {
             VStack(alignment: .leading, spacing: 12) {
                 LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 8) {
-                    ForEach(codes, id: \.self) { Text($0).font(.system(size: 13, design: .monospaced)).textSelection(.enabled) }
+                    ForEach(codes, id: \.self) { Text($0).font(WebFont.uiMono(13)).textSelection(.enabled) }
                 }
                 .privacySensitive()
                 SettingsButtons {
@@ -426,7 +426,7 @@ struct PasskeysCard: View {
                 if let keys = model.security.value?.passkeys, !keys.isEmpty {
                     SettingsDivided(keys, gap: 10, line: "row") { k in
                         HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                 SText(k.name, "row.label")
                                 SText(Self.facts(k), "row.hint")
                             }
@@ -509,7 +509,7 @@ struct SignInMethodsCard: View {
                     SettingsDivided(rows, gap: 10, line: "row") { m in
                         let name = SecuritySettingsView.methodName(m.id)
                         HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                 SText(name, "row.label")
                                 SText(m.linked ? m.linkedAt.map { "Linked \(settingsDate($0))" } ?? "Linked" : "Not linked", "row.hint")
                             }

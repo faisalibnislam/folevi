@@ -307,6 +307,10 @@ struct ScreenRoot: View {
         // The iPad's bar sits above the screen in the card (IPadScreenBar), not over it: no room to leave.
         if native { return 0 }
         #endif
+        #if os(macOS)
+        // Home has no title and no controls in the bar: its greeting starts near the card's top.
+        if native, route == .home { return 4 }
+        #endif
         return native ? model.barHeight : ContentViewController.barHeight
     }
 
@@ -421,11 +425,11 @@ struct CatchUpScreen: View {
                     )
                     .accessibilityHidden(true)
                 Text("Your week in one short read")
-                    .font(.system(.title2, weight: .semibold))
+                    .font(MacLook.pick(WebFont.font(.display, size: 22, weight: 600), .system(.title2, weight: .semibold)))
                     .foregroundStyle(Folevi.color.heading)
                     .accessibilityAddTraits(.isHeader)
                 Text("Foli AI reads the notes you wrote or changed this week and the tasks that are due, then writes you a short brief.")
-                    .font(.system(.body))
+                    .font(MacLook.pick(WebFont.ui(14), .system(.body)))
                     .foregroundStyle(Folevi.color.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -440,14 +444,14 @@ struct CatchUpScreen: View {
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Folevi.color.ink.opacity(scheme == .dark ? 0.06 : 0.035)))
             if let error {
                 Label { Text(error).fixedSize(horizontal: false, vertical: true) } icon: { WebIconView(.triangleAlert, size: 16, strokeWidth: 2) }
-                    .font(.system(.callout))
+                    .font(MacLook.pick(WebFont.ui(13), .system(.callout)))
                     .foregroundStyle(Color.red)
                     .accessibilityIdentifier("catchup.error")
             }
             VStack(alignment: .leading, spacing: 10) {
                 runButton(error == nil ? "Write my brief" : "Try again")
                 Text("Foli AI writes it only when you ask.")
-                    .font(.system(.footnote))
+                    .font(MacLook.pick(WebFont.ui(12), .system(.footnote)))
                     .foregroundStyle(Folevi.color.inkFaint)
             }
         }
@@ -460,8 +464,8 @@ struct CatchUpScreen: View {
                 .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(.callout, weight: .semibold)).foregroundStyle(Folevi.color.heading)
-                Text(detail).font(.system(.callout)).foregroundStyle(Folevi.color.inkMuted).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(MacLook.pick(WebFont.ui(13, 600), .system(.callout, weight: .semibold))).foregroundStyle(Folevi.color.heading)
+                Text(detail).font(MacLook.pick(WebFont.ui(13), .system(.callout))).foregroundStyle(Folevi.color.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
@@ -471,7 +475,7 @@ struct CatchUpScreen: View {
     private func runButton(_ title: String) -> some View {
         let label = HStack(spacing: 8) {
             AiMarkGlyph(size: 18).accessibilityHidden(true)
-            Text(title).font(.system(.body, weight: .semibold))
+            Text(title).font(MacLook.pick(WebFont.ui(13, 600), .system(.body, weight: .semibold)))
         }
         if let chrome {
             // The Mac's native look: the page's one prominent action.

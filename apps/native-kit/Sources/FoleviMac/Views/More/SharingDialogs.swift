@@ -241,8 +241,12 @@ private struct CapsHeading: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         HStack(spacing: 6) {
+            #if os(macOS)
+            DnaListHeading(title).lineLimit(1)
+            #else
             Text(verbatim: title.uppercased()).webText(WebTextStyle.role(.footnote, weight: 600).tracking(em: 0.06)).lineLimit(1)
                 .foregroundStyle(moreVar("color-ink-faint", scheme))
+            #endif
             if let tip { InfoTip(text: tip) }
         }
         .padding(.top, 4)

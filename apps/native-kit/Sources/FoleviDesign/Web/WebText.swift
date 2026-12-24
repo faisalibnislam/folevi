@@ -182,6 +182,25 @@ public enum WebFont {
         swiftUIFont(family, size: size, weight: weight, italic: italic)
     }
 
+    /// Interface text at a size: Instrument Sans on the Mac, whose whole window is in Folevi's own faces; the system
+    /// font on iOS, where these parts sit among iPadOS's own controls.
+    public static func ui(_ size: CGFloat, _ weight: CGFloat = 400) -> Font {
+        #if os(macOS)
+        font(.sans, size: size, weight: weight)
+        #else
+        .system(size: size, weight: nearestStatic(weight))
+        #endif
+    }
+
+    /// A code or a key at a size: JetBrains Mono on the Mac, the system's fixed-width font on iOS.
+    public static func uiMono(_ size: CGFloat, _ weight: CGFloat = 400) -> Font {
+        #if os(macOS)
+        font(.mono, size: size, weight: weight)
+        #else
+        .system(size: size, weight: nearestStatic(weight), design: .monospaced)
+        #endif
+    }
+
     /// Draws text as the web app does: `-webkit-font-smoothing: antialiased` (globals.css) turns off macOS font
     /// smoothing, which otherwise thickens every stem. The Mac app calls this at launch, before any text draws;
     /// the screenshot diffs prove the result (type specimens match the web to the pixel with it, about 2% off

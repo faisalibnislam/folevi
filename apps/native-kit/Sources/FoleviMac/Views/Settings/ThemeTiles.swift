@@ -65,7 +65,7 @@ private struct ThemeTile: View {
                 .frame(width: 15, height: 15)
                 .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(choice.name).font(selected ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                    Text(choice.name).font(selected ? MacLook.Text.headline : MacLook.Text.body)
                         .foregroundStyle(MacLook.Colors.label)
                     Text(choice.caption).font(MacLook.Text.small).foregroundStyle(MacLook.Colors.secondary)
                 }
@@ -92,7 +92,7 @@ private struct ThemeTileStyle: ButtonStyle {
         configuration.label
             .padding(Self.inset)
             .background(shape.fill(hovering && !selected ? MacLook.Colors.hover.opacity(0.35) : Color.clear))
-            .overlay(shape.strokeBorder(selected ? MacLook.Colors.accent : hovering ? MacLook.Colors.secondary.opacity(0.45) : Color.clear, lineWidth: selected ? 2 : 1))
+            .overlay(shape.strokeBorder(selected ? MacLook.Colors.accent : hovering ? MacLook.Colors.secondary.opacity(0.45) : MacLook.pick(MacLook.Colors.separator, Color.clear), lineWidth: selected ? 2 : 1))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .contentShape(shape)
             .onHover { hovering = $0 }

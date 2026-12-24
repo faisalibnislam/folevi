@@ -132,7 +132,7 @@ struct ConnectedAppsSettings: View {
     @State private var deliveries: Set<String> = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             connect
             grants
             review
@@ -146,7 +146,7 @@ struct ConnectedAppsSettings: View {
             VStack(alignment: .leading, spacing: 14) {
                 SettingsLabelled(label: "Server address") { SettingsSecret(value: ConnectWords.address) { model.frame.toast("Address copied") } }
                 ForEach(ConnectWords.steps, id: \.app) { s in
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                         SText(s.app, "row.label")
                         SText(s.steps, "row.hint")
                     }

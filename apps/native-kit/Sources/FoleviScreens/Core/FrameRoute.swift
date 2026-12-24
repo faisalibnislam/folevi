@@ -202,7 +202,7 @@ public enum FrameRoute: Hashable, Sendable {
             }
         case .folder: return "Folder"
         case .tag: return "Tag"
-        case .shared: return "Shared with me"
+        case .shared: return "Shared with Me"
         case .changes: return "Changes"
         case .tasks: return "Tasks"
         case .calendar: return "Calendar"

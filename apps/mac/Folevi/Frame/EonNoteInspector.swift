@@ -1,7 +1,6 @@
-// Folevi's 100% native macOS 26 right-side Note Inspector (Style, Format, Insert, Foli AI, Info).
-// Follows every rule of docs/MAC_NATIVE_LOOK.md and FoleviMac's MacLook: system font outside note titles,
-// neutral black/white accent, MacLook CapsuleTrack (34 pt track, 28 pt raised pill), 36 pt row rhythm,
-// ringed color dots, Folevi web icons, and vector block previews from InsertCatalog.
+// Folevi's native note inspector at the window's right: Style, Format, Insert, Foli AI, Related, Info. The web's
+// panels (apps/web/src/components/doc: Inspector, FormatPanel, InsertPanel, RelatedPanel, ThemeGallery) decide what is
+// in each, in which order and in which words; EonInspectorPieces.swift has the pieces all six are made of.
 import AppKit
 import ImageIO
 import SwiftUI
@@ -170,6 +169,8 @@ public final class EonCoverImageCache {
 @MainActor
 private struct EonThemeCoverImage: View {
     let themeId: String
+    /// The picture's address, for a theme added since the app was built (the app has no picture of its own for it).
+    var remote: String?
     var blurRadius: CGFloat = 0
 
     @State private var loadedId: String?
@@ -183,12 +184,11 @@ private struct EonThemeCoverImage: View {
                     .resizable()
                     .scaledToFill()
                     .blur(radius: blurRadius)
+            } else if loadedId == themeId, let url = remote.flatMap(URL.init(string:)) {
+                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { PanelLook.fill }
+                    .blur(radius: blurRadius)
             } else {
-                MacLook.Colors.container
-                    .overlay {
-                        WebIconView(.fileText, size: 14)
-                            .foregroundStyle(MacLook.Colors.tertiary)
-                    }
+                PanelLook.fill
             }
         }
         .task(id: themeId) {
@@ -231,7 +231,7 @@ public enum EonInspectorTab: String, CaseIterable, Identifiable, Hashable, Senda
         case .style: .palette
         case .format: .type
         case .insert: .plus
-        case .ai: .sparkles
+        case .ai: .sparkles // (Its tab draws the flower: EonNoteInspectorView.)
         case .related: .waypoints
         case .info: .info
         }
@@ -263,6 +263,14 @@ public enum EonAIMode: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .write: "Write"
         case .ask: "Ask"
         case .study: "Study"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .write: "Write in this note"
+        case .ask: "Ask about this note"
+        case .study: "Study this note"
         }
     }
 }
@@ -339,7 +347,7 @@ struct EonNoteInspectorView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            EonScrollHairline(state: scrollDivider, alwaysVisible: state.tab == .ai)
+            EonScrollHairline(state: scrollDivider)
             content
                 .onScrollGeometryChange(for: Bool.self) { geo in
                     geo.contentOffset.y + geo.contentInsets.top > 4
@@ -435,18 +443,19 @@ struct EonNoteInspectorView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                .foleviTooltip("Hide Inspector (⌥⌘I)")
-                .accessibilityLabel("Hide Inspector")
+                .foleviTooltip("Close panel (⌥⌘I)")
+                .accessibilityLabel("Close panel")
             }
             .frame(height: 30)
+            // (The buttons' hover circles reach past the panel's edge: the last one's x sits on it.)
+            .padding(.trailing, -6)
 
-            CapsuleTrack(availableTabs, selection: $state.tab) { item, selected in
-                WebIconView(item.icon, size: 14)
-                    .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
-                    .frame(maxWidth: .infinity)
-                    .foleviTooltip(item.title)
-                    .accessibilityLabel(item.title)
+            PanelChoice(items: availableTabs, selection: state.tab, help: \.title) { state.tab = $0 } label: { item, _ in
+                // Foli AI wears its flower, here as everywhere.
+                if item == .ai { AiMarkGlyph(size: 16) } else { WebIconView(item.icon, size: 15) }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Note inspector")
         }
         .padding(.horizontal, MacLook.Space.m)
         .padding(.top, state.isOverlay ? MacLook.Space.m : MacLook.sidebarTop)
@@ -489,12 +498,19 @@ struct EonNoteInspectorView: View {
                             .foregroundStyle(MacLook.Colors.label)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        MacSymbol("chevron.down", size: 9, weight: .semibold)
-                            .foregroundStyle(MacLook.Colors.tertiary)
+                        WebIconView(.chevronDown, size: 12)
+                            .foregroundStyle(MacLook.Colors.secondary)
                     }
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .contentShape(Capsule())
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize(horizontal: false, vertical: true)
+                // (A borderless menu draws words and system images only: the chevron needs a button's face.)
+                .menuStyle(.button)
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
+                .menuIndicator(.hidden)
+                .padding(.leading, -8)
+                .foleviTooltip(chat.title)
             } else {
                 Text("Foli AI")
                     .font(EonFonts.headline)
@@ -661,7 +677,26 @@ private struct OverlayShadowModifier: ViewModifier {
     }
 }
 
-// MARK: - 1. Style Panel
+// MARK: - 1. Style Panel (Inspector.tsx StylePanel: note theme, colors, separator style, font, page width)
+
+/// Which themes the panel itself shows: the first few, always with the note's own among them.
+enum EonStyleLogic {
+    static func featured(_ themes: [NoteStyleTheme], current: String, count: Int = 8) -> [NoteStyleTheme] {
+        let first = Array(themes.prefix(count))
+        guard !first.contains(where: { $0.id == current }), let own = themes.first(where: { $0.id == current }) else { return first }
+        return Array(first.dropLast(first.count == count ? 1 : 0)) + [own]
+    }
+
+    /// The face a font choice writes its name in (the web's FONT_TYPES).
+    static func sample(_ id: String) -> Font {
+        switch id {
+        case "serif": EonFonts.display(size: 13.5, weight: 600)
+        case "mono": EonFonts.mono(size: 11.5, weight: 500)
+        case "rounded": .system(size: 13, weight: .medium, design: .rounded)
+        default: EonFonts.bodyMedium
+        }
+    }
+}
 
 @MainActor
 private struct EonStyleInspector: View {
@@ -673,47 +708,73 @@ private struct EonStyleInspector: View {
     @State private var showAllThemes = false
     @State private var themeSearch = ""
     @State private var uploading = false
+    @Environment(\.colorScheme) private var scheme
 
     private var value: NoteStyleValue? { store?.value }
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: PanelLook.section) {
                 if let v = value, v.found {
                     previewCard(v)
                     themesSection(v)
-                    if v.hasBackdrop {
-                        blurRow(v)
-                    }
-                    colorSwatchesSection(
-                        title: "Document color",
-                        selectedId: v.sheet,
-                        autoColor: v.autoPaper,
-                        choices: v.sheets,
-                        enabled: v.canEdit
-                    ) { id in
-                        updateStyle { $0.sheet = id.map { .set($0) } ?? .clear }
-                    }
-                    colorSwatchesSection(
-                        title: "Text color",
-                        selectedId: v.text,
-                        autoColor: v.autoInk,
-                        choices: v.texts,
-                        enabled: v.canEdit
-                    ) { id in
-                        updateStyle { $0.text = id.map { .set($0) } ?? .clear }
-                    }
-                    if !v.fonts.isEmpty {
-                        optionMenuSection(title: "Typography", selection: v.font, options: v.fonts, enabled: v.canEdit) { fontId in
-                            updateStyle { $0.font = fontId }
+                    Group {
+                        PanelSection("Document color", value: name(of: v.sheet, in: v.sheets)) {
+                            SwatchRow {
+                                ColorDotButton(fill: autoPaper(v), kind: .auto(ink: autoInk(v)), selected: v.sheet == nil, label: "Auto, from the note theme") {
+                                    updateStyle { $0.sheet = .clear }
+                                }
+                                ForEach(v.sheets, id: \.id) { c in
+                                    ColorDotButton(fill: Color(cssHex: c.color) ?? PanelLook.picture, selected: v.sheet == c.id, label: c.name) {
+                                        updateStyle { $0.sheet = .set(c.id) }
+                                    }
+                                }
+                            }
+                        }
+                        PanelSection("Text color", value: name(of: v.text, in: v.texts)) {
+                            SwatchRow {
+                                ColorDotButton(fill: autoPaper(v), kind: .auto(ink: autoInk(v)), selected: v.text == nil, label: "Auto, from the note theme") {
+                                    updateStyle { $0.text = .clear }
+                                }
+                                ForEach(v.texts, id: \.id) { c in
+                                    ColorDotButton(fill: Color(cssHex: c.color) ?? MacLook.Colors.label, selected: v.text == c.id, label: c.name) {
+                                        updateStyle { $0.text = .set(c.id) }
+                                    }
+                                }
+                            }
+                        }
+                        if !v.separators.isEmpty {
+                            PanelSection("Separator style") {
+                                PanelChoice(items: v.separators.map(\.id), selection: v.separator, help: { "Separator: \(option($0, in: v.separators))" }) { id in
+                                    updateStyle { $0.separator = id }
+                                } label: { id, on in
+                                    HStack(spacing: 5) {
+                                        SeparatorSample(id: id)
+                                        Text(option(id, in: v.separators)).font(on ? EonFonts.headline : EonFonts.body)
+                                    }
+                                }
+                            }
+                        }
+                        if !v.fonts.isEmpty {
+                            PanelSection("Font") {
+                                PanelChoice(items: v.fonts.map(\.id), selection: v.font, help: { "Font: \(option($0, in: v.fonts))" }) { id in
+                                    updateStyle { $0.font = id }
+                                } label: { id, _ in
+                                    Text(option(id, in: v.fonts)).font(EonStyleLogic.sample(id)).minimumScaleFactor(0.8)
+                                }
+                            }
+                        }
+                        PanelSection("Page width") {
+                            PanelChoice(items: ["default", "wide"], selection: v.width == "wide" ? "wide" : "default", help: { $0 == "wide" ? "Wide page" : "Narrow page" }) { w in
+                                updateStyle { $0.width = w }
+                            } label: { w, on in
+                                Text(w == "wide" ? "Wide" : "Narrow").font(on ? EonFonts.headline : EonFonts.body)
+                            }
                         }
                     }
-                    if !v.separators.isEmpty {
-                        optionMenuSection(title: "Divider style", selection: v.separator, options: v.separators, enabled: v.canEdit) { sepId in
-                            updateStyle { $0.separator = sepId }
-                        }
-                    }
-                    widthSection(v)
+                    .disabled(!v.canEdit)
+                } else if value != nil {
+                    PanelEmpty(icon: .palette, title: "No style here", message: "This note can't be read on this Mac yet.")
                 } else {
                     VStack(spacing: 8) {
                         ProgressView().controlSize(.small)
@@ -726,10 +787,11 @@ private struct EonStyleInspector: View {
                 }
             }
             .padding(.horizontal, MacLook.Space.m)
-            .padding(.top, MacLook.Space.m)
+            .padding(.top, MacLook.Space.s)
             .padding(.bottom, MacLook.Space.xl)
         }
         .scrollIndicators(.never)
+        .eonSoftTopScrollEdge()
         .onChange(of: noteId, initial: true) { _, id in
             guard id != watchedId else { return }
             store?.cancel()
@@ -741,92 +803,95 @@ private struct EonStyleInspector: View {
             store = nil
             watchedId = nil
         }
-        .sheet(isPresented: $showAllThemes) {
+        .sheet(isPresented: $showAllThemes, onDismiss: { themeSearch = "" }) {
             if let v = value {
                 allThemesSheet(v)
             }
         }
     }
 
-    private func previewCard(_ v: NoteStyleValue) -> some View {
-        let paper = Color(cssHex: v.sheetColor) ?? MacLook.Colors.container
-        let ink = Color(cssHex: v.textColor) ?? MacLook.Colors.label
-        return ZStack(alignment: .bottomLeading) {
-            if let themeId = v.themeId {
-                EonThemeCoverImage(themeId: themeId, blurRadius: v.blur ? 8 : 0)
-                    .frame(height: 82)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-            } else {
-                Rectangle().fill(MacLook.Colors.panel)
-            }
+    private func name(of id: String?, in colors: [NoteStyleColor]) -> String {
+        colors.first { $0.id == id }?.name ?? "Auto"
+    }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Aa")
-                    .font(EonFonts.display(size: 17, weight: 600))
-                    .foregroundStyle(ink)
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(ink.opacity(0.32))
-                    .frame(width: 72, height: 3)
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(ink.opacity(0.18))
-                    .frame(width: 52, height: 3)
+    private func option(_ id: String, in options: [NoteStyleOption]) -> String {
+        options.first { $0.id == id }?.name ?? id.capitalized
+    }
+
+    // (Without a theme, Auto is the app's own page: white in light, near black in dark, as the note beside it is drawn.
+    // The engine answers for light.)
+    private var plainPaper: Color { scheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : .white }
+    private var plainInk: Color { scheme == .dark ? Color(red: 0.95, green: 0.95, blue: 0.96) : Color(red: 0.11, green: 0.11, blue: 0.12) }
+    private func autoPaper(_ v: NoteStyleValue) -> Color { v.autoPaper.flatMap(Color.init(cssHex:)) ?? plainPaper }
+    private func autoInk(_ v: NoteStyleValue) -> Color { v.autoInk.flatMap(Color.init(cssHex:)) ?? plainInk }
+
+    /// The note in small, as the web draws it: its backdrop, and a page in its colors with the theme's name in its font.
+    private func previewCard(_ v: NoteStyleValue) -> some View {
+        let paper = v.sheet == nil ? autoPaper(v) : Color(cssHex: v.sheetColor) ?? plainPaper
+        let ink = v.text == nil && v.sheet == nil ? autoInk(v) : Color(cssHex: v.textColor) ?? plainInk
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Color.clear
+            .frame(height: 104)
+            .frame(maxWidth: .infinity)
+            .background {
+                if let themeId = v.themeId {
+                    EonThemeCoverImage(themeId: themeId, remote: v.themes.first { $0.id == themeId }?.thumb, blurRadius: v.blur ? 8 : 0)
+                } else if v.ownImage, let cover = model.noteMeta[noteId]?.cover {
+                    CoverFill(CardMapping.cover(cover)).blur(radius: v.blur ? 8 : 0)
+                } else {
+                    PanelLook.fill
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(paper.opacity(v.hasBackdrop ? 0.92 : 1))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .padding(8)
-        }
-        .frame(height: 82)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(MacLook.Colors.separator, lineWidth: 0.5)
-        )
-        .nativeShadow(.card)
-        .overlay(alignment: .topTrailing) {
-            Text(v.styleName)
-                .font(EonFonts.smallStrong)
-                .foregroundStyle(MacLook.Colors.label)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(.ultraThinMaterial, in: Capsule())
-                .padding(8)
-        }
+            .overlay(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(v.styleName)
+                        .font(v.font == "serif" ? EonFonts.display(size: 12.5, weight: 600) : EonStyleLogic.sample(v.font))
+                        .foregroundStyle(ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.bottom, 2)
+                    Capsule().fill(ink.opacity(0.25)).frame(height: 3).padding(.trailing, 18)
+                    Capsule().fill(ink.opacity(0.25)).frame(height: 3).padding(.trailing, 40)
+                    Capsule().fill(ink.opacity(0.25)).frame(height: 3).padding(.trailing, 28)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 11)
+                .frame(width: 128, height: 88, alignment: .topLeading)
+                .background(paper, in: UnevenRoundedRectangle(topLeadingRadius: 7, topTrailingRadius: 7, style: .continuous))
+                .nativeShadow(.card)
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(PanelLook.edge, lineWidth: 0.5))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Preview: \(v.styleName)")
     }
 
     private func themesSection(_ v: NoteStyleValue) -> some View {
-        let featured = Array(v.themes.prefix(8))
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                InspectorSectionLabel("Theme")
-                Spacer(minLength: 0)
-                if v.themes.count > 8 {
-                    Button("All themes…") { showAllThemes = true }
-                        .buttonStyle(.plain)
-                        .font(EonFonts.smallStrong)
-                        .foregroundStyle(MacLook.Colors.secondary)
-                }
-            }
+        PanelSection("Note theme", value: v.ownImage ? "Your image" : nil) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                themeTile(id: "plain", name: "Plain", thumbId: nil, locked: false, selected: v.current == "plain", enabled: v.canEdit)
-                ForEach(featured, id: \.id) { theme in
-                    themeTile(id: theme.id, name: theme.name, thumbId: theme.id, locked: theme.locked, selected: v.current == theme.id, enabled: v.canEdit)
-                }
+                plainTile(v)
+                ForEach(EonStyleLogic.featured(v.themes, current: v.current), id: \.id) { themeTile($0, v) }
             }
-            Button { pickImage() } label: {
-                HStack(spacing: 6) {
-                    if uploading { ProgressView().controlSize(.mini) } else { WebIconView(.image, size: 13) }
-                    Text(uploading ? "Uploading…" : v.ownImage ? "Replace your image…" : "Use your own image…").font(EonFonts.body)
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .disabled(!v.canEdit || uploading)
-            .foleviTooltip("PNG, JPEG, WebP or GIF, up to 20 MB")
+            imageButton(v)
+                .padding(.top, 2)
+            if v.hasBackdrop { blurRow(v) }
+        } trailing: {
+            if v.themes.count > 8 { PanelLink("All themes") { showAllThemes = true } }
         }
+    }
+
+    private func imageButton(_ v: NoteStyleValue) -> some View {
+        Button { pickImage() } label: {
+            HStack(spacing: 6) {
+                if uploading { ProgressView().controlSize(.mini) } else { WebIconView(.image, size: 14) }
+                Text(uploading ? "Uploading…" : v.ownImage ? "Replace your image…" : "Use your own image…")
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(EonCapsuleButtonStyle())
+        .disabled(!v.canEdit || uploading)
+        .foleviTooltip("PNG, JPEG, WebP or GIF, up to 20 MB")
     }
 
     /// Your own picture as the note's theme (ThemeGallery.tsx): it's uploaded into the note.
@@ -845,48 +910,35 @@ private struct EonStyleInspector: View {
         }
     }
 
-    private func themeTile(id: String, name: String, thumbId: String?, locked: Bool, selected: Bool, enabled: Bool) -> some View {
-        Button {
-            guard enabled else { return }
-            model.perform {
-                _ = try await model.client.command(.noteThemeSet(id: noteId, theme: id))
-            }
-        } label: {
-            VStack(spacing: 4) {
-                ZStack {
-                    if let thumbId {
-                        EonThemeCoverImage(themeId: thumbId)
-                    } else {
-                        MacLook.Colors.container
-                            .overlay {
-                                WebIconView(.fileText, size: 14)
-                                    .foregroundStyle(MacLook.Colors.tertiary)
-                            }
-                    }
-                    if locked {
-                        Image(systemName: "lock.fill")
-                            .font(EonFonts.sans(size: 10, weight: 600))
-                            .foregroundStyle(.white)
-                            .padding(4)
-                            .background(.black.opacity(0.55), in: Circle())
-                    }
-                }
-                .frame(height: 44)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(selected ? MacLook.Colors.accent : MacLook.Colors.separator, lineWidth: selected ? 2 : 0.5)
-                )
+    private func setTheme(_ id: String) {
+        model.perform { _ = try await model.client.command(.noteThemeSet(id: noteId, theme: id)) }
+    }
 
-                Text(name)
-                    .font(EonFonts.small)
-                    .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
-                    .lineLimit(1)
+    private func plainTile(_ v: NoteStyleValue, height: CGFloat = 46) -> some View {
+        EonThemeTile(name: "Plain", selected: v.current == "plain", height: height, action: { setTheme("plain") }) {
+            ZStack {
+                Color(white: scheme == .dark ? 0.2 : 0.955)
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(plainPaper)
+                    .overlay(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Capsule().fill(plainInk.opacity(0.6)).frame(width: 14, height: 2.5)
+                            Capsule().fill(plainInk.opacity(0.22)).frame(width: 24, height: 2)
+                            Capsule().fill(plainInk.opacity(0.22)).frame(width: 19, height: 2)
+                        }
+                        .padding(5)
+                    }
+                    .frame(width: height * 0.8, height: height * 0.72)
+                    .shadow(color: .black.opacity(0.12), radius: 1.5, y: 0.5)
             }
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
+        .disabled(!v.canEdit)
+    }
+
+    private func themeTile(_ theme: NoteStyleTheme, _ v: NoteStyleValue, height: CGFloat = 46) -> some View {
+        EonThemeTile(name: theme.name, selected: v.current == theme.id, locked: theme.locked, height: height, action: { setTheme(theme.id) }) {
+            EonThemeCoverImage(themeId: theme.id, remote: theme.thumb)
+        }
+        .disabled(!v.canEdit)
     }
 
     private func blurRow(_ v: NoteStyleValue) -> some View {
@@ -895,7 +947,7 @@ private struct EonStyleInspector: View {
                 .font(EonFonts.body)
                 .foregroundStyle(MacLook.Colors.label)
             Spacer(minLength: 0)
-            Toggle("", isOn: Binding(
+            Toggle("Blur background", isOn: Binding(
                 get: { v.blur },
                 set: { on in updateStyle { $0.blur = on } }
             ))
@@ -904,123 +956,57 @@ private struct EonStyleInspector: View {
             .controlSize(.small)
             .disabled(!v.canEdit)
         }
-        .frame(minHeight: 36)
-        .padding(.horizontal, 10)
-        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
-    }
-
-    private func colorSwatchesSection(
-        title: String,
-        selectedId: String?,
-        autoColor: String?,
-        choices: [NoteStyleColor],
-        enabled: Bool,
-        onPick: @escaping (String?) -> Void
-    ) -> some View {
-        let activeName = choices.first(where: { $0.id == selectedId })?.name ?? "Auto"
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                InspectorSectionLabel(title)
-                Text(activeName)
-                    .font(EonFonts.small)
-                    .foregroundStyle(MacLook.Colors.tertiary)
-                Spacer(minLength: 0)
-            }
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ColorDotButton(
-                        fill: autoColor.flatMap(Color.init(cssHex:)) ?? MacLook.Colors.container,
-                        isAuto: true,
-                        selected: selectedId == nil,
-                        label: "Auto"
-                    ) { if enabled { onPick(nil) } }
-                    ForEach(choices, id: \.id) { c in
-                        ColorDotButton(
-                            fill: Color(cssHex: c.color) ?? MacLook.Colors.container,
-                            isAuto: false,
-                            selected: selectedId == c.id,
-                            label: c.name
-                        ) { if enabled { onPick(c.id) } }
-                    }
-                }
-                .padding(.vertical, 3)
-                .padding(.horizontal, 2)
-            }
-            .scrollIndicators(.never)
-            .disabled(!enabled)
-        }
-    }
-
-    private func optionMenuSection(
-        title: String,
-        selection: String,
-        options: [NoteStyleOption],
-        enabled: Bool,
-        onPick: @escaping (String) -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            InspectorSectionLabel(title)
-            Picker(title, selection: Binding(get: { selection }, set: { onPick($0) })) {
-                ForEach(options, id: \.id) { opt in
-                    Text(opt.name).tag(opt.id)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .disabled(!enabled)
-        }
-    }
-
-    private func widthSection(_ v: NoteStyleValue) -> some View {
-        let options = ["default", "wide"]
-        return VStack(alignment: .leading, spacing: 6) {
-            InspectorSectionLabel("Page width")
-            CapsuleTrack(
-                options,
-                selection: Binding(
-                    get: { v.width == "wide" ? "wide" : "default" },
-                    set: { w in updateStyle { $0.width = w } }
-                )
-            ) { item, selected in
-                Text(item == "wide" ? "Wide" : "Standard")
-                    .font(selected ? EonFonts.headline : EonFonts.body)
-                    .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
-                    .frame(maxWidth: .infinity)
-            }
-            .disabled(!v.canEdit)
-        }
+        .frame(minHeight: PanelLook.control)
     }
 
     private func allThemesSheet(_ v: NoteStyleValue) -> some View {
-        let q = themeSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let filtered = q.isEmpty ? v.themes : v.themes.filter { $0.name.lowercased().contains(q) }
+        let q = themeSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = q.isEmpty ? v.themes : v.themes.filter { $0.name.localizedCaseInsensitiveContains(q) }
         return VStack(spacing: 0) {
-            HStack {
-                Text("All themes")
-                    .font(EonFonts.title3)
-                Spacer()
-                Button("Done") { showAllThemes = false }
-                    .keyboardShortcut(.cancelAction)
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Note theme").font(EonFonts.display(size: 18, weight: 600)).foregroundStyle(MacLook.Colors.label)
+                    Text("A theme sets the cover and background, the colors, the separator and the font. You can change any of them afterwards.")
+                        .font(EonFonts.small)
+                        .foregroundStyle(MacLook.Colors.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                InspectorSearchBox(text: $themeSearch, placeholder: "Search themes")
             }
-            .padding(MacLook.Space.l)
-
-            InspectorSearchBox(text: $themeSearch, placeholder: "Filter themes")
-                .padding(.horizontal, MacLook.Space.l)
-                .padding(.bottom, MacLook.Space.m)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
 
             ScrollView(.vertical) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
-                    themeTile(id: "plain", name: "Plain", thumbId: nil, locked: false, selected: v.current == "plain", enabled: v.canEdit)
-                    ForEach(filtered, id: \.id) { theme in
-                        themeTile(id: theme.id, name: theme.name, thumbId: theme.id, locked: theme.locked, selected: v.current == theme.id, enabled: v.canEdit)
+                if filtered.isEmpty {
+                    PanelEmpty(icon: .palette, title: "No themes match", message: "Try another name.")
+                } else {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 14) {
+                        if q.isEmpty { plainTile(v, height: 76) }
+                        ForEach(filtered, id: \.id) { themeTile($0, v, height: 76) }
                     }
+                    // (Room for the chosen one's ring.)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 4)
+                    .padding(.bottom, 12)
                 }
-                .padding(MacLook.Space.l)
             }
+            .frame(maxHeight: .infinity)
+
+            Rectangle().fill(PanelLook.edge).frame(height: 0.5)
+            HStack {
+                imageButton(v).fixedSize()
+                Spacer()
+                Button("Done") { showAllThemes = false }
+                    .buttonStyle(EonCapsuleButtonStyle(prominent: true))
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
-        .frame(width: 520, height: 460)
+        .frame(width: 580, height: 540)
+        .background(MacLook.Colors.window)
+        .onExitCommand { showAllThemes = false }
         .macNativeChrome()
         .environment(\.nativeChrome, EonFonts.brandChrome)
         .font(EonFonts.body)
@@ -1035,13 +1021,90 @@ private struct EonStyleInspector: View {
     }
 }
 
-// MARK: - 2. Format Panel
+/// A theme's picture with its name under it, the chosen one ringed.
+private struct EonThemeTile<Picture: View>: View {
+    let name: String
+    let selected: Bool
+    var locked = false
+    let height: CGFloat
+    let action: () -> Void
+    @ViewBuilder let picture: Picture
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Color.clear
+                    .frame(height: height)
+                    .frame(maxWidth: .infinity)
+                    .background { picture }
+                    .overlay { if hovering, isEnabled { Color.white.opacity(0.14) } }
+                    .overlay(alignment: .topTrailing) {
+                        if locked {
+                            WebIconView(.lock, size: 10)
+                                .foregroundStyle(.white)
+                                .frame(width: 18, height: 18)
+                                .background(.black.opacity(0.6), in: Circle())
+                                .padding(4)
+                        }
+                    }
+                    .clipShape(PanelLook.shape)
+                    .overlay(PanelLook.shape.strokeBorder(PanelLook.swatchEdge.opacity(0.6), lineWidth: 0.5))
+                    .overlay {
+                        if selected {
+                            RoundedRectangle(cornerRadius: PanelLook.radius + 2.5, style: .continuous)
+                                .strokeBorder(PanelLook.ring, lineWidth: 1.5)
+                                .padding(-2.5)
+                        }
+                    }
+
+                Text(name)
+                    .font(selected ? EonFonts.smallStrong : EonFonts.small)
+                    .foregroundStyle(selected || hovering ? MacLook.Colors.label : MacLook.Colors.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.5)
+        .onHover { hovering = $0 }
+        .foleviTooltip(locked ? "\(name), not on this plan" : name)
+        .accessibilityLabel(locked ? "\(name), not on this plan" : name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The three separators as small drawings (the web's icons: two lines, dots, a squiggle).
+private struct SeparatorSample: View {
+    let id: String
+    var body: some View {
+        Group {
+            switch id {
+            case "dots": WebIconView(.grip, size: 13)
+            case "doodle":
+                Path { p in
+                    p.move(to: CGPoint(x: 1, y: 9))
+                    p.addQuadCurve(to: CGPoint(x: 7, y: 8), control: CGPoint(x: 4, y: 3))
+                    p.addQuadCurve(to: CGPoint(x: 13, y: 7), control: CGPoint(x: 10, y: 13))
+                    p.addQuadCurve(to: CGPoint(x: 15, y: 6), control: CGPoint(x: 14.4, y: 5))
+                }
+                .stroke(style: StrokeStyle(lineWidth: WebIconView.lineWidth, lineCap: .round))
+                .frame(width: 16, height: 16)
+            default: WebIconView(.equal, size: 13)
+            }
+        }
+        .frame(width: 14)
+    }
+}
+
+// MARK: - 2. Format Panel (FormatPanel.tsx: text, groups, marks, lists, indent and alignment, decorations, blocks, link, colors)
 
 @MainActor
 private struct EonFormatInspector: View {
     @Bindable var model: FrameModel
 
-    @State private var editingLink = false
     @State private var linkDraft = ""
 
     private var state: EditorStateEvent? { model.editorState }
@@ -1072,40 +1135,46 @@ private struct EonFormatInspector: View {
         ("ruby", "Ruby"), ("php", "PHP"), ("html", "HTML"), ("css", "CSS"), ("scss", "SCSS"),
         ("json", "JSON"), ("yaml", "YAML"), ("toml", "TOML"), ("markdown", "Markdown"),
         ("sql", "SQL"), ("bash", "Shell / Bash"), ("dockerfile", "Dockerfile"),
-        ("graphql", "GraphQL"), ("xml", "XML"), ("diff", "Diff"),
+        ("graphql", "GraphQL"), ("latex", "LaTeX"), ("mermaid", "Mermaid"), ("xml", "XML"), ("diff", "Diff"),
     ]
 
     private static let textStyleItems: [(style: TextStyleName, label: String, font: Font)] = [
-        (.title, "Title", EonFonts.display(size: 14, weight: 700)),
-        (.subtitle, "Subtitle", EonFonts.sans(size: 13, weight: 600)),
-        (.heading, "Heading", EonFonts.display(size: 13, weight: 600)),
+        (.title, "Title", EonFonts.display(size: 15, weight: 700)),
+        (.subtitle, "Subtitle", EonFonts.display(size: 13.5, weight: 600)),
+        (.heading, "Heading", EonFonts.sans(size: 13, weight: 600)),
         (.strong, "Strong", EonFonts.sans(size: 12, weight: 600)),
         (.body, "Body", EonFonts.sans(size: 13, weight: 400)),
         (.caption, "Caption", EonFonts.sans(size: 11, weight: 400)),
     ]
 
     private static let markButtons: [(mark: EditorMark, label: String, icon: WebIcon)] = [
-        (.bold, "Bold", .bold),
-        (.italic, "Italic", .italic),
-        (.underline, "Underline", .underline),
-        (.strike, "Strikethrough", .strikethrough),
-        (.code, "Inline code", .codeXml),
-        (.highlight, "Highlight", .highlighter),
+        (.bold, "Bold (⌘B)", .bold),
+        (.italic, "Italic (⌘I)", .italic),
+        (.underline, "Underline (⌘U)", .underline),
+        (.strike, "Strikethrough (⇧⌘X)", .strikethrough),
+        (.code, "Inline code (⌘E)", .codeXml),
+    ]
+
+    private static let listItems: [(block: EditorBlock, label: String, icon: WebIcon)] = [
+        (.todo, "To-do", .squareCheck),
+        (.toggle, "Toggle", .play),
+        (.bulleted, "Bullets", .list),
+        (.numbered, "Numbers", .listOrdered),
     ]
 
     private static let blockItems: [(block: EditorBlock, label: String, icon: WebIcon)] = [
-        (.bulleted, "Bulleted", .list),
-        (.numbered, "Numbered", .listOrdered),
-        (.todo, "Checklist", .listTodo),
-        (.toggle, "Toggle", .chevronRight),
         (.quote, "Quote", .quote),
-        (.callout, "Callout", .messageSquare),
+        (.callout, "Callout", .stickyNote),
         (.code, "Code", .codeXml),
-        (.paragraph, "Plain text", .type),
     ]
 
-    private static let alignItems: [BlockAlign] = [.left, .center, .right, .justify]
-    private static let groupItems: [FormatSetArgs.Group] = [.page, .card]
+    private static let alignItems: [(align: BlockAlign, label: String, icon: WebIcon)] = [
+        (.left, "Align left", .textAlignStart),
+        (.center, "Align center", .textAlignCenter),
+        (.right, "Align right", .textAlignEnd),
+        (.justify, "Justify", .textAlignJustify),
+    ]
+
     private static let calloutTones: [(tone: CalloutTone, color: Color)] = [
         (.note, MacLook.Colors.secondary),
         (.info, Color.blue),
@@ -1119,92 +1188,41 @@ private struct EonFormatInspector: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 18) {
-                textStyleSection
-                marksSection
-                    .disabled(inCode)
-                    .opacity(inCode ? 0.45 : 1)
-                if editingLink { linkEditorRow }
-                blocksAndListsSection
-                if inCode {
-                    codeLanguageSection
+            VStack(alignment: .leading, spacing: PanelLook.section) {
+                textSection.disabled(inCode)
+                groupsSection.disabled(!hasBlockTools).foleviTooltip(blockHint)
+                VStack(spacing: PanelLook.gap) {
+                    marksRow.disabled(inCode)
+                    listsRow.disabled(inCode)
+                    indentAndAlignment
                 }
-                alignmentSection
-                    .disabled(!hasBlockTools)
-                    .opacity(hasBlockTools ? 1 : 0.45)
-                textColorSection
-                    .disabled(inCode)
-                    .opacity(inCode ? 0.45 : 1)
-                highlightSection
-                    .disabled(inCode)
-                    .opacity(inCode ? 0.45 : 1)
-                decorationSection
-                    .disabled(!hasBlockTools)
-                    .opacity(hasBlockTools ? 1 : 0.45)
-                if !hasBlockTools {
-                    Text("Put the cursor in text, a list, or a quote to use alignment and grouping.")
-                        .font(EonFonts.small)
-                        .foregroundStyle(MacLook.Colors.tertiary)
-                }
-                if state?.block == "callout" {
-                    calloutToneSection
-                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Text and block formatting")
+                decorationsSection.disabled(!hasBlockTools).foleviTooltip(blockHint)
+                blocksSection
+                if state?.block == "callout" { calloutToneSection }
+                if inCode { codeLanguageSection }
+                linkSection.disabled(inCode)
+                textColorSection.disabled(inCode)
+                highlightSection.disabled(inCode)
                 blockActionsSection
             }
             .padding(.horizontal, MacLook.Space.m)
-            .padding(.top, MacLook.Space.m)
+            .padding(.top, MacLook.Space.s)
             .padding(.bottom, MacLook.Space.xl)
         }
         .scrollIndicators(.never)
         .eonSoftTopScrollEdge()
         .disabled(!canEdit)
-        .opacity(canEdit ? 1 : 0.6)
+        // The link field follows the caret: it shows the address of the link under it.
+        .onChange(of: state?.linkHref, initial: true) { _, href in linkDraft = href ?? "" }
     }
 
-    private var codeLanguageSection: some View {
-        let current = fmt?.codeLanguage ?? "plaintext"
-        let currentLabel = Self.codeLanguages.first(where: { $0.id == current })?.label ?? current.capitalized
-        return VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Code language")
-            Menu {
-                ForEach(Self.codeLanguages, id: \.id) { lang in
-                    Button {
-                        applyFormat { $0.codeLanguage = lang.id }
-                    } label: {
-                        if current == lang.id {
-                            Label(lang.label, systemImage: "checkmark")
-                        } else {
-                            Text(lang.label)
-                        }
-                    }
-                }
-            } label: {
-                HStack {
-                    Text(currentLabel)
-                        .font(EonFonts.body)
-                        .foregroundStyle(MacLook.Colors.label)
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(MacLook.Colors.secondary)
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.5), lineWidth: 0.5))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-        }
-    }
-
-    private var textStyleSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Text style")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+    private var textSection: some View {
+        PanelSection("Text") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PanelLook.gap), count: 3), spacing: PanelLook.gap) {
                 ForEach(Self.textStyleItems, id: \.style) { item in
-                    let active = fmt?.textStyle == item.style
-                    FormatChoiceTile(title: item.label, font: item.font, active: active) {
+                    PanelTile(title: item.label, font: item.font, on: !inCode && fmt?.textStyle == item.style) {
                         applyFormat { $0.textStyle = item.style }
                     }
                 }
@@ -1212,140 +1230,178 @@ private struct EonFormatInspector: View {
         }
     }
 
-    private var marksSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Style")
-            HStack(spacing: 4) {
-                ForEach(Self.markButtons, id: \.mark) { item in
-                    let active = marks.contains(item.mark)
-                    FormatIconToggle(icon: item.icon, label: item.label, active: active) {
-                        model.editor(.format(mark: item.mark))
-                    }
-                }
-                FormatIconToggle(icon: .link, label: state?.link == true ? "Edit link" : "Add link", active: state?.link == true || editingLink) {
-                    editingLink.toggle()
-                    if !editingLink { linkDraft = "" }
+    private var groupsSection: some View {
+        PanelSection("Groups") {
+            HStack(spacing: PanelLook.gap) {
+                PanelTile(icon: .fileText, title: "Page", on: fmt?.group != .card) { applyFormat { $0.group = .page } }
+                PanelTile(icon: .panelTop, title: "Card", on: fmt?.group == .card) { applyFormat { $0.group = fmt?.group == .card ? .page : .card } }
+            }
+        }
+    }
+
+    /// Why Groups, alignment and Decorations are off. (A tooltip: the line of text the web shows would push every control
+    /// under it down as the caret moves.)
+    private var blockHint: String { hasBlockTools || !canEdit ? "" : "Put the cursor in text, a list or a quote to use these." }
+
+    private var marksRow: some View {
+        PanelTrack {
+            ForEach(Self.markButtons, id: \.mark) { item in
+                PanelSegment(on: marks.contains(item.mark), help: item.label, action: { model.editor(.format(mark: item.mark)) }) {
+                    WebIconView(item.icon, size: 15)
                 }
             }
         }
     }
 
-    private var linkEditorRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("https://example.com", text: $linkDraft)
-                .textFieldStyle(.plain)
-                .font(EonFonts.body)
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(MacLook.Colors.container, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.6), lineWidth: 0.5))
-                .onSubmit { applyLink() }
-            HStack(spacing: 6) {
-                Button(state?.link == true ? "Update" : "Add link") { applyLink() }
-                    .buttonStyle(EonCapsuleButtonStyle(prominent: true))
-                if state?.link == true {
-                    Button("Remove") {
-                        model.editor(.link(href: nil))
-                        editingLink = false
-                        linkDraft = ""
-                    }
-                    .buttonStyle(EonCapsuleButtonStyle())
+    private var listsRow: some View {
+        PanelTrack {
+            ForEach(Self.listItems, id: \.block) { item in
+                // (The one it is already turns back into plain text: EditorBlock.)
+                PanelSegment(on: state?.block == item.block.rawValue, help: item.label, action: { model.editor(.format(block: item.block)) }) {
+                    WebIconView(item.icon, size: 15)
                 }
-                Spacer(minLength: 0)
-                Button("Cancel") {
-                    editingLink = false
-                    linkDraft = ""
-                }
-                .buttonStyle(EonCapsuleButtonStyle())
             }
         }
-        .padding(10)
-        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    private func applyLink() {
-        let trimmed = linkDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        model.editor(.link(href: trimmed))
-        editingLink = false
-        linkDraft = ""
+    private var indentAndAlignment: some View {
+        HStack(spacing: PanelLook.gap) {
+            PanelTrack {
+                PanelSegment(on: false, help: "Outdent (⇧Tab)", action: { model.editor(.outdent) }) { WebIconView(.listIndentDecrease, size: 15) }
+                PanelSegment(on: false, help: "Indent (Tab)", action: { model.editor(.indent) }) { WebIconView(.listIndentIncrease, size: 15) }
+            }
+            .frame(width: 88)
+            PanelTrack {
+                ForEach(Self.alignItems, id: \.align) { item in
+                    PanelSegment(on: hasBlockTools && (fmt?.align ?? .left) == item.align, help: item.label, action: { applyFormat { $0.align = item.align } }) {
+                        WebIconView(item.icon, size: 15)
+                    }
+                }
+            }
+            .disabled(!hasBlockTools)
+        }
     }
 
-    private var blocksAndListsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("List and block")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+    private var decorationsSection: some View {
+        PanelSection("Decorations") {
+            HStack(spacing: PanelLook.gap) {
+                decoration("focus", "Focus") { Capsule().frame(width: 2.5, height: 15) }
+                decoration("block", "Block") {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(MacLook.Colors.label.opacity(0.16))
+                        .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(MacLook.Colors.label.opacity(0.35), lineWidth: 0.75))
+                        .frame(width: 18, height: 12)
+                }
+            }
+        }
+    }
+
+    private func decoration<Mark: View>(_ id: String, _ title: String, @ViewBuilder mark: () -> Mark) -> some View {
+        let on = fmt?.decoration == id
+        return Button {
+            applyFormat { $0.decoration = on ? .clear : .set(id) }
+        } label: {
+            HStack(spacing: 8) {
+                mark()
+                Text(title).font(EonFonts.body)
+            }
+            .foregroundStyle(MacLook.Colors.label)
+            .frame(maxWidth: .infinity, minHeight: PanelLook.tile)
+        }
+        .buttonStyle(PanelTileStyle(on: on))
+        .foleviTooltip(id == "focus" ? "A line beside the text" : "A background behind the text")
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var blocksSection: some View {
+        PanelSection("Blocks") {
+            HStack(spacing: PanelLook.gap) {
                 ForEach(Self.blockItems, id: \.block) { item in
-                    let active = state?.block == item.block.rawValue
-                    FormatBlockTile(icon: item.icon, title: item.label, active: active) {
+                    PanelTile(icon: item.icon, title: item.label, on: state?.block == item.block.rawValue) {
                         model.editor(.format(block: item.block))
                     }
                 }
             }
-            HStack(spacing: 6) {
-                Button { model.editor(.outdent) } label: {
-                    HStack(spacing: 5) {
-                        WebIconView(.listIndentDecrease, size: 13)
-                        Text("Outdent")
+        }
+    }
+
+    private var calloutToneSection: some View {
+        PanelSection("Callout tone", value: fmt?.calloutTone?.rawValue.capitalized) {
+            SwatchRow {
+                ForEach(Self.calloutTones, id: \.tone) { item in
+                    ColorDotButton(fill: item.color, selected: fmt?.calloutTone == item.tone, label: item.tone.rawValue.capitalized) {
+                        applyFormat { $0.calloutTone = item.tone }
                     }
-                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(EonCapsuleButtonStyle())
-                Button { model.editor(.indent) } label: {
-                    HStack(spacing: 5) {
-                        WebIconView(.listIndentIncrease, size: 13)
-                        Text("Indent")
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(EonCapsuleButtonStyle())
             }
         }
     }
 
-    private var alignmentSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            InspectorSectionLabel("Alignment")
-            CapsuleTrack(
-                Self.alignItems,
-                selection: Binding(
-                    get: { fmt?.align ?? .left },
-                    set: { a in applyFormat { $0.align = a } }
-                )
-            ) { align, selected in
-                WebIconView(icon(for: align), size: 14)
-                    .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
+    private var codeLanguageSection: some View {
+        let current = fmt?.codeLanguage ?? "plaintext"
+        return PanelSection("Language") {
+            Menu {
+                ForEach(Self.codeLanguages, id: \.id) { lang in
+                    Toggle(lang.label, isOn: Binding(get: { current == lang.id }, set: { _ in applyFormat { $0.codeLanguage = lang.id } }))
+                }
+            } label: {
+                PanelPopUpLabel(title: Self.codeLanguages.first { $0.id == current }?.label ?? current.capitalized)
+            }
+            .menuStyle(.button)
+            .buttonStyle(PanelTileStyle())
+            .menuIndicator(.hidden)
+            .accessibilityLabel("Language")
+        }
+    }
+
+    private var linkSection: some View {
+        let linked = state?.link == true
+        let typed = linkDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return PanelSection("Link") {
+            HStack(spacing: PanelLook.gap) {
+                PanelField(text: $linkDraft, placeholder: "Paste or type a link", onSubmit: applyLink)
+                Button(linked ? "Update" : "Link", action: applyLink)
+                    .buttonStyle(EonCapsuleButtonStyle())
+                    .disabled(typed.isEmpty || typed == state?.linkHref)
+            }
+            if linked {
+                Button { model.editor(.link(href: nil)) } label: {
+                    HStack(spacing: 6) {
+                        WebIconView(.unlink, size: 14)
+                        Text("Remove link")
+                    }
                     .frame(maxWidth: .infinity)
-                    .foleviTooltip(align.rawValue.capitalized)
-                    .accessibilityLabel(align.rawValue.capitalized)
+                }
+                .buttonStyle(EonCapsuleButtonStyle())
+            } else {
+                Text("Links the selected text (⌥⌘K).")
+                    .font(EonFonts.small)
+                    .foregroundStyle(MacLook.Colors.secondary)
             }
         }
     }
 
-    private func icon(for align: BlockAlign) -> WebIcon {
-        switch align {
-        case .left: .textAlignStart
-        case .center: .textAlignCenter
-        case .right: .textAlignEnd
-        case .justify: .textAlignJustify
+    private func applyLink() {
+        let typed = linkDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.isEmpty {
+            // (An emptied address takes the link away, as in the web's field.)
+            if state?.link == true { model.editor(.link(href: nil)) }
+            return
         }
+        model.editor(.link(href: typed))
+        // (A new link leaves the caret after it, with nothing to update: the field is ready for the next one.)
+        if state?.link != true { linkDraft = "" }
     }
 
     private var textColorSection: some View {
         let current = fmt?.textColor
-        let name = Self.textColors.first(where: { $0.id == current })?.name ?? "Default"
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                InspectorSectionLabel("Text color")
-                Text(name).font(EonFonts.small).foregroundStyle(MacLook.Colors.tertiary)
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 8) {
-                ColorDotButton(fill: MacLook.Colors.label, isAuto: true, selected: current == nil, label: "Default") {
+        return PanelSection("Text color", value: Self.textColors.first { $0.id == current }?.name ?? "Default") {
+            SwatchRow {
+                ColorDotButton(fill: PanelLook.picture, kind: .auto(ink: MacLook.Colors.label), selected: current == nil, label: "Default") {
                     applyFormat { $0.textColor = .clear }
                 }
                 ForEach(Self.textColors, id: \.id) { c in
-                    ColorDotButton(fill: c.color, isAuto: false, selected: current == c.id, label: c.name) {
+                    ColorDotButton(fill: c.color, selected: current == c.id, label: c.name) {
                         applyFormat { $0.textColor = .set(c.id) }
                     }
                 }
@@ -1355,19 +1411,13 @@ private struct EonFormatInspector: View {
 
     private var highlightSection: some View {
         let current = fmt?.highlight
-        let name = Self.highlights.first(where: { $0.id == current })?.name ?? "None"
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                InspectorSectionLabel("Highlight")
-                Text(name).font(EonFonts.small).foregroundStyle(MacLook.Colors.tertiary)
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 8) {
-                ColorDotButton(fill: MacLook.Colors.container, isAuto: true, selected: current == nil, label: "None") {
+        return PanelSection("Highlight", value: Self.highlights.first { $0.id == current }?.name ?? "None") {
+            SwatchRow {
+                ColorDotButton(fill: PanelLook.picture, kind: .none, selected: current == nil, label: "None") {
                     applyFormat { $0.highlight = .clear }
                 }
                 ForEach(Self.highlights, id: \.id) { c in
-                    ColorDotButton(fill: c.color, isAuto: false, selected: current == c.id, label: c.name) {
+                    ColorDotButton(fill: c.color, selected: current == c.id, label: c.name) {
                         applyFormat { $0.highlight = .set(c.id) }
                     }
                 }
@@ -1375,77 +1425,24 @@ private struct EonFormatInspector: View {
         }
     }
 
-    private var decorationSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Grouping and emphasis")
-            CapsuleTrack(
-                Self.groupItems,
-                selection: Binding(
-                    get: { fmt?.group == .card ? .card : .page },
-                    set: { g in applyFormat { $0.group = g } }
-                )
-            ) { item, selected in
-                Text(item == .card ? "Card" : "Page")
-                    .font(selected ? EonFonts.headline : EonFonts.body)
-                    .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
-                    .frame(maxWidth: .infinity)
-            }
-            HStack(spacing: 6) {
-                FormatBlockTile(icon: .minus, title: "Focus line", active: fmt?.decoration == "focus") {
-                    applyFormat { $0.decoration = fmt?.decoration == "focus" ? .clear : .set("focus") }
-                }
-                FormatBlockTile(icon: .square, title: "Block fill", active: fmt?.decoration == "block") {
-                    applyFormat { $0.decoration = fmt?.decoration == "block" ? .clear : .set("block") }
-                }
-            }
-        }
-    }
-
-    private var calloutToneSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Callout tone")
-            HStack(spacing: 8) {
-                ForEach(Self.calloutTones, id: \.tone) { item in
-                    ColorDotButton(fill: item.color, isAuto: false, selected: fmt?.calloutTone == item.tone, label: item.tone.rawValue.capitalized) {
-                        applyFormat { $0.calloutTone = item.tone }
-                    }
-                }
-            }
-        }
-    }
-
     private var blockActionsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Block actions")
-            HStack(spacing: 6) {
-                Button { model.editor(.blockMove(dir: .up)) } label: {
-                    WebIconView(.arrowUp, size: 13).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(EonCapsuleButtonStyle())
-                .foleviTooltip("Move Block Up")
-                .accessibilityLabel("Move Block Up")
-
-                Button { model.editor(.blockMove(dir: .down)) } label: {
-                    WebIconView(.arrowDown, size: 13).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(EonCapsuleButtonStyle())
-                .foleviTooltip("Move Block Down")
-                .accessibilityLabel("Move Block Down")
-
-                Button { model.editor(.blockDuplicate) } label: {
-                    WebIconView(.copy, size: 13).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(EonCapsuleButtonStyle())
-                .foleviTooltip("Duplicate Block")
-                .accessibilityLabel("Duplicate Block")
+        PanelSection("This block") {
+            PanelTrack {
+                PanelSegment(on: false, help: "Move up (⌥⇧↑)", action: { model.editor(.blockMove(dir: .up)) }) { WebIconView(.arrowUp, size: 15) }
+                PanelSegment(on: false, help: "Move down (⌥⇧↓)", action: { model.editor(.blockMove(dir: .down)) }) { WebIconView(.arrowDown, size: 15) }
+                PanelSegment(on: false, help: "Duplicate (⌘D)", action: { model.editor(.blockDuplicate) }) { WebIconView(.copy, size: 15) }
             }
             Button {
                 applyFormat { $0.clear = true }
             } label: {
-                Text("Clear Formatting")
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 6) {
+                    WebIconView(.eraser, size: 14)
+                    Text("Clear formatting")
+                }
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(EonCapsuleButtonStyle())
+            .disabled(inCode)
         }
     }
 
@@ -1456,7 +1453,23 @@ private struct EonFormatInspector: View {
     }
 }
 
-// MARK: - 3. Insert Panel (Powered by InsertCatalog + Vector Art)
+/// A pop-up's face in the panel: what's chosen, and the two chevrons at its end.
+private struct PanelPopUpLabel: View {
+    let title: String
+    var icon: AnyView?
+    var body: some View {
+        HStack(spacing: 7) {
+            if let icon { icon }
+            Text(title).font(EonFonts.body).foregroundStyle(MacLook.Colors.label).lineLimit(1)
+            Spacer(minLength: 4)
+            WebIconView(.chevronsUpDown, size: 13).foregroundStyle(MacLook.Colors.secondary)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: PanelLook.tile)
+    }
+}
+
+// MARK: - 3. Insert Panel (InsertPanel.tsx, powered by InsertCatalog + Vector Art)
 
 @MainActor
 @Observable
@@ -1482,54 +1495,52 @@ private final class EonInsertEditorSlice {
     }
 }
 
+/// What the Insert panel's search finds: words starting with what's typed ("tab" finds Tabs and Table, not
+/// "database"), and a query with a space in it as a phrase (InsertPanel.tsx matches).
+enum EonInsertSearch {
+    static let table = "simple table grid rows columns size"
+
+    static func matches(_ query: String, _ text: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return true }
+        let t = text.lowercased()
+        if q.contains(" ") { return t.contains(q) }
+        return t.split { !$0.isLetter && !$0.isNumber }.contains { $0.hasPrefix(q) }
+    }
+}
+
 @MainActor
 private struct EonInsertInspector: View {
     let model: FrameModel
     @State private var query = ""
     @State private var slice = EonInsertEditorSlice()
 
-    private var showTablePicker: Bool {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return q.isEmpty || "simple table grid rows columns".contains(q)
-    }
-
     private var filteredSections: [(title: String, tiles: [InsertTileSpec])] {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let allowStock = slice.allowStockPhotos
-        return InsertCatalog.sections.compactMap { section in
+        InsertCatalog.sections.compactMap { section in
             let tiles = section.tiles.filter { tile in
-                if !allowStock && tile.kind == "image-from-unsplash" { return false }
-                if q.isEmpty { return true }
-                return tile.label.lowercased().contains(q) || tile.keywords.lowercased().contains(q)
+                if !slice.allowStockPhotos && tile.kind == "image-from-unsplash" { return false }
+                return EonInsertSearch.matches(query, "\(tile.label) \(tile.keywords)")
             }
             return tiles.isEmpty ? nil : (title: section.title, tiles: tiles)
         }
     }
 
     var body: some View {
+        let sections = filteredSections
+        let table = EonInsertSearch.matches(query, EonInsertSearch.table)
         VStack(spacing: 0) {
             InspectorSearchBox(text: $query, placeholder: "Search blocks")
                 .padding(.horizontal, MacLook.Space.m)
-                .padding(.top, MacLook.Space.m)
+                .padding(.top, MacLook.Space.s)
                 .padding(.bottom, MacLook.Space.s)
 
             ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    if filteredSections.isEmpty && !showTablePicker {
-                        Text("No matching blocks")
-                            .font(EonFonts.body)
-                            .foregroundStyle(MacLook.Colors.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 28)
+                LazyVStack(alignment: .leading, spacing: PanelLook.section) {
+                    if sections.isEmpty && !table {
+                        PanelEmpty(icon: .search, title: "No blocks match", message: "Try another word.")
                     } else {
-                        if showTablePicker {
-                            EonSimpleTablePicker { r, c in
-                                model.editor(.insert(kind: "quick-table-\(r)x\(c)"))
-                            }
-                        }
-                        ForEach(filteredSections, id: \.title) { section in
-                            VStack(alignment: .leading, spacing: 8) {
-                                InspectorSectionLabel(section.title)
+                        ForEach(sections, id: \.title) { section in
+                            PanelSection(section.title) {
                                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                                     ForEach(section.tiles, id: \.kind) { tile in
                                         EonInsertTileButton(tile: tile) {
@@ -1539,6 +1550,12 @@ private struct EonInsertInspector: View {
                                 }
                             }
                         }
+                        // (Last, after Data and more, as in the web's panel.)
+                        if table {
+                            EonSimpleTablePicker { r, c in
+                                model.editor(.insert(kind: "quick-table-\(r)x\(c)"))
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, MacLook.Space.m)
@@ -1546,6 +1563,7 @@ private struct EonInsertInspector: View {
                 .padding(.bottom, MacLook.Space.xl)
             }
             .scrollIndicators(.never)
+            .eonSoftTopScrollEdge()
         }
         .disabled(!slice.canEdit)
         .opacity(slice.canEdit ? 1 : 0.6)
@@ -1556,70 +1574,72 @@ private struct EonInsertInspector: View {
 
 @MainActor
 private struct EonSimpleTablePicker: View {
+    static let rows = 5, columns = 8
+    private static let gap: CGFloat = 4, cell: CGFloat = 18, inset: CGFloat = 8
+
     let onPick: (Int, Int) -> Void
-    @State private var hoverRow = 0
-    @State private var hoverCol = 0
+    @State private var hover: (row: Int, column: Int)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                InspectorSectionLabel("Simple table")
-                Spacer()
-                Text(hoverRow > 0 && hoverCol > 0 ? "\(hoverRow) × \(hoverCol)" : "Pick size")
-                    .font(EonFonts.small)
-                    .monospacedDigit()
-                    .foregroundStyle(MacLook.Colors.secondary)
-            }
-            VStack(spacing: 4) {
-                ForEach(1...5, id: \.self) { r in
-                    HStack(spacing: 4) {
-                        ForEach(1...8, id: \.self) { c in
-                            let lit = r <= hoverRow && c <= hoverCol
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(lit ? MacLook.Colors.accent.opacity(0.28) : MacLook.Colors.container)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                        .strokeBorder(lit ? MacLook.Colors.accent : MacLook.Colors.separator.opacity(0.55), lineWidth: lit ? 1 : 0.5)
-                                )
-                                .frame(height: 18)
-                                .contentShape(Rectangle())
-                                .onHover { inside in
-                                    if inside {
-                                        hoverRow = r
-                                        hoverCol = c
-                                    }
-                                }
-                                .onTapGesture {
-                                    onPick(r, c)
-                                }
+        PanelSection("Table") {
+            GeometryReader { geo in
+                VStack(spacing: Self.gap) {
+                    ForEach(1...Self.rows, id: \.self) { r in
+                        HStack(spacing: Self.gap) {
+                            ForEach(1...Self.columns, id: \.self) { c in
+                                let lit = hover.map { r <= $0.row && c <= $0.column } ?? false
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(lit ? MacLook.Colors.label.opacity(0.32) : PanelLook.picture)
+                                    .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(lit ? MacLook.Colors.label.opacity(0.6) : PanelLook.edge, lineWidth: 0.75))
+                                    .accessibilityElement()
+                                    .accessibilityLabel("\(r) by \(c) table")
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityAction { onPick(r, c) }
+                            }
                         }
                     }
                 }
-            }
-            .padding(8)
-            .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
-            .onContinuousHover { phase in
-                if case .ended = phase {
-                    hoverRow = 0
-                    hoverCol = 0
+                .padding(Self.inset)
+                .contentShape(Rectangle())
+                // (One hover for the whole grid: the gaps between the squares belong to the square before them.)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let p): hover = Self.square(at: p, width: geo.size.width)
+                    case .ended: hover = nil
+                    }
+                }
+                .onTapGesture { p in
+                    let at = Self.square(at: p, width: geo.size.width)
+                    onPick(at.row, at.column)
                 }
             }
+            .frame(height: Self.inset * 2 + CGFloat(Self.rows) * Self.cell + CGFloat(Self.rows - 1) * Self.gap)
+            .panelCard()
+        } trailing: {
+            Text(hover.map { "\($0.row) × \($0.column)" } ?? "Rows × columns")
+                .font(EonFonts.small)
+                .monospacedDigit()
+                .foregroundStyle(MacLook.Colors.secondary)
         }
+    }
+
+    static func square(at p: CGPoint, width: CGFloat) -> (row: Int, column: Int) {
+        let w = (width - inset * 2 + gap) / CGFloat(columns)
+        let c = Int(((p.x - inset) / w).rounded(.down)) + 1
+        let r = Int(((p.y - inset) / (cell + gap)).rounded(.down)) + 1
+        return (min(rows, max(1, r)), min(columns, max(1, c)))
     }
 }
 
 private struct EonInsertTileButton: View {
     let tile: InsertTileSpec
     let action: () -> Void
-    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(MacLook.Colors.container)
+                    PanelLook.picture
                     if let key = tile.preview {
                         InsertPicture(preview: key, hue: tile.hue)
                     } else {
@@ -1628,7 +1648,7 @@ private struct EonInsertTileButton: View {
                 }
                 .frame(height: 46)
                 .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
                 Text(tile.label)
                     .font(EonFonts.small)
@@ -1636,15 +1656,10 @@ private struct EonInsertTileButton: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .padding(6)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(hovering ? MacLook.Colors.hover : MacLook.Colors.panel.opacity(0.65))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(5)
+            .padding(.bottom, 1)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(PanelTileStyle())
         .foleviTooltip(tile.name ?? tile.label)
         .accessibilityLabel(tile.name ?? tile.label)
     }
@@ -1660,7 +1675,7 @@ private struct EonInsertTileButton: View {
         if kind == "page-break" {
             HStack(spacing: 4) {
                 Rectangle().fill(MacLook.Colors.tertiary).frame(height: 1)
-                Text("PAGE").font(EonFonts.sans(size: 8, weight: 600)).foregroundStyle(MacLook.Colors.tertiary)
+                WebIconView(.fileText, size: 12).foregroundStyle(MacLook.Colors.secondary)
                 Rectangle().fill(MacLook.Colors.tertiary).frame(height: 1)
             }
             .padding(.horizontal, 10)
@@ -1692,9 +1707,6 @@ private struct EonAIInspector: View {
             modeBar
                 .padding(.horizontal, MacLook.Space.m)
                 .padding(.vertical, 8)
-            Rectangle()
-                .fill(MacLook.Colors.separator.opacity(0.4))
-                .frame(height: 0.5)
 
             switch mode {
             case .write:
@@ -1739,7 +1751,7 @@ private struct EonAIInspector: View {
             if next == .study {
                 if reviewModel?.noteId != noteId {
                     reviewModel = makeReviewModel(for: noteId)
-                study = NoteStudyModel(client: model.client, noteId: noteId)
+                    study = NoteStudyModel(client: model.client, noteId: noteId)
                 }
             }
         }
@@ -1775,28 +1787,9 @@ private struct EonAIInspector: View {
     }
 
     private var modeBar: some View {
-        HStack(spacing: 3) {
-            ForEach(EonAIMode.allCases) { item in
-                let selected = mode == item
-                Button {
-                    mode = item
-                } label: {
-                    Text(item.title)
-                        .font(selected ? EonFonts.smallStrong : EonFonts.smallMedium)
-                        .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule()
-                                .fill(selected ? MacLook.Colors.selection : .clear)
-                        )
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
+        PanelChoice(items: EonAIMode.allCases, selection: mode, help: \.help) { mode = $0 } label: { item, on in
+            Text(item.title).font(on ? EonFonts.headline : EonFonts.body)
         }
-        .padding(3)
-        .background(Capsule().fill(MacLook.Colors.hover.opacity(0.6)))
     }
 
     @ViewBuilder
@@ -1810,8 +1803,7 @@ private struct EonAIInspector: View {
                     EonAIWelcomeView(chat: chat)
                         .transition(.opacity)
                 } else {
-                    FoliThreadView(model: chat, compact: true, bottomInset: 0)
-                        .eonSoftTopScrollEdge()
+                    EonAIThread(chat: chat, model: model)
                         .transition(.opacity)
                 }
             }
@@ -1893,12 +1885,9 @@ private struct EonAIStudyView: View {
                             .monospacedDigit()
                             .foregroundStyle(MacLook.Colors.secondary)
                         Spacer()
-                        Button("Open Full Review") {
+                        PanelLink("Open full review") {
                             model.open(.web("/review?note=\(noteId)"))
                         }
-                        .buttonStyle(.plain)
-                        .font(EonFonts.smallMedium)
-                        .foregroundStyle(MacLook.Colors.accent)
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
@@ -1918,11 +1907,7 @@ private struct EonAIStudyView: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5)
-                    )
+                    .panelCard()
 
                     if review.revealed {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
@@ -1936,12 +1921,9 @@ private struct EonAIStudyView: View {
                             review.reveal()
                         } label: {
                             Text("Show answer")
-                                .font(EonFonts.bodyMedium)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 7)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(MacLook.Colors.accent)
+                        .buttonStyle(EonCapsuleButtonStyle(prominent: true))
                     }
                 } else if review.reviewed > 0 {
                     VStack(spacing: 8) {
@@ -1955,11 +1937,10 @@ private struct EonAIStudyView: View {
                             .font(EonFonts.small)
                             .foregroundStyle(MacLook.Colors.secondary)
                             .multilineTextAlignment(.center)
-                        Button("Open All Reviews") {
+                        Button("Open all reviews") {
                             model.open(.web("/review"))
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(EonCapsuleButtonStyle())
                         .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity)
@@ -1990,13 +1971,8 @@ private struct EonAIStudyView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
-            .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5)
-            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PanelTileStyle())
     }
 }
 
@@ -2006,226 +1982,63 @@ private struct EonRelatedInspector: View {
     let noteId: String
 
     @State private var graphStore: ValueStore<GraphValue>?
+    /// Linked from here just now (the graph's answer still suggests them), and the one on its way.
     @State private var linkedTargets: Set<String> = []
+    @State private var linking: String?
     @State private var details: NoteDetailsModel?
 
-    /// Notes that say something else (RelatedPanel.tsx), with the words, each opening its note.
-    private func clashList(_ clashes: [NoteDetailsModel.Clash]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Doesn't agree with")
-            ForEach(clashes) { c in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text((c.replaces ? "Replaces an earlier note" : "Says something different") + (c.reason.map { " · \($0)" } ?? ""))
-                        .font(EonFonts.small)
-                        .foregroundStyle(MacLook.Colors.secondary)
-                    ForEach(c.sides, id: \.blockId) { side in
-                        Button {
-                            if side.noteId == noteId { model.editor(.blockJump(blockId: side.blockId)) } else { model.openNote(side.noteId, blockId: side.blockId) }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(side.title).font(EonFonts.smallStrong).foregroundStyle(MacLook.Colors.label).lineLimit(1)
-                                Text("“\(side.quote)”").font(EonFonts.small).foregroundStyle(MacLook.Colors.label).lineLimit(3)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(10)
-                .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.35), lineWidth: 0.5))
-            }
-        }
-    }
-
-    private func relatedList(_ related: [NoteDetailsModel.Related]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Related notes")
-            VStack(spacing: 3) {
-                ForEach(related) { r in
-                    Button { model.open(.note(r.id)) } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            WebIconView(.fileText, size: 13).foregroundStyle(MacLook.Colors.secondary)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(r.title).font(EonFonts.bodyMedium).foregroundStyle(MacLook.Colors.label).lineLimit(1)
-                                if !r.reasons.isEmpty {
-                                    Text(r.reasons.joined(separator: " · ")).font(EonFonts.small).foregroundStyle(MacLook.Colors.secondary).lineLimit(2)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
-                }
-            }
-        }
-    }
+    private var canEdit: Bool { model.noteTools[noteId]?.readOnly != true }
 
     var body: some View {
         let graph = graphStore?.value
         let nodesById = Dictionary((graph?.nodes ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let title: (String) -> String = { id in nodesById[id].map(\.label).flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled" }
 
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 18) {
-                if let details, !details.clashes.isEmpty { clashList(details.clashes) }
+            VStack(alignment: .leading, spacing: PanelLook.section) {
                 if let graph {
-                    let related = details?.related ?? []
-                    let connectedIds = connectedNoteIds(in: graph)
-                    if !related.isEmpty {
-                        relatedList(related)
-                    } else if !connectedIds.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            InspectorSectionLabel("Connected notes")
-                            VStack(spacing: 3) {
-                                ForEach(connectedIds, id: \.self) { peerId in
-                                    if let peer = nodesById[peerId] {
-                                        Button {
-                                            model.open(.note(peerId))
-                                        } label: {
-                                            HStack(spacing: 8) {
-                                                WebIconView(.fileText, size: 13)
-                                                    .foregroundStyle(MacLook.Colors.secondary)
-                                                Text(peer.label.isEmpty ? "Untitled" : peer.label)
-                                                    .font(EonFonts.bodyMedium)
-                                                    .foregroundStyle(MacLook.Colors.label)
-                                                    .lineLimit(1)
-                                                Spacer(minLength: 4)
-                                                MacSymbol("arrow.up.forward", size: 10, weight: .semibold)
-                                                    .foregroundStyle(MacLook.Colors.tertiary)
-                                            }
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 7)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                        }
-                                        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    let suggestions = suggestionsForNote(in: graph)
-                    if !suggestions.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            InspectorSectionLabel("Suggested links")
-                            VStack(spacing: 6) {
-                                ForEach(suggestions, id: \.peerId) { item in
-                                    let peerLabel = nodesById[item.peerId]?.label ?? "Untitled"
-                                    HStack(spacing: 8) {
-                                        Button {
-                                            model.open(.note(item.peerId))
-                                        } label: {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(peerLabel.isEmpty ? "Untitled" : peerLabel)
-                                                    .font(EonFonts.bodyMedium)
-                                                    .foregroundStyle(MacLook.Colors.label)
-                                                    .lineLimit(1)
-                                                if !item.entities.isEmpty {
-                                                    Text(item.entities.prefix(3).joined(separator: ", "))
-                                                        .font(EonFonts.small)
-                                                        .foregroundStyle(MacLook.Colors.secondary)
-                                                        .lineLimit(1)
-                                                }
-                                            }
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                        }
-                                        .buttonStyle(.plain)
-
-                                        if linkedTargets.contains(item.peerId) {
-                                            Text("Linked")
-                                                .font(EonFonts.smallMedium)
-                                                .foregroundStyle(MacLook.Colors.secondary)
-                                        } else {
-                                            Button("Link") {
-                                                linkedTargets.insert(item.peerId)
-                                                model.perform {
-                                                    _ = try await model.client.command(.graphLink(noteId: noteId, targetId: item.peerId))
-                                                    model.toast("Notes linked", tone: .success)
-                                                }
-                                            }
-                                            .buttonStyle(.bordered)
-                                            .controlSize(.small)
-                                        }
-                                    }
-                                    .padding(10)
-                                    .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .strokeBorder(MacLook.Colors.separator.opacity(0.35), lineWidth: 0.5)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
+                    let clashes = details?.clashes ?? []
                     let duplicates = duplicatesForNote(in: graph)
+                    let related = relatedNotes(in: graph, title: title)
+                    let suggestions = suggestionsForNote(in: graph)
+
+                    if !clashes.isEmpty { clashList(clashes) }
                     if !duplicates.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            InspectorSectionLabel("Possible duplicates")
-                            VStack(spacing: 4) {
-                                ForEach(duplicates, id: \.peerId) { dup in
-                                    let label = nodesById[dup.peerId]?.label ?? "Untitled"
-                                    Button {
-                                        model.open(.note(dup.peerId))
-                                    } label: {
-                                        HStack(spacing: 8) {
-                                            Text(label.isEmpty ? "Untitled" : label)
-                                                .font(EonFonts.bodyMedium)
-                                                .foregroundStyle(MacLook.Colors.label)
-                                                .lineLimit(1)
-                                            Spacer(minLength: 4)
-                                            Text("\(dup.percent)% similar")
-                                                .font(EonFonts.small)
-                                                .foregroundStyle(MacLook.Colors.secondary)
-                                        }
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 7)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                        PanelSection("Possible duplicates") {
+                            rows(duplicates, id: \.peerId) { dup in
+                                noteRow(dup.peerId, icon: .copy, title: title(dup.peerId), detail: "\(dup.percent)% the same")
                             }
                         }
                     }
-
-                    if related.isEmpty && connectedIds.isEmpty && suggestions.isEmpty && duplicates.isEmpty && details?.clashes.isEmpty != false {
-                        VStack(spacing: 8) {
-                            WebIconView(.waypoints, size: 22)
-                                .foregroundStyle(MacLook.Colors.tertiary)
-                            Text("No related notes yet")
-                                .font(EonFonts.headline)
-                                .foregroundStyle(MacLook.Colors.label)
-                            Text("Link to other notes with @ or [[ to see connections here.")
-                                .font(EonFonts.small)
-                                .foregroundStyle(MacLook.Colors.secondary)
-                                .multilineTextAlignment(.center)
+                    if !related.isEmpty {
+                        PanelSection("Related notes") {
+                            rows(related, id: \.id) { r in noteRow(r.id, icon: .fileText, title: r.title, detail: r.detail) }
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 24)
                     }
-
+                    if !suggestions.isEmpty {
+                        PanelSection("You could link") {
+                            rows(suggestions, id: \.peerId) { s in
+                                suggestionRow(s.peerId, title: title(s.peerId), detail: s.entities.isEmpty ? nil : "Both mention " + s.entities.prefix(3).joined(separator: ", "))
+                            }
+                        }
+                    }
+                    if clashes.isEmpty && duplicates.isEmpty && related.isEmpty && suggestions.isEmpty {
+                        PanelEmpty(icon: .waypoints, title: "Nothing related yet", message: "Links to and from this note show up here. Type [[ in the note to link another one.")
+                    }
                     Button {
                         model.open(.web("/graph?note=\(noteId)"))
                     } label: {
                         HStack(spacing: 6) {
-                            WebIconView(.waypoints, size: 13)
+                            WebIconView(.waypoints, size: 14)
                             Text("Open in Foli DNA")
-                                .font(EonFonts.bodyMedium)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(EonCapsuleButtonStyle())
                 } else {
                     VStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("Finding related notes…")
+                        Text("Looking for related notes…")
                             .font(EonFonts.small)
                             .foregroundStyle(MacLook.Colors.secondary)
                     }
@@ -2234,34 +2047,134 @@ private struct EonRelatedInspector: View {
                 }
             }
             .padding(.horizontal, MacLook.Space.m)
-            .padding(.top, MacLook.Space.m)
+            .padding(.top, MacLook.Space.s)
             .padding(.bottom, MacLook.Space.xl)
         }
         .scrollIndicators(.never)
         .eonSoftTopScrollEdge()
-        .onAppear {
-            details = NoteDetailsModel(client: model.client, noteId: noteId, server: model.session.value?.mode != .local)
-            graphStore = model.client.watch(.graph(center: noteId))
-        }
-        .onChange(of: noteId) { _, nextId in
+        .onChange(of: noteId, initial: true) { _, id in
             linkedTargets.removeAll()
+            linking = nil
             graphStore?.cancel()
             details?.cancel()
-            details = NoteDetailsModel(client: model.client, noteId: nextId, server: model.session.value?.mode != .local)
-            graphStore = model.client.watch(.graph(center: nextId))
+            details = NoteDetailsModel(client: model.client, noteId: id, server: model.session.value?.mode != .local)
+            graphStore = model.client.watch(.graph(center: id))
         }
         .onDisappear {
             graphStore?.cancel()
             graphStore = nil
+            details?.cancel()
+            details = nil
         }
     }
 
+    // MARK: Rows
+
+    private func rows<Item, ID: Hashable, Row: View>(_ items: [Item], id: KeyPath<Item, ID>, @ViewBuilder row: @escaping (Item) -> Row) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(items, id: id) { row($0) }
+        }
+        // (A row's own padding above its words, given back: the first one sits as close to the heading as a tile does.)
+        .padding(.top, -4)
+    }
+
+    private func words(icon: WebIcon, title: String, detail: String?) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            WebIconView(icon, size: 14).foregroundStyle(MacLook.Colors.secondary).padding(.top, 1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(EonFonts.bodyMedium).foregroundStyle(MacLook.Colors.label).lineLimit(1)
+                if let detail, !detail.isEmpty {
+                    Text(detail).font(EonFonts.small).foregroundStyle(MacLook.Colors.secondary).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private func noteRow(_ id: String, icon: WebIcon, title: String, detail: String?) -> some View {
+        Button { model.open(.note(id)) } label: { words(icon: icon, title: title, detail: detail) }
+            .buttonStyle(PanelRowStyle())
+            .foleviTooltip(title)
+    }
+
+    private func suggestionRow(_ id: String, title: String, detail: String?) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            Button { model.open(.note(id)) } label: { words(icon: .link2, title: title, detail: detail) }
+                .buttonStyle(PanelRowStyle())
+                .foleviTooltip(title)
+            if linkedTargets.contains(id) {
+                Text("Linked").font(EonFonts.smallMedium).foregroundStyle(MacLook.Colors.secondary)
+            } else if canEdit {
+                Button("Add link") { link(id, title: title) }
+                    .buttonStyle(EonCapsuleButtonStyle())
+                    .disabled(linking != nil)
+                    .accessibilityLabel("Link “\(title)” in this note")
+            }
+        }
+    }
+
+    /// Adds the link at the end of this note; the row says so once it's there, and offers it again when it failed.
+    private func link(_ id: String, title: String) {
+        let note = noteId
+        linking = id
+        model.perform {
+            defer { if linking == id { linking = nil } }
+            _ = try await model.client.command(.graphLink(noteId: note, targetId: id))
+            if noteId == note { linkedTargets.insert(id) }
+            model.toast("Linked “\(title)” at the end of this note", tone: .success)
+        }
+    }
+
+    /// Notes that say something else (RelatedPanel.tsx), with the words, each opening its note.
+    private func clashList(_ clashes: [NoteDetailsModel.Clash]) -> some View {
+        PanelSection("Doesn't agree with") {
+            ForEach(clashes) { c in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        WebIconView(.split, size: 12)
+                        Text((c.replaces ? "Replaces an earlier note" : "Says something different") + (c.reason.map { " · \($0)" } ?? ""))
+                            .lineLimit(2)
+                    }
+                    .font(EonFonts.small)
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    ForEach(c.sides, id: \.blockId) { side in
+                        Button {
+                            if side.noteId == noteId { model.editor(.blockJump(blockId: side.blockId)) } else { model.openNote(side.noteId, blockId: side.blockId) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(side.title).font(EonFonts.smallStrong).lineLimit(1)
+                                Text("“\(side.quote)”").font(EonFonts.small).lineLimit(3)
+                            }
+                            .multilineTextAlignment(.leading)
+                            .foregroundStyle(MacLook.Colors.label)
+                        }
+                        .buttonStyle(PanelRowStyle())
+                    }
+                }
+                .padding(12)
+                .panelCard()
+            }
+        }
+    }
+
+    // MARK: Reading the graph
+
+    /// The related notes with their reasons where the engine gives them, else the ones this note links to or from.
+    private func relatedNotes(in graph: GraphValue, title: (String) -> String) -> [(id: String, title: String, detail: String?)] {
+        if let related = details?.related, !related.isEmpty {
+            return related.map { ($0.id, $0.title, $0.reasons.isEmpty ? nil : $0.reasons.joined(separator: " · ")) }
+        }
+        return connectedNoteIds(in: graph).map { ($0, title($0), nil) }
+    }
+
     private func connectedNoteIds(in graph: GraphValue) -> [String] {
+        let known = Set(graph.nodes.map(\.id))
         var seen = Set<String>()
         var out: [String] = []
         for edge in graph.edges {
             let peer = edge.source == noteId ? edge.target : (edge.target == noteId ? edge.source : nil)
-            if let peer, peer != noteId, seen.insert(peer).inserted {
+            if let peer, peer != noteId, known.contains(peer), seen.insert(peer).inserted {
                 out.append(peer)
             }
         }
@@ -2313,7 +2226,7 @@ private struct EonAIWelcomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 0) {
                     InspectorSectionLabel("Suggestions")
                         .padding(.bottom, 2)
 
@@ -2322,9 +2235,9 @@ private struct EonAIWelcomeView: View {
                             chat.send(prompt)
                         } label: {
                             HStack(alignment: .top, spacing: 8) {
-                                WebIconView(.messageSquare, size: 13)
+                                WebIconView(.messageSquare, size: 14)
                                     .foregroundStyle(MacLook.Colors.secondary)
-                                    .padding(.top, 2)
+                                    .padding(.top, 1)
                                 Text(prompt)
                                     .font(EonFonts.body)
                                     .foregroundStyle(MacLook.Colors.label)
@@ -2332,12 +2245,8 @@ private struct EonAIWelcomeView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
-                        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
+                        .buttonStyle(PanelRowStyle())
                     }
                 }
             }
@@ -2350,11 +2259,119 @@ private struct EonAIWelcomeView: View {
     }
 }
 
+/// The conversation, in the messages the Foli AI page draws (AiMessages.swift), at the panel's type sizes. (It was the
+/// iPhone's thread: 17 pt text beside 13 pt controls, and a row of actions broken in the middle of its words.)
+@MainActor
+private struct EonAIThread: View {
+    @Bindable var chat: FoliChatModel
+    let model: FrameModel
+    @State private var following = true
+    @State private var behind = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // (No reading of the answer's length while it's followed: the anchor below keeps its end in view.)
+        let streamed = following || behind ? 0 : (chat.streamingMessage.flatMap { chat.answer($0.id)?.shownText.utf8.count } ?? 0)
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 12) {
+                    rows
+                    Color.clear.frame(height: 0).id("end")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, MacLook.Space.m)
+                .padding(.vertical, MacLook.Space.s)
+            }
+            .scrollIndicators(.never)
+            .eonSoftTopScrollEdge()
+            .defaultScrollAnchor(.top, for: .alignment)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(following ? .bottom : .top, for: .sizeChanges)
+            .onScrollGeometryChange(for: AiScrollFollow.Reading.self) { g in
+                AiScrollFollow.Reading(offset: g.contentOffset.y, atEnd: g.contentSize.height - g.contentOffset.y - g.containerSize.height < 56, height: g.contentSize.height)
+            } action: { old, new in
+                following = AiScrollFollow.following(following, old: old, new: new)
+                if new.atEnd { behind = false }
+                if following, !new.atEnd, new.offset >= old.offset { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            .onChange(of: chat.messages.count + (chat.shownPending == nil ? 0 : 1)) { _, _ in toEnd(proxy) }
+            .onChange(of: chat.conversationId) { _, _ in toEnd(proxy) }
+            .onChange(of: streamed) { _, _ in if !following { behind = true } }
+            .overlay(alignment: .bottom) {
+                if behind {
+                    Button { toEnd(proxy) } label: {
+                        HStack(spacing: 6) {
+                            WebIconView(.arrowDown, size: 14)
+                            Text("Jump to latest")
+                        }
+                    }
+                    .buttonStyle(EonCapsuleButtonStyle())
+                    .background(MacLook.Colors.window, in: Capsule())
+                    .nativeShadow(.floating)
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    private func toEnd(_ proxy: ScrollViewProxy) {
+        following = true
+        behind = false
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        if chat.isLoading { waiting("Loading the conversation…") }
+        if chat.isMissing {
+            Text("This conversation isn't here anymore. Ask something to start a new one.")
+                .font(EonFonts.body)
+                .foregroundStyle(MacLook.Colors.secondary)
+        }
+        let messages = chat.messages
+        let lastUser = chat.lastUserMessageId
+        let purchases = model.session.value?.capabilities.purchases ?? false
+        ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
+            if m.role == .user {
+                AiUserMessage(text: m.text, files: m.attachments, onEdit: m.id == lastUser && chat.conversationId != nil && !chat.readOnly ? { text in
+                    chat.edit(m)
+                    chat.draft = text
+                    chat.send()
+                } : nil, disabled: chat.isWorking)
+            } else {
+                AiAssistantMessage(model: chat, message: m, last: i == messages.count - 1 && !chat.readOnly, purchases: purchases, onBilling: openBilling)
+            }
+        }
+        if let pending = chat.shownPending {
+            AiUserMessage(text: pending.text)
+            waiting("Thinking…")
+        }
+        if let problem = chat.problemError {
+            AiProblemNotice(problem: AiProblem(problem), purchases: purchases, onBilling: openBilling)
+        } else if let text = chat.problem {
+            AiProblemNotice(problem: AiProblem(message: text))
+        }
+    }
+
+    private func openBilling() { model.open(.web("/settings/billing")) }
+
+    private func waiting(_ words: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.mini)
+            Text(words).font(EonFonts.body).foregroundStyle(MacLook.Colors.secondary)
+        }
+    }
+}
+
 @MainActor
 private struct EonAIComposer: View {
     @Bindable var chat: FoliChatModel
     @FocusState private var focused: Bool
     @State private var pickingNote = false
+    /// The note a new chat is about, kept for its chip once the chat has begun and only says "A note".
+    @State private var started: (conversation: String, title: String)?
+    private var startedHere: String? { started.flatMap { $0.conversation == chat.conversationId ? $0.title : nil } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -2415,20 +2432,23 @@ private struct EonAIComposer: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(MacLook.Colors.separator.opacity(0.6), lineWidth: 0.5)
+                    .strokeBorder(focused ? MacLook.Colors.label.opacity(0.45) : PanelLook.edge, lineWidth: focused ? 1 : 0.5)
             )
+            // (A click anywhere in the box starts writing.)
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .onTapGesture { focused = true }
 
             HStack(spacing: 4) {
                 Text(chat.footnote)
-                    .font(EonFonts.sans(size: 10.5, weight: 400))
-                    .foregroundStyle(MacLook.Colors.tertiary)
+                    .font(EonFonts.small)
+                    .foregroundStyle(MacLook.Colors.secondary)
                 if let url = URL(string: "https://folevi.com/ai-policy") {
                     Button("AI policy") {
                         NSWorkspace.shared.open(url)
                     }
                     .buttonStyle(.plain)
-                    .font(EonFonts.sans(size: 10.5, weight: 500))
-                    .foregroundStyle(MacLook.Colors.secondary)
+                    .font(EonFonts.smallMedium)
+                    .foregroundStyle(MacLook.Colors.label)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -2439,6 +2459,9 @@ private struct EonAIComposer: View {
         .sheet(isPresented: $pickingNote) {
             EonAINotePickerSheet(chat: chat) { pickingNote = false }
         }
+        .onChange(of: chat.conversationId) { _, id in
+            if let id, chat.context.count == 1, let note = chat.context.first, note.kind != .folder { started = (id, note.name) }
+        }
         .onChange(of: chat.editingMessageId) { _, id in
             if id != nil { focused = true }
         }
@@ -2448,7 +2471,8 @@ private struct EonAIComposer: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 5) {
                 if let label = chat.conversationContextLabel, !chat.isNew {
-                    contextChip(title: label, icon: .messageSquare, removableId: nil)
+                    // ("A note": this one, by its name, where the chat was started here.)
+                    contextChip(title: startedHere ?? label, icon: startedHere == nil ? .messageSquare : .fileText, removableId: nil)
                 } else if chat.context.isEmpty {
                     contextChip(title: chat.placeName, icon: .layers, removableId: nil)
                 } else {
@@ -2489,7 +2513,7 @@ private struct EonAIComposer: View {
             WebIconView(icon, size: 11)
                 .foregroundStyle(MacLook.Colors.secondary)
             Text(title)
-                .font(EonFonts.sans(size: 11.5, weight: 500))
+                .font(EonFonts.smallMedium)
                 .foregroundStyle(MacLook.Colors.label)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -2519,7 +2543,7 @@ private struct EonAIComposer: View {
         HStack(spacing: 4) {
             WebIconView(icon, size: 11)
             Text(title)
-                .font(EonFonts.sans(size: 11.5, weight: 500))
+                .font(EonFonts.smallMedium)
         }
         .foregroundStyle(active ? MacLook.Colors.onAccent : MacLook.Colors.secondary)
         .padding(.horizontal, 8)
@@ -2564,16 +2588,16 @@ private struct EonAIComposer: View {
                 .accessibilityIdentifier("foli-stop")
             } else {
                 Button { chat.send() } label: {
-                    MacSymbol("arrow.up", size: 12, weight: .bold)
-                        .foregroundStyle(MacLook.Colors.onAccent)
+                    // (Nothing to send yet: a grey button whose arrow can still be read.)
+                    WebIconView(.arrowUp, size: 15)
+                        .foregroundStyle(chat.canSend ? MacLook.Colors.onAccent : MacLook.Colors.secondary)
                         .frame(width: 28, height: 28)
-                        .background(Circle().fill(MacLook.Colors.accent))
-                        .opacity(chat.canSend ? 1 : 0.28)
+                        .background(Circle().fill(chat.canSend ? MacLook.Colors.accent : PanelLook.track))
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!chat.canSend)
-                .foleviTooltip("Send")
+                .foleviTooltip("Send (↩)")
                 .accessibilityLabel("Send")
                 .accessibilityIdentifier("foli-send")
             }
@@ -2711,14 +2735,12 @@ private struct EonAIHistoryList: View {
                             if !history.pinned.isEmpty {
                                 VStack(alignment: .leading, spacing: 4) {
                                     InspectorSectionLabel("Pinned")
-                                        .padding(.horizontal, 6)
                                     ForEach(history.pinned, id: \.id) { row($0) }
                                 }
                             }
                             if !history.recent.isEmpty {
                                 VStack(alignment: .leading, spacing: 4) {
                                     InspectorSectionLabel("Recent")
-                                        .padding(.horizontal, 6)
                                     ForEach(history.recent, id: \.id) { row($0) }
                                 }
                             }
@@ -2778,7 +2800,7 @@ private struct EonAIHistoryList: View {
                         relativeTo: Date()
                     ))
                     .font(EonFonts.small)
-                    .foregroundStyle(MacLook.Colors.tertiary)
+                    .foregroundStyle(MacLook.Colors.secondary)
                 }
                 Spacer(minLength: 0)
                 if active {
@@ -2788,13 +2810,11 @@ private struct EonAIHistoryList: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(active ? MacLook.Colors.hover : .clear)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(PanelLook.shape.fill(active ? PanelLook.fill : .clear))
+            .contentShape(PanelLook.shape)
         }
-        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))))
+        .buttonStyle(QuietHoverStyle(shape: AnyShape(PanelLook.shape)))
+        .padding(.horizontal, -8)
         .contextMenu {
             Button {
                 newTitle = r.title
@@ -2854,252 +2874,79 @@ private final class EonInfoEditorSlice {
 
 @MainActor
 private struct EonInfoInspector: View {
+    enum Page: String, Hashable { case info, actions }
+
     let model: FrameModel
     let noteId: String
     let onFloat: (String) -> Void
     let onOpenStudy: @MainActor () -> Void
 
+    @State private var page = Page.info
     @State private var slice = EonInfoEditorSlice()
-    @State private var graphStore: ValueStore<GraphValue>?
     @State private var reviewsStore: ValueStore<ReviewsValue>?
-    @State private var optimisticAddedTagIds: Set<String> = []
     @State private var details: NoteDetailsModel?
     @State private var newTag = ""
+    @State private var tagFocused = false
+    /// A tag being added or taken away: the field waits.
+    @State private var tagging = false
 
     private var meta: NoteMeta? { model.noteMeta[noteId] }
     private var tools: NoteToolsEvent? { model.noteTools[noteId] }
-    private var title: String {
-        let t = tools?.title ?? meta?.title ?? ""
-        return t.isEmpty ? "Untitled" : t
-    }
     private var isStarred: Bool { meta?.starred == true }
     private var isArchived: Bool { meta?.archived == true }
     private var isLocked: Bool { slice.state.locked }
     private var isFloating: Bool { model.floatingNotes.contains(noteId) }
+    private var allowed: Set<NoteMenuAction>? { slice.state.menu.map { Set($0.actions) } }
+
+    /// What the page's own "..." menu offers; before it says, anything a person who can edit may do.
+    private func can(_ action: NoteMenuAction) -> Bool { allowed?.contains(action) ?? slice.state.canEdit }
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 18) {
-                titleHeader
-                metricsGrid
-                tagsGroup
-                propertiesGroup
-                if let info = details?.info { activityGroup(info) }
-                statusGroup
-                actionsGroup
+        VStack(spacing: 0) {
+            PanelChoice(items: [Page.info, .actions], selection: page, help: { $0 == .info ? "Page info" : "Actions" }) { page = $0 } label: { p, on in
+                Text(p == .info ? "Page info" : "Actions").font(on ? EonFonts.headline : EonFonts.body)
             }
             .padding(.horizontal, MacLook.Space.m)
-            .padding(.top, MacLook.Space.m)
-            .padding(.bottom, MacLook.Space.xl)
+            .padding(.vertical, MacLook.Space.s)
+
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: PanelLook.section) {
+                    if page == .info {
+                        propertiesGroup
+                        statsGroup
+                        locationGroup
+                        tagsGroup
+                        if let info = details?.info { activityGroup(info) }
+                    } else {
+                        statusGroup
+                        actionsGroup
+                    }
+                }
+                .padding(.horizontal, MacLook.Space.m)
+                .padding(.top, MacLook.Space.s)
+                .padding(.bottom, MacLook.Space.xl)
+            }
+            .scrollIndicators(.never)
+            .eonSoftTopScrollEdge()
         }
-        .scrollIndicators(.never)
-        .eonSoftTopScrollEdge()
-        .onAppear {
-            slice.bind(model: model)
-            details = NoteDetailsModel(client: model.client, noteId: noteId, server: model.session.value?.mode != .local)
-            graphStore = model.client.watch(.graph(center: noteId))
-            reviewsStore = model.client.watch(.reviews(noteId: noteId))
-        }
-        .onChange(of: noteId) { _, nextId in
-            optimisticAddedTagIds.removeAll()
-            graphStore?.cancel()
+        .onAppear { slice.bind(model: model) }
+        .onChange(of: noteId, initial: true) { _, id in
             reviewsStore?.cancel()
             details?.cancel()
-            details = NoteDetailsModel(client: model.client, noteId: nextId, server: model.session.value?.mode != .local)
-            graphStore = model.client.watch(.graph(center: nextId))
-            reviewsStore = model.client.watch(.reviews(noteId: nextId))
+            newTag = ""
+            details = NoteDetailsModel(client: model.client, noteId: id, server: model.session.value?.mode != .local)
+            reviewsStore = model.client.watch(.reviews(noteId: id))
         }
         .onDisappear {
             slice.cancel()
-            graphStore?.cancel()
-            graphStore = nil
             reviewsStore?.cancel()
             reviewsStore = nil
+            details?.cancel()
+            details = nil
         }
     }
 
-    private var titleHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(EonFonts.display(size: 17, weight: 600))
-                .foregroundStyle(MacLook.Colors.label)
-                .lineLimit(3)
-            if let folder = meta?.folder {
-                Button {
-                    model.open(FrameRoute(path: "/folders/\(folder.id)"), .replace)
-                } label: {
-                    HStack(spacing: 5) {
-                        WebIconView(.folder, size: 12)
-                        Text(folder.name)
-                            .font(EonFonts.small)
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(MacLook.Colors.secondary)
-                }
-                .buttonStyle(.plain)
-            } else {
-                Text("In Drafts")
-                    .font(EonFonts.small)
-                    .foregroundStyle(MacLook.Colors.secondary)
-            }
-            if let crumbs = meta?.breadcrumbs, !crumbs.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(crumbs, id: \.id) { crumb in
-                            Button {
-                                model.open(.note(crumb.id))
-                            } label: {
-                                Text(crumb.title.isEmpty ? "Untitled" : crumb.title)
-                                    .font(EonFonts.small)
-                                    .foregroundStyle(MacLook.Colors.secondary)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(MacLook.Colors.hover.opacity(0.7), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
-    }
-
-    private var currentTagIds: [String] {
-        // (The note's own tags once they're here; the graph's until then.)
-        if let tags = details?.tags { return tags.map(\.id) }
-        let serverIds = graphStore?.value?.nodes.first(where: { $0.id == noteId })?.tagIds ?? []
-        var merged = serverIds
-        for id in optimisticAddedTagIds where !merged.contains(id) {
-            merged.append(id)
-        }
-        return merged
-    }
-
-    private var tagsGroup: some View {
-        let allTags = model.folders.value?.tags ?? []
-        let activeTagIds = currentTagIds
-        let assignedTags = details?.tags ?? activeTagIds.compactMap { tid in allTags.first { $0.id == tid } }.map { NoteDetailsModel.Tag(id: $0.id, name: $0.name) }
-        let availableToAdd = allTags.filter { !activeTagIds.contains($0.id) }
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                InspectorSectionLabel("Tags")
-                Spacer()
-                if !availableToAdd.isEmpty, slice.state.canEdit {
-                    Menu {
-                        ForEach(availableToAdd, id: \.id) { tag in
-                            Button("#\(tag.name)") {
-                                let existing = activeTagIds
-                                optimisticAddedTagIds.insert(tag.id)
-                                model.perform {
-                                    _ = try await model.client.command(.graphTag(notes: [GraphTagNote(id: noteId, tagIds: existing)], tagId: tag.id))
-                                    model.toast("Tagged #\(tag.name)", tone: .success)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            MacSymbol("plus", size: 10, weight: .semibold)
-                            Text("Add tag")
-                                .font(EonFonts.smallMedium)
-                        }
-                        .foregroundStyle(MacLook.Colors.secondary)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                }
-            }
-
-            if assignedTags.isEmpty {
-                Text(allTags.isEmpty ? "No tags in this space yet." : "No tags on this note.")
-                    .font(EonFonts.small)
-                    .foregroundStyle(MacLook.Colors.tertiary)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(assignedTags, id: \.id) { tag in
-                            Button {
-                                model.open(.tag(tag.id))
-                            } label: {
-                                Text("#\(tag.name)")
-                                    .font(EonFonts.smallMedium)
-                                    .foregroundStyle(MacLook.Colors.label)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(MacLook.Colors.panel, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                if slice.state.canEdit, details?.tags != nil {
-                                    Button("Remove tag") { removeTag(tag.id) }
-                                }
-                            }
-                            if slice.state.canEdit, details?.tags != nil {
-                                Button { removeTag(tag.id) } label: {
-                                    WebIconView(.x, size: 10).foregroundStyle(MacLook.Colors.secondary).frame(width: 16, height: 22).contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .foleviTooltip("Remove tag")
-                                .accessibilityLabel("Remove tag \(tag.name)")
-                            }
-                        }
-                    }
-                }
-            }
-            if slice.state.canEdit, details?.tags != nil {
-                HStack(spacing: 6) {
-                    TextField("Add a tag", text: $newTag).textFieldStyle(.roundedBorder).onSubmit(addTag)
-                    Button("Add", action: addTag).disabled(newTag.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                .controlSize(.small)
-            }
-        }
-    }
-
-    private func removeTag(_ id: String) {
-        optimisticAddedTagIds.remove(id)
-        model.perform { try await details?.removeTag(id) }
-    }
-
-    private func propertyRow(_ label: String, _ value: String, tip: String? = nil) -> some View {
-        HStack {
-            Text(label).font(EonFonts.small).foregroundStyle(MacLook.Colors.secondary)
-            Spacer(minLength: 8)
-            Text(value).font(EonFonts.smallMedium).foregroundStyle(MacLook.Colors.label).lineLimit(1).foleviTooltip(tip ?? value)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// Who saved versions of the note, newest first.
-    private func activityGroup(_ info: NoteDetailsModel.Info) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Activity")
-            if info.activity.isEmpty {
-                Text("Versions are saved after a pause in editing.").font(EonFonts.small).foregroundStyle(MacLook.Colors.tertiary)
-            }
-            ForEach(Array(info.activity.enumerated()), id: \.offset) { _, a in
-                Text("\(Text(a.by).foregroundStyle(MacLook.Colors.label)) · \(a.what) · \(a.at.formatted(.relative(presentation: .named)))")
-                    .font(EonFonts.small)
-                    .foregroundStyle(MacLook.Colors.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func addTag() {
-        let name = newTag
-        let all = (model.folders.value?.tags ?? []).map { NoteDetailsModel.Tag(id: $0.id, name: $0.name) }
-        model.perform {
-            try await details?.addTag(name, existing: all)
-            newTag = ""
-        }
-    }
+    // MARK: Page info
 
     private var propertiesGroup: some View {
         let accessLabel: String = switch meta?.access {
@@ -3110,448 +2957,391 @@ private struct EonInfoInspector: View {
         default: slice.state.canEdit ? "Full access" : "Read only"
         }
         let syncLabel: String = switch meta?.sync {
-        case .saved: "Saved"
+        case .saved, nil: "Saved"
         case .conflict: "Conflict"
         case .waiting: "Waiting to sync"
         case .failed: "Sync failed"
-        case nil: "Saved"
         }
+        let info = details?.info
+        return PanelSection("Properties") {
+            VStack(alignment: .leading, spacing: 8) {
+                property(.calendarDays, "Created", info?.created.formatted(.relative(presentation: .named)), tip: info?.created.formatted(date: .long, time: .shortened))
+                property(.pencil, "Updated", info.map { "\($0.updated.formatted(.relative(presentation: .named))) by \($0.editor)" }, tip: info?.updated.formatted(date: .long, time: .shortened))
+                property(.userRound, "Author", info?.author)
+                property(.users, "Access", accessLabel)
+                if meta?.encrypted == true { property(.lock, "Encryption", "End-to-end encrypted") }
+                property(.cloud, "Sync", syncLabel)
+            }
+        }
+    }
 
-        return VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Properties")
-            VStack(spacing: 6) {
-                if let info = details?.info {
-                    propertyRow("Created", info.created.formatted(.relative(presentation: .named)), tip: info.created.formatted(date: .long, time: .shortened))
-                    propertyRow("Updated", "\(info.updated.formatted(.relative(presentation: .named))) by \(info.editor)", tip: info.updated.formatted(date: .long, time: .shortened))
-                    propertyRow("Author", info.author)
-                }
-                HStack {
-                    Text("Access")
-                        .font(EonFonts.small)
-                        .foregroundStyle(MacLook.Colors.secondary)
-                    Spacer()
-                    Text(accessLabel)
-                        .font(EonFonts.smallMedium)
-                        .foregroundStyle(MacLook.Colors.label)
-                }
-                if meta?.encrypted == true {
-                    HStack {
-                        Text("Encryption")
-                            .font(EonFonts.small)
-                            .foregroundStyle(MacLook.Colors.secondary)
-                        Spacer()
-                        HStack(spacing: 4) {
-                            MacSymbol("lock.fill", size: 10)
-                            Text("End-to-end encrypted")
+    private func property(_ icon: WebIcon, _ label: String, _ value: String?, tip: String? = nil) -> some View {
+        HStack(spacing: 8) {
+            WebIconView(icon, size: 14).foregroundStyle(MacLook.Colors.secondary)
+            Text(label).font(EonFonts.body).foregroundStyle(MacLook.Colors.secondary).fixedSize()
+            Spacer(minLength: 8)
+            Text(value ?? "-")
+                .font(EonFonts.body)
+                .foregroundStyle(MacLook.Colors.label)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foleviTooltip(tip ?? value ?? "")
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var statsGroup: some View {
+        let info = details?.info
+        let tasks = tools?.tasks ?? []
+        let done = tasks.filter(\.checked).count
+        return PanelSection("Stats") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PanelLook.gap), count: 3), spacing: PanelLook.gap) {
+                stat("Words", info?.words.formatted())
+                stat("Characters", info?.characters.formatted())
+                stat("Blocks", info?.blocks?.formatted())
+                stat("Tasks", tasks.isEmpty ? "0" : "\(done)/\(tasks.count)")
+                stat("Files, links", ((tools?.attachments.count ?? 0) + (tools?.links.count ?? 0)).formatted())
+                stat("Comments", (tools?.comments.threads.count ?? 0).formatted())
+            }
+        }
+    }
+
+    private func stat(_ label: String, _ value: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(EonFonts.small).foregroundStyle(MacLook.Colors.secondary)
+            Text(value ?? "-").font(EonFonts.sans(size: 15, weight: 600)).monospacedDigit().foregroundStyle(MacLook.Colors.label)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(PanelLook.fill, in: PanelLook.shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var locationGroup: some View {
+        let folder = meta?.folder
+        let crumbs = meta?.breadcrumbs ?? []
+        return PanelSection("Location") {
+            Button { moveNote() } label: {
+                PanelPopUpLabel(
+                    title: folder?.name ?? "Drafts",
+                    icon: AnyView(Group {
+                        if let folder { FolderGlyph(colorId: folder.color, size: 15) } else { WebIconView(.inbox, size: 14).foregroundStyle(MacLook.Colors.secondary) }
+                    })
+                )
+            }
+            .buttonStyle(PanelTileStyle())
+            .disabled(!can(.move))
+            .foleviTooltip("Move to another folder")
+            .accessibilityLabel("Folder: \(folder?.name ?? "Drafts")")
+            if !crumbs.isEmpty {
+                // (The notes this one is inside, each opening it.)
+                FlowRow(spacing: 2, lineSpacing: 2) {
+                    ForEach(crumbs, id: \.id) { crumb in
+                        HStack(spacing: 2) {
+                            Button { model.open(.note(crumb.id)) } label: {
+                                Text(crumb.title.isEmpty ? "Untitled" : crumb.title)
+                                    .font(EonFonts.small)
+                                    .foregroundStyle(MacLook.Colors.label)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 6)
+                                    .frame(height: 22)
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
+                            WebIconView(.chevronRight, size: 11).foregroundStyle(MacLook.Colors.secondary)
                         }
-                        .font(EonFonts.smallMedium)
-                        .foregroundStyle(MacLook.Colors.label)
                     }
                 }
-                HStack {
-                    Text("Sync")
-                        .font(EonFonts.small)
-                        .foregroundStyle(MacLook.Colors.secondary)
-                    Spacer()
-                    Text(syncLabel)
-                        .font(EonFonts.smallMedium)
-                        .foregroundStyle(MacLook.Colors.label)
-                }
-            }
-            .padding(10)
-            .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
-        }
-    }
-
-    private var metricsGrid: some View {
-        let headings = tools?.outline.count ?? 0
-        let totalTasks = tools?.tasks.count ?? 0
-        let doneTasks = tools?.tasks.filter(\.checked).count ?? 0
-        let attachments = (tools?.attachments.count ?? 0) + (tools?.links.count ?? 0)
-        let comments = tools?.comments.threads.count ?? 0
-
-        return VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Overview")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                MetricTile(label: "Headings", value: "\(headings)")
-                MetricTile(label: "Tasks", value: totalTasks > 0 ? "\(doneTasks)/\(totalTasks)" : "0")
-                MetricTile(label: "Files & links", value: "\(attachments)")
-                MetricTile(label: "Comments", value: "\(comments)")
-                if let info = details?.info {
-                    MetricTile(label: "Words", value: info.words.formatted())
-                    MetricTile(label: "Characters", value: info.characters.formatted())
-                    if let blocks = info.blocks { MetricTile(label: "Blocks", value: blocks.formatted()) }
-                }
+                .padding(.leading, -6)
+                .accessibilityLabel("Inside")
             }
         }
     }
+
+    private func moveNote() {
+        EonDialogs.moveNotes(model, ids: [noteId], title: model.activeNote?.title ?? meta?.title, currentFolderId: .some(meta?.folder?.id))
+    }
+
+    private var tagsGroup: some View {
+        let mine = details?.tags
+        let canTag = slice.state.canEdit && mine != nil && !tagging
+        let others = (model.folders.value?.tags ?? []).filter { t in !(mine ?? []).contains { $0.id == t.id } }
+        return PanelSection("Tags") {
+            if let mine, !mine.isEmpty {
+                FlowRow(spacing: PanelLook.gap, lineSpacing: PanelLook.gap) {
+                    ForEach(mine) { tag in
+                        EonTagChip(name: tag.name, removable: canTag, open: { model.open(.tag(tag.id)) }, remove: { removeTag(tag) })
+                    }
+                }
+            } else if mine != nil, !slice.state.canEdit {
+                Text("No tags on this note.").font(EonFonts.small).foregroundStyle(MacLook.Colors.secondary)
+            }
+            if slice.state.canEdit, mine != nil {
+                HStack(spacing: PanelLook.gap) {
+                    PanelField(text: $newTag, placeholder: "Add a tag", icon: .hash, focus: $tagFocused, onSubmit: { addTag(newTag) })
+                    Button("Add") { addTag(newTag) }
+                        .buttonStyle(EonCapsuleButtonStyle())
+                        .disabled(!canTag || newTag.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                let found = EonTagLogic.suggestions(newTag, from: others.map(\.name))
+                if !found.isEmpty, tagFocused || !newTag.isEmpty {
+                    FlowRow(spacing: 4, lineSpacing: 4) {
+                        ForEach(found, id: \.self) { name in
+                            Button { addTag(name) } label: {
+                                HStack(spacing: 3) {
+                                    WebIconView(.plus, size: 10)
+                                    Text(name).lineLimit(1)
+                                }
+                                .font(EonFonts.small)
+                                .foregroundStyle(MacLook.Colors.secondary)
+                                .padding(.horizontal, 7)
+                                .frame(height: 22)
+                                .overlay(Capsule().strokeBorder(PanelLook.swatchEdge.opacity(0.7), style: StrokeStyle(lineWidth: 0.75, dash: [3, 2])))
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
+                            .disabled(!canTag)
+                            .accessibilityLabel("Add tag \(name)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func removeTag(_ tag: NoteDetailsModel.Tag) {
+        guard let details, !tagging else { return }
+        tagging = true
+        model.perform {
+            defer { tagging = false }
+            try await details.removeTag(tag.id)
+        }
+    }
+
+    private func addTag(_ typed: String) {
+        guard let details, !tagging, !typed.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let all = (model.folders.value?.tags ?? []).map { NoteDetailsModel.Tag(id: $0.id, name: $0.name) }
+        tagging = true
+        model.perform {
+            defer { tagging = false }
+            try await details.addTag(typed, existing: all)
+            newTag = ""
+        }
+    }
+
+    /// Who saved versions of the note, newest first.
+    private func activityGroup(_ info: NoteDetailsModel.Info) -> some View {
+        PanelSection("Activity") {
+            if info.activity.isEmpty {
+                Text("Versions are saved after a pause in editing.").font(EonFonts.small).foregroundStyle(MacLook.Colors.secondary)
+            }
+            ForEach(Array(info.activity.enumerated()), id: \.offset) { _, a in
+                Text("\(Text(a.by).foregroundStyle(MacLook.Colors.label)) · \(a.what) · \(a.at.formatted(.relative(presentation: .named)))")
+                    .font(EonFonts.small)
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } trailing: {
+            if can(.history) { PanelLink("Version history") { model.noteMenu(.history) } }
+        }
+    }
+
+    // MARK: Actions
 
     private var statusGroup: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Status")
-            VStack(spacing: 2) {
-                InfoActionRow(icon: isStarred ? .bookmarkOff : .bookmark, title: isStarred ? "Remove Bookmark" : "Bookmark Note", active: isStarred) {
-                    model.star([noteId], !isStarred)
-                }
-                InfoActionRow(icon: .pin, title: isFloating ? "Bring Floating Note Forward" : "Float This Note", active: isFloating) {
-                    onFloat(noteId)
-                }
-                if model.canLockNote {
-                    InfoActionRow(icon: .lock, title: isLocked ? "Unlock Note" : "Lock Note", active: isLocked) {
-                        model.editor(.noteLock)
-                    }
+        VStack(spacing: 0) {
+            InfoActionRow(icon: isStarred ? .bookmarkOff : .bookmark, title: isStarred ? "Remove bookmark" : "Bookmark") {
+                model.star([noteId], !isStarred)
+            }
+            InfoActionRow(icon: .pin, title: isFloating ? "Show floating note" : "Float this note") {
+                onFloat(noteId)
+            }
+            if model.canLockNote {
+                InfoActionRow(icon: .lock, title: isLocked ? "Unlock note" : "Lock note") {
+                    model.editor(.noteLock)
                 }
             }
-            .padding(4)
-            .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
         }
+        .padding(4)
+        .panelCard()
     }
 
+    /// The page's own actions in the page's own groups: share it, move it, keep a copy, read it another way, put it away.
+    @ViewBuilder
     private var actionsGroup: some View {
         let menu = slice.state.menu
-        let allowed = Set(menu?.actions ?? [])
-        let hasMenu = menu != nil
-        let canEdit = slice.state.canEdit
-        let canAction: (NoteMenuAction) -> Bool = { action in
-            hasMenu ? allowed.contains(action) : canEdit
+        VStack(spacing: 0) {
+            if can(.share) {
+                InfoActionRow(icon: .share2, title: "Share…") { model.noteMenu(.share) }
+            }
+            InfoActionRow(icon: .link, title: "Copy link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(FoleviLinks.note(noteId), forType: .string)
+                model.toast("Link copied")
+            }
+            InfoActionRow(icon: .externalLink, title: "Open in new window") {
+                model.host?.frameOpenInNewWindow(.note(noteId))
+            }
+            InfoActionRow(icon: .search, title: "Find in note…") {
+                model.sidebarCollapsed = false
+                model.noteToolsShown = true
+                NotificationCenter.default.post(name: .eonFocusNoteFind, object: model)
+            }
+            if model.session.value?.capabilities.graph == true {
+                InfoActionRow(icon: .waypoints, title: "Open in Foli DNA") { model.open(.web("/graph?note=\(noteId)")) }
+            }
+            if let cardCount = reviewsStore?.value?.cards.count, cardCount > 0 {
+                InfoActionRow(icon: .layers, title: "Review \(ReviewModel.cardCount(cardCount))") { onOpenStudy() }
+            }
         }
-        return VStack(alignment: .leading, spacing: 8) {
-            InspectorSectionLabel("Actions")
-            VStack(spacing: 2) {
-                if canAction(.share) {
-                    InfoActionRow(icon: .share2, title: "Share…") {
-                        model.noteMenu(.share)
-                    }
+        .padding(4)
+        .panelCard()
+
+        VStack(spacing: 0) {
+            if can(.move) {
+                InfoActionRow(icon: .folderInput, title: "Move to folder…") { moveNote() }
+            }
+            if (model.places.value?.places.count ?? 0) > 1 {
+                InfoActionRow(icon: .folderInput, title: "Move to another place…") { model.host?.frameMoveOrCopy() }
+            }
+            if can(.copyTo) {
+                InfoActionRow(icon: .copy, title: "Move or copy to workspace…") { model.noteMenu(.copyTo) }
+            }
+            if can(.duplicate) {
+                InfoActionRow(icon: .copy, title: "Duplicate") { model.noteMenu(.duplicate) }
+            }
+            if can(.saveAsTemplate) {
+                InfoActionRow(icon: .layoutTemplate, title: "Save as template") { model.noteMenu(.saveAsTemplate) }
+            }
+            if can(.history) {
+                InfoActionRow(icon: .rotateCcwClock, title: "Version history") { model.noteMenu(.history) }
+            }
+            if can(.present) {
+                InfoActionRow(icon: .presentation, title: "Present") { model.noteMenu(.present) }
+            }
+            if can(.print) {
+                InfoActionRow(icon: .printer, title: "Print…") { model.noteMenu(.print) }
+            }
+            if can(.export) {
+                InfoActionRow(icon: .download, title: "Export…") { model.noteMenu(.export) }
+            }
+            if let menu, menu.readImages > 0 {
+                InfoActionRow(icon: nil, title: menu.readingImages ? "Reading text in images…" : "Make text in images searchable") {
+                    model.noteMenu(.readImages)
                 }
-                InfoActionRow(icon: .link, title: "Copy Link") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(FoleviLinks.note(noteId), forType: .string)
-                    model.toast("Link copied")
+                .disabled(menu.readingImages)
+            }
+            if can(.showEditors) {
+                InfoActionRow(icon: .users, title: menu?.showingEditors == true ? "Hide editors" : "Show editors") { model.noteMenu(.showEditors) }
+            }
+        }
+        .padding(4)
+        .panelCard()
+
+        if slice.state.canEdit || can(.moveToVault) {
+            VStack(spacing: 0) {
+                if can(.moveToVault) {
+                    InfoActionRow(icon: .lock, title: "Move to Vault") { model.noteMenu(.moveToVault) }
                 }
-                if let cardCount = reviewsStore?.value?.cards.count, cardCount > 0 {
-                    InfoActionRow(icon: .layers, title: "Review \(ReviewModel.cardCount(cardCount)) in This Note") {
-                        onOpenStudy()
-                    }
-                }
-                InfoActionRow(icon: .search, title: "Find in Note…") {
-                    model.sidebarCollapsed = false
-                    model.noteToolsShown = true
-                    NotificationCenter.default.post(name: .eonFocusNoteFind, object: model)
-                }
-                if model.session.value?.capabilities.graph == true {
-                    InfoActionRow(icon: .waypoints, title: "Foli DNA of This Note") {
-                        model.open(.web("/graph?note=\(noteId)"))
-                    }
-                }
-                InfoActionRow(icon: .externalLink, title: "Open in New Window") {
-                    model.host?.frameOpenInNewWindow(.note(noteId))
-                }
-                if canAction(.move) {
-                    InfoActionRow(icon: .folderInput, title: "Move to Folder…") {
-                        let meta = model.noteMeta[noteId]
-                        EonDialogs.moveNotes(model, ids: [noteId], title: model.activeNote?.title ?? meta?.title, currentFolderId: .some(meta?.folder?.id))
-                    }
-                }
-                if (model.places.value?.places.count ?? 0) > 1 {
-                    InfoActionRow(icon: .folderInput, title: "Move to Another Place…") {
-                        model.host?.frameMoveOrCopy()
-                    }
-                }
-                if canAction(.copyTo) {
-                    InfoActionRow(icon: .copy, title: "Move or Copy to Workspace…") {
-                        model.noteMenu(.copyTo)
-                    }
-                }
-                if canAction(.duplicate) {
-                    InfoActionRow(icon: .copy, title: "Duplicate Note") {
-                        model.noteMenu(.duplicate)
-                    }
-                }
-                if canAction(.saveAsTemplate) {
-                    InfoActionRow(icon: .layoutTemplate, title: "Save as Template") {
-                        model.noteMenu(.saveAsTemplate)
-                    }
-                }
-                if canAction(.history) {
-                    InfoActionRow(icon: .rotateCcwClock, title: "Version History") {
-                        model.noteMenu(.history)
-                    }
-                }
-                if canAction(.present) {
-                    InfoActionRow(icon: .presentation, title: "Present") {
-                        model.noteMenu(.present)
-                    }
-                }
-                if canAction(.print) {
-                    InfoActionRow(icon: .printer, title: "Print…") {
-                        model.noteMenu(.print)
-                    }
-                }
-                if canAction(.export) {
-                    InfoActionRow(icon: .download, title: "Export…") {
-                        model.noteMenu(.export)
-                    }
-                }
-                if let menu, menu.readImages > 0 {
-                    InfoActionRow(icon: .sparkles, title: menu.readingImages ? "Reading Text in Images…" : "Make Text in Images Searchable") {
-                        if !menu.readingImages { model.noteMenu(.readImages) }
-                    }
-                }
-                if canAction(.showEditors) {
-                    InfoActionRow(icon: .users, title: menu?.showingEditors == true ? "Hide Editors" : "Show Editors") {
-                        model.noteMenu(.showEditors)
-                    }
-                }
-                if canAction(.moveToVault) {
-                    InfoActionRow(icon: .lock, title: "Move to Vault") {
-                        model.noteMenu(.moveToVault)
-                    }
-                }
-                if canEdit {
-                    InfoActionRow(icon: .archive, title: isArchived ? "Unarchive" : "Archive") {
-                        model.archive([noteId], !isArchived)
-                    }
-                    InfoActionRow(icon: .trash, title: "Move to Trash", destructive: true) {
-                        model.trash([noteId])
-                    }
+                if slice.state.canEdit {
+                    InfoActionRow(icon: .archive, title: isArchived ? "Unarchive" : "Archive") { model.archive([noteId], !isArchived) }
+                    InfoActionRow(icon: .trash, title: "Move to Trash", destructive: true) { model.trash([noteId]) }
                 }
             }
             .padding(4)
-            .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
+            .panelCard()
         }
     }
 }
 
-// MARK: - Shared Pixel-Perfect Inspector Building Blocks
-
-private struct InspectorSectionLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text)
-            .font(EonFonts.smallStrong)
-            .foregroundStyle(MacLook.Colors.secondary)
+/// Tags offered in the field: the first few, and as one is typed the ones that start with it, then the ones that have it.
+enum EonTagLogic {
+    static func suggestions(_ typed: String, from names: [String], limit: Int = 5) -> [String] {
+        var q = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.hasPrefix("#") { q.removeFirst() }
+        guard !q.isEmpty else { return Array(names.prefix(limit)) }
+        let starts = names.filter { $0.lowercased().hasPrefix(q) }
+        let has = names.filter { !$0.lowercased().hasPrefix(q) && $0.lowercased().contains(q) }
+        return Array((starts + has).prefix(limit))
     }
 }
 
-private struct InspectorSearchBox: View {
-    @Binding var text: String
-    let placeholder: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            WebIconView(.search, size: 13)
-                .foregroundStyle(MacLook.Colors.secondary)
-            TextField(placeholder, text: $text)
-                .textFieldStyle(.plain)
-                .font(EonFonts.body)
-            if !text.isEmpty {
-                Button { text = "" } label: {
-                    WebIconView(.x, size: 12)
-                        .foregroundStyle(MacLook.Colors.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 32)
-        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.6), lineWidth: 0.5))
-    }
-}
-
-private struct ColorDotButton: View {
-    let fill: Color
-    let isAuto: Bool
-    let selected: Bool
-    let label: String
-    let action: () -> Void
+/// A tag on the note: its name opens the tag's page, its x takes it off.
+private struct EonTagChip: View {
+    let name: String
+    let removable: Bool
+    let open: () -> Void
+    let remove: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(isAuto ? MacLook.Colors.container : fill)
-                    .frame(width: 22, height: 22)
-                    .overlay(Circle().strokeBorder(MacLook.Colors.separator, lineWidth: 0.75))
-                if isAuto {
-                    Rectangle()
-                        .fill(MacLook.Colors.red.opacity(0.85))
-                        .frame(width: 15, height: 1.5)
-                        .rotationEffect(.degrees(-45))
-                }
-            }
-            .padding(2.5)
-            .overlay(
-                Circle()
-                    .strokeBorder(selected ? MacLook.Colors.accent : (hovering ? MacLook.Colors.secondary : .clear), lineWidth: selected ? 1.5 : 1)
-            )
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .foleviTooltip(label)
-        .accessibilityLabel(label)
-    }
-}
-
-private struct FormatChoiceTile: View {
-    let title: String
-    let font: Font
-    let active: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(font)
-                .foregroundStyle(active ? MacLook.Colors.onAccent : MacLook.Colors.label)
-                .frame(maxWidth: .infinity, minHeight: 34)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(active ? MacLook.Colors.accent : (hovering ? MacLook.Colors.hover : MacLook.Colors.panel))
-                )
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-    }
-}
-
-private struct FormatBlockTile: View {
-    let icon: WebIcon
-    let title: String
-    let active: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                WebIconView(icon, size: 13)
-                    .foregroundStyle(active ? MacLook.Colors.onAccent : MacLook.Colors.secondary)
-                Text(title)
-                    .font(EonFonts.body)
-                    .foregroundStyle(active ? MacLook.Colors.onAccent : MacLook.Colors.label)
+        HStack(spacing: 0) {
+            Button(action: open) {
+                Text("#\(name)")
+                    .font(EonFonts.smallMedium)
+                    .foregroundStyle(MacLook.Colors.label)
                     .lineLimit(1)
-                Spacer(minLength: 0)
+                    .padding(.leading, 9)
+                    .padding(.trailing, removable ? 2 : 9)
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 32)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(active ? MacLook.Colors.accent : (hovering ? MacLook.Colors.hover : MacLook.Colors.panel))
-            )
+            .buttonStyle(.plain)
+            .foleviTooltip("Open #\(name)")
+            if removable {
+                Button(action: remove) {
+                    WebIconView(.x, size: 11)
+                        .foregroundStyle(MacLook.Colors.secondary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
+                .padding(.trailing, 3)
+                .foleviTooltip("Remove tag")
+                .accessibilityLabel("Remove tag \(name)")
+            }
         }
-        .buttonStyle(.plain)
+        .background(hovering ? PanelLook.hover : PanelLook.fill, in: Capsule())
         .onHover { hovering = $0 }
-    }
-}
-
-private struct FormatIconToggle: View {
-    let icon: WebIcon
-    let label: String
-    let active: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            WebIconView(icon, size: 14)
-                .foregroundStyle(active ? MacLook.Colors.onAccent : MacLook.Colors.label)
-                .frame(maxWidth: .infinity, minHeight: 30)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(active ? MacLook.Colors.accent : (hovering ? MacLook.Colors.hover : MacLook.Colors.panel))
-                )
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .foleviTooltip(label)
-        .accessibilityLabel(label)
-    }
-}
-
-private struct EonCapsuleButtonStyle: ButtonStyle {
-    var prominent = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        Face(configuration: configuration, prominent: prominent)
-    }
-
-    private struct Face: View {
-        let configuration: Configuration
-        let prominent: Bool
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(prominent ? EonFonts.headline : EonFonts.body)
-                .foregroundStyle(prominent ? MacLook.Colors.onAccent : MacLook.Colors.label)
-                .padding(.horizontal, 12)
-                .frame(minHeight: MacLook.controlHeight)
-                .background(
-                    Capsule()
-                        .fill(prominent ? MacLook.Colors.accent : (hovering ? MacLook.Colors.hover : MacLook.Colors.panel))
-                )
-                .opacity(configuration.isPressed ? 0.85 : 1)
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-private struct MetricTile: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value)
-                .font(EonFonts.title3)
-                .foregroundStyle(MacLook.Colors.label)
-            Text(label)
-                .font(EonFonts.small)
-                .foregroundStyle(MacLook.Colors.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(MacLook.Colors.panel, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(MacLook.Colors.separator.opacity(0.4), lineWidth: 0.5))
     }
 }
 
 private struct InfoActionRow: View {
-    let icon: WebIcon
+    /// Nil: Foli AI's flower.
+    let icon: WebIcon?
     let title: String
-    var active = false
     var destructive = false
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                WebIconView(icon, size: 15)
-                    .foregroundStyle(destructive ? MacLook.Colors.red : (active ? MacLook.Colors.accent : MacLook.Colors.secondary))
-                    .frame(width: 20)
+                Group {
+                    if let icon { WebIconView(icon, size: 15) } else { AiMarkGlyph(size: 15) }
+                }
+                .foregroundStyle(destructive ? MacLook.Colors.red : MacLook.Colors.secondary)
+                .frame(width: 20)
                 Text(title)
                     .font(EonFonts.body)
                     .foregroundStyle(destructive ? MacLook.Colors.red : MacLook.Colors.label)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 6)
             .frame(height: MacLook.rowHeight)
             .background(
-                RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous)
-                    .fill(hovering ? MacLook.Colors.hover : .clear)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(hovering && isEnabled ? PanelLook.hover : .clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.45)
         .onHover { hovering = $0 }
     }
 }

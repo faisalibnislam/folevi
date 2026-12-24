@@ -286,10 +286,12 @@ public struct NativeFieldBox: ViewModifier {
             .background(shape.fill(NativeField.fill(scheme, focused: focused)))
             .overlay(shape.strokeBorder(NativeField.edge(scheme, focused: focused, hovered: hovered), lineWidth: focused ? 1.5 : 1))
             // The halo sits outside the field, so the field never changes size as the cursor comes and goes.
+            // (A ring, not a fill: the field's own fill is see-through, and a halo filled behind it turned the field
+            // being typed in grey.)
             .background {
                 if focused {
                     RoundedRectangle(cornerRadius: NativeField.radius + 3, style: .continuous)
-                        .fill(NativeField.halo(scheme))
+                        .strokeBorder(NativeField.halo(scheme), lineWidth: 3)
                         .padding(-3)
                         .allowsHitTesting(false)
                 }
@@ -306,7 +308,7 @@ public struct NativeFieldLabel: View {
     let text: String
     public init(_ text: String) { self.text = text }
     public var body: some View {
-        Text(text).font(.system(size: NativeField.labelSize, weight: .medium)).foregroundStyle(Color.primary.opacity(0.72)).lineLimit(1)
+        Text(text).font(WebFont.ui(NativeField.labelSize, 500)).foregroundStyle(Color.primary.opacity(0.72)).lineLimit(1)
     }
 }
 
@@ -317,7 +319,7 @@ struct NativeTextFieldModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .textFieldStyle(.plain)
-            .font(.system(size: NativeField.textSize))
+            .font(WebFont.ui(NativeField.textSize))
             .lineLimit(1)
             .focused($focused)
             .modifier(NativeFieldBox(focused: focused, height: height))

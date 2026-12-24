@@ -166,7 +166,7 @@ struct EncryptionSettings: View {
 
     var body: some View {
         let store = model.encryption(space)
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             SMuted(intro(store.value)).frame(maxWidth: 560, alignment: .leading)
             if let v = store.value {
                 if let p = v.progress { EncryptionProgressCard(model: model, progress: p) }
@@ -278,7 +278,7 @@ struct EncryptionSettings: View {
             VStack(alignment: .leading, spacing: 12) {
                 SettingsDivided(v.methods.filter { $0.kind != .device }.map(MethodRow.init), gap: 12) { row in
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                             SText(EncryptionWords.method(row.method.kind), "row.label")
                             SText("Added \(Date(timeIntervalSince1970: row.method.createdAt / 1000).formatted(date: .abbreviated, time: .omitted))", "row.hint")
                         }
@@ -373,7 +373,7 @@ struct EncryptionDevicesCard: View {
             SettingsCard("Encrypted notes", description: "Devices and browsers that can unlock your encrypted notes. Removing one also signs it out.") {
                 SettingsDivided(v.devices.map(DeviceRow.init), gap: 10, line: "row") { row in
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                             SText(row.device.current ? "\(row.device.label) · This device" : row.device.label, "row.label")
                             SText("\(Self.standing(row.device)) · Seen \(RelativeDateTimeFormatter().localizedString(for: Date(timeIntervalSince1970: row.device.lastSeenAt / 1000), relativeTo: Date()))", "row.hint")
                         }
@@ -500,7 +500,7 @@ struct EncryptionSetupDialog: View {
         case .methods:
             ForEach([E2eeMethodKind.recoveryKey, .passphrase, .device], id: \.self) { kind in
                 HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                         SText(EncryptionWords.method(kind), "row.label")
                         SText(EncryptionWords.methodBody(kind), "row.hint")
                     }
@@ -654,7 +654,7 @@ struct EncryptionKeyCard: View {
                 ForEach(Array(groups.enumerated()), id: \.offset) { i, g in
                     HStack(spacing: 6) {
                         Text("\(i + 1)").font(MacLook.Text.small).foregroundStyle(MacLook.Colors.secondary)
-                        Text(g).font(.system(.body, design: .monospaced)).foregroundStyle(MacLook.Colors.label)
+                        Text(g).font(MacLook.pick(WebFont.uiMono(13), .system(.body, design: .monospaced))).foregroundStyle(MacLook.Colors.label)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)

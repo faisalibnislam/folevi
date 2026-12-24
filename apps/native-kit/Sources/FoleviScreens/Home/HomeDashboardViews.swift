@@ -107,13 +107,15 @@ public struct HomeQuietButton: View {
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 30)
-            .foregroundStyle(primary ? C.canvas.resolve(scheme).color : C.ink.resolve(scheme).color)
-            .background(shape.fill(primary ? C.heading.resolve(scheme).color : hovered ? FoleviTokens.Glass.hover.resolve(scheme).color : .clear))
+            // (A main button waiting for words is a quiet one, its name still readable: the dark fill at half strength
+            // under white words read as a grey smudge.)
+            .foregroundStyle(primary && !disabled ? C.canvas.resolve(scheme).color : disabled ? C.inkFaint.resolve(scheme).color : C.ink.resolve(scheme).color)
+            .background(shape.fill(primary && disabled ? C.ink.resolve(scheme).color.opacity(0.07) : primary ? C.heading.resolve(scheme).color : hovered ? FoleviTokens.Glass.hover.resolve(scheme).color : .clear))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(disabled)
-        .opacity(disabled ? 0.5 : 1)
+        .opacity(disabled && !primary ? 0.5 : 1)
         .onHover { hovered = $0 }
     }
 }

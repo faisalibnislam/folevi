@@ -20,13 +20,17 @@ struct SettingsPrefRow: View {
     let save: (Bool) async -> Bool
 
     var body: some View {
-        SettingsToggleRow(isOn: isOn, label: label, disabled: disabled, alignment: .top, spacing: 24, switchTop: 2, save: save) {
+        SettingsToggleRow(isOn: isOn, label: label, disabled: disabled, alignment: MacLook.pick(.center, .top), spacing: 24, switchTop: 2, save: save) {
             VStack(alignment: .leading, spacing: 2) {
                 SText(label, "ai.title")
                 SText(body_, "ai.text")
             }
-            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: MacLook.pick(.infinity, 560), alignment: .leading)
+            // (Not on the Mac: the row gives its words the room up to the switch, and a spacer beside them took half of
+            // it, so every sentence wrapped at the middle of the card.)
+            #if !os(macOS)
             Spacer(minLength: 0)
+            #endif
         }
     }
 }
@@ -55,7 +59,7 @@ struct AccountSettingsView: View {
 
     var body: some View {
         let a = model.account.value
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             SettingsCard("Profile") {
                 VStack(alignment: .leading, spacing: 0) {
                     SText("Profile picture", "field.label").padding(.bottom, 8)
@@ -71,7 +75,7 @@ struct AccountSettingsView: View {
                         SettingsLabelled(label: "Email", hint: "Your sign-in address. Contact support to change it.") {
                             if native {
                                 // A value, not a field: it can't be changed here.
-                                Text(a?.email ?? "").font(.body).foregroundStyle(SettingsColor.v("color-ink-muted", scheme)).textSelection(.enabled)
+                                Text(a?.email ?? "").font(MacLook.Text.body).foregroundStyle(SettingsColor.v("color-ink-muted", scheme)).textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             } else {
                             Text(a?.email ?? "").webText(SettingsStyle.pair("input").resolve(scheme).text).foregroundStyle(SettingsColor.v("color-ink-muted", scheme))
@@ -92,6 +96,7 @@ struct AccountSettingsView: View {
                             #endif
                         }
                         SButton("Save", variant: .primary) { save() }
+                            .disabled(!Self.canSave(name, stored: a?.name))
                     }
                     .frame(maxWidth: 448, alignment: .leading)
                 }
@@ -107,14 +112,20 @@ struct AccountSettingsView: View {
             if let url = a?.avatarUrl.flatMap(URL.init(string:)) {
                 AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }.clipShape(RoundedRectangle(cornerRadius: 12, style: .circular))
             } else {
-                Text(String((a?.name ?? "?").prefix(1)).uppercased()).sFont(.role(.title3), .title3).foregroundStyle(SettingsColor.v("color-heading", scheme))
+                Text(String((a?.name ?? "?").prefix(1)).uppercased()).sFont(.role(.title3), MacLook.Text.title3Strong).foregroundStyle(SettingsColor.v("color-heading", scheme))
             }
         }
         .frame(width: 56, height: 56)
     }
 
+    /// There is a name to save: typed, not empty and not the one kept.
+    static func canSave(_ typed: String?, stored: String?) -> Bool {
+        guard let n = typed?.trimmingCharacters(in: .whitespaces), !n.isEmpty else { return false }
+        return n != stored
+    }
+
     private func save() {
-        guard let n = name?.trimmingCharacters(in: .whitespaces), !n.isEmpty else { return }
+        guard Self.canSave(name, stored: model.account.value?.name), let n = name?.trimmingCharacters(in: .whitespaces), !n.isEmpty else { return }
         Task { await model.perform(.settingsUpdate(name: n), done: "Saved") }
     }
 
@@ -128,19 +139,33 @@ struct AccountSettingsView: View {
 /// Foli AI on or off for this person (AccountSection.tsx AiSettingCard).
 struct AiSettingCard: View {
     let model: MacSettingsModel
+    /// On the Foli AI page, whose title already names it: no heading over the card in the Settings window.
+    var onItsPage = false
+    @Environment(\.settingsNative) private var native
+
+    static let what = "Foli AI answers from your notes, helps you write and sums notes up, powered by Google. When you use it, your request and the notes it needs are sent to Google; nothing is sent while it's off, and Foli AI's buttons are hidden."
+
     var body: some View {
         let ai = model.ai.value
+        if MacLook.pick(native, false) {
+            SettingsCard(onItsPage ? "" : "Foli AI", anchor: "Foli AI") {
+                SettingsSwitchRow(label: "Use Foli AI", hint: Self.what, isOn: ai?.enabled ?? false) { on in await set(on) }
+            }
+        } else {
         // Every plan includes Foli AI since 2026-11-27, so no plan disables these switches.
         SettingsCard("Foli AI") {
             HStack(alignment: .top, spacing: 24) {
-                SText("Foli AI answers from your notes, helps you write and sums notes up, powered by Google. When you use it, your request and the notes it needs are sent to Google; nothing is sent while it's off, and Foli AI's buttons are hidden.", "toggle.text")
+                SText(Self.what, "toggle.text")
                     .frame(maxWidth: 560, alignment: .leading)
                 Spacer(minLength: 0)
-                SettingsSwitch(isOn: ai?.enabled ?? false, label: "Foli AI", disabled: false) { on in
-                    await model.perform(.settingsUpdate(aiEnabled: on), done: on ? "Foli AI turned on" : "Foli AI turned off") != nil
-                }
+                SettingsSwitch(isOn: ai?.enabled ?? false, label: "Foli AI", disabled: false) { on in await set(on) }
             }
         }
+        }
+    }
+
+    private func set(_ on: Bool) async -> Bool {
+        await model.perform(.settingsUpdate(aiEnabled: on), done: on ? "Foli AI turned on" : "Foli AI turned off") != nil
     }
 }
 
@@ -164,8 +189,8 @@ struct AccountAiSettings: View {
 
     var body: some View {
         let ai = model.ai.value
-        VStack(alignment: .leading, spacing: 20) {
-            AiSettingCard(model: model)
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
+            AiSettingCard(model: model, onItsPage: true)
             OwnAiKeyCard(model: model)
             SettingsCard("Conversations") {
                 SettingsPrefRow(label: "Keep conversations", body_: "Your Foli AI conversations are saved so you can come back to them, rename, pin and search them. Only you can see them, unless you share one with your workspace. When this is off, a conversation is deleted as soon as you close it. Conversations you already have stay until you delete them.", isOn: ai?.history ?? true, disabled: false) { await set(.history, $0, "Conversations are kept", "New conversations aren't kept") }
@@ -215,7 +240,7 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         let n = model.notifications.value
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             SettingsCard("Notifications", description: "Choose what reaches you in the app (the bell) and by email. Emails say who did what and where, with a link. They never include your notes or comment text; a reminder shows only its own to-do line. Security emails (new sign-ins, account deletion) can't be turned off.") {
                 VStack(spacing: 0) {
                     HStack(alignment: .bottom, spacing: 8) {
@@ -227,7 +252,7 @@ struct NotificationSettingsView: View {
                     Rectangle().fill(SettingsColor.v("color-line", scheme)).frame(height: 1)
                     SettingsDivided(n?.topics ?? [], gap: 12, line: "row") { t in
                         HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                 SText(t.label, "row.label")
                                 SText(t.hint, "row.hint")
                             }
@@ -251,7 +276,7 @@ struct NotificationSettingsView: View {
             }
             SettingsCard("Email delivery", description: "How comment, reply and mention emails arrive. Shares, invitations and access changes are always sent as they happen.") {
                 HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                         SText("Send comment emails", "row.label")
                         SText("The daily digest lists what you haven’t read yet, by page title only, once a day.", "row.hint")
                     }
@@ -278,7 +303,7 @@ struct SecuritySettingsView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             PasswordCard(model: model)
             TwoFactorCard(model: model)
             PasskeysCard(model: model)
@@ -350,23 +375,24 @@ struct DevicesSettingsView: View {
         let d = model.details.value
         let sessions = model.security.value?.sessions ?? []
         let others = sessions.filter { !$0.current }.count
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             SettingsCard("Connected devices") {
                 SettingsTerms(rows: [("Devices connected", d?.devicesActive.map { n in d?.deviceLimit.map { "\(n) of \($0)" } ?? "\(n)" } ?? "…", nil)])
             }
             EncryptionDevicesCard(model: model)
             SettingsCard("Signed in", description: "Browsers and apps signed in to your account. Signing a device out ends its session right away; it asks for your password and code to sign in again.") {
                 VStack(alignment: .leading, spacing: 12) {
-                    SettingsDivided(sessions, gap: 10, line: "row") { s in
+                    if model.security.value == nil { SMuted("Loading…") }
+                    if !sessions.isEmpty { SettingsDivided(sessions, gap: 10, line: "row") { s in
                         HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                                 SText(s.current ? "\(s.label) · This device" : s.label, "row.label")
                                 SText(Self.facts(s), "row.hint")
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             if !s.current { SButton("Sign out", size: .sm) { Task { await model.perform(.sessionRevoke(id: s.id), done: "Signed out") } } }
                         }
-                    }
+                    } }
                     SButton("Sign out of all other devices", variant: .danger) { signOutOthers(others) }.disabled(others == 0)
                 }
             }
@@ -400,7 +426,7 @@ struct SyncSettingsView: View {
         let store = model.storage
         let s = store.value
         let sync = model.sync.value
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             SettingsCard("This \(ThisDevice.noun)", description: "Folevi keeps your recent documents and every unsent change on this \(ThisDevice.noun), so you can keep writing offline and nothing is lost if a window closes.") {
                 VStack(alignment: .leading, spacing: 16) {
                     // While the copy fills (Keep all on, or Download everything now): how far each space has got.

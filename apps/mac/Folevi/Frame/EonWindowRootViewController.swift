@@ -21,6 +21,10 @@ public enum EonFrameLayout {
     public static let magneticDetentRadius: CGFloat = 6
     /// Dragging the sidebar edge narrower than this collapses the sidebar (like Finder / Xcode).
     public static let collapseDragThreshold: CGFloat = 120
+    /// In Columns the note list is always there (docs/NOTE_COLUMNS.md), so beside it and the inspector the note may be
+    /// this narrow, and the inspector a little narrower than its own width.
+    public static let columnsMinContent: CGFloat = 300
+    public static let columnsMinInspector: CGFloat = 260
 
     public struct Frames: Equatable {
         public var strip: CGRect
@@ -65,19 +69,24 @@ public enum EonFrameLayout {
         let top = MacLook.titleBarHeight
         let below = max(0, bounds.height - top)
         let strip = CGRect(x: 0, y: below, width: bounds.width, height: top)
-        let sw = clampSidebarWidth(sidebarWidth, windowWidth: bounds.width)
+        let showColumn = columnsOn && columnActive && !focusBarHidden
+        // The sidebar and the note list give way to the inspector, down to their least widths, before anything is covered.
+        var sw = clampSidebarWidth(sidebarWidth, windowWidth: bounds.width)
+        if inspectorShown, !sidebarHidden {
+            let room = bounds.width - MacLook.inspectorWidth - MacLook.inspectorMinContent - (showColumn ? EonColumnsLogic.columnMinWidth : 0)
+            sw = max(minSidebarWidth, min(sw, room.rounded(.down)))
+        }
         let sidebar = CGRect(x: 0, y: 0, width: sw, height: below)
         let left = sidebarHidden ? m : sw
         let divider: CGRect? = sidebarHidden
             ? nil
             : CGRect(x: sw - dividerHitWidth / 2, y: 0, width: dividerHitWidth, height: below)
 
-        let showColumn = columnsOn && columnActive && !focusBarHidden
         let noteColumn: CGRect?
         let columnDivider: CGRect?
         let cardLeft: CGFloat
         if showColumn {
-            let cw = EonColumnsLogic.clampColumnWidth(columnWidth, availableWidth: bounds.width - left - m)
+            let cw = EonColumnsLogic.clampColumnWidth(columnWidth, availableWidth: bounds.width - left - m - (inspectorShown ? MacLook.inspectorWidth : 0))
             noteColumn = CGRect(x: left, y: 0, width: cw, height: below)
             columnDivider = CGRect(x: left + cw - dividerHitWidth / 2, y: 0, width: dividerHitWidth, height: below)
             cardLeft = left + cw
@@ -104,9 +113,14 @@ public enum EonFrameLayout {
             )
         }
 
-        let iw = MacLook.inspectorWidth
+        var iw = MacLook.inspectorWidth
+        var least = MacLook.inspectorMinContent
+        if showColumn {
+            least = columnsMinContent
+            iw = min(iw, max(columnsMinInspector, bounds.width - cardLeft - least))
+        }
         let remaining = bounds.width - cardLeft - iw
-        if remaining >= MacLook.inspectorMinContent {
+        if remaining >= least {
             let card = CGRect(x: cardLeft, y: m, width: max(0, remaining), height: cardHeight)
             let inspector = CGRect(x: bounds.width - iw, y: 0, width: iw, height: below)
             return Frames(
@@ -141,6 +155,27 @@ public enum EonFrameLayout {
                 effectiveSidebarWidth: sw
             )
         }
+    }
+}
+
+/// Room for the inspector in a narrow window. The panel never covers the note's words: when the sidebar, the note and
+/// the inspector don't fit side by side, the sidebar steps aside for as long as the inspector is open, and comes back
+/// with it closed or the window wider. Asking for the sidebar meanwhile puts the inspector away instead.
+public enum EonInspectorRoom {
+    public enum Step: Equatable { case none, hideSidebar, showSidebar, closeInspector, forget }
+
+    /// The note would have less than its least width beside the inspector, with the sidebar at its narrowest.
+    public static func isCrowded(width: CGFloat, columnActive: Bool) -> Bool {
+        let column = columnActive ? EonColumnsLogic.columnMinWidth : 0
+        return width - EonFrameLayout.minSidebarWidth - column - MacLook.inspectorWidth < MacLook.inspectorMinContent
+    }
+
+    public static func step(inspectorShown: Bool, sidebarCollapsed: Bool, steppedAside: Bool, crowded: Bool) -> Step {
+        if steppedAside {
+            if !sidebarCollapsed { return inspectorShown && crowded ? .closeInspector : .forget }
+            return inspectorShown && crowded ? .none : .showSidebar
+        }
+        return inspectorShown && crowded && !sidebarCollapsed ? .hideSidebar : .none
     }
 }
 
@@ -286,6 +321,8 @@ final class EonWindowRootViewController: NSViewController {
     private var activeColumnModel: EonNoteColumnModel?
     private var pendingColumnRouteTarget: FrameRoute?
     private var lastSyncedRouteTabKey: String?
+    /// A note whose details weren't here yet when its column opened (All notes meanwhile): its own list once they are.
+    private var columnGuessedFor: String?
     private var inspectorHost: ClickThroughHostingView<AnyView>?
     private var overviewHost: ClickThroughHostingView<AnyView>?
     private var previewHost: NSView?
@@ -299,6 +336,8 @@ final class EonWindowRootViewController: NSViewController {
     private var focusHideWork: DispatchWorkItem?
     private var lastNoteDrawnAt = Date.distantPast
     private var lastDrawnNoteId: String?
+    /// The sidebar was put away to make room for the inspector (EonInspectorRoom), not by the person.
+    private var sidebarSteppedAside = false
     private var lastLaidOut: (shown: Bool, sidebarHidden: Bool, focusHidden: Bool, columnActive: Bool)?
 
     var isInspectorShown: Bool {
@@ -464,6 +503,7 @@ final class EonWindowRootViewController: NSViewController {
         dividerView = divider
 
         let colDivider = EonSidebarDividerView()
+        colDivider.setAccessibilityLabel("Resize note list")
         colDivider.isHidden = true
         colDivider.onBeginDrag = { [weak self] in
             self?.chrome.isResizingColumn = true
@@ -515,7 +555,6 @@ final class EonWindowRootViewController: NSViewController {
         coordinatorView = coord
 
         let contentView = frameRoot.split.content.view
-        hideRedundantCardSearchButton(in: contentView)
         removeLegacyTabOverviewHost(in: contentView)
         contentView.postsFrameChangedNotifications = true
         let nc = NotificationCenter.default
@@ -525,42 +564,6 @@ final class EonWindowRootViewController: NSViewController {
             }
         }
         frameObservers.append(token)
-    }
-
-    /// Clips out FoleviMac's redundant top-right CardSearch pill (`🔍 ⌄`) inside ContentViewController's
-    /// clipped card container (`CardClipView`, masksToBounds = true) without modifying read-only FoleviMac.
-    /// Extending the controls hosting view's trailing anchor by `CardSearch width (56 pt) + barSpacing (8 pt)`
-    /// shifts every screen's trailing controls (`+`, Sort, Grid/List, `…`) flush to the right card margin
-    /// (`12 pt`) while keeping `CardSearch` completely invisible and unreachable outside `CardClipView`.
-    private func hideRedundantCardSearchButton(in contentView: NSView) {
-        let searchSlotOffset: CGFloat = 56 + MacLook.barSpacing
-        for clip in contentView.subviews {
-            let clipClass = NSStringFromClass(type(of: clip))
-            guard clipClass.contains("CardClipView") else { continue }
-            for sub in clip.subviews {
-                let subClass = NSStringFromClass(type(of: sub))
-                guard subClass.contains("PassThroughControlsHostingView") else { continue }
-                var updated = false
-                for c in clip.constraints {
-                    if (c.firstItem as? NSView) === sub,
-                       (c.secondItem as? NSView) === clip,
-                       c.firstAttribute == .trailing,
-                       c.secondAttribute == .trailing {
-                        c.constant = searchSlotOffset
-                        updated = true
-                    } else if (c.firstItem as? NSView) === clip,
-                              (c.secondItem as? NSView) === sub,
-                              c.firstAttribute == .trailing,
-                              c.secondAttribute == .trailing {
-                        c.constant = -searchSlotOffset
-                        updated = true
-                    }
-                }
-                if !updated {
-                    sub.trailingAnchor.constraint(equalTo: clip.trailingAnchor, constant: searchSlotOffset).isActive = true
-                }
-            }
-        }
     }
 
     func stop() {
@@ -687,6 +690,12 @@ final class EonWindowRootViewController: NSViewController {
             self.chrome.tabRowsCache.ensureLoaded(for: openNoteIds, existing: existing, client: self.model.client)
         })
 
+        // The inspector opened, closed, or the sidebar was asked for in a window too narrow for both.
+        observers.append(Observer { [weak self] in
+            guard let self else { return }
+            self.makeRoomForInspector()
+        })
+
         // Smoothly re-layout whenever inspector visibility, sidebar collapse, Focus Mode, or Columns state changes.
         observers.append(Observer { [weak self] in
             guard let self else { return }
@@ -778,8 +787,38 @@ final class EonWindowRootViewController: NSViewController {
         }
     }
 
+    private var inspectorRoomStep: EonInspectorRoom.Step {
+        let shown = isInspectorShown, collapsed = model.sidebarCollapsed, column = chrome.isColumnActive
+        let width = frameRoot.split.view.bounds.width
+        guard width > 0 else { return .none }
+        return EonInspectorRoom.step(
+            inspectorShown: shown,
+            sidebarCollapsed: collapsed,
+            steppedAside: sidebarSteppedAside,
+            crowded: EonInspectorRoom.isCrowded(width: width, columnActive: column)
+        )
+    }
+
+    private func makeRoomForInspector() {
+        switch inspectorRoomStep {
+        case .none: break
+        case .hideSidebar:
+            sidebarSteppedAside = true
+            model.sidebarCollapsed = true
+        case .showSidebar:
+            sidebarSteppedAside = false
+            model.sidebarCollapsed = false
+        case .closeInspector:
+            sidebarSteppedAside = false
+            inspectorState.close()
+        case .forget:
+            sidebarSteppedAside = false
+        }
+    }
+
     private func relayoutSplit(animated: Bool) {
         let splitView = frameRoot.split.view
+        chrome.tabPreview.quiet()
         splitView.needsLayout = true
         if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, view.window != nil {
             if !isFocusBarHidden {
@@ -917,6 +956,10 @@ final class EonWindowRootViewController: NSViewController {
         }
         if let previewHost, previewHost.frame != bounds {
             previewHost.frame = bounds
+        }
+        // (The window was resized: the sidebar steps aside or comes back after this layout pass, not inside it.)
+        if inspectorRoomStep != .none {
+            DispatchQueue.main.async { [weak self] in self?.makeRoomForInspector() }
         }
     }
 
@@ -1062,8 +1105,9 @@ final class EonWindowRootViewController: NSViewController {
             if pendingColumnRouteTarget == nil || lastSyncedRouteTabKey != key {
                 lastSyncedRouteTabKey = key
                 if chrome.activeColumnList == nil {
-                    let derived = model.noteMeta[noteId].map(EonColumnsLogic.listForNote) ?? .all
-                    activateColumn(derived, keepNoteId: noteId)
+                    let known = model.noteMeta[noteId].flatMap { $0.found ? $0 : nil }
+                    if known == nil { columnGuessedFor = noteId }
+                    activateColumn(known.map(EonColumnsLogic.listForNote) ?? .all, keepNoteId: noteId)
                 }
                 if let list = chrome.activeColumnList {
                     EonColumnsPreferences.rememberNote(noteId, for: list)
@@ -1073,9 +1117,16 @@ final class EonWindowRootViewController: NSViewController {
                let meta = model.noteMeta[noteId],
                meta.found,
                pendingColumnRouteTarget == nil {
-                // Only auto-adjust from default .all when meta just resolved its real folder/archive/trash/shared.
-                let derived = EonColumnsLogic.listForNote(meta)
-                if current == .all && derived != .all && !(activeColumnModel?.orderedIds.contains(noteId) ?? false) {
+                // (Opened from Search, Home or a link: its own list's column, with its row marked.)
+                let guessed = columnGuessedFor == noteId
+                columnGuessedFor = nil
+                if let derived = EonColumnsLogic.columnToShow(
+                    meta,
+                    in: guessed ? nil : current,
+                    // (In the column a moment ago: it moves on to the neighbor itself, moveOnIfNoteLeft.)
+                    shown: activeColumnModel?.hasOrHadNote(noteId) ?? false,
+                    complete: activeColumnModel?.isComplete ?? false
+                ), derived != current {
                     activateColumn(derived, keepNoteId: noteId)
                 }
             }
@@ -1158,15 +1209,14 @@ final class EonWindowRootViewController: NSViewController {
                 return
             }
             let splitView = frameRoot.split.view
-            let colModel = activeColumnModel
+            guard let colModel = activeColumnModel else { return }
             let placeholder = ClickThroughHostingView(rootView: AnyView(
-                EonColumnEmptyNotePlaceholder(
-                    kind: kind,
-                    canCreate: colModel?.canCreateNote ?? false,
-                    onCreate: { colModel?.createNoteInColumn() }
-                )
-                .background(Color(nsColor: .textBackgroundColor))
-                .clipShape(RoundedRectangle(cornerRadius: MacLook.containerRadius, style: .continuous))
+                EonColumnEmptyNotePlaceholder(column: colModel)
+                    .clipShape(RoundedRectangle(cornerRadius: MacLook.containerRadius, style: .continuous))
+                    .macNativeChrome()
+                    .environment(\.nativeChrome, EonFonts.brandChrome)
+                    .font(EonFonts.body)
+                    .macClickThrough()
             ))
             placeholder.safeAreaRegions = []
             placeholder.sizingOptions = []

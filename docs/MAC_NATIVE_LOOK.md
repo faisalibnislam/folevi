@@ -10,6 +10,27 @@ category list, and the accent is black and white rather than brown).
 
 Branch: `mac-native-look`. Not released: the owner approves the look first.
 
+**Changed 2026-12-24** (the owner: the Mac app "needs huge UI improvement, alignment improvement"; every screen was
+looked at on screen, `docs/audit/MAC-UI-AUDIT-2026-12-24.md`). Where this section and the rest differ, this wins:
+
+- **One typeface.** Interface words are Instrument Sans everywhere, the card included, titles are Spectral, codes
+  JetBrains Mono, as in the web app and in the frame round the card. Use `MacLook.Text.*`, `WebFont.ui(size, weight)`
+  and `WebFont.uiMono`; never `.font(.system(size:))` on words, and never `.weight()` on these (it doesn't reach a
+  variable font: use `bodyMedium`, `headline`, `smallStrong`). The iPad keeps iPadOS's text styles.
+- **One page bar.** The title (Spectral 20) and its count, then the filter, Sort, the view switch and the page's
+  actions, on one line. A page's filter is `CardGroup.filter`, never a field of its own under the bar. Home has no
+  title: its greeting starts at the card's top. There is no second search button in the card.
+- **One pair of edges.** The bar and the page under it start and end `MacLook.contentInset` (32 pt) from the card's
+  edges, and a page of cards, folders or days runs to the window's width (`contentMaxWidth`).
+- **Dark paper.** A plain note card is a step lighter than the page with a hairline round it (`WebNoteCard.darkPaper`).
+- **The band under the bar** is the page's own fill, never a system material (it takes the wallpaper's tint).
+
+Traps found on macOS 27: a drop must read its items off the drag's pasteboard (`DropData`; a provider's load is
+cancelled as the drop ends) and never ask for them while the drag hovers; a menu item's picture is hidden, so a tick
+is a `Toggle`; a `GlassEffectContainer` ignores a clip or mask inside it, so clip outside it; a clip only hides, so
+content scrolled out of it needs `.contentShape` or it keeps taking clicks; a panel at `.floating` stays over every
+other app's windows, so a dialog is a child window at `.normal`.
+
 ## Owner decisions (picker, 2026-11-18)
 
 | Topic | Decision |
@@ -244,11 +265,19 @@ Rules from the 2026-11-19 pass (the owner: "polish Tasks and Calendar next"):
   and its spacing tell the tasks apart. The facts under a title each follow a dot with the same room on both sides;
   a group's heading is `NativeHeading` on the boxes' own edge, in Tasks' Upcoming and the Calendar's Agenda alike;
   only Overdue is in the warning colour.
-- **A filter is a field with a magnifier** (`PlannerFilterField`: `NativeFieldBox`, Clear once there are words).
-- **The month fits the window** (`MonthFit`): the six weeks share the height under the weekday header, never
-  shorter than the web's row (a short window scrolls) nor taller than 172 pt, and a taller week shows more of its
-  day before "+N more". The day's tasks and the unscheduled ones scroll beside it in a list of their own, so a
-  task far down that list can still be dragged onto a day.
+- **The filter is the page bar's** (2026-12-24), as every list's (`CardGroup.filter`); the views are beside it. My Tasks
+  is offered only in a workspace. The iPad keeps `PlannerFilterField` in the page.
+- **One edge** (2026-12-24): headings and checks start under the page's title (32 pt), and a row's hover reaches 12 pt
+  past them (`TaskRowLook`). The priority's flag follows the title's last word; Edit is at the row's end.
+- **One clock** (2026-12-24): every time goes through `PlannerDates.clock` or `timeLabel`, which follow the Mac's 12 or
+  24 hour setting. Never print a stored "15:00".
+- **The month and the week fit the window** (`MonthFit`, `CalendarFit`): the six weeks share the height under the weekday
+  header, never shorter than the web's row nor taller than 172 pt; the week's hours are stretched a little so they start
+  and end on a whole one. The picked day's tasks and the unscheduled ones scroll beside both in one list of their own, so
+  a task far down it can still be dragged onto a day or an hour. On a page under 860 pt wide the list goes under the days.
+  "+N more" takes a chip's place.
+- **A drop reads the drag's pasteboard** (`dropTask`, `DropData`): macOS 27 cancels an item provider's load as the drop
+  ends.
 - **A choice of colour is a row of dots**, the chosen one ringed and named after the label (`ColorSwatch`), never
   named chips that wrap.
 - **A repeated action under every row is quiet** (the Calendar's "Schedule for today": 12 pt, the secondary

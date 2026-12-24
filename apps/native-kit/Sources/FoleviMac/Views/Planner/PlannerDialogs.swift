@@ -56,6 +56,19 @@ struct DialogError: View {
     }
 }
 
+/// A form's choices in one column: every pop-up button and date button as wide as the others (the Mac; each took its
+/// own words' width, five of them five widths). The iPad's keep their own.
+private struct FormControlWidth: ViewModifier {
+    static let width: CGFloat? = MacLook.pick(152, nil)
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.buttonSizing(.flexible).modifier(MacControlFont()).frame(width: Self.width)
+        #else
+        content.fixedSize()
+        #endif
+    }
+}
+
 // MARK: Edit task
 
 struct TaskEditDialog: View {
@@ -92,6 +105,8 @@ struct TaskEditDialog: View {
             VStack(alignment: .leading, spacing: 0) {
                 let t = PS("edit.task").resolve(scheme)
                 Text(task.title.isEmpty ? "Untitled task" : task.title).webText(t.text).foregroundStyle(t.color.color)
+                    // (A task can be a whole paragraph: past four lines it pushed Save out of the window.)
+                    .lineLimit(MacLook.pick(4, nil))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, t.margin.top).padding(.bottom, t.margin.bottom)
                 if native {
@@ -114,38 +129,38 @@ struct TaskEditDialog: View {
                         Text("Canceled").tag("canceled")
                     }
                     .labelsHidden()
-                    .fixedSize()
+                    .modifier(FormControlWidth())
                 }
                 FormRow("Due date") {
                     HStack(spacing: MacLook.Space.s) {
                         if !dueDate.isEmpty {
-                            Button("Clear") {
+                            Button {
                                 dueDate = ""
                                 dueTime = ""
-                            }
+                            } label: { Text("Clear").modifier(MacControlFont()) }
                             .buttonStyle(.borderless)
                             // (Its own width: the row offered it a third of itself and it came out as one letter.)
                             .fixedSize()
                         }
-                        PlannerDateField(value: $dueDate, clearable: false)
+                        PlannerDateField(value: $dueDate, clearable: false, formWidth: FormControlWidth.width)
                     }
                 }
                 if !dueDate.isEmpty {
-                    FormRow("Time", helper: "Optional") { PlannerTimeField(value: $dueTime) }
+                    FormRow("Time", helper: "Optional") { PlannerTimeField(value: $dueTime, formWidth: FormControlWidth.width) }
                 }
                 FormRow("Priority") {
                     Picker("Priority", selection: $priority) {
                         ForEach(priorities, id: \.id) { Text($0.title).tag($0.id) }
                     }
                     .labelsHidden()
-                    .fixedSize()
+                    .modifier(FormControlWidth())
                 }
                 FormRow("Assignee") {
                     Picker("Assignee", selection: $assignee) {
                         ForEach(people, id: \.id) { Text($0.title).tag($0.id) }
                     }
                     .labelsHidden()
-                    .fixedSize()
+                    .modifier(FormControlWidth())
                 }
             }
             DialogError(text: error)
@@ -155,11 +170,12 @@ struct TaskEditDialog: View {
                     close()
                 }
                 #if os(macOS)
-                .buttonStyle(.link)
+                .buttonStyle(QuietLinkStyle())
                 #else
                 .buttonStyle(.borderless)
                 #endif
                 .lineLimit(1)
+                .truncationMode(.middle)
             }
         }
     }
@@ -244,6 +260,22 @@ struct TaskEditDialog: View {
     }
 }
 
+#if os(macOS)
+/// A link in a dialog, in the ink's own color (never the system's blue): underlined, firmer under the pointer.
+private struct QuietLinkStyle: ButtonStyle {
+    @State private var over = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(MacLook.Text.body)
+            .underline(true, pattern: .solid, color: MacLook.Colors.label.opacity(over ? 0.8 : 0.35))
+            .foregroundStyle(over ? MacLook.Colors.label : MacLook.Colors.secondary)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .onHover { over = $0 }
+    }
+}
+#endif
+
 // MARK: Move task
 
 struct MoveTaskDialog: View {
@@ -322,7 +354,8 @@ struct QuickAddDialog: View {
                 }
                 if let d = dueLabel {
                     HStack(spacing: 8) {
-                        chip(icon: .calendarDays, text: "Due \(d)") { keepText = true }
+                        // (The day and time whole; the words they came from give way first.)
+                        chip(icon: .calendarDays, text: "Due \(d)") { keepText = true }.layoutPriority(1)
                         if let words = parsed?.dateText {
                             Text("from “\(words.trimmingCharacters(in: .whitespaces))”").webText(.role(.subheadline)).lineLimit(1).foregroundStyle(PV("color-ink-muted").c(scheme))
                         }
@@ -366,7 +399,7 @@ struct QuickAddDialog: View {
         let today = TaskDates.today()
         let day = PlannerDates.dueLabel(d, today: today)
         let words = ["Today", "Tomorrow", "Yesterday"].contains(day) ? day.lowercased() : day
-        return "\(words)\(p.dueTime.map { " \($0)" } ?? "")"
+        return "\(words)\(p.dueTime.map { " \(PlannerDates.timeLabel($0))" } ?? "")"
     }
 
     private var repeatLabel: String? {

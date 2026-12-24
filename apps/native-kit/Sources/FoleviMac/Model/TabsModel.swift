@@ -575,6 +575,8 @@ public final class TabsModel {
     /// A tab's name: a joined tab's from its notes ("A + B").
     public func label(_ t: FrameTab) -> String {
         if let panes = t.panes { return panes.map { paneTitles[$0] ?? "Untitled" }.joined(separator: " + ") }
+        // (A tab kept from an older version has the old "Shared with me" saved with it.)
+        if t.id == FrameRoute.shared.tabKey { return FrameRoute.shared.fallbackTitle }
         return t.title.isEmpty ? "Untitled" : t.title
     }
 

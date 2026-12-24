@@ -71,7 +71,7 @@ enum QAText {
         switch self {
         case .small: MacLook.Text.small
         case .body: MacLook.Text.body
-        case .bodyStrong: MacLook.Text.body.weight(.semibold)
+        case .bodyStrong: MacLook.Text.headline
         case .title3: MacLook.Text.title3
         }
     }
@@ -670,9 +670,12 @@ public struct WebQuickAddPanel: View {
         return out("MMM d").string(from: d)
     }
 
-    /// "09:00" or "9:00 AM", as the page writes a time (toLocaleTimeString with `hour: "numeric", minute:
-    /// "2-digit"`), in the language WebKit uses: the Mac's first preferred one.
+    /// "9:00 AM", or "09:00" on a 24-hour clock: the Mac's own setting, as every time in Tasks and the Calendar
+    /// (PlannerDates). The iPad writes it in the language WebKit uses, the first preferred one.
     static func clock(_ hhmm: String) -> String {
+        #if os(macOS)
+        return PlannerDates.timeLabel(hhmm)
+        #else
         // (Kept: the list of times asks for all 96 quarter hours at once, which made 192 formatters a click.)
         let f = PlannerDates.Formatters.shared.cached("quickadd.hhmm") {
             let f = DateFormatter()
@@ -689,6 +692,7 @@ public struct WebQuickAddPanel: View {
             return out
         }
         return out.string(from: d)
+        #endif
     }
 }
 
@@ -815,7 +819,7 @@ private struct PanelField: View {
 
     var body: some View {
         TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(faint.color))
-            .font(chrome != nil ? .system(size: 17) : Font(WebTextStyle(size: 17, leading: 22, letterSpacing: Self.kern).ctFont))
+            .font(chrome != nil ? WebFont.ui(17) : Font(WebTextStyle(size: 17, leading: 22, letterSpacing: Self.kern).ctFont))
             .tracking(chrome != nil ? 0 : Self.kern)
             .foregroundStyle(ink.color)
             .textFieldStyle(.plain)

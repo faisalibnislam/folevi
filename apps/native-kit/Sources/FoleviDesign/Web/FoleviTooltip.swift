@@ -50,7 +50,7 @@ public struct FoleviTooltipChip: View {
         HStack(spacing: 4) {
             // A labelled button's tooltip is its shortcut alone ("(⌘⌥N)"): the words are on the button already.
             if !text.isEmpty {
-                Text(text).font(.system(size: 11)).foregroundStyle(Color(nsColor: .labelColor))
+                Text(text).font(WebFont.ui(11)).foregroundStyle(Color(nsColor: .labelColor))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -74,7 +74,7 @@ public struct FoleviTooltipChip: View {
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
-            Text(keys).font(.system(size: 10, weight: .medium))
+            Text(keys).font(WebFont.ui(10, 500))
                 .foregroundStyle(Color(nsColor: .secondaryLabelColor))
                 .padding(.horizontal, 4)
                 .frame(height: 15)

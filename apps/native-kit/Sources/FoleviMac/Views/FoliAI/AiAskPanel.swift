@@ -173,7 +173,7 @@ struct AiLauncher: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if open { MacSymbol("xmark", size: 13, weight: .semibold) } else { AiMarkGlyph(size: 16).rotationEffect(.degrees(thinking && !reduceMotion ? 20 : 0)) }
-                Text("Ask Foli AI").font(MacLook.Text.body.weight(.medium)).lineLimit(1)
+                Text("Ask Foli AI").font(MacLook.Text.bodyMedium).lineLimit(1)
             }
             .foregroundStyle(MacLook.Colors.label)
             .padding(.horizontal, 16)

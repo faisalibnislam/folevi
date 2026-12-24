@@ -23,6 +23,28 @@ struct Around {
         UserDefaults.standard.set(true, forKey: "folevi.dna.tourDone")
     }
 
+    /// Why the map is empty: notes that only lack links are said to be hidden, not filtered out.
+    @Test func unlinkedNotesAreNotFilteredOut() {
+        func note(_ id: String, folder: String? = nil) -> GraphNode { GraphNode(id: id, kind: "note", label: id, x: 0, y: 0, degree: 0, folderId: folder, tagIds: [], bridge: false) }
+        let nodes = [note("a"), note("b", folder: "f"), note("c")]
+        let fresh = DnaSettings().filter
+        #expect(DnaMath.hiddenUnlinked(nodes, [], fresh) == 3)
+        #expect(DnaMath.hiddenUnlinked(nodes, [], DnaFilter(folders: ["f"], hideOrphans: true)) == 1)
+        #expect(DnaMath.hiddenUnlinked(nodes, [], DnaFilter(folders: ["other"], hideOrphans: true)) == 0, "the folder leaves nothing")
+        #expect(DnaMath.hiddenUnlinked(nodes, [], DnaFilter(hideOrphans: false)) == 0)
+        #expect(DnaMath.hiddenUnlinked(nodes, [GraphEdge(source: "a", target: "b", kind: "link", inferred: false)], fresh) == 1)
+    }
+
+    /// A search goes to a title that starts with it, then the most connected, never to whichever id sorts first.
+    @Test func aSearchGoesToTheBestMatch() {
+        func note(_ id: String, _ label: String) -> GraphNode { GraphNode(id: id, kind: "note", label: label, x: 0, y: 0, degree: 0, tagIds: [], bridge: false) }
+        let nodes = [note("1", "A trip to Kyoto"), note("2", "Kyoto in November"), note("3", "Notes on Kyoto food"), note("4", "Packing")]
+        let edges = [GraphEdge(source: "3", target: "4", kind: "link", inferred: false)]
+        #expect(DnaMath.best(nodes, edges, matches: GraphMath.match(nodes, "kyoto"), query: "kyoto") == "2")
+        #expect(DnaMath.best(nodes, edges, matches: ["1", "3"], query: "kyoto") == "3")
+        #expect(DnaMath.best(nodes, edges, matches: [], query: "zzz") == nil)
+    }
+
     @Test func theRouteKeepsTheNote() {
         // The bug: the note was dropped, so the screen showed the whole map (or the last note's).
         #expect(FrameRoute(path: "/graph?note=n1") == .web("/graph?note=n1"))

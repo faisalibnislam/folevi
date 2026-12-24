@@ -67,6 +67,11 @@ public struct WebButton: View {
             if let icon { WebIconView(icon, size: 14).opacity(iconOpacity) }
             Text(title).lineLimit(1).fixedSize()
         }
+        #if os(macOS)
+        // (On the label itself: a system button takes no font from round it, so every push button's words were in San
+        // Francisco beside Instrument Sans.)
+        .font(WebFont.ui(chrome.body))
+        #endif
         // One size and one shape for every push button (the owner, 2026-11-18): the control size the screen sets
         // (the system's large, 28 pt), a capsule. The web's small buttons are the same size here: nothing is small.
         Group {
@@ -202,6 +207,10 @@ struct WebIconButtonStyle: ButtonStyle {
             let heading = WebStyles.vars["color-heading"]?.resolve(scheme).color ?? ink.color
             label
                 .foregroundStyle(hot ? heading : ink.color)
+                #if os(macOS)
+                // (A disabled icon looked like one that works.)
+                .opacity(enabled ? 1 : WebButton.disabledOpacity)
+                #endif
                 .background {
                     #if os(macOS)
                     if pressed, enabled, let fill = WebStyles.vars["mac-press"] {
@@ -656,9 +665,9 @@ public struct WebDialog<Body: View, Footer: View>: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.primary).lineLimit(1).truncationMode(.middle)
+                    Text(title).font(WebFont.ui(15, 600)).foregroundStyle(Color.primary).lineLimit(1).truncationMode(.middle)
                     if let description {
-                        Text(description).font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
+                        Text(description).font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

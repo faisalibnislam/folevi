@@ -22,9 +22,9 @@ public struct VaultSharedSection: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let list, !list.items.isEmpty {
-                Text("From Vaults").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.primary.opacity(0.62))
+                Text("From Vaults").font(WebFont.ui(13, 600)).foregroundStyle(Color.primary.opacity(0.62))
                     .accessibilityAddTraits(.isHeader)
-                if list.locked { Text("Unlock encryption on this Mac to open these.").font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.62)) }
+                if list.locked { Text("Unlock encryption on this Mac to open these.").font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.62)) }
                 VaultList {
                     ForEach(list.items, id: \.shareId) { row in
                         Button { open(row) } label: { label(row) }.buttonStyle(.webHover(radius: 8)).disabled(list.locked)
@@ -39,8 +39,8 @@ public struct VaultSharedSection: View {
         HStack(alignment: .top, spacing: 12) {
             WebIconView(.keyRound, size: 16).foregroundStyle(Color.primary.opacity(0.62)).padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
-                Text(r.title ?? "Encrypted").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.primary)
-                Text(Self.detail(r)).font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.6))
+                Text(r.title ?? "Encrypted").font(WebFont.ui(13, 500)).foregroundStyle(Color.primary)
+                Text(Self.detail(r)).font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.6))
             }
             Spacer(minLength: 0)
         }
@@ -133,11 +133,12 @@ private struct VaultSharedDialog: View {
     }
 
     private func field(_ f: VaultFieldValue) -> some View {
-        let secret = f.type == "secret"
+        // (A 2FA setup key is as good as a password: hidden until Show too.)
+        let secret = f.type == "secret" || f.type == "totp"
         let hidden = secret && !shown.contains(f.key)
         return HStack(spacing: 12) {
-            Text(f.label).font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.62)).frame(width: 120, alignment: .leading)
-            Text(hidden ? "••••••••" : f.value).font(.system(size: 13, design: secret || f.type == "totp" ? .monospaced : .default))
+            Text(f.label).font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.62)).frame(width: 120, alignment: .leading)
+            Text(hidden ? "••••••••" : f.value).font(secret ? WebFont.uiMono(13) : WebFont.ui(13))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(hidden ? "Hidden" : f.value)
             if hidden { WebButton("Show", variant: .quiet) { shown.insert(f.key) } }

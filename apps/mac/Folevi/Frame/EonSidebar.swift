@@ -303,7 +303,7 @@ private struct EonDestinationsSection: View {
                         EonSidebarDisclosureButton(open: starredOpen, label: "bookmarked notes") {
                             withAnimation(MacLook.animation(reduceMotion)) { starredOpen.toggle() }
                         }
-                        .padding(.trailing, 4)
+                        .padding(.trailing, 2)
                     }
                 }
                 .overlay { EonSidebarDropRing(targetId: Self.bookmarksTarget, dropState: dropState) }
@@ -439,7 +439,8 @@ private struct EonDestinationsSection: View {
                     trailing: MacSymbol("chevron.right", size: 11, weight: .semibold)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .foregroundStyle(MacLook.Colors.secondary)
-                        .frame(width: 16)
+                        // (On the counts' right edge, under Bookmarks' and over Folders'.)
+                        .frame(width: 8)
                 )
             }
             .buttonStyle(.plain)
@@ -547,23 +548,23 @@ private struct EonFoldersSection: View {
             } actions: {
                 HStack(spacing: 2) {
                     Menu {
+                        // (Toggles, for the menu's own tick: macOS 27 hides a menu item's picture, and a tick drawn
+                        // as one with it.)
                         ForEach(SidebarFolderSort.allCases, id: \.self) { opt in
-                            Button { folderSortRaw = opt.rawValue } label: {
-                                if opt == sort {
-                                    Label(opt.title, systemImage: "checkmark")
-                                } else {
-                                    Text(opt.title)
-                                }
-                            }
+                            Toggle(opt.title, isOn: Binding(get: { opt == sort }, set: { _ in folderSortRaw = opt.rawValue }))
                         }
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.system(size: 11.5, weight: .medium))
+                        MacSymbol("arrow.up.arrow.down", size: 13, weight: .medium)
                             .foregroundStyle(MacLook.Colors.secondary)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
                     }
-                    .menuStyle(.borderlessButton)
+                    // (A borderless menu draws its label as a plain black system symbol, heavier than the icons beside
+                    // it; as a button it keeps Folevi's icon, its color and a hover.)
+                    .menuStyle(.button)
+                    .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: MacLook.rowRadius - 2, style: .continuous))))
                     .menuIndicator(.hidden)
-                    .frame(width: 24, height: 24)
+                    .fixedSize()
                     .foleviTooltip("Sort Folders")
                     .accessibilityLabel("Sort Folders")
 
@@ -691,12 +692,8 @@ private struct EonFoldersSection: View {
             onSpring: springAction,
             onNotes: { items in
                 EonHaptics.tap()
-                if items.contains(where: { !$0.folders.isEmpty }) {
-                    model.move(items: items, to: f.id, name: f.name)
-                    return
-                }
-                let ids = items.flatMap(\.ids)
-                if !ids.isEmpty { model.move(notes: ids, to: f.id) }
+                // (It says where they went: a note dropped from another list leaves nothing else to see.)
+                model.move(items: items, to: f.id, name: f.name)
             },
             onFolder: { dragged, zone in
                 dropFolder(dragged, on: f.id, zone: zone, shown: all, ancestors: ancestors, closed: closed, sort: sort)
@@ -929,17 +926,11 @@ private struct EonTagsSection: View {
                                 Button("Edit Tag…") { EonDialogs.editTag(model, tag) }
                                 Menu("Color") {
                                     ForEach(EonTagColors.all) { choice in
-                                        Button {
+                                        Toggle(choice.name, isOn: Binding(get: { tag.color.lowercased() == choice.id }, set: { _ in
                                             model.perform {
                                                 _ = try await model.client.command(.tagUpdate(id: tag.id, color: choice.id))
                                             }
-                                        } label: {
-                                            if tag.color.lowercased() == choice.id {
-                                                Label(choice.name, systemImage: "checkmark")
-                                            } else {
-                                                Text(choice.name)
-                                            }
-                                        }
+                                        }))
                                     }
                                 }
                                 Divider()
@@ -1313,12 +1304,12 @@ private struct EonToolsHeaderView: View {
                 HStack(spacing: 3) {
                     Text("In")
                         .font(EonFonts.small)
-                        .foregroundStyle(MacLook.Colors.tertiary)
+                        .foregroundStyle(MacLook.Colors.secondary)
                     ForEach(Array(resolvedTrail.enumerated()), id: \.offset) { i, crumb in
                         if i > 0 {
                             Text("›")
                                 .font(EonFonts.small)
-                                .foregroundStyle(MacLook.Colors.tertiary)
+                                .foregroundStyle(MacLook.Colors.secondary)
                         }
                         Button {
                             model.open(FrameRoute(path: crumb.href), .replace, fromPage: false)
@@ -1339,9 +1330,9 @@ private struct EonToolsHeaderView: View {
 
             if let pages = tools?.pages, pages.count > 1 {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("PAGES")
-                        .font(EonFonts.sans(size: 10, weight: 600))
-                        .foregroundStyle(MacLook.Colors.tertiary)
+                    Text("Pages")
+                        .font(EonFonts.smallStrong)
+                        .foregroundStyle(MacLook.Colors.secondary)
                         .tracking(0.5)
                         .padding(.horizontal, MacLook.rowPadding)
                         .padding(.bottom, 2)
@@ -1362,16 +1353,16 @@ private struct EonToolsHeaderView: View {
                             }
                             .padding(.leading, MacLook.rowPadding + CGFloat(page.depth) * 12)
                             .padding(.trailing, MacLook.rowPadding)
-                            .frame(height: 26)
-                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(current ? MacLook.Colors.selection : .clear))
+                            .frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous).fill(current ? MacLook.Colors.selection : .clear))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))))
+                        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous))))
                     }
                     if tools?.pagesTruncated == true {
                         Text("Showing first pages")
                             .font(EonFonts.small)
-                            .foregroundStyle(MacLook.Colors.tertiary)
+                            .foregroundStyle(MacLook.Colors.secondary)
                             .padding(.horizontal, MacLook.rowPadding)
                     }
                 }
@@ -1436,7 +1427,7 @@ private struct EonToolsContentsTab: View {
                 .foregroundStyle(MacLook.Colors.label)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, MacLook.rowPadding)
                 .frame(height: 28)
                 .background(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous).fill(currentHeading == nil ? MacLook.Colors.selection : .clear))
         }
@@ -1460,7 +1451,7 @@ private struct EonToolsContentsTab: View {
                         if isPage {
                             Text("↳")
                                 .font(EonFonts.small)
-                                .foregroundStyle(MacLook.Colors.tertiary)
+                                .foregroundStyle(MacLook.Colors.secondary)
                         }
                         Text(item.text.isEmpty ? "Untitled" : item.text)
                             .font(active ? EonFonts.bodyMedium : EonFonts.body)
@@ -1469,13 +1460,13 @@ private struct EonToolsContentsTab: View {
                             .truncationMode(.tail)
                         Spacer(minLength: 0)
                     }
-                    .padding(.leading, CGFloat(max(0, (isPage ? 1 : item.level) - 1)) * 12 + 8)
-                    .padding(.trailing, 8)
+                    .padding(.leading, CGFloat(max(0, (isPage ? 1 : item.level) - 1)) * 12 + MacLook.rowPadding)
+                    .padding(.trailing, MacLook.rowPadding)
                     .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(active ? MacLook.Colors.selection : .clear))
+                    .background(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous).fill(active ? MacLook.Colors.selection : .clear))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))))
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous))))
             }
         }
     }
@@ -1538,8 +1529,8 @@ private struct EonToolsCommentsTab: View {
             if let c, !c.canComment {
                 Text("You have view-only access to comments.")
                     .font(EonFonts.small)
-                    .foregroundStyle(MacLook.Colors.tertiary)
-                    .padding(.horizontal, 4)
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .padding(.horizontal, MacLook.rowPadding)
             }
 
             if shown.isEmpty {
@@ -1552,8 +1543,8 @@ private struct EonToolsCommentsTab: View {
                         VStack(alignment: .leading, spacing: 5) {
                             if !thread.anchor.isEmpty {
                                 Text(thread.anchor)
-                                    .font(EonFonts.sans(size: 10.5, weight: 500))
-                                    .foregroundStyle(MacLook.Colors.tertiary)
+                                    .font(EonFonts.smallMedium)
+                                    .foregroundStyle(MacLook.Colors.secondary)
                                     .lineLimit(1)
                             }
                             HStack(spacing: 7) {
@@ -1567,14 +1558,14 @@ private struct EonToolsCommentsTab: View {
                                     Circle().fill(MacLook.Colors.red).frame(width: 6, height: 6)
                                 }
                                 Text(AgeText.relative(Date(timeIntervalSince1970: thread.lastActivityAt / 1000)))
-                                    .font(EonFonts.sans(size: 10.5, weight: 400))
-                                    .foregroundStyle(MacLook.Colors.tertiary)
+                                    .font(EonFonts.small)
+                                    .foregroundStyle(MacLook.Colors.secondary)
                             }
                             if thread.deleted {
                                 Text("Comment deleted")
                                     .font(EonFonts.small)
                                     .italic()
-                                    .foregroundStyle(MacLook.Colors.tertiary)
+                                    .foregroundStyle(MacLook.Colors.secondary)
                             } else if !thread.text.isEmpty {
                                 Text(thread.text)
                                     .font(EonFonts.small)
@@ -1584,13 +1575,13 @@ private struct EonToolsCommentsTab: View {
                             HStack(spacing: 8) {
                                 if thread.replies > 0 {
                                     Text(thread.replies == 1 ? "1 reply" : "\(thread.replies) replies")
-                                        .font(EonFonts.sans(size: 10.5, weight: 500))
+                                        .font(EonFonts.smallMedium)
                                         .foregroundStyle(MacLook.Colors.secondary)
                                 }
                                 if let by = thread.resolvedBy, thread.status == .resolved {
                                     Text("Resolved by \(by)")
-                                        .font(EonFonts.sans(size: 10.5, weight: 400))
-                                        .foregroundStyle(MacLook.Colors.tertiary)
+                                        .font(EonFonts.small)
+                                        .foregroundStyle(MacLook.Colors.secondary)
                                         .lineLimit(1)
                                 }
                             }
@@ -1624,9 +1615,9 @@ private struct EonToolsTasksTab: View {
             Spacer()
             if !tasks.isEmpty {
                 Text("\(doneCount) of \(tasks.count) done")
-                    .font(EonFonts.sans(size: 10.5, weight: 500))
+                    .font(EonFonts.smallMedium)
                     .monospacedDigit()
-                    .foregroundStyle(MacLook.Colors.tertiary)
+                    .foregroundStyle(MacLook.Colors.secondary)
             }
         }
 
@@ -1661,9 +1652,9 @@ private struct EonToolsTasksTab: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, MacLook.rowPadding)
                 .padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.clear))
+                .background(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous).fill(.clear))
             }
         }
     }
@@ -1683,8 +1674,8 @@ private struct EonToolsAttachmentsTab: View {
         if files.isEmpty {
             Text("No attachments in this note.")
                 .font(EonFonts.small)
-                .foregroundStyle(MacLook.Colors.tertiary)
-                .padding(.horizontal, 4)
+                .foregroundStyle(MacLook.Colors.secondary)
+                .padding(.horizontal, MacLook.rowPadding)
                 .padding(.bottom, 8)
         } else {
             ForEach(files, id: \.id) { file in
@@ -1701,11 +1692,11 @@ private struct EonToolsAttachmentsTab: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, MacLook.rowPadding)
                     .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))))
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous))))
             }
         }
 
@@ -1714,8 +1705,8 @@ private struct EonToolsAttachmentsTab: View {
         if links.isEmpty {
             Text("No links in this note.")
                 .font(EonFonts.small)
-                .foregroundStyle(MacLook.Colors.tertiary)
-                .padding(.horizontal, 4)
+                .foregroundStyle(MacLook.Colors.secondary)
+                .padding(.horizontal, MacLook.rowPadding)
         } else {
             ForEach(links, id: \.key) { link in
                 Button {
@@ -1739,19 +1730,19 @@ private struct EonToolsAttachmentsTab: View {
                                 .truncationMode(.tail)
                             if !link.internal, let host = URL(string: link.href)?.host, !host.isEmpty {
                                 Text(host)
-                                    .font(EonFonts.sans(size: 10.5, weight: 400))
-                                    .foregroundStyle(MacLook.Colors.tertiary)
+                                    .font(EonFonts.small)
+                                    .foregroundStyle(MacLook.Colors.secondary)
                                     .lineLimit(1)
                             }
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, MacLook.rowPadding)
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 6, style: .continuous))))
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous))))
             }
         }
     }
@@ -1880,12 +1871,12 @@ private struct EonToolsFindTab: View {
                             .font(EonFonts.small)
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, MacLook.rowPadding)
                             .padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(current ? MacLook.Colors.selection : .clear))
+                            .background(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous).fill(current ? MacLook.Colors.selection : .clear))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: 7, style: .continuous))))
+                        .buttonStyle(QuietHoverStyle(shape: AnyShape(RoundedRectangle(cornerRadius: MacLook.rowRadius, style: .continuous))))
                     }
                 }
                 .padding(.top, 4)
@@ -1927,7 +1918,7 @@ private struct EonToolsSectionTitle: View {
         Text(text)
             .font(EonFonts.smallStrong)
             .foregroundStyle(MacLook.Colors.secondary)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, MacLook.rowPadding)
             .padding(.bottom, 2)
     }
 }
@@ -1942,7 +1933,7 @@ private struct EonToolsEmptyHint: View {
             .foregroundStyle(MacLook.Colors.secondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, MacLook.rowPadding)
             .padding(.vertical, 16)
     }
 }
@@ -2101,51 +2092,19 @@ private struct EonSidebarAnchor: NSViewRepresentable {
 enum EonNoteDrops {
     @MainActor
     static func load(_ info: DropInfo, done: @escaping @MainActor ([NoteDragItem]) -> Void) -> Bool {
-        let providers = info.itemProviders(for: [.foleviNoteRef])
-        guard !providers.isEmpty else { return false }
-        let total = providers.count
-        final class Collector: @unchecked Sendable {
-            let lock = NSLock()
-            var items: [NoteDragItem] = []
-            var seen = 0
-            let total: Int
-            let done: @MainActor ([NoteDragItem]) -> Void
-            init(total: Int, done: @escaping @MainActor ([NoteDragItem]) -> Void) {
-                self.total = total
-                self.done = done
-            }
-            func add(_ item: NoteDragItem?) {
-                lock.lock()
-                if let item { items.append(item) }
-                seen += 1
-                let finished = seen == total
-                let snapshot = items
-                lock.unlock()
-                if finished {
-                    Task { @MainActor in done(snapshot) }
-                }
-            }
-        }
-        let collector = Collector(total: total, done: done)
-        for p in providers {
-            _ = p.loadDataRepresentation(forTypeIdentifier: UTType.foleviNoteRef.identifier) { data, _ in
-                let item = data.flatMap { try? JSONDecoder().decode(NoteDragItem.self, from: $0) }
-                collector.add(item)
-            }
-        }
-        return true
+        DropData.items(.foleviNoteRef, as: NoteDragItem.self, from: info, done: done)
     }
 }
 
 /// DropDelegate for macOS sidebar rows accepting dragged Folevi notes (Drafts, Bookmarks, Archive, Trash).
-/// Uses `.copy` proposal and `loadDataRepresentation` so SwiftUI `.draggable` drops always decode reliably on macOS.
+/// (A `.copy` proposal: a SwiftUI `.draggable` source offers nothing else, whatever the drop does.)
 private struct EonNoteActionDrop: DropDelegate {
     let targetId: String
     let dropState: EonSidebarDropState
     let onNotes: @MainActor ([NoteDragItem]) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.foleviNoteRef])
+        info.carries(.foleviNoteRef)
     }
 
     func dropEntered(info: DropInfo) {
@@ -2174,7 +2133,7 @@ private struct EonFolderTopLevelDrop: DropDelegate {
     let onFolder: @MainActor (FolderDragItem) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.foleviFolderRef])
+        info.carries(.foleviFolderRef)
     }
 
     func dropEntered(info: DropInfo) {
@@ -2192,11 +2151,8 @@ private struct EonFolderTopLevelDrop: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         if dropState.targetId == targetId { dropState.targetId = nil }
-        guard let provider = info.itemProviders(for: [.foleviFolderRef]).first else { return false }
-        _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.foleviFolderRef.identifier) { data, _ in
-            guard let data, let item = try? JSONDecoder().decode(FolderDragItem.self, from: data) else { return }
-            Task { @MainActor in onFolder(item) }
+        return DropData.items(.foleviFolderRef, as: FolderDragItem.self, from: info) { [onFolder] items in
+            if let item = items.first { onFolder(item) }
         }
-        return true
     }
 }

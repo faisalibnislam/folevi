@@ -33,6 +33,7 @@ struct DataSettings: View {
     @State private var summary: String?
     @State private var fileTask: Task<Void, Never>?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.settingsNative) private var native
 
     struct Result: Decodable, Identifiable {
         struct Warning: Decodable { var line: Int?; var message: String }
@@ -46,30 +47,33 @@ struct DataSettings: View {
     /// What the engine says about the import going in (data.import / data.importAppleNotes with progress: true).
     struct EngineStep: Decodable { var done: Int; var total: Int; var folder: String? }
 
-    private var whereName: String { workspace?.name ?? "Personal" }
+    private var whereName: String { Self.place(workspace: workspace?.name, local: model.isLocal) }
+
+    /// Where the import goes and what the export holds. A library on this device has no "Personal" of an account's.
+    static func place(workspace: String?, local: Bool) -> String { workspace ?? (local ? "your library" : "Personal") }
+
+    static let importWords = "Markdown and text files, a folder or a ZIP (an Obsidian vault works), a Notion export (Export → Markdown & CSV, as a ZIP), an Evernote export (.enex), Word documents (.docx), HTML and CSV files. Pages keep their headings, lists, to-dos, links, code, quotes, tables and images; Notion pages stay nested and linked, a folder or ZIP keeps its subfolders, and Evernote notes go into a folder named after the notebook. Anything Folevi can’t convert is kept as text and listed below."
+    /// The Settings window's: its rows already say which files each way in takes.
+    static let importKeeps = "Pages keep their headings, lists, to-dos, links, code, quotes, tables and images. Notion pages stay nested and linked, a folder or ZIP keeps its subfolders, and Evernote notes go into a folder named after the notebook. Anything Folevi can’t convert is kept as text and listed below."
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SettingsStyle.pair("card").light.margin.bottom) {
-            SettingsCard("Import into \(whereName)", anchor: "import", description: "Markdown and text files, a folder or a ZIP (an Obsidian vault works), a Notion export (Export → Markdown & CSV, as a ZIP), an Evernote export (.enex), Word documents (.docx), HTML and CSV files. Pages keep their headings, lists, to-dos, links, code, quotes, tables and images; Notion pages stay nested and linked, a folder or ZIP keeps its subfolders, and Evernote notes go into a folder named after the notebook. Anything Folevi can’t convert is kept as text and listed below.") {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
+            SettingsCard("Import into \(whereName)", anchor: "import", description: MacLook.pick(native, false) ? Self.importKeeps : Self.importWords) {
                 VStack(alignment: .leading, spacing: 0) {
-                    SettingsButtons {
-                        SButton(importing ? "Importing…" : "Choose files…", icon: .upload, iconSize: 14) { pick(folder: false) }.disabled(importing)
-                        SButton("Import a folder…", icon: .folderUp, iconSize: 14) { pick(folder: true) }.disabled(importing)
-                        #if os(macOS)
-                        SButton("Import from Apple Notes…", icon: .notebookText, iconSize: 14) { importAppleNotes() }.disabled(importing)
-                        #endif
-                    }
                     #if os(macOS)
-                    SText("Apple Notes: every note with its folders (empty ones too), tags, images, attachments and original dates. Notes locked with a password stay in Notes until you remove their lock.", "progress")
-                        .padding(.top, 8)
+                    if native { sources } else { sourceButtons }
+                    #else
+                    sourceButtons
+                    #endif
                     if notesDenied {
                         VStack(alignment: .leading, spacing: 8) {
                             SText("Folevi isn’t allowed to read Apple Notes. Turn on Notes under Folevi in System Settings > Privacy & Security > Automation, then try again.", "dd", color: SettingsColor.v("color-danger", scheme))
+                            #if os(macOS)
                             SButton("Open System Settings") { AppleNotesReader.openAutomationSettings() }
+                            #endif
                         }
                         .padding(.top, 8)
                     }
-                    #endif
                     // (Only while there is progress to show: its room under the buttons made this card's bottom
                     // padding larger than its top and than the other cards'.)
                     if importing {
@@ -99,6 +103,53 @@ struct DataSettings: View {
                 }
             }
         }
+    }
+
+    /// The ways in as the Settings window's rows: what each one takes on the left, its button on the right. (Three
+    /// buttons of three widths in a stack, two with icons and one without, read as a pile.)
+    #if os(macOS)
+    private var sources: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            source("Files", "Markdown, text, Word, HTML, CSV, or a ZIP from Notion, Obsidian or Evernote.") {
+                SButton("Choose files…") { pick(folder: false) }
+            }
+            line
+            source("Folder", "Everything in it, with its subfolders.") {
+                SButton("Choose folder…") { pick(folder: true) }
+            }
+            line
+            source("Apple Notes", "Every note with its folders, tags, images, attachments and dates. Notes locked with a password stay in Notes until you remove their lock.") {
+                SButton("Import…") { importAppleNotes() }
+            }
+        }
+    }
+
+    private var line: some View { Rectangle().fill(MacLook.Colors.separator).frame(height: 1).padding(.vertical, 12) }
+
+    private func source<Control: View>(_ name: String, _ what: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: MacLook.Space.l) {
+            VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
+                SText(name, "row.label")
+                SText(what, "row.hint")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control().disabled(importing)
+        }
+    }
+    #endif
+
+    @ViewBuilder private var sourceButtons: some View {
+        SettingsButtons {
+            SButton(importing ? "Importing…" : "Choose files…", icon: .upload, iconSize: 14) { pick(folder: false) }.disabled(importing)
+            SButton("Import a folder…", icon: .folderUp, iconSize: 14) { pick(folder: true) }.disabled(importing)
+            #if os(macOS)
+            SButton("Import from Apple Notes…", icon: .notebookText, iconSize: 14) { importAppleNotes() }.disabled(importing)
+            #endif
+        }
+        #if os(macOS)
+        SText("Apple Notes: every note with its folders (empty ones too), tags, images, attachments and original dates. Notes locked with a password stay in Notes until you remove their lock.", "progress")
+            .padding(.top, 8)
+        #endif
     }
 
     private var resultList: some View {

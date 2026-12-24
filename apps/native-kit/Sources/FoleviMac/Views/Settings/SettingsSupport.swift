@@ -56,13 +56,13 @@ struct SettingsTextArea: View {
 
     var body: some View {
         TextEditor(text: $text)
-            .font(.system(size: NativeField.textSize))
+            .font(WebFont.ui(NativeField.textSize))
             .scrollContentBackground(.hidden)
             .focused($focused)
             .accessibilityLabel(label)
             .overlay(alignment: .topLeading) {
                 if text.isEmpty, !placeholder.isEmpty {
-                    Text(placeholder).font(.system(size: NativeField.textSize)).foregroundStyle(.tertiary)
+                    Text(placeholder).font(WebFont.ui(NativeField.textSize)).foregroundStyle(.tertiary)
                         .padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }

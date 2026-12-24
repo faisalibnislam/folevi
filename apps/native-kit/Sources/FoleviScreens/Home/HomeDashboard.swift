@@ -127,8 +127,10 @@ public enum HomeWords {
         return "Good evening"
     }
 
-    /// "Good morning, Faisal" (the first name only).
+    /// "Good morning, Faisal" (the first name only). A library kept on this device has no name but "You", which
+    /// nobody is called.
     public static func greeting(hour: Int, name: String) -> String {
+        if name == "You" { return greeting(hour: hour) }
         let first = name.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
         return greeting(hour: hour) + (first.isEmpty ? "" : ", \(first)")
     }

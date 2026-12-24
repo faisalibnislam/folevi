@@ -40,6 +40,8 @@ struct CardGroup: Identifiable {
         case button(symbol: String, badge: Bool, action: @MainActor (CardAnchor?) -> Void)
         /// The screen's secondary actions: "…", opening a system menu.
         case more(entries: @MainActor () -> [WebMenuEntry])
+        /// A field that narrows the list under it ("Filter notes").
+        case filter(placeholder: String, text: Binding<String>)
         /// A few related actions in one glass capsule (the calendar's ‹ Today ›).
         case actions([CardOption], run: @MainActor (String) -> Void)
     }
@@ -67,6 +69,12 @@ struct CardGroup: Identifiable {
         CardGroup(id: id, label: label, kind: .actions(options, run: run))
     }
 
+    /// The page's filter, first in its controls. Its text belongs to the page: put it in the items' key too, so a
+    /// page that clears it shows here.
+    static func filter(_ placeholder: String, text: Binding<String>) -> CardGroup {
+        CardGroup(id: "filter", label: placeholder, kind: .filter(placeholder: placeholder, text: text))
+    }
+
     static func more(_ label: String = "More", entries: @escaping @MainActor () -> [WebMenuEntry]) -> CardGroup {
         CardGroup(id: "more", label: label, help: label, kind: .more(entries: entries))
     }
@@ -78,6 +86,13 @@ struct CardGroup: Identifiable {
                 WebMenuEntry(.item(o.1, checked: o.0 == value, id: "sort.\(i)")) { set(o.0) }
             }
         }
+    }
+}
+
+extension CardGroup {
+    var isFilter: Bool {
+        if case .filter = kind { return true }
+        return false
     }
 }
 
@@ -163,7 +178,10 @@ struct CardGroupsView: View {
 
     @ViewBuilder private var groupsBody: some View {
         if fit == .folded {
-            if !groups.isEmpty { CardMenuButton(label: "More", help: "More", symbol: "ellipsis", chevron: false) { anchor in Self.folded(groups, anchor: anchor) } }
+            // (The filter is a field to type in: it stays, narrower, whatever else goes into "…".)
+            ForEach(groups.filter(\.isFilter)) { g in group(g) }
+            let rest = groups.filter { !$0.isFilter }
+            if !rest.isEmpty { CardMenuButton(label: "More", help: "More", symbol: "ellipsis", chevron: false) { anchor in Self.folded(rest, anchor: anchor) } }
         } else {
             ForEach(groups) { g in group(g) }
         }
@@ -186,6 +204,8 @@ struct CardGroupsView: View {
             CardActionButton(label: g.label, help: g.help ?? g.label, symbol: symbol, badge: badge, action: action)
         case .more(let entries):
             CardMenuButton(label: g.label, help: g.help ?? g.label, symbol: "ellipsis", chevron: false) { _ in entries() }
+        case .filter(let placeholder, let text):
+            CardFilterField(placeholder: placeholder, text: text, width: fit == .full ? 240 : fit == .compact ? 180 : 150)
         case .actions(let options, let run):
             CardSegmented(label: g.label, options: options, selected: "", pick: run)
         }
@@ -218,6 +238,7 @@ struct CardGroupsView: View {
             case .more(let entries):
                 out.append(.separator(i))
                 out += entries()
+            case .filter: break
             case .actions(let options, let run):
                 out.append(.separator(i))
                 out += options.map { o in WebMenuEntry(.item(o.title, id: "action.\(g.id).\(o.id)")) { run(o.id) } }
@@ -227,6 +248,79 @@ struct CardGroupsView: View {
         return out
     }
 }
+
+/// The page's filter in the card's controls: the funnel, the words, a clear button once there are any. As tall as
+/// the controls beside it, on the same glass.
+struct CardFilterField: View {
+    let placeholder: String
+    @Binding var text: String
+    let width: CGFloat
+    @FocusState private var focused: Bool
+    #if os(macOS)
+    @State private var anchor: NSView?
+    #endif
+
+    var body: some View {
+        HStack(spacing: 7) {
+            WebIconView(.funnel, size: 14).foregroundStyle(MacLook.Colors.secondary).accessibilityHidden(true)
+            TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(MacLook.Colors.secondary))
+                .textFieldStyle(.plain)
+                .font(MacLook.Text.body)
+                .focused($focused)
+                #if os(macOS)
+                .onExitCommand { if text.isEmpty { focused = false } else { text = "" } }
+                #endif
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    WebIconView(.x, size: 12).frame(width: 20, height: 20).contentShape(Circle())
+                }
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
+                .foregroundStyle(MacLook.Colors.secondary)
+                .foleviTooltip("Clear filter")
+                .accessibilityLabel("Clear filter")
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, text.isEmpty ? 12 : 8)
+        .frame(width: width, height: MacLook.barControlHeight)
+        .contentShape(Capsule())
+        .onTapGesture { focused = true }
+        .cardGlass(Capsule())
+        .overlay { Capsule().strokeBorder(MacLook.Colors.label.opacity(focused ? 0.8 : 0), lineWidth: 1.5) }
+        .animation(.easeOut(duration: 0.12), value: focused)
+        .cardHitRegion()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(placeholder)
+        #if os(macOS)
+        // ⌘F on a list goes to its filter, in the window that asked.
+        .background(MenuAnchor { anchor = $0 })
+        .onReceive(NotificationCenter.default.publisher(for: CardFilterFocus.request)) { note in
+            guard let ask = note.object as? CardFilterFocus, let window = anchor?.window, window === ask.window else { return }
+            focused = true
+            ask.taken = true
+        }
+        #endif
+    }
+}
+
+#if os(macOS)
+/// Edit > Find on a screen that isn't a note: the page's own filter takes the keys, when it has one.
+@MainActor
+public final class CardFilterFocus {
+    static let request = Notification.Name("folevi.card.filter.focus")
+    weak var window: NSWindow?
+    var taken = false
+
+    private init(window: NSWindow) { self.window = window }
+
+    /// False when the page has no filter (the caller opens the search instead).
+    public static func ask(in window: NSWindow) -> Bool {
+        let ask = CardFilterFocus(window: window)
+        NotificationCenter.default.post(name: request, object: ask)
+        return ask.taken
+    }
+}
+#endif
 
 /// A segmented choice as a glass capsule: each choice a capsule inside it, the chosen one filled.
 struct CardSegmented: View {
@@ -246,7 +340,7 @@ struct CardSegmented: View {
                             MacSymbol(symbol, size: 14, weight: .medium)
                         } else {
                             HStack(spacing: 5) {
-                                Text(o.title).font(on ? MacLook.Text.body.weight(.semibold) : MacLook.Text.body)
+                                Text(o.title).font(on ? MacLook.Text.headline : MacLook.Text.body)
                                 if let n = o.count, n > 0 {
                                     Text("\(n)").font(MacLook.Text.small).monospacedDigit().foregroundStyle(MacLook.Colors.secondary)
                                 }
@@ -293,7 +387,7 @@ struct CardMenuButton: View {
         } label: {
             HStack(spacing: 4) {
                 if let symbol { MacSymbol(symbol, size: 14, weight: .medium) }
-                if let title { Text(title).font(MacLook.Text.body.weight(.medium)) }
+                if let title { Text(title).font(MacLook.Text.bodyMedium) }
                 if chevron { MacSymbol("chevron.down", size: 9, weight: .semibold).foregroundStyle(MacLook.Colors.secondary) }
             }
             .padding(.horizontal, chevron || title != nil ? 13 : 0)

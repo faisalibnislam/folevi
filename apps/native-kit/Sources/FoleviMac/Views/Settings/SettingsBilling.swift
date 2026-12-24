@@ -153,7 +153,7 @@ private struct PlanHeading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text(plan.name).sFont(.role(.title3), .title3).foregroundStyle(SettingsColor.v("color-heading", scheme))
+                Text(plan.name).sFont(.role(.title3), MacLook.Text.title3Strong).foregroundStyle(SettingsColor.v("color-heading", scheme))
                 if let i = plan.interval { SettingsChip(i) }
                 if let s = plan.status { SettingsChip(s, danger: plan.pastDue) }
             }
@@ -198,7 +198,7 @@ private struct PaymentsCard: View {
             if payments.isEmpty { SMuted("No payments yet") } else {
                 SettingsDivided(SettingsJRow.list(payments), gap: 10, line: "row") { r in
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                             SText(BillingWords.payment(r.j), "row.label")
                             SText(settingsDateTime(r.j["createdAt"].number) ?? "", "row.hint")
                         }
@@ -236,7 +236,7 @@ struct BillingSettings: View {
 
     var body: some View {
         let b = J(model.convex("billing.mine").value?.data)
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
             SettingsCard("Your plan") {
                 if !b.exists { SMuted("Loading your plan…") } else {
                     VStack(alignment: .leading, spacing: 18) {
@@ -291,7 +291,7 @@ struct BillingSettings: View {
                 SettingsDivided(SettingsJRow.list(d["accounts"].array, key: "workspaceId"), gap: 10, line: "row") { r in
                     let a = r.j
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: SettingsRowWords.gap) {
                             SText("\(a["name"].string ?? "") · \(a["plan"].string ?? "")", "row.label")
                             SText(a["aiIncluded"].bool != true ? "Foli AI is turned off here. Nothing is sent to an AI model." : BillingWords.noCredits(a) ? BillingWords.noCreditsLine() : "\(SettingsWords.credits(a["available"].number ?? 0)) left. \(BillingWords.credits(a))", "row.hint")
                         }
@@ -311,7 +311,7 @@ struct WorkspaceBillingSettings: View {
     var body: some View {
         if let w = model.workspace {
             let s = J(model.convex("workspaceBilling.summary", ["workspaceId": .string(w.id)]).value?.data)
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: MacSettingsLook.cardGap) {
                 SettingsCard("Workspace plan") {
                     if !s.exists { SMuted("Loading the workspace plan…") } else if !SettingsWords.sellsHere {
                         VStack(alignment: .leading, spacing: 12) {

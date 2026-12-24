@@ -71,7 +71,8 @@ export function NoteBars({ editor, ai, open, tab, onPick, readOnly }: { editor: 
         feel("toggle");
         onPick(t);
       }}
-      className="!h-[52px] !min-w-[52px]"
+      // (Narrower only where the two bars wouldn't fit side by side.)
+      className="!h-[52px] w-[52px] !min-w-11 !flex-initial !px-0"
     >
       {icon}
     </PillButton>
@@ -81,15 +82,15 @@ export function NoteBars({ editor, ai, open, tab, onPick, readOnly }: { editor: 
       data-note-bars=""
       // Back once the keyboard has gone (the bar on it rode down with it): faded in at the bottom, where the web
       // view ends again, rather than drawn halfway up the screen while the keyboard is still leaving.
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-end justify-between gap-3 px-4 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))] animate-[iphone-fade-in_160ms_ease-out] motion-reduce:animate-none ${keyboard ? "hidden" : ""}`}
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-30 flex max-[311px]:flex-wrap max-[311px]:[&>:last-child]:ml-auto items-end justify-between gap-3 px-4 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))] animate-[iphone-fade-in_160ms_ease-out] motion-reduce:animate-none ${keyboard ? "hidden" : ""}`}
     >
       {/* One weight for every icon: 24 pt at a 2 pt stroke, each drawn to the same optical size. */}
-      <div role="toolbar" aria-label="Note tools" className="ui-liquid pointer-events-auto flex h-[60px] items-center gap-0.5 rounded-capsule p-1">
+      <div role="toolbar" aria-label="Note tools" className="ui-liquid pointer-events-auto flex h-[60px] min-w-0 items-center gap-0.5 rounded-capsule p-1">
         {btn("comments", "Comments", <MessageCircle size={23} strokeWidth={2} aria-hidden />)}
         {readOnly ? null : btn("style", "Style", <Paintbrush size={22} strokeWidth={1.85} aria-hidden />)}
         {readOnly ? null : btn("format", "Format", <Type size={24} strokeWidth={2} aria-hidden />)}
       </div>
-      <div role="toolbar" aria-label="Add to the note" className="ui-liquid pointer-events-auto flex h-[60px] items-center gap-0.5 rounded-capsule p-1">
+      <div role="toolbar" aria-label="Add to the note" className="ui-liquid pointer-events-auto flex h-[60px] flex-none items-center gap-0.5 rounded-capsule p-1">
         {ai ? btn("ai", "Foli AI", <AiIcon size={26} />) : null}
         {readOnly ? null : (
           <PillButton

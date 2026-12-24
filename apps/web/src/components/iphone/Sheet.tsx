@@ -243,7 +243,7 @@ export function Sheet({
     motion.current.entering = false;
     if (!p || !s) return;
     const dim = restDim();
-    p.style.visibility = "";
+    p.style.opacity = "";
     if (!appearRef.current) {
       draw(null, dim);
       return;
@@ -298,8 +298,9 @@ export function Sheet({
         // The content a frame later: the sheet is on its way first.
         if (!reopening) requestAnimationFrame(() => setReady(true));
       } else {
-        // A fitted sheet's height is its content's: in first (hidden), then in from below.
-        p.style.visibility = "hidden";
+        // A fitted sheet's height is its content's: in first (unseen), then in from below. (Not `visibility: hidden`:
+        // nothing in it could take the focus then, so a field marked autoFocus opened without the cursor in it.)
+        p.style.opacity = "0";
         motion.current.entering = true;
         setReady(true);
       }
@@ -729,8 +730,9 @@ export function Sheet({
           }
         >
           {card ? null : (
-            // The grabber, 5 pt from the top over the header (which drags the sheet too).
-            <div data-sheet-handle="" onPointerDown={onHandlePointerDown} className={`flex flex-none cursor-grab touch-none justify-center pt-[5px] ${hasHeader ? "absolute inset-x-0 top-0 z-10 h-4" : "h-5"}`} aria-hidden>
+            // The grabber, 5 pt from the top over the header (which drags the sheet itself: the grabber lets touches
+            // through, so the header's buttons are 44 pt tall).
+            <div data-sheet-handle="" onPointerDown={onHandlePointerDown} className={`flex flex-none cursor-grab touch-none justify-center pt-[5px] ${hasHeader ? "pointer-events-none absolute inset-x-0 top-0 z-10 h-4" : "h-5"}`} aria-hidden>
               <span className="h-[5px] w-9 rounded-capsule bg-[color-mix(in_oklab,var(--color-ink)_22%,transparent)]" />
             </div>
           )}

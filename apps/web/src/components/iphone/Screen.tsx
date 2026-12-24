@@ -240,13 +240,12 @@ export function IphoneScreen({ options, fallbackTitle, children, overlay, tint }
       const mid = base.width / 2;
       // (A `display: contents` wrapper has no box of its own: its children count.)
       const boxes = (el: Element): Element[] => [...el.children].flatMap((c) => (getComputedStyle(c).display === "contents" ? boxes(c) : [c]));
-      // (Only what's drawn in the bar itself: not a menu or anything else positioned elsewhere from inside it.)
-      const kids = (el: HTMLElement) => {
-        const bar = el.getBoundingClientRect();
-        return boxes(el)
+      // (Only what's laid out in the bar itself: not a menu or anything else positioned elsewhere from inside it.)
+      const kids = (el: HTMLElement) =>
+        boxes(el)
+          .filter((c) => !/absolute|fixed/.test(getComputedStyle(c).position))
           .map((c) => c.getBoundingClientRect())
-          .filter((r) => r.width > 0 && r.left >= bar.left - 1 && r.right <= bar.right + 1);
-      };
+          .filter((r) => r.width > 0);
       const l = kids(lead);
       const r = kids(trail);
       const left = (l.length ? Math.max(...l.map((x) => x.right)) : lead.getBoundingClientRect().left) - base.left;
@@ -326,7 +325,7 @@ export function IphoneScreen({ options, fallbackTitle, children, overlay, tint }
         className="iphone-bar"
       />
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center gap-2 px-4 pt-[calc(env(safe-area-inset-top)+8px)] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]">
-        <div ref={leadRef} className="pointer-events-auto flex min-w-11 flex-1 basis-0 items-center">
+        <div ref={leadRef} className="pointer-events-auto flex min-w-max flex-1 basis-0 items-center">
           {(stacked ? null : leading) ??
             (showBack ? (
               <GlassCircle label="Back" data-back="" onClick={goBack}>
@@ -334,7 +333,9 @@ export function IphoneScreen({ options, fallbackTitle, children, overlay, tint }
               </GlassCircle>
             ) : null)}
         </div>
-        <div className="pointer-events-auto flex h-11 min-w-0 max-w-[56%] flex-none items-center justify-center">
+        {/* It gives way to the bar's two sides, which are never narrower than their buttons: a long folder name is cut
+            short before it reaches them. (Text at 200%: no room for it at all.) */}
+        <div className="pointer-events-auto flex h-11 min-w-0 max-w-[56%] flex-initial items-center justify-center max-[299px]:hidden">
           {center ? <div className={`min-w-0 transition-[opacity,transform] duration-200 ${smallTitle ? "pointer-events-none -translate-y-1 opacity-0" : "opacity-100"}`}>{center}</div> : null}
         </div>
         {/* The small title, centred on the screen (not between the bar's two sides, which differ in width). */}
@@ -347,7 +348,7 @@ export function IphoneScreen({ options, fallbackTitle, children, overlay, tint }
         >
           <span className="truncate">{status ?? title}</span>
         </p>
-        <div ref={trailRef} className="pointer-events-auto flex min-w-11 flex-1 basis-0 items-center justify-end gap-2">
+        <div ref={trailRef} className="pointer-events-auto flex min-w-max flex-1 basis-0 items-center justify-end gap-2">
           {trailing}
         </div>
       </header>
@@ -355,7 +356,7 @@ export function IphoneScreen({ options, fallbackTitle, children, overlay, tint }
         id="main"
         ref={mainRef}
         tabIndex={-1}
-        className={`min-h-0 flex-1 outline-none ${innerScroll ? "flex flex-col overflow-hidden" : "overflow-y-auto overscroll-contain pb-[calc(max(10px,env(safe-area-inset-bottom)-10px)+96px)] pt-[calc(env(safe-area-inset-top)+60px)]"}`}
+        className={`min-h-0 flex-1 outline-none ${innerScroll ? "flex flex-col overflow-hidden" : "overflow-y-auto overscroll-contain pb-[calc(max(10px,env(safe-area-inset-bottom)-10px)+96px)] max-[311px]:pb-[calc(max(10px,env(safe-area-inset-bottom)-10px)+172px)] pt-[calc(env(safe-area-inset-top)+60px)]"}`}
       >
         {innerScroll ? (
           <h1 className="sr-only">{title}</h1>

@@ -134,16 +134,18 @@ export function TabBar({ onNewFolder }: { onNewFolder: () => void }) {
       ref={bar}
       aria-hidden={hidden || undefined}
       inert={hidden}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end justify-between gap-3 px-4 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
+      // (Narrower than the two capsules need, as with text at 200%: one above the other.)
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex max-[311px]:flex-wrap max-[311px]:[&>:last-child]:ml-auto items-end justify-between gap-3 px-4 pb-[max(10px,calc(env(safe-area-inset-bottom)-10px))] pl-[calc(16px+env(safe-area-inset-left))] pr-[calc(16px+env(safe-area-inset-right))]"
       style={down ? { transform: `translateY(${DROP * 100}%)`, opacity: 0 } : undefined}
     >
-      <nav aria-label="Tabs" className="ui-liquid iphone-tab-pill pointer-events-auto flex h-16 items-center gap-0.5 rounded-capsule p-1">
-        {/* The current tab sits in a glass lens that slides to the tab you pick (each tab is 64 px, 2 px apart), on a spring. */}
+      <nav aria-label="Tabs" className="ui-liquid iphone-tab-pill pointer-events-auto flex h-16 min-w-0 items-center gap-0.5 rounded-capsule p-1">
+        {/* The current tab sits in a glass lens that slides to the tab you pick (each tab is 64 px, less on a
+            narrow screen, 2 px apart), on a spring. */}
         {lens >= 0 ? (
           <span
             aria-hidden
-            className="pointer-events-none absolute left-1 top-1 h-14 w-16 rounded-capsule bg-[var(--liquid-lens)] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_0_0_0.5px_rgb(255_255_255/0.35)] motion-reduce:transition-none dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_0.5px_rgb(255_255_255/0.08)]"
-            style={{ transform: `translateX(${lens * 66}px)`, transition: `transform ${LENS.ms}ms ${LENS.easing}` }}
+            className="pointer-events-none absolute left-1 top-1 h-14 w-[calc((100%-12px)/3)] rounded-capsule bg-[var(--liquid-lens)] shadow-[inset_0_1px_0_rgb(255_255_255/0.55),inset_0_0_0_0.5px_rgb(255_255_255/0.35)] motion-reduce:transition-none dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_0.5px_rgb(255_255_255/0.08)]"
+            style={{ transform: `translateX(calc(${lens} * (100% + 2px)))`, transition: `transform ${LENS.ms}ms ${LENS.easing}` }}
           />
         ) : null}
         {TABS.map((tab) => {
@@ -158,14 +160,14 @@ export function TabBar({ onNewFolder }: { onNewFolder: () => void }) {
                 e.preventDefault();
                 pick(tab);
               }}
-              className={`ui-glass-press relative grid h-14 w-16 place-items-center rounded-capsule outline-none focus-visible:ring-2 focus-visible:ring-focus ${on ? "text-heading" : "text-muted"}`}
+              className={`ui-glass-press relative grid h-14 w-16 min-w-11 place-items-center rounded-capsule outline-none focus-visible:ring-2 focus-visible:ring-focus ${on ? "text-heading" : "text-muted"}`}
             >
               {tab.icon(on)}
             </a>
           );
         })}
       </nav>
-      <div role="group" aria-label="Create" className="ui-liquid iphone-tab-pill pointer-events-auto flex h-16 items-center gap-1 rounded-capsule p-1">
+      <div role="group" aria-label="Create" className="ui-liquid iphone-tab-pill pointer-events-auto flex h-16 flex-none items-center gap-1 rounded-capsule p-1">
         {aiOn ? (
           <button
             type="button"
@@ -191,7 +193,7 @@ export function TabBar({ onNewFolder }: { onNewFolder: () => void }) {
             side="top"
             align="end"
             triggerClassName="ui-glass-press grid h-14 w-14 place-items-center rounded-capsule outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            menuClassName="!min-w-[15.5rem]"
+            menuClassName="!min-w-[min(15.5rem,calc(100vw-16px))]"
             trigger={
               <span className={plus}>
                 <Plus size={22} strokeWidth={2.6} aria-hidden />

@@ -277,9 +277,12 @@ export async function moveNote(ctx: MutationCtx, profile: Doc<"profiles">, plan:
   // 1. The note rows, so everything after this asks about access in the new place.
   const moving = new Set<DocId>(pages.map((p) => p.doc._id));
   const seqs = new Map<DocId, (old: number) => number>();
+  // Restricted itself or under a page that is (parents come first): its id isn't for everyone there to see.
+  const hidden = new Set<DocId>();
   for (const page of pages) {
     const d = page.doc;
     const isRoot = d._id === root._id;
+    if (d.accessMode === "restricted" || (isRoot ? plan.restricted : d.parentDocumentId && hidden.has(d.parentDocumentId))) hidden.add(d._id);
     // The block changes keep their order: old numbers, closed up, after everything the new place has. And after
     // everything they had: a device with the note open or kept asks for changes since the last number it saw.
     const old = [...new Set(page.blocks.map((b) => b.seq))].sort((a, b) => a - b);
@@ -299,7 +302,7 @@ export async function moveNote(ctx: MutationCtx, profile: Doc<"profiles">, plan:
       seq: first + old.length,
       revision: d.revision + 1,
     });
-    await writeTombstone(ctx, from, "document", d.publicId, gone, d.accessMode === "restricted");
+    await writeTombstone(ctx, from, "document", d.publicId, gone, hidden.has(d._id));
   }
   await leaveInTrash(ctx, plan.stays, gone);
   const counted = pages.filter((p) => p.doc.kind !== "synced").length;

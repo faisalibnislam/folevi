@@ -53,7 +53,7 @@ export const authorize = internalQuery({
   args: { tokenHash: v.string() },
   handler: async (ctx, args): Promise<Authorized> => {
     const token = await findOAuthAccessToken(ctx, args.tokenHash);
-    if (!token || !token.userId || !token.expiresAt || token.expiresAt <= Date.now()) return { ok: false, reason: "invalid_token" };
+    if (!token || !token.userId || !token.expiresAt || token.expiresAt <= Date.now() || token.revoked || token.confirmation) return { ok: false, reason: "invalid_token" };
     const client = await findOAuthClient(ctx, token.clientId);
     if (!client || client.disabled) return { ok: false, reason: "invalid_token" };
     const profile = await profileForAuthUser(ctx, token.userId);
@@ -774,7 +774,8 @@ export const consentInfo = query({
       .unique();
     return {
       name: (client.name || "An app").slice(0, 80),
-      redirectHosts: [...new Set(client.redirectUris.map(hostOf).filter(Boolean))].slice(0, 3),
+      // Every one of them: the screen names the one this request goes to, and these only when it doesn't say.
+      redirectHosts: hostsOf(client.redirectUris),
       email: profile.email,
       workspaces,
       current: existing
@@ -783,6 +784,8 @@ export const consentInfo = query({
     };
   },
 });
+
+const hostsOf = (uris: string[]) => [...new Set(uris.map(hostOf).filter(Boolean))];
 
 function hostOf(uri: string): string {
   try {
@@ -814,6 +817,8 @@ export const saveGrant = mutation({
     workspaceIds: v.array(v.string()),
     includeShared: v.boolean(),
     createOnly: v.boolean(),
+    /** Where this request sends them back (the consent page's signed `redirect_uri`). */
+    redirectUri: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const profile = await requireProfile(ctx);
@@ -833,7 +838,7 @@ export const saveGrant = mutation({
     const now = Date.now();
     const fields = {
       clientName: (client.name || "An app").slice(0, 80),
-      redirectHost: [...new Set(client.redirectUris.map(hostOf).filter(Boolean))].join(", ").slice(0, 200),
+      redirectHost: (args.redirectUri ? hostOf(args.redirectUri) : hostsOf(client.redirectUris).join(", ")).slice(0, 200),
       personal: args.personal,
       workspaceIds,
       includeShared: canRead && args.includeShared,

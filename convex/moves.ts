@@ -10,7 +10,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { folderSubtree } from "./folderSharing";
-import { assertWritable, requireDocument, requireProfile, resolveScope } from "./lib/auth";
+import { accessAtLeast, assertWritable, documentAccess, requireDocument, requireProfile, resolveScope } from "./lib/auth";
 import { requirePlainWriteInScope } from "./lib/e2ee/state";
 import { fail } from "./lib/errors";
 import { folderIn, folderToTake, NO_LONGER_OPEN, requirePlainFolders, STEP_PAUSE_MS, stillOpen, twinFolders, twinProblem } from "./lib/folderTwins";
@@ -70,9 +70,16 @@ async function notesAhead(ctx: MutationCtx, job: MoveJob): Promise<number> {
       .query("documents")
       .withIndex("by_folder", (q) => q.eq("folderId", job.folders[i]!.from).gt("_creationTime", i === job.at ? job.after : 0))
       .take(1000);
-    n += docs.filter((d) => !d.inTrash && !d.parentDocumentId).length;
+    for (const d of docs) if (!d.inTrash && !d.parentDocumentId && (await seen(ctx, job.profileId, d))) n++;
   }
   return n;
+}
+
+/** Whether the person knows of this note: one restricted to other people stays without a word, not even in a count. */
+async function seen(ctx: MutationCtx, profileId: Id<"profiles">, doc: Doc<"documents">): Promise<boolean> {
+  if (doc.accessMode !== "restricted") return true;
+  const profile = await ctx.db.get(profileId);
+  return profile !== null && accessAtLeast(await documentAccess(ctx, profile, doc), "read");
 }
 
 /** Moves the next notes. The job as it stands after; `at` past the last folder when it's done. `before`: database calls made already. */
@@ -99,6 +106,10 @@ async function moveStep(ctx: MutationCtx, start: MoveJob, before = 0): Promise<M
     job.after = doc._creationTime;
     // A sub-page goes where its parent goes, whatever folder its own row names.
     if (doc.inTrash || doc.parentDocumentId) continue;
+    if (!(await seen(ctx, job.profileId, doc))) {
+      spent.calls += 10;
+      continue;
+    }
     const closed = await twinProblem(ctx, to);
     if (closed) {
       job.left++;

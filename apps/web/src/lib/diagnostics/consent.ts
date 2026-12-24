@@ -3,6 +3,8 @@
 // turning it off stops reports at once, without a reload.
 
 const KEY = "folevi.crashReports";
+/** The switch changed in this window (a running client stops, or goes on). */
+export const CRASH_REPORTS_EVENT = "folevi:crash-reports";
 
 /** Whether this build reports at all: Folevi Cloud's web app with a project set, never a self-hosted server or
  * the shell the native apps carry (they report through their own SDK). */
@@ -25,4 +27,5 @@ export function setCrashReportsEnabled(on: boolean): void {
   } catch {
     // Storage blocked: the switch can't be kept, and reports go on as the default says.
   }
+  globalThis.window?.dispatchEvent(new Event(CRASH_REPORTS_EVENT));
 }

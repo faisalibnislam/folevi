@@ -158,6 +158,41 @@ describe("POST /mcp", () => {
     expect((await rpc(t, bearer, "tools/list")).status).toBe(401);
   });
 
+  test("a token whose session ended, or that is bound to a key, isn't good on its own", async () => {
+    const t = setup();
+    const a = await person(t, "mcp-revoked@example.com");
+    for (const update of [{ revoked: Date.now() }, { confirmation: JSON.stringify({ jkt: "thumbprint" }) }]) {
+      const bearer = await connect(t, a);
+      expect((await rpc(t, bearer, "tools/list")).status).toBe(200);
+      const token = await hashed(bearer.slice("fvat_".length));
+      await t.run(async (ctx) => {
+        await ctx.runMutation(components.betterAuth.adapter.updateOne, { input: { model: "oauthAccessToken", where: [{ field: "token", value: token }], update: update as never } });
+      });
+      expect((await rpc(t, bearer, "tools/list")).headers.get("www-authenticate")).toContain('error="invalid_token"');
+    }
+  });
+
+  test("reading notes as resources counts toward the same limit as the tools", async () => {
+    const t = setup();
+    const a = await person(t, "mcp-resource-limit@example.com");
+    const bearer = await connect(t, a);
+    const id = await note(a, "Plan", ["one"]);
+    const read = () => rpc(t, bearer, "resources/read", { uri: `folevi://note/${id}` });
+    expect((await read()).body?.result).toBeDefined();
+    const [grant] = await t.run(async (ctx) => await ctx.db.query("mcpGrants").collect());
+    for (let i = 0; i < 299; i++) await t.mutation(internal.mcp.limit, { grantId: grant!._id, kind: "read" });
+    expect((await read()).body?.error?.message).toMatch(/Too many requests/);
+  });
+
+  test("the grant names where this request goes back to, whatever else the app registered", async () => {
+    const t = setup();
+    const a = await person(t, "mcp-redirect@example.com");
+    await connect(t, a);
+    const save = (redirectUri?: string) => a.as.mutation(api.mcp.saveGrant, { clientId: CLIENT_ID, scopes: ["notes:read"], personal: true, workspaceIds: [], includeShared: false, createOnly: false, redirectUri });
+    await save("https://elsewhere.example/cb");
+    expect((await a.as.query(api.mcp.listGrants, {}))[0]!.redirectHost).toBe("elsewhere.example");
+  });
+
   test("legacy initialize, discover, and tools listed by scope", async () => {
     const t = setup();
     const a = await person(t, "mcp-init@example.com");

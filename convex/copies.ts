@@ -402,7 +402,7 @@ export const copyFolder = mutation({
         if (!(await reader.canOpen(doc))) continue;
         const pages = await pagesToCopy(ctx, reader, doc, true);
         if (pages.some((p) => p.sealedAt !== undefined)) failE2ee("e2ee_device_only", "This folder has encrypted notes, which are copied one at a time. Copy its notes instead.");
-        if (pages.reduce((n, p) => n + p.blockCount, 0) > MAX_COPY_BLOCKS) fail("limit_exceeded", `“${doc.title || "Untitled"}” is too long to copy with its sub-pages. Copy the folder's other notes on their own.`);
+        if (pages.reduce((n, p) => n + p.blockCount, 0) > MAX_COPY_BLOCKS) fail("limit_exceeded", "One of this folder's notes is too long to copy with its sub-pages. Copy its other notes on their own.");
         roots.push({ doc, folder: f._id });
         for (const p of pages) {
           ids.push([p.publicId, ulid()]);

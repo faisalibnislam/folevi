@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- **Look and bugs, every screen (2026-12-24, branch `claude/mac-overhaul`, not released):** one typeface, one page bar, one pair of edges, readable dark mode, drops that work on macOS 27, a rebuilt inspector and Columns. List of problems: `docs/audit/MAC-UI-AUDIT-2026-12-24.md`; rules: the top of `docs/MAC_NATIVE_LOOK.md`. Photograph every screen with `node apps/mac/scripts/tour.mjs`.
 - **Web features on the Mac (2026-12-23, branch `claude/mac-web-parity`):** workspace logo and the rest of `docs/MAC_WEB_PARITY.md`, which also lists what is left. Released in 1.13.96; not tried on a real account.
 - Move or copy to workspace (2026-12-21, `FrameDialogs.moveOrCopy`): notes, folders and mixed selections, from the lists, folder menus, the sidebar and the note's Info. Released in 1.12.95; 1.12.96 fixed its time-out in big libraries.
 - **Floating Notes full-bleed top bar (2026-12-12, branch `mac/columns-and-parity`):** `FloatingNotes.swift` now pins `FoleviWebView` full-bleed behind a transparent Liquid Glass overlay bar (`EonFloatingNoteBar`, `EonFloatingLayout`) so traffic lights, hover title pill, open-in-main button, and pin-on-top capsule merge directly into the note's own canvas/pattern background with top editor inset clearance and no opaque white title strip.
@@ -24,6 +25,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Next steps
 
+- Try the new look on a real account and with VoiceOver, then release it when the owner says so.
 - The owner tries the published 1.11.93 (and an update from 1.10.93 through Sparkle): Columns, live account and local mode, narrow tab close buttons, Show All Tabs, the Cmd+K palette, Settings, Floating Notes, the menu bar note, and a `node apps/mac/scripts/release.mjs` dry run.
 - The native Home (2026-11-28, branch `claude/native-port-1128`, not in a release): the web's design version 19 on Mac, iPad and iPhone (`FoleviScreens/Home/HomeDashboard*.swift`, engine revision 37). Left: the Shared with me and Templates blocks as lists, Pinned note beyond recent notes, Catch me up on `ai.homeSummary`, a look on a real iPad and iPhone.
 - The owner tries the menu bar note in the app: click the icon and ⌥Space, type on the empty page (a note appears in Drafts on the web), pick a workspace folder, New, a screenshot, pin and window mode, VoiceOver.

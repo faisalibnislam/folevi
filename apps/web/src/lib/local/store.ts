@@ -380,6 +380,11 @@ export interface LocalStore {
   /** Applies the writes together: all of them or none. */
   commit(writes: readonly StoreWrite[], hints?: CommitHints): Promise<void>;
   /**
+   * Whether a commit whose `bases` say `baseRevision` for the block (or, with no block, the note's title) would keep
+   * what it overwrites: another device's version that the change hadn't seen. A store without a library keeps nothing.
+   */
+  keepsOverwritten?(documentId: string, blockId: string | null, baseRevision: number): boolean;
+  /**
    * Changes that didn't come from this backend's own commits (another device's edits read from disk, a sync
    * folder catching up): the listener gets their dependency keys (see `writeKeys`).
    */

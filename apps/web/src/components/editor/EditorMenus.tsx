@@ -79,6 +79,8 @@ import { useEditorEnvironment } from "./environment";
 import type { SyncEngine } from "@/lib/sync/engine";
 import { useToast, errorMessage } from "@/components/ui/Toast";
 import { Dialog } from "@/components/ui/Dialog";
+import { Sheet } from "@/components/iphone/Sheet";
+import { focusScreen } from "@/components/iphone/focus";
 import { Button } from "@/components/ui/Button";
 import { formatDate } from "@/lib/format";
 import {
@@ -133,8 +135,8 @@ import { webAddressIn } from "./autolink";
 import { setRangeHighlight } from "./blockHighlight";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { visibleBottom } from "@/lib/hooks/useVisualViewport";
-import { safeInsets } from "@/lib/iphone";
-import { nativeApp, type NativeScan } from "@/lib/nativeApp";
+import { safeInsets, useIphoneApp } from "@/lib/iphone";
+import { nativeApp, nativeChrome, type NativeScan } from "@/lib/nativeApp";
 import { appKeyboardUp, askText } from "@/lib/native/ui";
 import { touchPrimary } from "@/lib/platform";
 import { fileFromNative, useNativeDevice } from "@/lib/nativeDevice";
@@ -1422,10 +1424,23 @@ function LinkPrompt({
   );
 }
 
+/**
+ * Whether what opens from the text (a date, a task's details) comes as a sheet: the phone layout, on the website and
+ * in the web apps. In the native iPhone app the screens around the note are the app's own.
+ */
+function usePhoneSheets(): boolean {
+  return useIphoneApp() && !nativeChrome();
+}
+
 /** Picks a date to insert, or changes/removes an existing date mention. */
 function DatePopover({ editor, anchor, mode, today, onClose }: { editor: Editor; anchor: Anchor; mode: { mode: "insert" } | { mode: "edit"; pos: number }; today: string; onClose: () => void }) {
   const current = mode.mode === "edit" ? editor.state.doc.nodeAt(mode.pos) : null;
   const initial = current?.type.name === "dateMention" ? String(current.attrs.date) : null;
+  const sheet = usePhoneSheets();
+  const [sheetOpen, setSheetOpen] = useState(true);
+  // (As it opened: the sheet still shows it on its way out, when the date may be gone from the note.)
+  const [shownDate] = useState(initial);
+  const leave = () => (sheet ? setSheetOpen(false) : onClose());
   const apply = (value: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
     if (mode.mode === "insert") {
@@ -1433,23 +1448,50 @@ function DatePopover({ editor, anchor, mode, today, onClose }: { editor: Editor;
     } else {
       const node = editor.state.doc.nodeAt(mode.pos);
       if (node?.type.name === "dateMention") editor.view.dispatch(editor.state.tr.setNodeMarkup(mode.pos, undefined, { ...node.attrs, date: value }));
-      editor.view.focus();
+      if (!sheet) editor.view.focus();
     }
-    onClose();
+    leave();
   };
   const remove = () => {
     if (mode.mode !== "edit") return;
     const node = editor.state.doc.nodeAt(mode.pos);
     if (node?.type.name === "dateMention") editor.view.dispatch(editor.state.tr.delete(mode.pos, mode.pos + node.nodeSize));
-    onClose();
+    leave();
   };
+  const label = mode.mode === "insert" ? "Insert a date" : "Change date";
+  const days = [
+    ["Today", today],
+    ["Tomorrow", addDays(today, 1)],
+    ["Next week", addDays(today, 7)],
+  ] as const;
+  // On a phone: a sheet with 44 pt days, not a small window over the text (it ran off a turned phone's screen).
+  if (sheet)
+    return (
+      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} onClosed={() => (onClose(), focusScreen())} title={label}>
+        <div className="grid gap-3 px-4 pb-4">
+          <Calendar value={shownDate} today={today} onPick={apply} fill />
+          <div className="flex flex-wrap items-center gap-2">
+            {days.map(([name, date]) => (
+              <button key={name} type="button" className="ui-chip ui-raised ui-hit text-ink" onClick={() => apply(date)} aria-pressed={shownDate === date}>
+                {name}
+              </button>
+            ))}
+            {mode.mode === "edit" ? (
+              <button type="button" className="ui-btn ui-btn-quiet ui-hit ml-auto h-control-sm px-2.5 text-footnote text-danger" onClick={remove}>
+                Remove
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </Sheet>
+    );
   if (mode.mode === "edit" && current?.type.name !== "dateMention") return null;
   return (
     <>
       <div className="fixed inset-0 z-40" onMouseDown={onClose} aria-hidden />
       <Popover
         anchor={anchor}
-        label={mode.mode === "insert" ? "Insert a date" : "Change date"}
+        label={label}
         width={266}
         scroll={false}
         follow={() => {
@@ -1473,13 +1515,9 @@ function DatePopover({ editor, anchor, mode, today, onClose }: { editor: Editor;
         >
           <Calendar value={initial} today={today} onPick={apply} autoFocus />
           <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              ["Today", today],
-              ["Tomorrow", addDays(today, 1)],
-              ["Next week", addDays(today, 7)],
-            ].map(([label, date]) => (
-              <button key={label} type="button" className="ui-chip ui-raised text-ink" onClick={() => apply(date!)} aria-pressed={initial === date}>
-                {label}
+            {days.map(([name, date]) => (
+              <button key={name} type="button" className="ui-chip ui-raised text-ink" onClick={() => apply(date)} aria-pressed={initial === date}>
+                {name}
               </button>
             ))}
             {mode.mode === "edit" ? (
@@ -1593,8 +1631,9 @@ function SelectionBubble({ editor, onComment, inCell = false }: { editor: Editor
       setPlaced({ left: Math.max(8, (window.innerWidth - w) / 2), top: bar.top + Math.max(0, (bar.height - h) / 2) });
       return;
     }
-    // In the app, where the bar on the keyboard is native: just above it, centred, clear of the text.
-    const room = phoneRoom();
+    // In the app, where the bar on the keyboard is native: just above it, centred, clear of the text. (A narrow window
+    // on a computer has the phone's layout too, but a mouse: there the toolbar goes by the text, as in a wide one.)
+    const room = touchPrimary() ? phoneRoom() : null;
     if (room) {
       setPlaced({ left: Math.max(8, (window.innerWidth - w) / 2), top: Math.max(room.top, room.bottom - h) });
       return;
@@ -2612,6 +2651,12 @@ function TaskDetails({ editor }: { editor: Editor }) {
   // Tracked by block id (not position) so edits elsewhere in the page can't retarget the popover.
   const [target, setTarget] = useState<{ blockId: string; left: number; top: number; bottom: number } | null>(null);
   const [, rerender] = useState(0);
+  // On a phone: a sheet, with room for every field and Done. It goes away first, then the task it's about.
+  const sheet = usePhoneSheets();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  useEffect(() => {
+    if (target) setSheetOpen(true);
+  }, [target]);
   const hasWorkspaces = useCapabilities().workspaces;
   const members = useQuery(api.workspaces.members, target && workspace && hasWorkspaces ? { workspaceId: workspace.id } : "skip");
   useEffect(() => {
@@ -2668,9 +2713,92 @@ function TaskDetails({ editor }: { editor: Editor }) {
     editor.view.dispatch(editor.state.tr.setNodeMarkup(latest.pos, undefined, { ...latest.node.attrs, ...patch }));
   };
   const close = () => {
+    if (sheet) return setSheetOpen(false);
     setTarget(null);
     editor.commands.focus();
   };
+  const form = (
+    <form
+      className={`grid gap-3 text-subheadline ${sheet ? "px-4 pb-4" : "p-2"}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          close();
+        }
+      }}
+    >
+      <div className="grid gap-1">
+        <span className="text-footnote text-muted">Due</span>
+        <span className="grid grid-cols-[1fr_auto] gap-1.5">
+          <DateField
+            autoFocus={!sheet}
+            value={(node.attrs.dueDate as string) ?? ""}
+            onChange={(v) => set(v ? { dueDate: v } : { dueDate: null, dueTime: null })}
+            aria-label="Due date"
+          />
+          <TimeField value={(node.attrs.dueTime as string) ?? ""} onChange={(v) => set({ dueTime: v || null })} disabled={!node.attrs.dueDate} emptyLabel="All day" aria-label="Due time" />
+        </span>
+      </div>
+      <label className="grid gap-1">
+        <span className="text-footnote text-muted">Priority</span>
+        <Select value={(node.attrs.priority as string) ?? "none"} onChange={(e) => set({ priority: e.target.value === "none" ? null : e.target.value })} className="h-control ui-input px-3">
+          <option value="none">None</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </Select>
+      </label>
+      {members && members.members.length > 1 ? (
+        <label className="grid gap-1">
+          <span className="text-footnote text-muted">Assignee</span>
+          <Select value={(node.attrs.assigneeId as string) ?? ""} onChange={(e) => set({ assigneeId: e.target.value || null })} className="h-control ui-input px-3">
+            <option value="">Unassigned</option>
+            {members.members.map((m) => (
+              <option key={m.profileId} value={m.profileId}>
+                {m.displayName}
+                {m.isYou ? " (you)" : ""}
+              </option>
+            ))}
+          </Select>
+        </label>
+      ) : null}
+      <div className="grid gap-1">
+        <span className="text-footnote text-muted">Reminder</span>
+        <DateTimeField
+          value={(node.attrs.reminderAt as number | null) ?? null}
+          onChange={(ts) => {
+            set({ reminderAt: ts });
+            // In the iOS app, a first reminder is the moment to offer notifications (asked once).
+            if (ts) void offerPushAfterReminder().catch(() => undefined);
+          }}
+          aria-label="Reminder"
+        />
+      </div>
+      <RepeatField
+        rule={repeatRule({ repeat: node.attrs.repeat, repeatEvery: node.attrs.repeatEvery, repeatDays: node.attrs.repeatDays })}
+        dueDate={(node.attrs.dueDate as string) ?? null}
+        onChange={(rule) => set(repeatProps(rule))}
+      />
+      <div className="flex justify-between">
+        <button type="button" className="ui-hit text-footnote text-muted hover:text-ink" onClick={() => set({ dueDate: null, dueTime: null, priority: null, reminderAt: null, assigneeId: null, ...repeatProps(null) })}>
+          Clear all
+        </button>
+        <button type="submit" className="h-control ui-btn ui-btn-primary px-3 text-footnote">
+          Done
+        </button>
+      </div>
+    </form>
+  );
+  if (sheet)
+    return (
+      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} onClosed={() => (setTarget(null), focusScreen())} title="Task details">
+        {form}
+      </Sheet>
+    );
   return (
     <>
       <div className="fixed inset-0 z-40" onMouseDown={() => setTarget(null)} aria-hidden />
@@ -2686,80 +2814,7 @@ function TaskDetails({ editor }: { editor: Editor }) {
           return r ? { left: Math.min(target.left, r.right), top: r.top, bottom: r.bottom } : null;
         }}
       >
-        <form
-          className="grid gap-3 p-2 text-subheadline"
-          onSubmit={(e) => {
-            e.preventDefault();
-            close();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              close();
-            }
-          }}
-        >
-          <div className="grid gap-1">
-            <span className="text-footnote text-muted">Due</span>
-            <span className="grid grid-cols-[1fr_auto] gap-1.5">
-              <DateField
-                autoFocus
-                value={(node.attrs.dueDate as string) ?? ""}
-                onChange={(v) => set(v ? { dueDate: v } : { dueDate: null, dueTime: null })}
-                aria-label="Due date"
-              />
-              <TimeField value={(node.attrs.dueTime as string) ?? ""} onChange={(v) => set({ dueTime: v || null })} disabled={!node.attrs.dueDate} emptyLabel="All day" aria-label="Due time" />
-            </span>
-          </div>
-          <label className="grid gap-1">
-            <span className="text-footnote text-muted">Priority</span>
-            <Select value={(node.attrs.priority as string) ?? "none"} onChange={(e) => set({ priority: e.target.value === "none" ? null : e.target.value })} className="h-control ui-input px-3">
-              <option value="none">None</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </Select>
-          </label>
-          {members && members.members.length > 1 ? (
-            <label className="grid gap-1">
-              <span className="text-footnote text-muted">Assignee</span>
-              <Select value={(node.attrs.assigneeId as string) ?? ""} onChange={(e) => set({ assigneeId: e.target.value || null })} className="h-control ui-input px-3">
-                <option value="">Unassigned</option>
-                {members.members.map((m) => (
-                  <option key={m.profileId} value={m.profileId}>
-                    {m.displayName}
-                    {m.isYou ? " (you)" : ""}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          ) : null}
-          <div className="grid gap-1">
-            <span className="text-footnote text-muted">Reminder</span>
-            <DateTimeField
-              value={(node.attrs.reminderAt as number | null) ?? null}
-              onChange={(ts) => {
-                set({ reminderAt: ts });
-                // In the iOS app, a first reminder is the moment to offer notifications (asked once).
-                if (ts) void offerPushAfterReminder().catch(() => undefined);
-              }}
-              aria-label="Reminder"
-            />
-          </div>
-          <RepeatField
-            rule={repeatRule({ repeat: node.attrs.repeat, repeatEvery: node.attrs.repeatEvery, repeatDays: node.attrs.repeatDays })}
-            dueDate={(node.attrs.dueDate as string) ?? null}
-            onChange={(rule) => set(repeatProps(rule))}
-          />
-          <div className="flex justify-between">
-            <button type="button" className="text-footnote text-muted hover:text-ink" onClick={() => set({ dueDate: null, dueTime: null, priority: null, reminderAt: null, assigneeId: null, ...repeatProps(null) })}>
-              Clear all
-            </button>
-            <button type="submit" className="h-control ui-btn ui-btn-primary px-3 text-footnote">
-              Done
-            </button>
-          </div>
-        </form>
+        {form}
       </Popover>
     </>
   );

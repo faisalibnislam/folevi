@@ -3,6 +3,7 @@ import type { ConvexReactClient } from "convex/react";
 import { openDB } from "idb";
 import { sync, type SyncOp, type WireScope } from "@folevi/editor-schema";
 import { SyncEngine, adoptLegacyCreates, mergeSyncStates } from "@/lib/sync/engine";
+import { setAccountUnencrypted } from "@/lib/e2ee/router/active";
 import { ACCOUNT_SYNC_KEY, DB_VERSION, localDb } from "@/lib/sync/db";
 
 const block = (id: string, text: string) => ({ id, type: "paragraph", parentId: null, rank: "V", schemaVersion: 1, text: [{ type: "text" as const, text }], props: {} });
@@ -117,6 +118,11 @@ describe("account-wide sync queue (docs/SYNC_PROTOCOL.md §Routing)", () => {
     const engine = await SyncEngine.open(client, accountKey, PERSONAL, "web-dev-r6", []);
     engine.setOnline(true);
     await engine.flush();
+    // (Saved by an earlier build: it waits until the server has said whether the account has encryption.)
+    expect(calls).toEqual([]);
+    setAccountUnencrypted(true);
+    await engine.flush();
+    setAccountUnencrypted(false);
     const [create] = calls[0]!.ops as Create[];
     expect(create!.document.scope).toEqual(PERSONAL);
     expect(create!.document.workspaceId).toBeUndefined();

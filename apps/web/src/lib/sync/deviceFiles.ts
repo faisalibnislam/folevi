@@ -11,7 +11,7 @@
 // (end-to-end encrypted) files never come here. Downloads use the files' own signed links, not Convex bandwidth.
 import { api } from "@/lib/convex/api";
 import type { WireBlock } from "@folevi/editor-schema";
-import { COPY_FILE_PREFIX, copyFileKeys, localDb } from "./db";
+import { COPY_FILE_PREFIX, cacheDb, copyFileKeys, localDb } from "./db";
 import type { CopyClient } from "./deviceCopy";
 
 export const SMALL_FILE = 1024 * 1024;
@@ -146,7 +146,7 @@ export class DeviceFiles {
   /** The attachments of these notes join the queue (read from the notes' kept content). */
   async queue(documentIds: readonly string[]): Promise<void> {
     if (typeof caches === "undefined") return;
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     for (const id of documentIds) {
       const entry = await db.get("blocks", id);
       if (!entry) continue;
@@ -173,7 +173,7 @@ export class DeviceFiles {
   }
 
   private async batch() {
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const ids: [string, string][] = [];
     for (const [fileId, doc] of this.pending) {
       this.pending.delete(fileId);
@@ -210,7 +210,7 @@ export class DeviceFiles {
 
   /** Brings the large files within the budget, least recently opened first (their thumbnails stay). */
   async evict(): Promise<void> {
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const all = (await db.getAll("meta", copyFileKeys())) as KeptFile[];
     const drop = evictionOrder(all, await (this.deps.budget ?? storageBudget)());
     if (!drop.length) return;
@@ -227,7 +227,7 @@ export class DeviceFiles {
   async clear(): Promise<void> {
     this.pending.clear();
     if (typeof caches !== "undefined") await caches.delete(filesCacheName(this.deps.accountKey));
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const tx = db.transaction("meta", "readwrite");
     let c = await tx.store.openCursor(copyFileKeys());
     while (c) {

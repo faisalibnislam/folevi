@@ -309,7 +309,9 @@ test("iPhone note: holding a line opens its menu beside it, the block's own acti
   expect(items.some((t) => t?.startsWith("Paste"))).toBe(false);
   expect(items.findIndex((t) => t?.startsWith("Turn into"))).toBe(0);
   expect(items.slice(0, 4).map((t) => t?.replace(/[⌘⇧⌥⌫↵].*$/, "").trim())).toEqual(["Turn into", "Insert below", "Duplicate", "Copy link to block"]);
-  expect(items.at(-1)).toMatch(/^Delete block/);
+  // Delete ends the block's own actions; the note's spelling settings come after them, as on the desktop.
+  expect(items.at(-2)).toMatch(/^Delete block/);
+  expect(items.at(-1)).toBe("Spelling and prediction");
   // The line is held (lifted, or marked where the app can't lift it) and the menu doesn't cover it.
   await expect(page.locator("[data-block-held]")).toHaveCount(1);
   await expect(body(page)).toHaveAttribute("contenteditable", "false");

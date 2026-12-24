@@ -4,6 +4,7 @@ import { ConvexError } from "convex/values";
 import type { WireScope } from "@folevi/editor-schema";
 import { Outbox, type OutboxName } from "@/lib/sync/outbox";
 import { SyncEngine } from "@/lib/sync/engine";
+import { serverGot } from "./e2ee/nothingUnsealed";
 import { localDb, outboxKeys } from "@/lib/sync/db";
 
 const PERSONAL: WireScope = { kind: "personal" };
@@ -15,6 +16,7 @@ async function open(accountKey: string, answer: (call: Sent, n: number) => unkno
   const sent: Sent[] = [];
   const send = vi.fn(async (name: OutboxName, args: Record<string, unknown>) => {
     sent.push({ name, args });
+    serverGot(name, args);
     return answer({ name, args }, sent.length);
   });
   const outbox = new Outbox(send, accountKey);
@@ -257,5 +259,45 @@ describe("the engine and the outbox together", () => {
     outbox.setOnline(true);
     await vi.waitFor(() => expect(engine.state.pending).toHaveLength(0));
     expect(pushes.flat().map((o) => o.id)).toEqual(["N2", "N1", "b1"]);
+  });
+});
+
+// The outbox re-reads the queue from the device before it sends (another tab may have changed it): a change the
+// device couldn't store used to go missing there, and whoever made it was told it was done.
+describe("a change the device can't store", () => {
+  const failWrites = () =>
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+
+  test("is still sent, and nobody hears it's done before it is", async () => {
+    const { outbox, sent } = await open("outbox-full", () => ({ id: "F1" }));
+    failWrites();
+    let answer: unknown = "nothing yet";
+    folder(outbox, "F1", "Trips").result.then((v) => (answer = v));
+    await outbox.persisted();
+    await outbox.reload();
+    expect(outbox.entries.map((e) => e.label)).toEqual(["New folder “Trips”"]);
+    expect(answer).toBe("nothing yet");
+    // Neither on the server nor on this device: said while there's no connection.
+    expect(outbox.notKept()).toBe(true);
+    expect(outbox.status()).toBe("failed");
+    outbox.setOnline(true);
+    await vi.waitFor(() => expect(outbox.entries).toHaveLength(0));
+    expect(sent.map((s) => s.args.name)).toEqual(["Trips"]);
+    await vi.waitFor(() => expect(answer).toEqual({ id: "F1" }));
+    outbox.dispose();
+  });
+
+  test("is stored by itself once the device can (a database the browser closed, then opened anew)", async () => {
+    const { outbox } = await open("outbox-closed");
+    (await localDb("outbox-closed")).close();
+    folder(outbox, "F1", "Trips");
+    await outbox.persisted();
+    await outbox.reload();
+    expect(outbox.entries).toHaveLength(1);
+    await vi.waitFor(async () => expect(await (await localDb("outbox-closed")).count("meta", outboxKeys())).toBe(1), { timeout: 5000 });
+    expect(outbox.notKept()).toBe(false);
+    outbox.dispose();
   });
 });

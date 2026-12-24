@@ -206,6 +206,44 @@ The client state is `{ entities, pending, inflight, conflicts, status }`, persis
 | Conflict | at least one unresolved conflict |
 | Error | a rejected op or repeated batch failure; the details popover explains and offers retry |
 
+### Refused changes
+
+- What was refused is kept with its error: a block's content, a page's patch, a whole new page. Retry sends it with a
+  fresh op id. If the block here went back to the server's version and changed since, the refused words go on a line of
+  their own below. Text and code over the limit continue in more blocks.
+- A `document.create` refused only because its folder is gone is sent again by itself, to Drafts of the same place, with
+  the pages under it. Nothing else moves by itself, and an encrypted note (or any note of an account with encryption)
+  never goes without the folder it was made for: it stays refused, with its words.
+- The queue keeps which notes were encrypted when their changes were written, and where (`sealedNotes`). Those changes
+  leave the device sealed, or not at all, also on Retry: `lib/sync/sealedOnly.ts` checks what is about to be sent. They
+  wait while the device is locked or can't tell. When what the device has synced says for certain that the note or its
+  place isn't encrypted any more (or it isn't there any more), they are refused on the device (`unsealed`), with their
+  words to copy, and never sent again. A failed list of encrypted places is never certain; an empty one is only while
+  signed in.
+- Refusing takes the words out of the note here: its lines go back to the server's, an open editor forgets its undo
+  history, and other refused changes and open questions of that note become copy-only too. Deletes, and moves to another
+  folder or page, have no words and are sent. A waiting file is offered as a download. Someone taken out of the
+  workspace is told that, once the list of their workspaces is known.
+- `sealedKept` names the notes whose lines here came from an encrypted note, so an edit after a restart counts as one.
+  The server's lines settle it when a note opens: readable ones make it an ordinary note again (only what was written
+  while it was encrypted is refused), sealed ones mark it, and the readable lines here go unless something waits on them.
+- What an earlier build saved has no such marks (`unsure`). In an account with encryption its idle lines are dropped once,
+  and what waits is held until the note is known.
+- Only a change whose own place is encrypted or unknown waits. `placed` keeps the place of an ordinary note with changes
+  waiting; for the rest the router reads the server's answers on screen (the note, the sidebar's folders, the table).
+- Outbox entries with words (comments, folder names, tables) are marked when queued with the encrypted note or place they
+  were written in, and follow the same rule (`lib/sync/outboxSealing.ts`). An entry with no mark, from an earlier build,
+  waits while it isn't known what it names.
+- A title based on an older one than the server's is kept as `title_conflict`; sending it again replaces theirs.
+
+### Several tabs
+
+Tabs of one account share the database, and each save holds the whole queue as that tab knows it. A tab that opens says
+so first (`lib/sync/accountTabs.ts`). The others mark what waits as `sent` (never added to again), and every tab keeps a
+journal of its own queue, open conflicts and refused changes in localStorage from then on. The next opening merges the
+journals of tabs that are gone. An op that meets another tab's on the same line or title was written without seeing it:
+it is marked `apart` and never rebased onto that one, so the server asks which to keep.
+
 ## Reconnect pipeline
 
 1. Refresh credentials (`/api/auth/token`). On failure → status

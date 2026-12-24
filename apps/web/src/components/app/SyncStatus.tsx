@@ -5,14 +5,16 @@ import { useTopLayer } from "@/components/ui/topLayer";
 import { POP_IN, popOut } from "@/lib/native/ui";
 import { useQueries } from "convex/react";
 import { AlertTriangle, Check, Cloud, CloudOff, FileText, GitMerge, ListTodo, Loader2, Paperclip, RefreshCw } from "lucide-react";
-import type { SyncStatus as EngineStatus } from "@folevi/editor-schema";
+import { blocksToMarkdown, plainText, sync, type InlineNode, type SyncStatus as EngineStatus } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
 import { useAppState } from "@/lib/app/state";
 import { AppLink } from "@/lib/app/router";
 import { useEngineSelector, useEngineStatus } from "@/lib/hooks/useEngine";
 import { usePendingDocs, type PendingDocument } from "@/lib/hooks/usePendingDocs";
 import { localDb } from "@/lib/sync/db";
-import type { Outbox } from "@/lib/sync/outbox";
+import type { Outbox, OutboxEntry } from "@/lib/sync/outbox";
+import type { SyncEngine } from "@/lib/sync/engine";
+import { heldBecause, heldText, NOT_KEPT, REFUSED, storageFullText } from "@/lib/sync/trouble";
 import { useOutboxEntries } from "@/lib/sync/queryCache";
 import { t } from "@/i18n";
 import { useToast } from "@/components/ui/Toast";
@@ -30,6 +32,11 @@ export const SYNC_LABELS = {
 } as const;
 
 const LIST_LIMIT = 6;
+
+type RefusedChange = sync.RefusedChange;
+
+/** Whether all that's wrong is changes that are never sent again (to copy, or dismiss): Retry would do nothing. */
+export const onlyUnsealed = (errors: readonly RefusedChange[], status: EngineStatus, more: boolean) => status === "error" && !more && errors.length > 0 && errors.every((e) => e.code === sync.UNSEALED);
 
 /**
  * Honest sync status. "Saved" appears only when every change has been acknowledged by the server.
@@ -49,6 +56,7 @@ export function SyncStatus({ documentId, compact = true, align = "end" }: { docu
   const allConflicts = useEngineSelector(engine, (s) => s.conflicts.length);
   const authRequired = useEngineSelector(engine, (s) => s.authRequired);
   const errors = useEngineSelector(engine, (s) => s.errors, sameErrors);
+  const { notKept, refusedBecause, storageFull } = useSyncTrouble(engine, outbox);
   const status = combinedStatus(useEngineStatus(engine), useOutboxStatus(outbox), online);
   const [open, setOpen] = useState(false);
   const [announce, setAnnounce] = useState("");
@@ -168,12 +176,13 @@ export function SyncStatus({ documentId, compact = true, align = "end" }: { docu
           </p>
           <p className="mt-1 pl-4 text-muted">
             {status === "saved" && (local ? "Every change has been saved to your library." : "Every change has been saved to Folevi.")}
-            {status === "saving" && (local ? "Writing your latest changes to your library." : "Sending your latest changes.")}
-            {status === "syncing" && (local ? "Finishing writing your changes to your library." : "Waiting for the server to confirm your changes.")}
+            {status === "saving" && !refusedBecause && (local ? "Writing your latest changes to your library." : "Sending your latest changes.")}
+            {status === "syncing" && !refusedBecause && (local ? "Finishing writing your changes to your library." : "Waiting for the server to confirm your changes.")}
             {status === "offline" && t("sync.offline.detail", { count: pending })}
             {status === "conflict" && t("sync.conflict.detail", { count: conflictCount })}
+            {(status === "saving" || status === "syncing") && refusedBecause}
             {status === "error" &&
-              (authRequired ? "Your session needs to be refreshed. Sign in again; your changes are kept on this device." : "Some changes were rejected by the server and were not saved.")}
+              (authRequired ? "Your session needs to be refreshed. Sign in again; your changes are kept on this device." : notKept ? NOT_KEPT : storageFull && !errors.length ? storageFullText(storageFull) : REFUSED)}
           </p>
           <PendingList onNavigate={() => setOpen(false)} />
           <OutboxList />
@@ -182,11 +191,12 @@ export function SyncStatus({ documentId, compact = true, align = "end" }: { docu
               {errors.slice(-3).map((e) => (
                 <li key={e.opId}>{describeError(e)}</li>
               ))}
+              {errors.length > 3 ? <li>And {errors.length - 3} more.</li> : null}
             </ul>
           ) : null}
           {status !== "saved" || errors.length ? (
-          <div className="mt-3 flex gap-2 pl-4">
-            {status !== "saved" ? (
+          <div className="mt-3 flex flex-wrap gap-2 pl-4">
+            {status !== "saved" && !onlyUnsealed(errors, status, authRequired || waiting > 0) ? (
               <button
                 type="button"
                 className="ui-btn ui-btn-secondary h-control px-3 text-footnote"
@@ -201,6 +211,7 @@ export function SyncStatus({ documentId, compact = true, align = "end" }: { docu
                 <RefreshCw size={12} aria-hidden /> Retry now
               </button>
             ) : null}
+            <CopyRefusedText errors={errors} className="ui-btn ui-btn-quiet h-control px-3 text-footnote" />
             {errors.length ? (
               <button type="button" className="ui-btn ui-btn-quiet h-control px-3 text-footnote" onClick={() => engine?.clearErrors()}>
                 Dismiss
@@ -257,9 +268,13 @@ function OutboxList() {
                 <>
                   <p className="text-footnote text-danger">Not saved: {e.failed.message}</p>
                   <div className="mt-1 flex gap-1.5">
-                    <button type="button" className="ui-btn ui-btn-secondary h-control-sm px-2.5 text-footnote" onClick={() => outbox?.retry(e.id)}>
-                      Retry
-                    </button>
+                    {e.failed.code === sync.UNSEALED ? (
+                      <CopyWords text={outboxWords(e)} className="ui-btn ui-btn-secondary h-control-sm px-2.5 text-footnote" />
+                    ) : (
+                      <button type="button" className="ui-btn ui-btn-secondary h-control-sm px-2.5 text-footnote" onClick={() => outbox?.retry(e.id)}>
+                        Retry
+                      </button>
+                    )}
                     <button type="button" className="ui-btn ui-btn-quiet h-control-sm px-2.5 text-footnote" onClick={() => outbox?.discard(e.id)}>
                       Discard
                     </button>
@@ -379,8 +394,64 @@ function useDocumentTitles(pending: PendingDocument[]): Map<string, string> {
   }, [pending, results, cached]);
 }
 
+/** What the status's word can't say: the device can't keep what waits, or the server takes nothing for now (and why). */
+export function useSyncTrouble(engine: SyncEngine | null, outbox: Outbox | null): { notKept: boolean; refusedBecause: string | null; storageFull: number } {
+  const notKept = useSyncExternalStore(
+    (cb) => {
+      const offs = [engine?.subscribe(cb), outbox?.subscribe(cb)];
+      return () => offs.forEach((off) => off?.());
+    },
+    () => Boolean(engine?.notKept() || outbox?.notKept()),
+    () => false,
+  );
+  const reason = useSyncExternalStore(
+    (cb) => {
+      const offs = [engine?.subscribe(cb), outbox?.subscribe(cb)];
+      return () => offs.forEach((off) => off?.());
+    },
+    () => heldBecause(engine, outbox),
+    () => null,
+  );
+  const storageFull = useSyncExternalStore(
+    (cb) => (engine ? engine.subscribe(cb) : () => undefined),
+    () => engine?.storageFull() ?? 0,
+    () => 0,
+  );
+  return { notKept, storageFull, refusedBecause: reason && heldText(reason) };
+}
+
 /** Surfaced errors compare by what they say: the sync state copies them as it changes. */
-type SyncError = { opId: string; code: string; message?: string; blockType?: string };
+type SyncError = RefusedChange;
+
+/** The words in what the server refused, to take somewhere else (the note may be gone). */
+export function refusedText(errors: readonly SyncError[]): string {
+  return errors
+    .map((e) => (e.block ? blocksToMarkdown([{ ...e.block, parentId: null }]).trim() : (e.patch?.title ?? e.document?.title ?? "")))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** The words in a change that waits in the outbox: a comment's text, a name, a value. */
+export function outboxWords(entry: Pick<OutboxEntry, "args">): string {
+  const a = entry.args as Record<string, unknown>;
+  if (Array.isArray(a.body)) return plainText(a.body as InlineNode[]);
+  const words = a.name ?? a.title ?? a.value;
+  return typeof words === "string" ? words : typeof words === "number" ? String(words) : "";
+}
+
+export function CopyRefusedText({ errors, className }: { errors: readonly SyncError[]; className: string }) {
+  return <CopyWords text={useMemo(() => refusedText(errors), [errors])} className={className} />;
+}
+
+export function CopyWords({ text, className }: { text: string; className: string }) {
+  const toast = useToast();
+  if (!text) return null;
+  return (
+    <button type="button" className={className} onClick={() => void navigator.clipboard.writeText(text).then(() => toast.show("Text copied"), () => toast.show("Couldn’t copy the text.", { tone: "error" }))}>
+      Copy text
+    </button>
+  );
+}
 
 function sameErrors(a: readonly SyncError[], b: readonly SyncError[]): boolean {
   return a.length === b.length && a.every((e, i) => e.opId === b[i]!.opId && e.code === b[i]!.code);
@@ -389,16 +460,25 @@ function sameErrors(a: readonly SyncError[], b: readonly SyncError[]): boolean {
 /** A block type as people call it ("a table", "a heading"). */
 const BLOCK_NAMES: Record<string, string> = { paragraph: "A paragraph", heading: "A heading", bulleted: "A bulleted item", numbered: "A numbered item", todo: "A task", toggle: "A toggle", quote: "A quote", callout: "A callout", code: "A code block", image: "An image", file: "A file", table: "A table", page: "A page link", bookmark: "A bookmark", embed: "An embed", formula: "A formula", whiteboard: "A whiteboard", flowchart: "A flowchart", audio: "A recording" };
 
-function describeError({ code, message, blockType }: SyncError): string {
+export function describeError({ code, message, blockType, patch, document }: SyncError): string {
+  if (code === sync.UNSEALED && message) return message;
+  if (code === "title_conflict") return `Someone else renamed a page${message ? ` to “${message}”` : ""}. Retry to use your title${patch?.title ? `, “${patch.title}”` : ""}.`;
+  // A page's own change: what it was, then the server's reason.
+  if (patch || document) {
+    const what = document ? `The new note “${document.title || "Untitled"}” wasn't saved.` : patch?.title !== undefined ? `Your title “${patch.title}” wasn't saved.` : "A change to a note wasn't saved.";
+    if (code === "exists") return `${what} There's already a daily note for that day.`;
+    return message ? `${what} ${message}` : what;
+  }
   switch (code) {
     case "invalid_block": {
       const what = (blockType && BLOCK_NAMES[blockType]) || "A block";
       if (message?.includes("unsafe link")) return `${what} has a link Folevi can't store.`;
-      if (message?.includes("too long")) return `${what} is longer than Folevi can store. Split it into smaller parts.`;
+      if (message?.includes("too long")) return `${what} is longer than Folevi can store. Retry to continue it in more blocks.`;
       if (message?.includes("nested too deeply")) return `${what} is nested too deeply. Move it out a level.`;
       return `${what} had content Folevi couldn't store${message ? ` (${message})` : ""}.`;
     }
     case "forbidden":
+      if (message?.includes("from Trash")) return "A change is for a note in Trash. Restore the note, then retry.";
       return "You no longer have permission to edit this document.";
     case "not_found":
       return "The document was deleted.";

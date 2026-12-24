@@ -62,6 +62,11 @@ export interface LocalMutationCtx extends LocalBaseCtx {
   /** The change counter for this mutation's writes: one number per mutation, like the server's per batch. */
   nextSeq(): Promise<number>;
   /**
+   * Whether the store keeps, in version history with a notice, what a change based on `baseRevision` overwrites: the
+   * block's words (or, with no block, the note's title) as another device wrote them since (store.ts).
+   */
+  keepsOverwritten?(documentId: string, blockId: string | null, baseRevision: number): boolean;
+  /**
    * Runs `job` once this mutation has committed (the server's `scheduler.runAfter(0, ...)`): a repeating
    * to-do coming back, a calendar fetch. Nothing runs if the mutation throws. The job runs outside any
    * mutation, so it may wait on the network, and writes through `ctx.mutate`.

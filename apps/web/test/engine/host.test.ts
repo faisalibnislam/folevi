@@ -176,6 +176,35 @@ describe("value views", () => {
     expect(posts.events("sync.status")).toHaveLength(1);
   });
 
+  it("sync.status says what a sign-out would lose, and why changes aren't getting through", async () => {
+    await ok({ kind: "watch", sub: "sync", place: PLACE, name: "sync.status", args: {} });
+    host.flush();
+    expect(posts.updates("sync")[0]!.value).toMatchObject({ trouble: null, unsent: 0 });
+    r.outbox.enqueue("comments.create", {}, { keys: [], label: "Comment" });
+    r.engine.trouble = "Waiting to unlock your encrypted notes.";
+    r.engine.state = {
+      ...r.engine.state,
+      pending: [{ opId: "p" }] as never,
+      errors: [{ opId: "e", code: "invalid_block" }],
+      conflicts: [{ id: "c" }] as never,
+      uploads: [{ uploadId: "u" }] as never,
+    };
+    posts.clear();
+    for (const l of r.engine.listeners) l();
+    host.flush();
+    expect(posts.updates("sync").at(-1)!.value).toMatchObject({ unsent: 5, trouble: "Some changes were rejected by the server and were not saved." });
+    r.engine.state = { ...r.engine.state, errors: [] };
+    for (const l of r.engine.listeners) l();
+    host.flush();
+    expect(posts.updates("sync").at(-1)!.value).toMatchObject({ unsent: 4, trouble: "Waiting to unlock your encrypted notes. Your changes are kept on this device." });
+    r.engine.full = 2;
+    r.engine.state = { ...r.engine.state, errors: [], pending: [] };
+    r.engine.trouble = null;
+    for (const l of r.engine.listeners) l();
+    host.flush();
+    expect(posts.updates("sync").at(-1)!.value).toMatchObject({ trouble: "Your storage is full. 2 files are kept on this device and upload once there's room." });
+  });
+
   it("session describes the place, spaces and capabilities", async () => {
     r.encrypted.add("ws_vault");
     r.locked.add("ws_vault");

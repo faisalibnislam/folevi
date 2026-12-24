@@ -47,7 +47,7 @@ import { useEditorZoom } from "@/lib/editorZoom";
 import { useScrollActivity } from "@/lib/scrollActivity";
 import { loadDocumentView, loadedDocumentView } from "@/lib/app/noteView";
 import { IphoneShell, IphoneScreen } from "@/components/iphone/lazy";
-import { installPlatformMarks, os, useFold } from "@/lib/platform";
+import { installPlatformMarks, os, useFold, usesCommandKey } from "@/lib/platform";
 import { installInputModality } from "@/components/iphone/chrome";
 import { MacCommands } from "./MacCommands";
 import { installPressRipple } from "@/lib/android/ripple";
@@ -563,7 +563,8 @@ function WebShell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+      // (On Apple's systems only ⌘K: Ctrl+K there deletes to the end of the line, in any text.)
+      if ((usesCommandKey() ? e.metaKey : mod) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen(true);
       } else if (mod && e.key === "\\") {
@@ -1028,7 +1029,7 @@ function WarmNote({ documentId }: { documentId: string }) {
     void (async () => {
       const db = await localDb(profile.id);
       const cached = await db.get("blocks", documentId).catch(() => undefined);
-      if (live && cached && !engine.documentBlocks(documentId).length) engine.reconcileDocument(documentId, cached.blocks);
+      if (live && cached && !engine.documentBlocks(documentId).length) engine.reconcileDocument(documentId, cached.blocks, { saved: true });
     })().catch(() => undefined);
     return () => {
       live = false;

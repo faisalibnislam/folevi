@@ -25,11 +25,11 @@ function excerpt(body: unknown[]): string {
  * a line typed a moment ago waits for that line to reach the server. Read marks go the same way, in order
  * with the thread's other changes.
  */
-export function useCommentActions(_documentId: string) {
+export function useCommentActions(documentId: string) {
   const { outbox, engine } = useAppState();
   // Throws (so the caller's `catch` hears it) only while the outbox is still opening.
   const queue = <N extends OutboxName>(name: N, a: OutboxArgs<N>, meta: OutboxMeta) => {
-    requireOutbox(outbox).enqueue(name, a, meta);
+    requireOutbox(outbox).enqueue(name, a, { ...meta, about: documentId || undefined });
   };
   return {
     create: async (a: { documentId: string; blockId?: string; body: unknown[] }) => {

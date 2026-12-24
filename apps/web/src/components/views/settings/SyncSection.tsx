@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAppState } from "@/lib/app/state";
 import { useEngineState } from "@/lib/hooks/useEngine";
+import { unsentOnDevice } from "@/components/auth/SignOut";
 import { clearAllLocalData } from "@/lib/sync/db";
 import { useOutboxEntries } from "@/lib/sync/queryCache";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +22,16 @@ export function SyncSection() {
   const [confirm, setConfirm] = useState(false);
   // Page edits and the other changes (folders, comments, collections) waiting in the outbox.
   const unsent = state.pending.length + state.inflight.length + useOutboxEntries(outbox).length;
+  // What clearing would delete: files, open conflicts and refused changes too, in every account on this device.
+  const [stored, setStored] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void unsentOnDevice().then((n) => live && setStored(n), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [confirm]);
+  const atStake = Math.max(stored, unsent + state.uploads.length + state.conflicts.length + state.errors.length);
   const iphone = useIphoneLook();
   const clear = () =>
     void clearAllLocalData().then(() => {
@@ -47,8 +58,8 @@ export function SyncSection() {
           />
         </IosSection>
         <DeviceCopySettings iphone />
-        <IosSection footer={unsent ? t("settings.sync.unsent", { count: unsent }) : "Your notes stay in your account. This device downloads them again."}>
-          <DestructiveRow label="Clear data on this device" confirm="Clear local data" message={unsent ? t("settings.sync.unsent", { count: unsent }) : undefined} onConfirm={clear} />
+        <IosSection footer={atStake ? t("settings.sync.unsent", { count: atStake }) : "Your notes stay in your account. This device downloads them again."}>
+          <DestructiveRow label="Clear data on this device" confirm="Clear local data" message={atStake ? t("settings.sync.unsent", { count: atStake }) : undefined} onConfirm={clear} />
         </IosSection>
       </>
     );
@@ -89,7 +100,7 @@ export function SyncSection() {
         onClose={() => setConfirm(false)}
         title="Clear local data?"
         description={
-          unsent ? t("settings.sync.unsent", { count: unsent }) : "Your documents stay in your account. This browser will download them again."
+          atStake ? t("settings.sync.unsent", { count: atStake }) : "Your documents stay in your account. This browser will download them again."
         }
         size="sm"
         footer={

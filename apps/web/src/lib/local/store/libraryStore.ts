@@ -80,7 +80,7 @@ import { appendRecord } from "@folevi/local-store";
 import type { LibraryInfo } from "@/lib/shell/types";
 import { writeKeys, type CommitHints, type LocalIndexStorage, type LocalStore, type LocalTable, type LocalTables, type StoreHost, type StoreWrite } from "../store";
 import { materialize, type MaterializeInput } from "./materialize";
-import { project, type ConflictKept } from "./project";
+import { blockUnseen, project, titleUnseen, type ConflictKept } from "./project";
 import { openDefaultReplicaDb, parseRowKey, rowKey, type OpenReplicaDb, type ReplicaBatch, type ReplicaDb } from "./replicaDb";
 import type { HealthItem, LibraryControl, LibraryDevice, LibraryHost, LibraryState, LibraryStatus } from "./types";
 
@@ -463,6 +463,14 @@ export class LibraryStore implements LocalStore {
       this.watchedHistory.clear();
       void this.request({ ingest: true, history });
     }, 100);
+  }
+
+  keepsOverwritten(documentId: string, blockId: string | null, baseRevision: number): boolean {
+    const note = this.notes.get(documentId);
+    if (!note || isStub(note)) return false;
+    if (blockId === null) return titleUnseen(note.doc.title, this.remoteTitles.get(documentId), baseRevision, this.clock.deviceId);
+    const entry = note.blocks[blockId];
+    return entry !== undefined && blockUnseen(entry, this.remoteBlocks.get(`${documentId}/${blockId}`), baseRevision, this.clock.deviceId);
   }
 
   async commit(writes: readonly StoreWrite[], hints?: CommitHints): Promise<void> {

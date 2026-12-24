@@ -6,7 +6,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { keyLabel } from "@/lib/shortcuts";
 import { visibleBottom } from "@/lib/hooks/useVisualViewport";
 import { nativeApp } from "@/lib/nativeApp";
-import { safeInsets } from "@/lib/iphone";
+import { isIphoneApp, safeInsets } from "@/lib/iphone";
 import { popupSpan } from "./topLayer";
 import { POP_IN, POP_MS, feel } from "@/lib/native/ui";
 import { heldLiftRect, placeAroundLift, shiftHeldLift, reportLiftPlacement } from "@/lib/native/lift";
@@ -122,6 +122,16 @@ const PRESS_DRAG = 4;
  * (the pointer may only be passing over that row on its way into the submenu). */
 const SUBMENU_OPEN_MS = 100;
 const SUBMENU_CLOSE_MS = 250;
+
+/** The heading an item sits under ("Sort by"), up to the next separator. */
+function headingOver(items: MenuEntry[], index: number): string | null {
+  for (let i = index - 1; i >= 0; i--) {
+    const entry = items[i]!;
+    if (entry === "separator") return null;
+    if (isHeading(entry)) return entry.heading;
+  }
+  return null;
+}
 
 /**
  * Whether a menu keeps a column before its icons for checkmarks (the Mac and the apps put a check there): only in a
@@ -287,7 +297,8 @@ export function ContextMenu({ at, label, items, onClose, host }: { at: { x: numb
       press={macPress}
       onClose={(refocus) => {
         onClose();
-        if (refocus && opener?.isConnected) opener.focus({ preventScroll: true });
+        // (Escape says nothing of the focus: on the phone it goes back too, to the held note.)
+        if ((refocus ?? isIphoneApp()) && opener?.isConnected) opener.focus({ preventScroll: true });
       }}
     />
   );
@@ -653,7 +664,7 @@ function MenuPanel({
         item === "separator" ? (
           <div key={`sep-${i}`} role="separator" className="ui-menu-sep" />
         ) : isHeading(item) ? (
-          // Visual only: the items it labels name themselves (a menu may only hold items, groups and separators).
+          // Seen only: the items under it say it in their descriptions (a menu may only hold items, groups and separators).
           <div key={`heading-${i}`} aria-hidden className="ui-caps px-2.5 pb-1 pt-2">
             {item.heading}
           </div>
@@ -668,7 +679,7 @@ function MenuPanel({
             aria-controls={item.submenu && sub?.index === i ? `${id}-sub` : undefined}
             // The label names the item; the quieter lines are read as its description.
             aria-label={item.name ?? (item.description || item.detail ? item.label : undefined)}
-            aria-description={[item.description, item.detail, item.badge ? `${item.badge} unread` : null, item.dot && !item.badge ? "something new" : null].filter(Boolean).join(" · ") || undefined}
+            aria-description={[headingOver(items, i), item.description, item.detail, item.badge ? `${item.badge} unread` : null, item.dot && !item.badge ? "something new" : null].filter(Boolean).join(" · ") || undefined}
             data-index={i}
             data-row={item.row}
             data-highlighted={mac ? lit === i || undefined : undefined}

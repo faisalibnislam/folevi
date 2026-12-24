@@ -117,6 +117,7 @@ export function NoteCardFace({
   shape,
   kind,
   miniature = false,
+  heading: Title = "h3",
 }: {
   title: string;
   excerpt: string;
@@ -138,6 +139,8 @@ export function NoteCardFace({
    * card like everything else, instead of staying at Footnote, so the picture is the card exactly, only smaller.
    */
   miniature?: boolean;
+  /** The title's heading level: "h2" where the cards come straight under the screen's title. */
+  heading?: "h2" | "h3";
 }) {
   const look = noteLook({ starred, shape, kind });
   const tint = (pct: number) => `color-mix(in oklab, var(--color-heading) ${pct}%, var(--color-surface))`;
@@ -196,9 +199,9 @@ export function NoteCardFace({
         }
       >
         {look === "memo" ? (
-          <h3 data-card="memo" className="line-clamp-2 self-start text-ellipsis break-words rounded-tiny bg-heading px-[2.4cqw] py-[1.2cqw] font-mono text-[4cqw] font-medium uppercase leading-[1.3] tracking-[0.06em] text-surface">{title || "Untitled"}</h3>
+          <Title data-card="memo" className="line-clamp-2 self-start text-ellipsis break-words rounded-tiny bg-heading px-[2.4cqw] py-[1.2cqw] font-mono text-[4cqw] font-medium uppercase leading-[1.3] tracking-[0.06em] text-surface">{title || "Untitled"}</Title>
         ) : (
-          <h3 data-card="title" className="line-clamp-2 text-ellipsis wrap-normal break-normal pr-[7cqw] font-serif text-[6.9cqw] font-medium leading-[1.22] tracking-[0.005em] text-heading">{title || "Untitled"}</h3>
+          <Title data-card="title" className="line-clamp-2 text-ellipsis wrap-normal break-normal pr-[7cqw] font-serif text-[6.9cqw] font-medium leading-[1.22] tracking-[0.005em] text-heading">{title || "Untitled"}</Title>
         )}
         {look === "index" ? <span aria-hidden className="mt-[2.4cqw] block h-[0.5cqw] bg-[#e88e8e]" /> : null}
         <p data-card="created" className="mt-[1cqw] truncate text-[5.3cqw] leading-[1.3] text-faint">

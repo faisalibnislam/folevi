@@ -5,7 +5,7 @@ import { useQueryState } from "@/lib/convex/queries";
 import { getFunctionName, type FunctionArgs, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { canonicalJson } from "@folevi/editor-schema";
 import { useAppState } from "@/lib/app/state";
-import { QUERY_PREFIX, localDb, queryKeys } from "./db";
+import { QUERY_PREFIX, cacheDb, localDb, queryKeys } from "./db";
 import type { Outbox, OutboxEntry } from "./outbox";
 import { onMemoryPressure } from "@/lib/memoryPressure";
 
@@ -40,7 +40,7 @@ function remember(accountKey: string, key: string, value: unknown) {
       if (written.get(`${accountKey}|${key}`) === json) return;
       void (async () => {
         try {
-          const db = await localDb(accountKey);
+          const db = await cacheDb(accountKey);
           await db.put("meta", { value, at: Date.now() }, key);
           written.set(`${accountKey}|${key}`, json);
           if (!pruned) {

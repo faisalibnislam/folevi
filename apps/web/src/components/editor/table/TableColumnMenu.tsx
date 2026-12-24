@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type RefObject } from "react";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Columns2, Minus, Plus, Trash2 } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpNarrowWide, Columns2, Minus, Plus, Trash2 } from "lucide-react";
 import { LIMITS, TABLE_CURRENCIES, columnLetter, type TableColumn, type TableFilterOp, type TableViewSettings } from "@folevi/editor-schema";
 import { Popover } from "@/components/ui/Popover";
 import { Select } from "@/components/ui/Select";
@@ -48,6 +48,8 @@ export function TableColumnMenu({
   shownWidth,
   onWidth,
   onView,
+  onMove,
+  columns,
   onInsert,
   onDelete,
 }: {
@@ -66,6 +68,10 @@ export function TableColumnMenu({
   /** A width in pixels, or null for automatic (as wide as its content needs). */
   onWidth: (px: number | null) => void;
   onView: (next: TableViewSettings | null) => void;
+  /** Moves the column one place (a phone, where the table's own small arrows aren't drawn). */
+  onMove?: (dir: -1 | 1) => void;
+  /** How many columns the table has. */
+  columns: number;
   onInsert: (side: "left" | "right") => void;
   onDelete: () => void;
 }) {
@@ -240,6 +246,16 @@ export function TableColumnMenu({
           </form>
         </section>
         <section className="flex flex-wrap gap-1.5 border-t border-line pt-3">
+          {onMove ? (
+            <>
+              <Button variant="quiet" disabled={column === 0} onClick={() => onMove(-1)}>
+                <ArrowLeft size={14} aria-hidden /> Move left
+              </Button>
+              <Button variant="quiet" disabled={column === columns - 1} onClick={() => onMove(1)}>
+                <ArrowRight size={14} aria-hidden /> Move right
+              </Button>
+            </>
+          ) : null}
           <Button variant="quiet" disabled={!canAdd} onClick={() => onInsert("left")}>
             <Columns2 size={14} aria-hidden /> Insert left
           </Button>

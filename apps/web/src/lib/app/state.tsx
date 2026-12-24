@@ -9,10 +9,13 @@ import { api } from "@/lib/convex/api";
 import { SyncEngine } from "@/lib/sync/engine";
 import { Outbox } from "@/lib/sync/outbox";
 import { deviceId as loadDeviceId, memoryLocalDbIfPublic } from "@/lib/sync/db";
-import { Uploader } from "@/lib/sync/uploads";
+import { Uploader, onUploadAbandoned } from "@/lib/sync/uploads";
+import { localApiOf } from "@/lib/convex/client";
+import { outboxSealing } from "@/lib/sync/outboxSealing";
+import { saveToDownloads } from "@/lib/files/saveToDownloads";
 import { useAuthPhase, useBackendAuthed } from "@/lib/convex/provider";
 import { useEngineSelector } from "@/lib/hooks/useEngine";
-import { activeRouter } from "@/lib/e2ee/router/active";
+import { activeRouter, onActiveRouter } from "@/lib/e2ee/router/active";
 import { useBackendMode } from "@/lib/mode";
 import { saveAccountSnapshot } from "./offlineSnapshot";
 import { NativeGate, type NativeGateProps } from "@/lib/engine/NativeGate";
@@ -254,10 +257,29 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
     const router = activeRouter();
     if (!router || (router as unknown) !== convex || !engine) return;
     router.setEngine(engine);
-    return () => router.setEngine(null);
-  }, [convex, engine]);
+    // Changes to encrypted notes wait for the unlock, and for their space to be here: they go then.
+    const go = () => {
+      if (engine.pendingCount()) engine.scheduleFlush(200);
+      outbox?.scheduleFlush(200);
+    };
+    const offs = [router.onRoutesChanged(go), router.replicas.subscribe(go)];
+    return () => {
+      for (const off of offs) off();
+      router.setEngine(null);
+    };
+  }, [convex, engine, outbox]);
   const teamIdsRef = useRef<string[]>([]);
   teamIdsRef.current = workspaces?.map((w) => w.id) ?? [];
+  // The workspaces as the server last listed them (not the ones remembered for an offline start).
+  const workspacesRef = useRef<ReadonlySet<string> | null>(null);
+  workspacesRef.current = liveWorkspaces ? new Set(liveWorkspaces.map((w) => w.id)) : null;
+  const workspaceIds = liveWorkspaces?.map((w) => w.id).join() ?? null;
+  useEffect(() => {
+    engine?.setWorkspaces(workspacesRef.current && [...workspacesRef.current]);
+    outbox?.scheduleFlush(0);
+  }, [engine, outbox, workspaceIds]);
+  // The encryption router comes up, or the account turns out to have none: what waits for that is looked at again.
+  useEffect(() => (outbox ? onActiveRouter(() => outbox.scheduleFlush(0)) : undefined), [outbox]);
   const ready = context !== null;
   useEffect(() => {
     if (!ready) return;
@@ -284,6 +306,9 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
       // typed offline goes after the line; a note filed in a folder made offline goes after the folder.
       o.setWaits((after) => e.waitsToSync(after.documentId, after.blockId));
       e.setHold((op) => o.holds(op));
+      // Before anything goes: the router asks the engine which notes are encrypted.
+      const router = activeRouter();
+      if (router && (router as unknown) === convex) router.setEngine(e);
       o.onReleased = () => e.scheduleFlush(0);
       unwatch = e.subscribe((ev) => {
         if (ev.type === "state" && o.waitsForPages()) o.scheduleFlush(200);
@@ -291,6 +316,8 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
       setDevice(id);
       setEngine(e);
       setOutbox(o);
+      o.setSealing(localApiOf(convex) ? null : outboxSealing(convex, () => workspacesRef.current));
+      e.setWorkspaces(workspacesRef.current && [...workspacesRef.current]);
       const up = new Uploader(convex, profile.id, e, (message) => window.dispatchEvent(new CustomEvent("folevi:error", { detail: message })));
       uploading = up;
       setUploader(up);
@@ -343,6 +370,18 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
     }, delay);
     return () => clearTimeout(timer);
   }, [engine, outbox, engineAuth, outboxAuth, effectivelyOnline, local]);
+
+  // A file the server won't take is offered back before its copy here goes. One whose note is gone went with the
+  // note, except a recording: it can't be made again.
+  useEffect(
+    () =>
+      onUploadAbandoned((f) => {
+        if (f.gone && f.kind !== "audio") return false;
+        saveToDownloads(f.blob, f.filename);
+        return true;
+      }),
+    [],
+  );
 
   // New attachments (Editor.insertFiles) start uploading right away, not on the next reload/reconnect.
   useEffect(() => {

@@ -59,7 +59,7 @@ export function MoveOrCopyDialog({
   /** It's on screen: once moved, go where it went. */
   follow?: boolean;
 }) {
-  const { scope: here, workspaces, setContext } = useAppState();
+  const { scope: here, workspaces, setContext, engine } = useAppState();
   const { navigate } = useAppRouter();
   const moveTo = useMutation(api.moves.moveTo);
   const copyTo = useMutation(api.copies.copyTo);
@@ -122,6 +122,8 @@ export function MoveOrCopyDialog({
     let problem: string | null = null;
     let more = false;
     try {
+      // The server moves and copies what it has: the last words typed go first.
+      await engine?.whenSent(folders.length ? null : documentIds, { copy: !moving });
       for (const f of folders) {
         const r = moving ? await moveFolder({ folderId: f.id, destination, parentFolderId: into }) : { ...(await copyFolder({ folderId: f.id, destination, parentFolderId: into })), left: 0, problem: null };
         first ??= `/folders/${r.id}`;

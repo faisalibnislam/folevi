@@ -50,6 +50,17 @@ function typeLines(view: EditorView, text: string) {
   });
 }
 
+/** Words and spaces that came in one go, typed one after another. False when there is nothing to take apart. */
+export function typeInPieces(view: EditorView, text: string): boolean {
+  if (text.length < 2 || text.length > 200 || !/^\s|\s$/.test(text) || !/\S/.test(text)) return false;
+  for (const piece of text.match(/\s|\S+/g) ?? []) {
+    const { from, to } = view.state.selection;
+    const insert = () => view.state.tr.insertText(piece, from, to);
+    if (!view.someProp("handleTextInput", (f) => f(view, from, to, piece, insert))) view.dispatch(insert().scrollIntoView());
+  }
+  return true;
+}
+
 /** `beforeinput` before the page changes. True: handled here, the page is left alone. */
 export function beforeIosInput(view: EditorView, event: Pick<InputEvent, "inputType" | "data" | "preventDefault">): boolean {
   if (!view.editable || view.composing) return false;
@@ -211,8 +222,11 @@ export const IosInput = Extension.create({
           },
           // A word put in over another (autocorrect, a suggestion, a selection typed over): its own undo step, so Undo gives
           // back the word as typed, not the whole line. Over linked words it stays linked.
+          // Swipe typing and the keyboard's suggestions put a word and its space in together (" Milk", "example.com "):
+          // piece by piece, so what a typed space does ("- " a bullet, an address a link) still happens.
           handleTextInput: (view, from, to, text, insert) => {
-            if (from === to || view.composing) return false;
+            if (view.composing) return false;
+            if (from === to) return iosEngine() && typeInPieces(view, text);
             const { state } = view;
             const $from = state.doc.resolve(from);
             const link = state.schema.marks.link;

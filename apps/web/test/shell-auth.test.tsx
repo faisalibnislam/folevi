@@ -199,7 +199,7 @@ describe("signing in and out through the host", () => {
   test("signOutNow in the shell ends the host's session and opens the app's own sign-in", async () => {
     vi.doMock("@/lib/nativeDevice", () => ({ forgetThisDevice: vi.fn(async () => undefined) }));
     const clearAllLocalData = vi.fn(async () => undefined);
-    vi.doMock("@/lib/sync/db", () => ({ clearAllLocalData, localDb: vi.fn() }));
+    vi.doMock("@/lib/sync/db", () => ({ clearAllLocalData, journaledAccounts: () => [], journaledWork: () => [], openExistingAccount: async () => null }));
     // What the browser learnt from the account's notes goes with its copy (lib/spelling/learnt.ts).
     localStorage.setItem("folevi:spelling:learnt", '["Okonkwo"]');
     const assign = vi.fn();

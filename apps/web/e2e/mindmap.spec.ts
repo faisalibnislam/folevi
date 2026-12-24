@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { newPerson, openShare, settle, waitForSaved } from "./helpers";
+import { newPerson, openShare, settle, spokenBullets, waitForSaved } from "./helpers";
 
 async function newPage(page: Page, title: string) {
   await page.getByRole("button", { name: "New note", exact: true }).first().click();
@@ -179,8 +179,7 @@ test.describe("Mind map", () => {
     await page.keyboard.type("Hotel");
     await waitForSaved(page);
     // Select the three items (caret in the last, Shift-click the first one's grip), then open the menu.
-    // (A bulleted line starts with hidden words for screen readers: "Bullet, ", "Bullet, level 2, ".)
-    const first = page.locator(".fb-editor > .fb").filter({ hasText: /^Bullet, Trip$/ });
+    const first = page.locator(".fb-editor > .fb").filter({ hasText: /^Trip$/ });
     const fb = (await first.boundingBox())!;
     await page.mouse.move(fb.x + 40, fb.y + fb.height / 2);
     const grip = page.getByRole("button", { name: /Drag to move, click for block options/ });
@@ -196,7 +195,8 @@ test.describe("Mind map", () => {
     await card.getByRole("toolbar", { name: "Mind map tools" }).getByRole("button", { name: "More mind map actions" }).click();
     await page.getByRole("menuitem", { name: "Turn into bulleted list" }).click();
     await expect(page.locator(".fb-editor .fb-mindmap")).toHaveCount(0);
-    await expect(page.locator(".fb-editor > .fb-bulleted")).toHaveText(["Bullet, Trip", "Bullet, level 2, Food", "Bullet, level 2, Hotel"]);
+    await expect(page.locator(".fb-editor > .fb-bulleted")).toHaveText(["Trip", "Food", "Hotel"]);
+    expect(await spokenBullets(page.locator(".fb-editor > .fb-bulleted"))).toEqual(["Bullet", "Bullet, level 2", "Bullet, level 2"]);
     await context.close();
   });
 

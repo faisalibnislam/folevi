@@ -1,7 +1,7 @@
 // What the bar on a phone's keyboard needs from the note (components/iphone/NoteBars.tsx, the app's PhoneKeyboardBar):
 // whether text is selected, and an "@" or "/" that never types over a selected block (December 2026: "@" with a table's
 // cell open replaced the table).
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { Editor, type JSONContent } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";
 import { AllSelection, NodeSelection, TextSelection } from "@tiptap/pm/state";
@@ -13,7 +13,14 @@ import { editorState, runEditorCommand } from "@/lib/engine/editorCommands";
 
 let n = 0;
 const line = (type: string, text = "", attrs: Record<string, unknown> = {}): JSONContent => ({ type, attrs: { id: `B${++n}`, depth: 0, ...attrs }, content: text ? [{ type: "text", text }] : [] });
-const make = (content: JSONContent[]) => new Editor({ extensions: [...ALL_NODES, ...ALL_MARKS, UndoRedo, BlockIdentity, BlockKeymap], content: { type: "doc", content } });
+// Closed after each test: an open editor's timer can fire once the page is gone, which fails the whole run.
+const open: Editor[] = [];
+afterEach(() => open.splice(0).forEach((e) => e.destroy()));
+const make = (content: JSONContent[]) => {
+  const e = new Editor({ extensions: [...ALL_NODES, ...ALL_MARKS, UndoRedo, BlockIdentity, BlockKeymap], content: { type: "doc", content } });
+  open.push(e);
+  return e;
+};
 const shape = (e: Editor) => {
   const out: string[] = [];
   e.state.doc.forEach((b) => out.push(`${b.type.name}:${b.textContent}`));

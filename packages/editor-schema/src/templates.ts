@@ -216,7 +216,7 @@ export const BUILT_IN_TEMPLATES: { key: string; name: string; description: strin
   {
     key: "bug-report",
     name: "Bug Report",
-    description: "Steps to reproduce, expected and actual behaviour, and environment.",
+    description: "Steps to reproduce, expected and actual behavior, and environment.",
     icon: "bug",
     blocks: () => [
       callout("danger", "**Severity:** · **Found in:** · **Reported by:**"),

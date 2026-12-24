@@ -182,8 +182,8 @@ public final class PlacesModel {
 
     public var signOutTitle: String { isLocal ? "Sign out" : "Sign out of \(profileName.isEmpty ? "this account" : profileName)" }
 
-    /// Changes waiting to sync on this device (they'd be lost).
-    public var unsynced: Int { sync.value?.pending ?? 0 }
+    /// What only this device has, and signing out would lose: changes waiting or refused, files, open conflicts.
+    public var unsynced: Int { sync.value?.unsent ?? sync.value?.pending ?? 0 }
 
     /// The warning before signing out: plain, or naming what hasn't synced.
     public var signOutMessage: String {

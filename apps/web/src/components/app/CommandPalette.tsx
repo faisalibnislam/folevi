@@ -271,7 +271,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               aria-activedescendant={items[active] ? `${listId}-${active}` : undefined}
               aria-autocomplete="list"
               aria-label="Search notes or type a command"
-              placeholder={iphone ? "Search notes and commands" : "Search notes or type a command…"}
+              placeholder={iphone ? "Search notes" : "Search notes or type a command…"}
               enterKeyHint="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -413,7 +413,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                               <span className="line-clamp-2 block text-footnote text-muted">
                                 {item.place ? <span className="text-faint">{item.place} · </span> : null}
                                 {item.match ? <span className="text-faint">{fileTextLabel(item.match.source, item.match.page)} · </span> : null}
-                                <Highlight text={item.snippet} query={debounced} />
+                                <Highlight text={iphone ? snippetFromWord(item.snippet, debounced) : item.snippet} query={debounced} />
                               </span>
                             ) : item.updatedAt ? (
                               <span className="block text-footnote text-faint">
@@ -452,6 +452,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 export function paletteOptionLabel(item: { kind: "action"; label: string } | { kind: "doc"; title: string; meaning?: boolean }): string {
   if (item.kind === "action") return `${item.label}, command`;
   return `${item.title || "Untitled"}, ${item.meaning ? "note found by meaning" : "note"}`;
+}
+
+/**
+ * A snippet cut from the middle of a note, starting at a word: "...ast, leaving on Friday" reads "...leaving on Friday".
+ * Only how it's shown; left as it is when the cut word is what was searched for, or nothing near is a word's start.
+ */
+export function snippetFromWord(snippet: string, query: string): string {
+  const cut = /^(…|\.\.\.)(\S{1,24})\s+(?=\S)/.exec(snippet);
+  if (!cut) return snippet;
+  const word = cut[2]!.toLocaleLowerCase();
+  if (query.toLocaleLowerCase().split(/\s+/).some((q) => q && word.includes(q))) return snippet;
+  return cut[1]! + snippet.slice(cut[0].length);
 }
 
 /** What follows the name: the snippet, the place, or when it was edited; a command's shortcut. */

@@ -12,6 +12,7 @@ import { useFolderTree, useFolderTreeState } from "@/lib/app/folders";
 import { useOfflineQuery, useOutboxEntries } from "@/lib/sync/queryCache";
 import { hasNative } from "@/lib/native/ui";
 import { overlayFolderIndex, pendingNoteFolders } from "@/lib/sync/overlays";
+import { useDuplicateNote } from "@/lib/hooks/useDuplicateNote";
 import { useAppState } from "@/lib/app/state";
 import { AppLink, useAppRouter } from "@/lib/app/router";
 import { useEngineSelector, useLocalStorage } from "@/lib/hooks/useEngine";
@@ -691,7 +692,7 @@ function DocumentList({ view, folderId, tagId, org, titleOverride, columns }: { 
                   <TemplateTile name={t.icon} />
                   <span className="ui-row-sep min-w-0 flex-1 py-2.5">
                     <span className="block truncate text-body text-ink">{t.name}</span>
-                    <span className="block truncate text-subheadline text-muted">{t.description}</span>
+                    <span className="line-clamp-2 text-subheadline text-muted">{t.description}</span>
                   </span>
                 </button>
               ))}
@@ -1038,7 +1039,7 @@ interface DocMenuProps {
  */
 function useDocMenu({ doc, view, arrange, select, recent, floatable, columns }: DocMenuProps): { items: (MenuItem | "separator")[]; dialogs: ReactNode; dialogOpen: boolean } {
   const createDocument = useCreateDocument();
-  const duplicate = useMutation(api.documents.duplicate);
+  const duplicate = useDuplicateNote();
   const notes = useNoteActions();
   const toast = useToast();
   const { navigate } = useAppRouter();

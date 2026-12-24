@@ -276,7 +276,9 @@ export class SyncEngine {
       const id = op.kind === "document.create" ? op.document.id : op.documentId;
       const doc = await this.readable(await getDocumentByPublicId(this.ctx, id));
       if (prior.status === "rejected") return { opId: op.opId, status: "rejected", error: { code: prior.errorCode ?? "rejected", message: "Rejected earlier." } };
-      return { opId: op.opId, status: "duplicate", revision: doc?.revision, document: doc ? await this.summary(doc) : undefined };
+      // Refused as a conflict then (a title based on an older one, a second Daily Note): said again, or it would pass for made.
+      if (prior.status === "conflict") return { opId: op.opId, status: "conflict", revision: doc?.revision, document: doc ? await this.summary(doc) : undefined, conflict: { reason: op.kind === "document.create" ? "exists" : "content", server: null, client: null } };
+      return { opId: op.opId, status: "duplicate", revision: doc?.revision, document: doc ? await this.summary(doc) : undefined, ...(doc ? {} : { deleted: true }) };
     }
     const blockId = op.kind === "block.upsert" ? op.block.id : op.blockId;
     const found = await this.ctx.db

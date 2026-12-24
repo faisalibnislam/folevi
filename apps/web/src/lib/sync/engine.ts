@@ -2,15 +2,23 @@
 
 import type { FoleviClient } from "@/lib/convex/client";
 import { ConvexError } from "convex/values";
-import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
+import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, scopeIdKey, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, localDb, syncBlockKeys } from "./db";
+import { localApiOf } from "@/lib/convex/client";
+import { accountUnencrypted, activeRouter, onActiveRouter } from "@/lib/e2ee/router/active";
+import { joinAccountTabs, type AccountTabs } from "./accountTabs";
+import { assertSealed, carriesWords, placeGone, refusedFor, UNSEALABLE, type Sealing } from "./sealedOnly";
+import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, isForgotten, localDb, onForgotten, rememberAccount, syncBlockKeys } from "./db";
 
 export type EngineEvent =
   | { type: "state" }
   | { type: "upload-complete"; blockId: string; documentId: string; fileId: string }
   | { type: "document-result"; opId: string; result: OpResult & { document?: unknown } }
-  | { type: "remote"; documentId: string };
+  | { type: "remote"; documentId: string }
+  /** What's being written in this note is to be handed over now. A view in the middle of something says it's `busy`. */
+  | { type: "settle"; documentId: string; busy: boolean }
+  /** Words of this note were refused for good: views forget them (what they'd undo, a title they still show). */
+  | { type: "refused"; documentId: string };
 
 type Listener = (e: EngineEvent) => void;
 
@@ -33,6 +41,8 @@ export class SyncEngine {
   private retryDelay = 1000;
   private persistChain: Promise<void> = Promise.resolve();
   lastError: string | null = null;
+  /** What the server said when it last refused everything sent (read-only maintenance, an account being deleted). */
+  private refusal: string | null = null;
   private editing = new Set<string>();
 
   private _scope: WireScope;
@@ -62,7 +72,11 @@ export class SyncEngine {
    */
   static async open(client: FoleviClient, accountKey: string, scope: WireScope, deviceId: string, teamWorkspaceIds?: readonly string[]): Promise<SyncEngine> {
     const engine = new SyncEngine(client, accountKey, scope, deviceId);
+    rememberAccount(accountKey);
+    const tabs = await joinAccountTabs(accountKey, () => engine.anotherTabOpened());
+    engine.tabs = tabs;
     const loaded = await loadAccountState(accountKey);
+    engine.savedOn = await localDb(accountKey);
     if (loaded) {
       const saved = loaded.state;
       // Anything in flight when the page closed may or may not have landed: resend (ops are idempotent), as
@@ -71,21 +85,75 @@ export class SyncEngine {
       engine.state = { ...sync.emptySyncState(), ...saved, pending: [...inflight, ...saved.pending], inflight: [] };
       if (loaded.blocksStored) engine.savedBlocks = engine.state.blocks;
     }
+    engine.loaded = true;
+    // (Or one that opened while this one was reading.)
+    if (tabs.others || engine.others) {
+      engine.others = true;
+      engine.state = besideOthers(engine.state, tabs.uploads, accountKey);
+    }
+    for (const u of engine.state.uploads) engine.uploadsSeen.add(u.uploadId);
     // This tab's own journal (a reload), and those left by tabs that have since closed.
     const journals = await readJournals(accountKey);
     if (journals.length) {
-      for (const j of journals) engine.state = mergeJournal(engine.state, j.ops, j.uploads);
-      engine.commit(engine.state);
-      // Removed only once IndexedDB holds what they added.
-      void engine.persisted().then(() => !engine.saveFailed && journals.forEach((j) => removeJournal(j.key)));
+      engine.takeIn(journals);
+      void engine.persisted();
     }
+    engine.markEarlier(loaded?.state.marked === true);
     engine.watchUnload();
+    // The router comes up, or the account turns out to have no encryption: what waits for that is looked at again.
+    engine.unwatchSealing = onActiveRouter(() => (engine.state.sealedNotes || engine.state.unsure) && engine.scheduleFlush(0));
     if (teamWorkspaceIds) {
       const adopted = adoptLegacyCreates(engine.state, teamWorkspaceIds);
       if (adopted !== engine.state) engine.commit(adopted);
     }
     engine.state = sync.setConnection(engine.state, typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "online");
     return engine;
+  }
+
+  private unwatchSealing: (() => void) | null = null;
+  private tabs: AccountTabs | null = null;
+  /**
+   * Another tab of this account is (or was) open: its saves replace this one's queue in the database, so this tab keeps
+   * a journal of its own as well, which outlives a crash. Never unset: when the other goes, its last save may still land.
+   */
+  private others = false;
+  /** The saved queue has been read. */
+  private loaded = false;
+
+  /**
+   * Another tab is about to read the queue. What waits is as good as sent from here on (either tab may send it, with
+   * these words): more typing goes in a change of its own, instead of into one the other tab sends without it.
+   */
+  private async anotherTabOpened(): Promise<string[]> {
+    this.others = true;
+    // Still opening: it holds nothing yet, and must save nothing.
+    if (!this.loaded) return [];
+    this.commit({ ...this.state, pending: freeze(this.state.pending) });
+    await this.persisted();
+    return this.state.uploads.map((u) => u.uploadId);
+  }
+
+  /** Questions and refused changes settled here while another tab is open: it may still list them, and save them again. */
+  private settled = new Set<string>();
+
+  /** Journals taken in, as they were read: they go once a save holds what they added. */
+  private takenIn: { key: string; raw: string }[] = [];
+
+  private takeIn(journals: Journal[]) {
+    let next = this.state;
+    for (const j of journals) next = mergeJournal(next, j.ops, j.uploads, j, ownTab());
+    for (const id of journals.flatMap((j) => j.settled)) this.settled.add(id);
+    next = { ...next, conflicts: next.conflicts.filter((c) => !this.settled.has(c.id)), errors: next.errors.filter((e) => !this.settled.has(e.opId)) };
+    this.takenIn.push(...journals.map(({ key, raw }) => ({ key, raw })));
+    this.commit(next);
+  }
+
+  private dropTakenIn(journals: { key: string; raw: string }[]) {
+    const own = journalKey(this.accountKey, ownTab());
+    for (const { key, raw } of journals) {
+      // This tab's own is what outlives another tab's save. Another's is left if it was written to since.
+      if (key === own ? !this.others && !this.journaling : readStorage(key) === raw) removeJournal(key);
+    }
   }
 
   subscribe(listener: Listener): () => void {
@@ -143,7 +211,7 @@ export class SyncEngine {
       this.journaling = true;
       // Closing fires pagehide and then visibilitychange: once closing, it stays closing.
       this.journalClosing = this.journalClosing || closing;
-      writeJournal(key, this.state, this.journalClosing);
+      this.journal();
       // A save still waiting for its moment starts now: timers may not run again in a hidden page.
       this.writeState();
       // Edits waiting for the next batch go now too.
@@ -154,7 +222,7 @@ export class SyncEngine {
       this.journaling = false;
       this.journalClosing = false;
       void this.persisted().then(() => {
-        if (!this.journaling && !this.saveFailed) removeJournal(key);
+        if (!this.journaling && !this.saveFailed && !this.others) removeJournal(key);
       });
     };
     // Capture, so this runs before the editor's own flush on the same event (which writes the journal again).
@@ -181,8 +249,8 @@ export class SyncEngine {
         const j = parseJournal(other, readStorage(other) ?? "");
         if (!j) return;
         const touched = new Set(j.ops.flatMap((op) => ("documentId" in op ? [op.documentId] : [])));
-        this.commit(mergeJournal(this.state, j.ops, j.uploads));
-        void this.persisted().then(() => !this.saveFailed && removeJournal(other));
+        this.takeIn([j]);
+        void this.persisted();
         for (const documentId of touched) this.emit({ type: "remote", documentId });
         this.scheduleFlush(0);
       }, TAKEOVER_DELAY);
@@ -196,7 +264,10 @@ export class SyncEngine {
     window.addEventListener("folevi:app-inactive", onAppInactive, { capture: true });
     window.addEventListener("folevi:app-active", onPageShow);
     document.addEventListener("visibilitychange", onVisibility, { capture: true });
+    // Another tab signed out or cleared this copy on purpose: this one lets go of it too.
+    const unhear = onForgotten(this.accountKey, () => window.location.reload());
     this.unwatch = () => {
+      unhear();
       window.removeEventListener("pagehide", onPageHide, { capture: true });
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("storage", onStorage);
@@ -212,12 +283,25 @@ export class SyncEngine {
     this.writeState();
     this.unwatch?.();
     this.unwatch = null;
+    this.unwatchSealing?.();
+    this.tabs?.leave();
+    // (With another tab open, the journal is what keeps this one's queue: it's for whoever opens the account next.)
+    if (this.others) {
+      this.journalClosing = true;
+      this.journal();
+    }
     this.journaling = false;
   }
 
   private commit(next: SyncState) {
+    if (this.others) {
+      for (const c of this.state.conflicts) if (!next.conflicts.some((x) => x.id === c.id)) this.settled.add(c.id);
+      for (const e of this.state.errors) if (!next.errors.some((x) => x.opId === e.opId)) this.settled.add(e.opId);
+    }
     this.state = next;
-    if (this.journaling || this.saveFailed) writeJournal(journalKey(this.accountKey, ownTab()), next, this.journalClosing);
+    this.noteSealed(next);
+    for (const u of next.uploads) this.uploadsSeen.add(u.uploadId);
+    if (this.journaling || this.saveFailed || this.others) this.journal();
     if (this.batching) {
       this.batchDirty = true;
       return;
@@ -227,6 +311,289 @@ export class SyncEngine {
     if (this.journaling) this.writeState();
     else this.saveTimer ??= setTimeout(() => this.writeState(), SAVE_DELAY);
     this.emit({ type: "state" });
+  }
+
+  /**
+   * Keeps which notes with work here are encrypted. This device knows while they're open; after a sign-out, or while it's
+   * locked, it doesn't, and their words must not go out as they are.
+   */
+  private noteSealed(state: SyncState) {
+    const router = activeRouter();
+    const spaces = router?.spaces;
+    if (!spaces && !state.sealedNotes && !state.sealedKept && !state.placed) return;
+    const kept = state.sealedKept ?? {};
+    const work = new Set([...state.pending, ...state.inflight].map(noteOf));
+    const placed: Record<string, string> = {};
+    for (const id of work) {
+      const at = state.placed?.[id] ?? (router && (router as unknown) === this.client && !spaces!.document(id) ? router.placeSeen(id) : undefined);
+      if (at) placed[id] = at;
+    }
+    if (Object.keys(placed).length) state.placed = placed;
+    else delete state.placed;
+    // (What was refused for good here doesn't count: what's written in that note from then on is an ordinary note's.)
+    for (const x of [...state.conflicts, ...state.errors.filter((e) => e.code !== sync.UNSEALED)]) if (x.documentId) work.add(x.documentId);
+    const sealed: Record<string, string | null> = {};
+    for (const id of work) {
+      if (id in (state.sealedNotes ?? {})) sealed[id] = state.sealedNotes![id]!;
+      else if (spaces?.isSealed(id)) sealed[id] = spaces.document(id)?.scope ?? null;
+      // (Its lines here were an encrypted note's, and nothing here says it's an ordinary one since.)
+      else if (id in kept && !spaces?.document(id)) sealed[id] = kept[id]!;
+    }
+    if (Object.keys(sealed).some((id) => !(id in kept))) state.sealedKept = { ...kept, ...sealed };
+    if (Object.keys(sealed).length) state.sealedNotes = sealed;
+    else delete state.sealedNotes;
+  }
+
+  /** What becomes of an op of a note that was encrypted when it was written; "seal" for any other's. */
+  private sealing(op: SyncOp, undecided = (id: string) => this.isUndecided(id)): Sealing {
+    const router = activeRouter();
+    const id = noteOf(op);
+    if (!this.isSealedNote(id)) {
+      if (!carriesWords(op)) return "seal";
+      return undecided(id) ? "wait" : "seal";
+    }
+    // (A change with no words in it needs no key: it goes once it's certain that nothing here has one.)
+    const certain = (what: Sealing) => (what === "wait" || carriesWords(op) ? what : "seal");
+    if (this.turnedPlain.has(id)) return certain("never");
+    if (!router || (router as unknown) !== this.client) return certain(!router && accountUnencrypted() ? "never" : "wait");
+    // A note made here goes as its page above, or its own create, does: the router knows neither before that.
+    let about = op;
+    for (let depth = 0; depth < 20; depth++) {
+      const id = about.kind === "document.create" ? about.document.parentDocumentId : noteOf(about);
+      const create = [...this.state.inflight, ...this.state.pending].find((o) => o.kind === "document.create" && o.document.id === id);
+      if (!create) break;
+      about = create;
+    }
+    // (And one in a folder that's still on its way waits for that, not for a key.)
+    if (this.hold?.(about)) return "seal";
+    return certain(placeGone(router.sealing(about, this._scope), this.sealedScope(noteOf(about)), this.workspaces));
+  }
+
+  /** Whether this device can't tell yet if a note is encrypted. What's written in it waits for that, and nothing else does. */
+  isUndecided(documentId: string, creates = this.creates()): boolean {
+    if (this.isUnsure(documentId)) return true;
+    const router = activeRouter();
+    if (!router || (router as unknown) !== this.client || this.isSealedNote(documentId)) return false;
+    // (A note made here is where its own create says.)
+    return router.placing(creates.get(documentId) ?? documentId, this._scope) === null;
+  }
+
+  private creates(): Map<string, SyncOp> {
+    return new Map([...this.state.pending, ...this.state.inflight].flatMap((op) => (op.kind === "document.create" ? [[op.document.id, op] as const] : [])));
+  }
+
+  /** `isUndecided`, asked once a note: for going through the whole queue. */
+  private undecidedOnce(): (documentId: string) => boolean {
+    const creates = this.creates();
+    const known = new Map<string, boolean>();
+    return (id) => {
+      const had = known.get(id);
+      if (had !== undefined) return had;
+      const now = this.isUndecided(id, creates);
+      known.set(id, now);
+      return now;
+    };
+  }
+
+  /** Notes with changes from when they were encrypted, whose lines the server has readable now. */
+  private turnedPlain = new Set<string>();
+
+  /** The scope key of an ordinary note with changes here, if that was known when they were written. */
+  placedIn(documentId: string): string | undefined {
+    return this.state.placed?.[documentId];
+  }
+
+  /** Whether the note's lines or changes here are from a build that didn't say if it was encrypted, and that isn't known yet. */
+  isUnsure(documentId: string): boolean {
+    return this.state.unsure?.includes(documentId) ?? false;
+  }
+
+  /** What an earlier build saved doesn't say which notes were encrypted. */
+  private markEarlier(marked: boolean) {
+    const state: SyncState = { ...this.state, marked: true };
+    // (A library on this device has no encrypted notes.)
+    if (!marked && !localApiOf(this.client)) {
+      const asked = [...state.errors, ...state.conflicts].map((x) => x.documentId ?? (x as { document?: { id: string } }).document?.id);
+      const notes = new Set([...Object.values(state.blocks).map((e) => e.documentId), ...state.pending.map(noteOf), ...asked.filter((id) => id !== undefined)]);
+      const unsure = [...notes].filter((id) => this.sealedHere(id) === undefined);
+      if (unsure.length) state.unsure = unsure;
+    }
+    this.state = state;
+  }
+
+  private linesDropped = false;
+
+  /** Learns what those notes are, from what this device has synced. In an account with encryption, idle lines of the rest go. */
+  private settleUnsure() {
+    const unsure = this.state.unsure;
+    if (!unsure) return;
+    const router = activeRouter();
+    if (router ? (router as unknown) !== this.client || !router.placesKnown() : !accountUnencrypted()) return;
+    const left: string[] = [];
+    const drop: string[] = [];
+    const sealed: Record<string, string | null> = {};
+    for (const id of unsure) {
+      const create = this.state.pending.find((op) => op.kind === "document.create" && op.document.id === id);
+      const plain = router ? router.isPlain(id, create, this._scope) : true;
+      if (plain) continue;
+      drop.push(id);
+      if (plain === false) sealed[id] = router!.spaces.document(id)?.scope ?? null;
+      else left.push(id);
+    }
+    // (Once: what is shown from this device's own copy after that waits like the rest.)
+    const blocks = this.linesDropped ? this.state.blocks : this.withoutIdle(drop);
+    this.linesDropped = true;
+    if (left.length === unsure.length && blocks === this.state.blocks) return;
+    const { unsure: _unsure, ...state } = this.state;
+    this.commit({ ...state, blocks, ...(left.length ? { unsure: left } : {}), sealedKept: { ...state.sealedKept, ...sealed } });
+  }
+
+  /** The blocks without these notes' lines, except those something waiting is about (`which` narrows it down). */
+  private withoutIdle(notes: readonly string[], which: (block: WireBlock) => boolean = () => true): SyncState["blocks"] {
+    const s = this.state;
+    const waiting = new Set([
+      ...[...s.pending, ...s.inflight].flatMap((op) => (op.kind === "block.upsert" ? [op.block.id] : "blockId" in op ? [op.blockId] : [])),
+      ...s.conflicts.map((c) => c.blockId),
+      ...s.errors.flatMap((e) => (e.block ? [e.block.id] : [])),
+    ]);
+    const gone = notes.flatMap((id) => this.blockIdsOf(s.blocks, id).filter((b) => !waiting.has(b) && which(s.blocks[b]!.block)));
+    if (!gone.length) return s.blocks;
+    const blocks = { ...s.blocks };
+    for (const id of gone) delete blocks[id];
+    return blocks;
+  }
+
+  /** The server's lines of a note say whether it's encrypted: they come sealed (or opened by the router), or readable. */
+  private learn(documentId: string, rows: readonly WireBlock[]) {
+    const spaces = activeRouter()?.spaces;
+    const come = rows.some(isSealedRow);
+    if (come || spaces?.isSealed(documentId)) {
+      this.turnedPlain.delete(documentId);
+      // What's here the other way round goes: the revisions are the same, so nothing else would replace it.
+      const blocks = this.withoutIdle([documentId], (b) => isSealedRow(b) !== come);
+      const known = this.sealedHere(documentId) !== undefined && !this.isUnsure(documentId);
+      if (come) void (this.savedOn as Awaited<ReturnType<typeof localDb>> | null)?.delete("blocks", documentId).catch(() => undefined);
+      if (known && blocks === this.state.blocks) return;
+      this.commit({ ...this.state, blocks, unsure: this.sureOf(documentId), sealedKept: { ...this.state.sealedKept, [documentId]: this.sealedHere(documentId) ?? spaces?.document(documentId)?.scope ?? null } });
+      return;
+    }
+    // (A note with no lines says nothing by them.)
+    if (!rows.length && !spaces?.document(documentId) && !accountUnencrypted()) return;
+    if (this.isUnsure(documentId)) this.commit({ ...this.state, unsure: this.sureOf(documentId) });
+    if (this.isSealedNote(documentId)) {
+      if (!this.turnedPlain.has(documentId)) this.scheduleFlush(0);
+      this.turnedPlain.add(documentId);
+    } else this.forgetKept([documentId]);
+  }
+
+  private sureOf(documentId: string): string[] | undefined {
+    const left = this.state.unsure?.filter((id) => id !== documentId);
+    return left?.length ? left : undefined;
+  }
+
+  /** The workspaces this person is in; null while that isn't known. */
+  private workspaces: ReadonlySet<string> | null = null;
+
+  setWorkspaces(ids: readonly string[] | null) {
+    this.workspaces = ids && new Set(ids);
+    if (this.state.sealedNotes) this.scheduleFlush(0);
+  }
+
+  /**
+   * Refuses the changes that can't ever be sealed. Their words are kept in the refused changes, and nowhere else: the
+   * lines here are the server's again, so nothing done with them later can send the words from there.
+   */
+  private refuseUnsealable() {
+    if (!this.state.sealedNotes || this.state.inflight.length) return;
+    const certain = () => new Map(this.state.pending.flatMap((op) => {
+      const what = this.sealing(op);
+      return refusedFor(what) ? [[op, what] as const] : [];
+    }));
+    const notes = new Set([...certain().keys()].map(noteOf));
+    if (!notes.size) return;
+    // What's being typed in them is theirs too. (Not under someone's hands: it's asked again shortly.)
+    let busy = false;
+    for (const documentId of notes) {
+      const event = { type: "settle" as const, documentId, busy: false };
+      this.emit(event);
+      busy ||= event.busy;
+    }
+    if (busy) return this.scheduleFlush(1000);
+    const refused = certain();
+    const why = new Map([...refused].map(([op, what]) => [noteOf(op), UNSEALABLE[what as keyof typeof UNSEALABLE]]));
+    const unmade = new Set([...refused.keys()].flatMap((op) => (op.kind === "document.create" ? [op.document.id] : [])));
+    // A move beside a title goes on without it; what a note that's never made has besides words, goes with it.
+    const pending = this.state.pending.flatMap((op): SyncOp[] => {
+      if (!refused.has(op)) return unmade.has(noteOf(op)) ? [] : [op];
+      if (op.kind !== "document.update") return [];
+      const { folderId, parentDocumentId } = op.patch;
+      const move = { ...(folderId !== undefined ? { folderId } : {}), ...(parentDocumentId !== undefined ? { parentDocumentId } : {}) };
+      return Object.keys(move).length ? [{ ...op, patch: move }] : [];
+    });
+    const results = [...refused.keys()].map((op) => ({ opId: op.opId, status: "rejected" as const, error: { code: sync.UNSEALED, message: why.get(noteOf(op))! } }));
+    const next = sync.applyResults({ ...this.state, inflight: [...refused.keys()], pending }, results, { refile: false });
+    // The note's other words here go the same way: what was refused before, and what's in question.
+    const asked = next.conflicts.filter((c) => notes.has(c.documentId) && c.reason !== "edited");
+    next.errors = [
+      ...next.errors.map((e) => (notes.has(e.documentId ?? e.document?.id ?? "") ? { ...e, code: sync.UNSEALED, message: why.get(e.documentId ?? e.document!.id) ?? e.message } : e)),
+      ...asked.map((c) => ({ opId: c.id, code: sync.UNSEALED, message: why.get(c.documentId), documentId: c.documentId, blockType: c.client.type, block: c.client, revertedTo: null })),
+    ];
+    next.conflicts = next.conflicts.filter((c) => !notes.has(c.documentId));
+    next.uploads = next.uploads.map((u) => (notes.has(u.documentId) ? { ...u, refused: why.get(u.documentId) } : u));
+    this.commit(next);
+    this.forgetWords(next.errors.flatMap((e) => (e.block && notes.has(e.documentId ?? "") ? [[e.documentId!, e.block.id] as const] : [])), notes);
+    // (Not for someone who was taken out of it: it's as encrypted as it was.)
+    this.forgetKept([...notes].filter((id) => why.get(id) !== UNSEALABLE.access));
+    for (const id of notes) this.turnedPlain.delete(id);
+  }
+
+  /** These notes are ordinary ones from now on. */
+  private forgetKept(ids: readonly string[]) {
+    if (!ids.some((id) => id in (this.state.sealedKept ?? {}))) return;
+    this.commit({ ...this.state, sealedKept: Object.fromEntries(Object.entries(this.state.sealedKept!).filter(([id]) => !ids.includes(id))) });
+  }
+
+  /** The blocks here that hold words the server doesn't have, back to what it has (or gone, until it's heard from). */
+  private forgetWords(lines: readonly (readonly [documentId: string, blockId: string])[], notes: ReadonlySet<string>) {
+    const waiting = new Set(this.state.pending.flatMap((op) => (op.kind === "block.upsert" ? [op.block.id] : op.kind === "block.delete" ? [op.blockId] : [])));
+    const blocks = { ...this.state.blocks };
+    for (const [, id] of lines) if (!waiting.has(id)) delete blocks[id];
+    this.commit({ ...this.state, blocks });
+    for (const id of notes) {
+      const rows = this.lastRows.get(id);
+      if (rows) this.reconcileDocument(id, rows, { saved: true });
+      this.emit({ type: "refused", documentId: id });
+      this.emit({ type: "remote", documentId: id });
+    }
+  }
+
+  /** The server's blocks of the notes last heard from, as they came. */
+  private lastRows = new Map<string, WireBlock[]>();
+
+  /** Files whose notes can't take them any more, for the uploader to offer back. */
+  refusedUploads(): { uploadId: string; message: string }[] {
+    return this.state.uploads.flatMap((u) => (u.refused ? [{ uploadId: u.uploadId, message: u.refused }] : []));
+  }
+
+  /** The uploader is done with a refused file. */
+  letGoUpload(uploadId: string) {
+    this.commit({ ...this.state, uploads: this.state.uploads.filter((u) => u.uploadId !== uploadId) });
+  }
+
+  /** Whether a note with work here was encrypted when that was written. */
+  isSealedNote(documentId: string): boolean {
+    return documentId in (this.state.sealedNotes ?? {});
+  }
+
+  /** The place of a note whose words here are an encrypted note's (null: not known which); undefined for any other. */
+  sealedHere(documentId: string): string | null | undefined {
+    const { sealedNotes, sealedKept } = this.state;
+    return sealedNotes && documentId in sealedNotes ? sealedNotes[documentId] : sealedKept?.[documentId];
+  }
+
+  /** Where an encrypted note with work here was (its scope key), if that's known. */
+  sealedScope(documentId: string): string | null {
+    return this.state.sealedNotes?.[documentId] ?? null;
   }
 
   /**
@@ -242,6 +609,31 @@ export class SyncEngine {
    */
   private saveFailed = false;
   private saveRetry = 0;
+  /** The connection the last save went over: a new one may lead to a database that was deleted meanwhile. */
+  private savedOn: unknown = null;
+  /** The journal couldn't be written (no room there either). */
+  private journalFailed = false;
+
+  private journal() {
+    if (isForgotten(this.accountKey)) return;
+    this.journalFailed = !writeJournal(journalKey(this.accountKey, ownTab()), this.state, this.journalClosing, this.others ? [...this.settled] : null);
+  }
+
+  /** What waits here is only in this tab's memory: the device couldn't store it, and it isn't getting to the server. */
+  notKept(): boolean {
+    return this.saveFailed && this.journalFailed && this.pendingCount() > 0 && (this.state.connection === "offline" || this.lastError !== null);
+  }
+
+  /** Why nothing is being taken by the server, in its words; null while it is (or it can't be reached). */
+  refusedBecause(): string | null {
+    if (!this.pendingCount()) return null;
+    if (this.refusal) return this.refusal;
+    // (For a note that may be an ordinary one, only while there's something to unlock.)
+    const locked = activeRouter()?.isLocked?.() ?? false;
+    if (!this.state.sealedNotes && !locked) return null;
+    const undecided = this.undecidedOnce();
+    return this.state.pending.some((op) => (locked || this.isSealedNote(noteOf(op))) && this.sealing(op, undecided) === "wait") ? "Waiting to unlock your encrypted notes." : null;
+  }
   /** The blocks as the last save wrote them (each one a record of its own); null when every block must be written. */
   private savedBlocks: SyncState["blocks"] | null = null;
 
@@ -250,47 +642,74 @@ export class SyncEngine {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    if (!this.unsaved) return;
+    if (!this.unsaved || isForgotten(this.accountKey)) return;
     this.unsaved = false;
     const snapshot = this.state;
     // Only the blocks that changed since the last save: the reducers replace an entity when they change it,
     // so an unchanged one is the same object.
     const saved = this.savedBlocks;
-    const changed: string[] = [];
-    const removed: string[] = [];
-    if (snapshot.blocks !== saved) {
-      for (const id in snapshot.blocks) if (!saved || saved[id] !== snapshot.blocks[id]) changed.push(id);
-      if (saved) for (const id in saved) if (!(id in snapshot.blocks)) removed.push(id);
-    }
     this.savedBlocks = snapshot.blocks;
+    const takenIn = this.takenIn;
+    this.takenIn = [];
     this.persistChain = this.persistChain
       .then(async () => {
-        const db = await localDb(this.accountKey);
-        const tx = db.transaction(["syncState", "meta"], "readwrite");
-        const meta = tx.objectStore("meta");
-        await Promise.all([
-          // The first save (or one after a failed save) writes every block, in place of whatever was there.
-          ...(saved ? [] : [meta.delete(syncBlockKeys())]),
-          ...changed.map((id) => meta.put(snapshot.blocks[id], SYNC_BLOCK_PREFIX + id)),
-          ...removed.map((id) => meta.delete(SYNC_BLOCK_PREFIX + id)),
-          tx.objectStore("syncState").put({ ...snapshot, blocks: {} }, ACCOUNT_SYNC_KEY),
-          tx.done,
-        ]);
+        // A save another tab holds up may never end: the journal has the changes soon, and it's given up in time.
+        let late = false;
+        const slow = setTimeout(() => {
+          this.saveFailed = true;
+          this.journal();
+        }, SLOW_SAVE);
+        try {
+          await withTimeout(this.save(snapshot, saved, () => late), SAVE_TIMEOUT);
+        } finally {
+          late = true;
+          clearTimeout(slow);
+        }
+        this.dropTakenIn(takenIn);
         if (!this.saveFailed) return;
         this.saveFailed = false;
         this.saveRetry = 0;
-        if (!this.journaling) removeJournal(journalKey(this.accountKey, ownTab()));
+        if (!this.journaling && !this.others) removeJournal(journalKey(this.accountKey, ownTab()));
+        this.emit({ type: "state" });
       })
       .catch(() => {
         // Not saved: the next save writes every block again, over a new connection.
         this.savedBlocks = null;
         this.unsaved = true;
         this.saveFailed = true;
+        this.takenIn.unshift(...takenIn);
         dropLocalDb(this.accountKey);
+        // Replaced (another account opened): no more tries, so the journal is left for this account's next opening.
+        if (!this.unwatch) this.journalClosing = true;
+        this.journal();
+        this.emit({ type: "state" });
         if (typeof window === "undefined" || !this.unwatch) return;
-        writeJournal(journalKey(this.accountKey, ownTab()), this.state, this.journalClosing);
         this.saveTimer ??= setTimeout(() => this.writeState(), Math.min(30_000, 1000 * 2 ** this.saveRetry++));
       });
+  }
+
+  /** One save: the blocks that differ from `saved`, or every block where that isn't what the database holds. */
+  private async save(snapshot: SyncState, saved: SyncState["blocks"] | null, late: () => boolean) {
+    const db = await localDb(this.accountKey);
+    if (late() || isForgotten(this.accountKey)) throw new Error("late");
+    if (this.savedOn !== db) saved = null;
+    const changed: string[] = [];
+    const removed: string[] = [];
+    if (snapshot.blocks !== saved) {
+      for (const id in snapshot.blocks) if (!saved || saved[id] !== snapshot.blocks[id]) changed.push(id);
+      if (saved) for (const id in saved) if (!(id in snapshot.blocks)) removed.push(id);
+    }
+    const tx = db.transaction(["syncState", "meta"], "readwrite");
+    const meta = tx.objectStore("meta");
+    await Promise.all([
+      // The first save (or one after a failed save) writes every block, in place of whatever was there.
+      ...(saved ? [] : [meta.delete(syncBlockKeys())]),
+      ...changed.map((id) => meta.put(snapshot.blocks[id], SYNC_BLOCK_PREFIX + id)),
+      ...removed.map((id) => meta.delete(SYNC_BLOCK_PREFIX + id)),
+      tx.objectStore("syncState").put({ ...snapshot, blocks: {}, pending: signed(snapshot.pending), inflight: signed(snapshot.inflight) }, ACCOUNT_SYNC_KEY),
+      tx.done,
+    ]);
+    this.savedOn = db;
   }
 
   /** Resolves once everything committed so far is on disk. */
@@ -301,6 +720,9 @@ export class SyncEngine {
 
   status() {
     const s = sync.syncStatus(this.state);
+    if (s !== "conflict" && this.notKept()) return "error";
+    // Nothing moves but files with no room for them: not "Saving" for as long as that takes.
+    if (s === "saving" && this.storageFull() && this.state.pending.every((op) => op.kind === "block.upsert" && op.blockedBy)) return "error";
     // Keystrokes still being debounced by an editor are not saved yet either.
     return s === "saved" && this.editing.size ? "saving" : s;
   }
@@ -358,8 +780,15 @@ export class SyncEngine {
     this.commit(sync.queueUpload(this.state, { uploadId, documentId, blockId }));
   }
 
-  uploadFailed(uploadId: string) {
-    this.commit(sync.uploadFailed(this.state, uploadId));
+  /** Uploads this tab has had a record of: one that's gone since was let go here (its block deleted, or it's done). */
+  private uploadsSeen = new Set<string>();
+
+  hadUpload(uploadId: string): boolean {
+    return this.uploadsSeen.has(uploadId);
+  }
+
+  uploadFailed(uploadId: string, why?: { storageFull?: boolean }) {
+    this.commit(sync.uploadFailed(this.state, uploadId, why));
   }
 
   uploadCompleted(uploadId: string, fileId: string) {
@@ -447,7 +876,13 @@ export class SyncEngine {
     // Every note has an icon: a new one starts with a random emoji (shown right away, even offline).
     const withIcon: WireDocumentCreate = document.icon ? document : { ...document, icon: randomNoteEmoji() };
     const routed: WireDocumentCreate = withIcon.parentDocumentId || withIcon.scope || withIcon.workspaceId ? withIcon : { ...withIcon, scope: this._scope };
-    this.commit({ ...this.state, pending: [...this.state.pending, { opId, kind: "document.create", document: routed }] });
+    const op = { opId, kind: "document.create" as const, document: routed };
+    const above = routed.parentDocumentId ?? "";
+    const place = activeRouter()?.sealsCreate(op, this._scope) ?? null;
+    const sealed = place !== null || this.sealedHere(above) !== undefined;
+    const router = activeRouter();
+    const at = routed.parentDocumentId ? this.placedIn(above) : (router as unknown) === this.client && router?.placing(op, this._scope) === null ? undefined : scopeIdKey(routed.scope ?? (routed.workspaceId ? { kind: "workspace", workspaceId: routed.workspaceId } : this._scope));
+    this.commit({ ...this.state, pending: [...this.state.pending, op], ...(sealed ? { sealedNotes: { ...this.state.sealedNotes, [routed.id]: place ?? this.sealedHere(above) ?? null } } : at ? { placed: { ...this.state.placed, [routed.id]: at } } : {}) });
     this.scheduleFlush();
     return opId;
   }
@@ -510,18 +945,22 @@ export class SyncEngine {
     this.scheduleFlush();
   }
 
-  clearErrors() {
-    this.commit(sync.clearErrors(this.state));
+  clearErrors(opIds?: string[]) {
+    // An encrypted note's words go with the change they were in: nothing would say any more that they were.
+    const lines = this.state.errors.flatMap((e) => (e.block && e.documentId && (!opIds || opIds.includes(e.opId)) && this.isSealedNote(e.documentId) ? [[e.documentId, e.block.id] as const] : []));
+    this.commit(sync.clearErrors(this.state, opIds));
+    if (lines.length) this.forgetWords(lines, new Set(lines.map(([id]) => id)));
   }
 
   /**
    * Retry for refused changes: blocks whose content was kept are sent again (with a valid rank where theirs
-   * was refused), and the open editor shows them again. Returns how many were sent again.
+   * was refused), and the open editor shows them again. Returns how many were sent again. `titles: false` leaves
+   * the titles of pages someone else renamed (ours would replace theirs).
    */
-  retryRejected(): number {
+  retryRejected(opts?: { titles?: boolean }): number {
     const docs = new Set(this.state.errors.flatMap((e) => (e.block && e.documentId ? [e.documentId] : [])));
     const before = this.state.pending.length;
-    const next = sync.retryRejected(this.state);
+    const next = sync.retryRejected(this.state, opts);
     if (next.errors.length === this.state.errors.length && next.pending.length === before) return 0;
     this.commit(next);
     for (const documentId of docs) this.emit({ type: "remote", documentId });
@@ -532,7 +971,12 @@ export class SyncEngine {
   // ------------------------------------------------------------------ remote changes
 
   /** Server rows for one document (subscription). Also drops rows the server no longer has. */
-  reconcileDocument(documentId: string, serverBlocks: WireBlock[]) {
+  /** `saved`: the lines are this device's own copy, not the server's answer, so they don't say what the note is now. */
+  reconcileDocument(documentId: string, serverBlocks: WireBlock[], from: { saved?: boolean } = {}) {
+    if (!from.saved) this.learn(documentId, serverBlocks);
+    this.lastRows.delete(documentId);
+    this.lastRows.set(documentId, serverBlocks);
+    if (this.lastRows.size > 16) this.lastRows.delete(this.lastRows.keys().next().value!);
     let next = sync.remoteUpdates(
       this.state,
       serverBlocks.map((block) => ({ documentId, block, deleted: false })),
@@ -597,7 +1041,8 @@ export class SyncEngine {
     const cached = this.documentCache.get(documentId);
     if (cached && sameItems(cached.entities, entities) && sameItems(cached.conflicts, conflicts)) return cached.blocks;
     const mine = new Map<string, WireBlock>();
-    for (const c of conflicts) mine.set(c.blockId, c.client);
+    // (Two on one block, from two tabs: one at a time, the first, which is the one an edit changes.)
+    for (const c of conflicts) if (!mine.has(c.blockId)) mine.set(c.blockId, c.client);
     const out: WireBlock[] = [];
     ids.forEach((id, i) => {
       const own = mine.get(id);
@@ -696,6 +1141,68 @@ export class SyncEngine {
   }
 
   /**
+   * Resolves once the server has what was written in these notes (null: anywhere here): a copy is made there, from
+   * what it has, and used to miss the last words typed. Other notes' changes get a few seconds (they may be sub-pages
+   * of these), but never hold it up, and with null a file still uploading doesn't either. Rejects, with words to show,
+   * when offline, after `timeoutMs`, and (unless `copy` is false: a move takes nothing away) when the server refused
+   * some of it or it's in question, since the copy would miss that.
+   */
+  whenSent(documentIds: readonly string[] | null, { timeoutMs = 20_000, copy = true }: { timeoutMs?: number; copy?: boolean } = {}): Promise<void> {
+    const named = (id: string) => documentIds === null || documentIds.includes(id);
+    const fileOf = (op: SyncOp) => (op.kind === "block.upsert" ? op.blockedBy : undefined);
+    const ops = () => [...this.state.inflight, ...this.state.pending];
+    /** An encrypted note's change with nothing to seal it: it goes when it can, not soon. */
+    const sealed = (op: SyncOp) => this.sealing(op) !== "seal";
+    const typing = (all: boolean) => [...this.editing].some((key) => all || named(key.replace(/^title:/, "")));
+    const waits = (all: boolean) => typing(all) || ops().some((op) => (sealed(op) ? documentIds !== null && named(noteOf(op)) : fileOf(op) ? copy && documentIds !== null && named(noteOf(op)) : all || named(noteOf(op))));
+    /** Only files are left of these notes. */
+    const files = () => (!copy || typing(false) || ops().some((op) => named(noteOf(op)) && !fileOf(op)) ? [] : ops().filter((op) => documentIds !== null && named(noteOf(op))).map(fileOf));
+    const before = documentIds === null ? new Set([...this.state.conflicts.map((c) => c.id), ...this.state.errors.map((e) => e.opId)]) : null;
+    const missing = (): NotSent | null => {
+      if (!copy) return null;
+      if (this.state.conflicts.some((c) => (before ? !before.has(c.id) : named(c.documentId)))) return "conflict";
+      return this.state.errors.some((e) => (before ? !before.has(e.opId) : named(e.documentId ?? ""))) ? "refused" : null;
+    };
+    const problem = (): NotSent | null => {
+      if (this.state.connection === "offline" && waits(false)) return "offline";
+      if (documentIds !== null && ops().some((op) => named(noteOf(op)) && sealed(op))) return "encrypted";
+      return files().some((id) => this.state.uploads.some((u) => u.uploadId === id && u.full)) ? "storage" : null;
+    };
+    const settle = (reason: NotSent | null) => (reason ? Promise.reject(notSent(reason)) : Promise.resolve());
+    if (!waits(true)) return settle(missing());
+    const already = problem();
+    if (already) return settle(already);
+    return new Promise<void>((resolve, reject) => {
+      const done = (reason: NotSent | null) => {
+        clearTimeout(timer);
+        clearTimeout(others);
+        unsubscribe();
+        settle(reason).then(resolve, reject);
+      };
+      const check = () => {
+        const stuck = problem();
+        if (!waits(patient)) done(missing());
+        else if (stuck) done(stuck);
+        // (After a failed try, the next one keeps its wait.)
+        else if (this.lastError === null) this.scheduleFlush(0);
+      };
+      let patient = true;
+      const others = setTimeout(() => {
+        patient = false;
+        check();
+      }, Math.min(timeoutMs, 5000));
+      const timer = setTimeout(() => done(files().length ? "file" : "timeout"), timeoutMs);
+      const unsubscribe = this.subscribe((e) => e.type === "state" && check());
+      this.scheduleFlush(0);
+    });
+  }
+
+  /** Files that wait for room in the person's storage. */
+  storageFull(): number {
+    return this.state.uploads.filter((u) => u.full).length;
+  }
+
+  /**
    * Whether something this device queued for a block (or, with no block, for nothing but the page's own
    * create) hasn't reached the server yet: a change in the outbox that names it (a comment on it) waits.
    */
@@ -726,11 +1233,15 @@ export class SyncEngine {
   /** The ops `hold` keeps back now: the ones it names, and the ops on (or under) pages whose create it keeps. */
   private heldOps(): Set<SyncOp> {
     const held = new Set<SyncOp>();
-    if (!this.hold) return held;
+    const sealed = this.state.sealedNotes !== undefined || this.state.unsure !== undefined || (activeRouter() as unknown) === this.client;
+    if (!this.hold && !sealed) return held;
     const pages = new Set<string>();
+    const undecided = this.undecidedOnce();
     for (const op of this.state.pending) {
       const page = op.kind === "document.create" ? op.document.parentDocumentId : op.documentId;
-      if (!this.hold(op) && !(page && pages.has(page))) continue;
+      // (An encrypted note's change, where nothing can seal it yet.)
+      const unsealed = sealed && this.sealing(op, undecided) !== "seal";
+      if (!unsealed && !this.hold?.(op) && !(page && pages.has(page))) continue;
       held.add(op);
       if (op.kind === "document.create") pages.add(op.document.id);
     }
@@ -776,6 +1287,8 @@ export class SyncEngine {
     // Whether the rounds below ran out with more to send (a very long paste, a long time offline).
     let more = false;
     try {
+      this.settleUnsure();
+      this.refuseUnsealable();
       for (let rounds = 0; ; rounds++) {
         if (rounds === 20) {
           more = true;
@@ -793,13 +1306,17 @@ export class SyncEngine {
         await this.persisted();
         let results: (OpResult & { document?: unknown })[];
         try {
+          // (With no router in between, nothing seals: the last look before it leaves.)
+          if ((activeRouter() as unknown) !== this.client) assertSealed(batched.inflight, (id) => this.isSealedNote(id) || this.isUnsure(id));
           results = (await withTimeout(
             this.client.mutation(api.sync.push, { scope: this._scope, deviceId: this.deviceId, ops: batched.inflight.map(wireOp) as never }),
             45_000,
           )) as (OpResult & { document?: unknown })[];
         } catch (error) {
-          const code = error instanceof ConvexError ? (error.data as { code?: string })?.code : undefined;
+          const data = error instanceof ConvexError ? (error.data as { code?: string; message?: string } | undefined) : undefined;
+          const code = data?.code;
           this.lastError = code ?? "network";
+          this.refusal = code && code !== "rate_limited" && code !== "e2ee_busy" ? (data?.message ?? null) : null;
           if (code === "unauthenticated" || code === "profile_missing") this.commit(sync.batchFailed(this.state, "unauthenticated"));
           else if (!code) this.commit(sync.batchFailed(this.state, navigator.onLine ? "server" : "network"));
           else this.commit(sync.batchFailed(this.state, "server"));
@@ -809,7 +1326,8 @@ export class SyncEngine {
         }
         this.retryDelay = 1000;
         this.lastError = null;
-        let next = sync.applyResults(this.state, results);
+        this.refusal = null;
+        let next = sync.applyResults(this.state, results, { refile: !activeRouter() });
         for (const r of results) {
           const op = batched.inflight.find((o) => o.opId === r.opId);
           if (!op || (op.kind !== "document.create" && op.kind !== "document.update")) continue;
@@ -819,7 +1337,7 @@ export class SyncEngine {
             if (typeof r.revision === "number") this.docRevisions.set(docId, Math.max(r.revision, this.docRevisions.get(docId) ?? 0));
             next = {
               ...next,
-              pending: next.pending.map((p) => (p.kind === "document.update" && p.documentId === docId ? { ...p, baseRevision: r.revision ?? p.baseRevision } : p)),
+              pending: next.pending.map((p) => (p.kind === "document.update" && p.documentId === docId && !p.apart ? { ...p, baseRevision: r.revision ?? p.baseRevision } : p)),
             };
           }
           this.emit({ type: "document-result", opId: r.opId, result: r });
@@ -844,10 +1362,29 @@ export class SyncEngine {
   }
 }
 
+type NotSent = "encrypted" | "offline" | "timeout" | "file" | "storage" | "conflict" | "refused";
+const NOT_SENT: Record<NotSent, string> = {
+  encrypted: "This note is encrypted. Unlock your encrypted notes first, so its changes can sync.",
+  offline: "You’re offline. This note needs to sync before you can do that.",
+  timeout: "This note hasn’t synced yet. Try again in a moment.",
+  file: "A file in this note is still uploading. Try again when it’s done.",
+  storage: "Your storage is full, so a file in this note can’t upload. Make some room first.",
+  conflict: "This note was changed in two places. Choose what to keep first, or a copy would miss it.",
+  refused: "Some changes to this note weren’t saved, so a copy would miss them. Check the sync status first.",
+};
+
+/** Why `whenSent` gave up, with words to show (as a server's refusal carries them). */
+const notSent = (code: NotSent): Error => Object.assign(new Error(NOT_SENT[code]), { data: { code, message: NOT_SENT[code] } });
+
+/** The note an op is about. */
+/** A line of an encrypted note as the server has it: nothing in it can be read. */
+const isSealedRow = (block: WireBlock): boolean => (block.type as string) === "sealed";
+
+const noteOf = (op: SyncOp): string => (op.kind === "document.create" ? op.document.id : op.documentId);
+
 /** An op as the server takes it (without what only this device keeps about it). */
 function wireOp(op: SyncOp): SyncOp {
-  if (!("sent" in op)) return op;
-  const { sent: _sent, ...rest } = op;
+  const { sent: _sent, by: _by, apart: _apart, ...rest } = op;
   return rest as SyncOp;
 }
 
@@ -864,6 +1401,9 @@ const SHARED_SAVE_DELAY = 400;
 
 /** How long a commit may wait for others to share its save (see `writeState`). */
 const SAVE_DELAY = 100;
+/** A save still running after this is journaled as well; after SAVE_TIMEOUT it's given up and tried anew. */
+const SLOW_SAVE = 1000;
+const SAVE_TIMEOUT = 10_000;
 
 const sameItems = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -947,29 +1487,72 @@ function readStorage(key: string): string | null {
 
 interface Journal {
   key: string;
+  /** As it was read. */
+  raw: string;
   ops: SyncOp[];
   /** Attachments those ops wait for (a block whose image was still uploading). */
   uploads: SyncState["uploads"];
+  /** Open conflicts and refused changes (their words may be nowhere else), when another tab saves over the database. */
+  conflicts: SyncState["conflicts"];
+  errors: SyncState["errors"];
+  /** Of those, the ones settled in this tab (their ids). */
+  settled: string[];
+  sealedNotes: Record<string, string | null>;
   /** Written as the tab closed (not just hidden): another tab may take it over. */
   closed: boolean;
 }
 
+/** Ops as they're saved: each says which tab made it. */
+const signed = (ops: SyncOp[]): SyncOp[] => ops.map((op) => (op.by ? op : { ...op, by: ownTab() }));
+
+/** Changes another tab may send too, never added to from now on. (One waiting for its file is the tab's that has it.) */
+const freeze = (ops: SyncOp[]): SyncOp[] => ops.map((op) => (op.sent || (op.kind === "block.upsert" && op.blockedBy) ? op : { ...op, sent: true }));
+
+/**
+ * The saved queue as a tab that opens beside others takes it: theirs to send too, worded as in the tab that wrote it
+ * (its journal is ahead of the database). What waits for a file stays with the tab that said it holds it.
+ */
+function besideOthers(state: SyncState, theirs: ReadonlySet<string>, accountKey: string): SyncState {
+  const written = new Map<string, SyncOp>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(journalPrefix(accountKey))) continue;
+      for (const op of parseJournal(key, localStorage.getItem(key) ?? "")?.ops ?? []) written.set(op.opId, op);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  const pending = freeze(state.pending.map((op) => written.get(op.opId) ?? op));
+  // (Of an encrypted note, its words here too: this tab has no change of its own that says they are.)
+  const blocks = { ...state.blocks };
+  for (const op of pending) if (op.kind === "block.upsert" && op.blockedBy && theirs.has(op.blockedBy) && op.documentId in (state.sealedNotes ?? {})) delete blocks[op.block.id];
+  return { ...state, blocks, pending: pending.filter((op) => !(op.kind === "block.upsert" && op.blockedBy && theirs.has(op.blockedBy))), uploads: state.uploads.filter((u) => !theirs.has(u.uploadId)) };
+}
+
 function parseJournal(key: string, raw: string): Journal | null {
   try {
-    const parsed = JSON.parse(raw) as { ops?: SyncOp[]; uploads?: SyncState["uploads"]; closed?: boolean };
-    return Array.isArray(parsed.ops) ? { key, ops: parsed.ops, uploads: Array.isArray(parsed.uploads) ? parsed.uploads : [], closed: Boolean(parsed.closed) } : null;
+    const parsed = JSON.parse(raw) as Partial<Journal>;
+    const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
+    return Array.isArray(parsed.ops)
+      ? { key, raw, ops: parsed.ops, uploads: list(parsed.uploads), conflicts: list(parsed.conflicts), errors: list(parsed.errors), settled: list(parsed.settled), sealedNotes: parsed.sealedNotes && typeof parsed.sealedNotes === "object" ? parsed.sealedNotes : {}, closed: Boolean(parsed.closed) }
+      : null;
   } catch {
     return null;
   }
 }
 
-function writeJournal(key: string, state: SyncState, closed: boolean) {
+/** Whether the journal holds the changes now. `settled`: with another tab open, what was settled here (else null). */
+function writeJournal(key: string, state: SyncState, closed: boolean, settled: string[] | null): boolean {
   try {
-    const ops = [...state.inflight, ...state.pending];
-    if (!ops.length) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify({ ops, uploads: state.uploads, closed, at: Date.now() }));
+    const ops = signed([...state.inflight, ...state.pending]);
+    const asked = settled && (state.conflicts.length || state.errors.length || settled.length) ? { conflicts: state.conflicts, errors: state.errors, settled } : null;
+    if (!ops.length && !asked) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify({ ops, uploads: state.uploads, sealedNotes: state.sealedNotes, ...asked, closed, at: Date.now() }));
+    return true;
   } catch {
     // Storage full or blocked: the IndexedDB save is still on its way.
+    return false;
   }
 }
 
@@ -1002,6 +1585,19 @@ async function readJournals(accountKey: string): Promise<Journal[]> {
   }
 }
 
+/** Whether a tab's journal still waits for this upload. */
+export function journalsHoldUpload(accountKey: string, uploadId: string): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(journalPrefix(accountKey)) && localStorage.getItem(key)?.includes(uploadId)) return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function removeJournal(key: string) {
   try {
     localStorage.removeItem(key);
@@ -1015,17 +1611,45 @@ function removeJournal(key: string) {
  * An op already queued is replaced by its journal copy (the same op, with later coalesced content);
  * others are added, and the blocks they carry become the local version. The uploads they wait for come
  * along; an op still waiting for an upload nobody has any more is sent as it is.
+ *
+ * An op on a line (or a title) that an op of another tab waits on already was written without seeing that one: it's set
+ * `apart`, so the server asks which to keep instead of taking the last. (`self`: the tab whose ops say none.)
  */
-export function mergeJournal(state: SyncState, ops: SyncOp[], uploads: SyncState["uploads"] = []): SyncState {
+export function mergeJournal(state: SyncState, ops: SyncOp[], uploads: SyncState["uploads"] = [], asked: Partial<Pick<SyncState, "conflicts" | "errors" | "sealedNotes">> = {}, self?: string): SyncState {
+  const conflicts = (asked.conflicts ?? []).filter((c) => !state.conflicts.some((x) => x.id === c.id));
+  const errors = (asked.errors ?? []).filter((e) => !state.errors.some((x) => x.opId === e.opId));
+  if (conflicts.length || errors.length) state = { ...state, conflicts: [...state.conflicts, ...conflicts], errors: [...state.errors, ...errors] };
+  if (asked.sealedNotes && Object.keys(asked.sealedNotes).length) state = { ...state, sealedNotes: { ...asked.sealedNotes, ...state.sealedNotes } };
   if (!ops.length) return state;
   let pending = [...state.pending];
   const blocks = { ...state.blocks };
   const known = new Map(state.uploads.map((u) => [u.uploadId, u]));
   for (const u of uploads) if (!known.has(u.uploadId)) known.set(u.uploadId, u);
+  const about = (op: SyncOp) => (op.kind === "block.upsert" ? op.block.id : op.kind === "block.delete" || op.kind === "block.restore" ? op.blockId : op.kind === "document.update" && op.patch.title !== undefined ? `title:${op.documentId}` : null);
+  const theirs = new Set(ops.map((op) => op.opId));
+  const met = new Map<string, Set<string>>();
+  for (const p of [...state.inflight, ...pending]) {
+    const what = about(p);
+    const by = p.by ?? self;
+    if (what && by && !theirs.has(p.opId)) met.set(what, (met.get(what) ?? new Set()).add(by));
+  }
   for (const op of ops) {
     const at = pending.findIndex((p) => p.opId === op.opId);
-    if (at >= 0) pending[at] = op;
-    else pending.push(op);
+    if (at >= 0) {
+      pending[at] = pending[at]!.apart ? { ...op, apart: true } : op;
+      continue;
+    }
+    const others = met.get(about(op) ?? "");
+    if (op.by && others && [...others].some((by) => by !== op.by)) {
+      // (No base at all would be taken as "whatever is there": the server is told it's older than anything.)
+      const base = op.kind === "document.update" || op.kind === "block.delete" ? { baseRevision: op.baseRevision ?? 0 } : {};
+      pending.push({ ...op, ...base, apart: true } as SyncOp);
+    } else pending.push(op);
+  }
+  // What each block holds is its last change's (two tabs' journals can each have one of a line's).
+  const touched = new Set(ops.map((op) => (op.kind === "block.upsert" ? op.block.id : op.kind === "block.delete" ? op.blockId : null)));
+  for (const op of pending) {
+    if (!touched.has(op.kind === "block.upsert" ? op.block.id : op.kind === "block.delete" ? op.blockId : null)) continue;
     if (op.kind === "block.upsert") {
       const prev = blocks[op.block.id];
       blocks[op.block.id] = { documentId: op.documentId, block: op.block, serverRevision: prev?.serverRevision ?? op.baseRevision ?? null, deleted: false };

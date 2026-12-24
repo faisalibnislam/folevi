@@ -1,3 +1,5 @@
+import { touchPrimary } from "@/lib/platform";
+
 /** A running close: `cancel` stops the fade and puts the dialog away at once (opening again calls it). */
 export interface Closing {
   cancel(): void;
@@ -39,7 +41,12 @@ export function fadeOut(el: HTMLDialogElement, done: () => void): Closing | null
     el.setAttribute("inert", "");
     el.setAttribute("popover", "manual");
     el.style.setProperty("display", "block");
+    const back = document.activeElement;
     el.showPopover();
+    // Safari's engine puts the focus in the popover all the same, and then, as it is inert, nowhere: after Escape in
+    // Search, typing went nowhere. It goes back to where the closed dialog left it. (On a touch screen it stays as it
+    // was: focus in a note's text there brings the keyboard up.)
+    if (back instanceof HTMLElement && back !== document.activeElement && el.contains(document.activeElement) && !touchPrimary()) back.focus({ preventScroll: true });
   } catch {
     putAway();
     done();

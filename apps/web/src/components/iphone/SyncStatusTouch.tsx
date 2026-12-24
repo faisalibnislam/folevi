@@ -10,7 +10,8 @@ import { usePendingDocs } from "@/lib/hooks/usePendingDocs";
 import { useLocalNotes } from "@/lib/hooks/useLocalNotes";
 import type { Outbox } from "@/lib/sync/outbox";
 import { useOutboxEntries } from "@/lib/sync/queryCache";
-import { combinedStatus, SYNC_LABELS } from "@/components/app/SyncStatus";
+import { combinedStatus, CopyRefusedText, CopyWords, describeError, onlyUnsealed, outboxWords, SYNC_LABELS, useSyncTrouble } from "@/components/app/SyncStatus";
+import { NOT_KEPT, storageFullText } from "@/lib/sync/trouble";
 import { t } from "@/i18n";
 import { Sheet } from "./Sheet";
 import { PillButton } from "./Glass";
@@ -59,7 +60,9 @@ function useTouchSync(documentId?: string) {
   const entries = useOutboxEntries(outbox);
   const pending = queued + entries.length;
   const authRequired = useEngineSelector(engine, (s) => s.authRequired) || Boolean(outbox?.authRequired);
-  const errorCount = useEngineSelector(engine, (s) => s.errors.length);
+  const errors = useEngineSelector(engine, (s) => s.errors);
+  const errorCount = errors.length;
+  const { notKept, refusedBecause, storageFull } = useSyncTrouble(engine, outbox);
   const conflicts = useEngineSelector(engine, (s) => s.conflicts.length);
   const status = combinedStatus(useEngineStatus(engine), useOutboxStatus(outbox), online);
   const local = useBackendMode() === "local";
@@ -87,7 +90,7 @@ function useTouchSync(documentId?: string) {
     const t = setTimeout(() => setJustSynced(false), 2500);
     return () => clearTimeout(t);
   }, [status, profile.id]);
-  return { engine, outbox, online, local, status, pending, entries, authRequired, errorCount, conflicts, notePending, noteRefused, lastSynced, justSynced };
+  return { engine, outbox, online, local, status, pending, entries, authRequired, errors, errorCount, notKept, refusedBecause, storageFull, conflicts, notePending, noteRefused, lastSynced, justSynced };
 }
 
 type TouchSync = ReturnType<typeof useTouchSync>;
@@ -106,6 +109,7 @@ function describe(s: TouchSync): string {
       return s.local ? "Every change is saved in your library." : "Every change is saved to Folevi.";
     case "saving":
     case "syncing":
+      if (s.refusedBecause) return s.refusedBecause;
       return s.pending === 1 ? "Sending 1 change." : s.pending ? `Sending ${s.pending} changes.` : "Sending your latest changes.";
     case "offline":
       return s.pending
@@ -116,7 +120,11 @@ function describe(s: TouchSync): string {
     case "error":
       return s.authRequired
         ? "Sign in again to send your changes. They’re kept on this device."
-        : "Some changes weren’t accepted. They’re kept on this device, so you can try again.";
+        : s.notKept
+          ? NOT_KEPT
+          : s.storageFull && !s.errorCount
+            ? storageFullText(s.storageFull)
+          : "Some changes weren’t accepted. They’re kept on this device, so you can try again.";
   }
 }
 
@@ -208,6 +216,18 @@ function SyncSheet({ open, onClose, sync }: { open: boolean; onClose: () => void
             {pending.length > shown.length ? <p className="px-4 text-footnote text-muted">And {pending.length - shown.length} more.</p> : null}
           </section>
         ) : null}
+        {sync.errors.length ? (
+          <section className="grid gap-2">
+            <h3 className="ui-caption-caps px-4">Not saved</h3>
+            <ul className="ui-grouped">
+              {sync.errors.slice(-8).map((e) => (
+                <li key={e.opId} className="px-4 py-2.5 text-body text-ink">
+                  {describeError(e)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         {entries.length ? (
           <section className="grid gap-2">
             <h3 className="ui-caption-caps px-4">Other changes</h3>
@@ -218,9 +238,13 @@ function SyncSheet({ open, onClose, sync }: { open: boolean; onClose: () => void
                   <span className="min-w-0 flex-1 truncate text-ink">{e.label}</span>
                   {e.failed ? (
                     <span className="flex flex-none gap-1">
-                      <button type="button" className="ui-hit min-h-11 px-2 text-subheadline font-semibold text-heading" onClick={() => outbox?.retry(e.id)}>
-                        Retry
-                      </button>
+                      {e.failed.code === "unsealed" ? (
+                        <CopyWords text={outboxWords(e)} className="ui-hit min-h-11 px-2 text-subheadline font-semibold text-heading" />
+                      ) : (
+                        <button type="button" className="ui-hit min-h-11 px-2 text-subheadline font-semibold text-heading" onClick={() => outbox?.retry(e.id)}>
+                          Retry
+                        </button>
+                      )}
                       <button type="button" className="ui-hit min-h-11 px-2 text-subheadline text-danger" onClick={() => outbox?.discard(e.id)}>
                         Discard
                       </button>
@@ -235,20 +259,23 @@ function SyncSheet({ open, onClose, sync }: { open: boolean; onClose: () => void
         ) : null}
         {status !== "saved" ? (
           <div className="grid gap-2">
-            <button
-              type="button"
-              className="ui-btn ui-btn-primary flex h-control items-center justify-center gap-2 rounded-capsule text-headline font-semibold disabled:opacity-50"
-              disabled={!sync.online && status === "offline"}
-              onClick={() => {
-                // Refused changes whose content was kept go again (where this build can repair them).
-                (engine as { retryRejected?: () => unknown } | null)?.retryRejected?.();
-                engine?.authRefreshed();
-                engine?.scheduleFlush(0);
-                outbox?.authRefreshed();
-              }}
-            >
-              <RefreshCw size={17} aria-hidden /> {status === "offline" ? "Syncs when you’re online" : "Try again now"}
-            </button>
+            {onlyUnsealed(sync.errors, status, sync.authRequired || entries.length > 0) ? null : (
+              <button
+                type="button"
+                className="ui-btn ui-btn-primary flex h-control items-center justify-center gap-2 rounded-capsule text-headline font-semibold disabled:opacity-50"
+                disabled={!sync.online && status === "offline"}
+                onClick={() => {
+                  // Refused changes whose content was kept go again (where this build can repair them).
+                  (engine as { retryRejected?: () => unknown } | null)?.retryRejected?.();
+                  engine?.authRefreshed();
+                  engine?.scheduleFlush(0);
+                  outbox?.authRefreshed();
+                }}
+              >
+                <RefreshCw size={17} aria-hidden /> {status === "offline" ? "Syncs when you’re online" : "Try again now"}
+              </button>
+            )}
+            <CopyRefusedText errors={sync.errors} className="h-11 text-body text-muted" />
             {sync.errorCount ? (
               <button type="button" className="h-11 text-body text-muted" onClick={() => engine?.clearErrors()}>
                 Dismiss

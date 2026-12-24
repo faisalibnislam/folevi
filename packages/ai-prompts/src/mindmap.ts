@@ -244,7 +244,7 @@ export const MINDMAP_MESSAGES = {
   pdfTooLarge: "That PDF is too large for Foli AI to read here (14 MB at most).",
   mapFailed: "Foli AI couldn't make a mind map from that. Try saying a little more.",
   expandFailed: "Foli AI didn't come up with new ideas for that. Try again.",
-  summaryFailed: "Foli AI couldn't summarise the map. Try again.",
+  summaryFailed: "Foli AI couldn't summarize the map. Try again.",
   tasksFailed: "Foli AI didn't find anything to do in those ideas.",
   tidyFailed: "Foli AI couldn't tidy the map. Try again.",
 } as const;

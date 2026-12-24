@@ -10,6 +10,7 @@ import { useMutation } from "convex/react";
 import { api } from "@/lib/convex/api";
 import type { SyncEngine } from "@/lib/sync/engine";
 import { enqueueUpload, imageFileSize } from "@/lib/sync/uploads";
+import { splitLongBlocks } from "./longBlocks";
 import { restoreUploadedFiles } from "./NodeViews";
 import { MAX_FILE_BYTES, MAX_IMAGE_BYTES } from "@folevi/editor-schema/fileBytes";
 import { decorationsKey, type DecorationInputs, type TriggerState } from "./plugins";
@@ -33,7 +34,7 @@ import { SYNCED_BODY_ATTR } from "./synced/nested";
 import { useAiEnabled } from "@/components/ai/useAi";
 import { FLUSH_BLOCKS_EVENT, commitOpenField, flushBlocks } from "./canvas/leaveFlush";
 import { spellingSupported } from "@/lib/spelling/web";
-import { keepNoteHistory, restoreNoteHistory } from "./historyKeep";
+import { clearNoteHistory, keepNoteHistory, restoreNoteHistory } from "./historyKeep";
 
 export interface EditorHandle {
   /** Pushes pending local edits into the sync engine immediately. */
@@ -142,6 +143,9 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(
       }
       dirtySince.current = 0;
       if (!editor || !dirty.current || !hydrated.current) return;
+      // What's too long for one block continues in the next (the server would refuse it whole).
+      const cut = editor.isDestroyed || editor.view.composing ? null : splitLongBlocks(editor.state);
+      if (cut) editor.view.dispatch(cut);
       dirty.current = false;
       engine.setEditing(documentId, false);
       const { next, upserts, deletes } = localChanges(editor.state.doc, shown.current, editor.schema);
@@ -371,6 +375,8 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(
   const applyFromEngine = useCallback(() => {
     if (hydrated.current) applyTo(editorRef.current);
   }, [applyTo]);
+  const flushRef = useRef(flushLocal);
+  flushRef.current = flushLocal;
   const applyFromEngineRef = useRef(applyFromEngine);
   applyFromEngineRef.current = applyFromEngine;
 
@@ -380,6 +386,19 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(
     return engine.subscribe((e) => {
       if (e.type === "remote" && e.documentId === documentId) {
         applyFromEngineRef.current();
+        return;
+      }
+      // Words of this note are about to be refused for good: what's being written is among them. Then they leave the
+      // page (the engine's lines are drawn), and undo doesn't know them any more.
+      if (e.type === "settle" && e.documentId === documentId) {
+        window.dispatchEvent(new CustomEvent(FLUSH_BLOCKS_EVENT));
+        flushRef.current(editorRef.current);
+        if (editorRef.current && !editorRef.current.isDestroyed && editorRef.current.view.composing) e.busy = true;
+        return;
+      }
+      if (e.type === "refused" && e.documentId === documentId) {
+        applyFromEngineRef.current();
+        if (editorRef.current && !editorRef.current.isDestroyed) clearNoteHistory(editorRef.current);
         return;
       }
       if (e.type === "upload-complete" && e.documentId === documentId) {
@@ -474,7 +493,13 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(
             ed.schema.nodes.image!.create({ id: blockId, depth, alt: "", caption: "", naturalWidth: size?.width ?? null, naturalHeight: size?.height ?? null })
           : ed.schema.nodes.file!.create({ id: blockId, depth, name: file.name, size: file.size, mimeType: file.type || "application/octet-stream" });
         // Register the upload before the block exists so its sync op is held until the upload finishes.
-        await enqueueUpload(accountKey, engine, { documentId, blockId, file, kind: isImage ? "image" : "file" });
+        try {
+          await enqueueUpload(accountKey, engine, { documentId, blockId, file, kind: isImage ? "image" : "file" });
+        } catch {
+          // The device can't keep the file until it's uploaded (no room left): no block is made for it.
+          window.dispatchEvent(new CustomEvent("folevi:error", { detail: `“${file.name}” couldn't be added. This device may be out of space.` }));
+          continue;
+        }
         if (ed.isDestroyed) return;
         const { state } = ed;
         let index = -1;

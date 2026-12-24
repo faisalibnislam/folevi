@@ -5,6 +5,7 @@ import { Download, Mic, Pause, Play, PhoneCall, Square, X } from "lucide-react";
 import { MAX_FILE_BYTES } from "@folevi/editor-schema/fileBytes";
 import { errorMessage, useToast } from "@/components/ui/Toast";
 import { desktop } from "@/lib/desktop";
+import { saveToDownloads } from "@/lib/files/saveToDownloads";
 import { inIosApp } from "@/lib/nativeApp";
 import { NativeCallRecording, callProblem, callRecordingAvailable, mixAudio, nativeCallProblem, nativeCallRecorder, type RecordingSource } from "@/lib/callCapture";
 
@@ -68,19 +69,8 @@ export function recordingFull(elapsedMs: number, bytes: number): boolean {
   return elapsedMs >= MAX_RECORDING_MS || bytes >= MAX_RECORDING_BYTES;
 }
 
-/** Hands a recording to the browser's downloads: the way to keep one that can't go into a note. */
-function downloadRecording(file: File) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.name;
-  link.style.display = "none";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // The download reads the address after the click: let go of it (and the bytes it holds) a while later.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
+/** A recording that can't go into a note is kept in the downloads. */
+const downloadRecording = (file: File) => saveToDownloads(file, file.name);
 
 export function canRecordAudio(): boolean {
   return (

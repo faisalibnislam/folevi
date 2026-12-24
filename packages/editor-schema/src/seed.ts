@@ -16,8 +16,8 @@ export function welcomeBlocks(today: string, opts: { local?: boolean } = {}): Bl
       md: "Folevi is a digital workspace for your notes, tasks and ideas. Start with a loose thought, give it shape when you are ready, and find it again when you need it.",
     },
     opts.local
-      ? { type: "callout", props: { tone: "info", icon: "✳︎" }, md: "Everything you type here is saved as you go, on this device first. The status in the top bar says **Saved** once it is. Your library's folder gets it a few seconds later, and your other devices from there." }
-      : { type: "callout", props: { tone: "info", icon: "✳︎" }, md: "Everything you type here is saved as you go. The status in the top bar says **Saved** only after the server has confirmed it." },
+      ? { type: "callout", props: { tone: "info", icon: "✳︎" }, md: "Everything you type here is saved as you go, on this device first. Your library's folder gets it a few seconds later, and your other devices from there." }
+      : { type: "callout", props: { tone: "info", icon: "✳︎" }, md: "Everything you type here is saved as you go." },
     { type: "heading", props: { level: 2 }, md: "Capture in three seconds" },
     {
       type: "bulleted",
@@ -46,7 +46,7 @@ export function welcomeBlocks(today: string, opts: { local?: boolean } = {}): Bl
     { type: "heading", props: { level: 2 }, md: "Try these" },
     { type: "todo", props: { checked: false }, md: "Add a task with Quick Add (**Quick task** in the bottom bar on a phone, or **⇧⌘A** with a keyboard). It lands in your Inbox page" },
     { type: "todo", props: { checked: false, dueDate: today }, md: "Give this task a due date and find it again under **Tasks → Today**" },
-    { type: "todo", props: { checked: false }, md: "Open the inspector and change this page's accent color" },
+    { type: "todo", props: { checked: false }, md: "Open **Style** and pick a note theme" },
     { type: "todo", props: { checked: true }, md: "Open Folevi for the first time" },
     { type: "heading", props: { level: 2 }, md: "Return to it later" },
     {

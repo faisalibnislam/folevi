@@ -12,7 +12,7 @@ import { afterSubtree, deleteVisibleRange } from "./plugins";
 import { blockSelectionKey, blockSelectionRange, hiddenIndices, type BlockSelectionMeta } from "./blockSelectionState";
 import { gridFromText, gridFromHtmlTable } from "./table/sheetPaste";
 import { documentIdOf, readBlockClip } from "./blockClipboard";
-import { pasteAddress } from "./autolink";
+import { addressIn, pasteAddress } from "./autolink";
 
 /** Tells the person what a paste could not do as asked (Toast.tsx shows these window events). */
 function say(message: string): void {
@@ -169,7 +169,7 @@ interface Draft {
   props: Record<string, unknown>;
 }
 
-const BLOCK_TAGS = new Set(["P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "BLOCKQUOTE", "PRE", "HR", "UL", "OL", "TABLE", "IMG", "FIGURE", "SECTION", "ARTICLE", "HEADER", "FOOTER", "ASIDE", "DETAILS"]);
+const BLOCK_TAGS = new Set(["P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "BLOCKQUOTE", "PRE", "HR", "UL", "OL", "TABLE", "IMG", "FIGURE", "SECTION", "ARTICLE", "HEADER", "FOOTER", "ASIDE", "DETAILS", "MAIN", "NAV", "ADDRESS", "DL", "DT", "DD"]);
 const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "IFRAME", "OBJECT", "EMBED", "SVG", "CANVAS", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "META", "LINK", "HEAD", "TITLE"]);
 
 /** The marks an inline element adds (bold, italic, a link…), on top of `marks`. */
@@ -571,12 +571,35 @@ export function htmlToBlocks(html: string): WireBlock[] {
   return noted(blocks, notes);
 }
 
+/** A line of plain text with the web addresses in it as links, as they become when typed. */
+function withLinks(line: InlineNode[]): InlineNode[] {
+  return line.flatMap((node): InlineNode[] => {
+    if (node.type !== "text" || node.marks?.length) return [node];
+    const out: InlineNode[] = [];
+    let done = 0;
+    for (const word of node.text.matchAll(/\S+/g)) {
+      const found = addressIn(word[0]);
+      if (!found) continue;
+      const at = word.index + word[0].indexOf(found.text);
+      if (at > done) out.push({ type: "text", text: node.text.slice(done, at) });
+      out.push({ type: "text", text: found.text, marks: [{ type: "link", href: found.href }] });
+      done = at + found.text.length;
+    }
+    if (!done) return [node];
+    if (done < node.text.length) out.push({ type: "text", text: node.text.slice(done) });
+    return out;
+  });
+}
+
+/** Whether a line of plain text has a web address in it. */
+const hasAddress = (text: string) => (text.match(/\S+/g) ?? []).some((word) => addressIn(word) !== null);
+
 /**
  * Plain text: one line per paragraph (a very long line cut in several). One blank line between two lines only
  * separates them, as it does in Markdown; two or more leave one empty line, the gap that was meant. Blank
- * lines at the start and the end are dropped.
+ * lines at the start and the end are dropped. Web addresses are links, unless it was asked for without formatting.
  */
-function linesToBlocks(text: string): WireBlock[] {
+function linesToBlocks(text: string, links = true): WireBlock[] {
   const kept: string[] = [];
   let blanks = 0;
   for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
@@ -590,7 +613,7 @@ function linesToBlocks(text: string): WireBlock[] {
   }
   const lines = kept.flatMap((line) => splitInline(line ? [{ type: "text", text: line }] : [], LIMITS.maxTextLength));
   const ranks = rankSequence(lines.length);
-  return lines.map((line, i) => ({ id: ulid(), type: "paragraph", parentId: null, rank: ranks[i]!, schemaVersion: SCHEMA_VERSION, text: line, props: {} }));
+  return lines.map((line, i) => ({ id: ulid(), type: "paragraph", parentId: null, rank: ranks[i]!, schemaVersion: SCHEMA_VERSION, text: links ? withLinks(line) : line, props: {} }));
 }
 
 /**
@@ -660,8 +683,8 @@ function textBlocks(state: EditorState, raw: string): WireBlock[] | null {
   const text = bulletsAsMarkdown(raw);
   const marked = BLOCK_MARKER.test(text);
   // One ordinary line is ProseMirror's to paste, unless it is longer than a block's text may be: then it is
-  // cut into several here (a longer block would be refused on save).
-  if (!/\n/.test(text) && !marked) return raw.length > LIMITS.maxTextLength ? linesToBlocks(raw) : null;
+  // cut into several here (a longer block would be refused on save). Or it has a web address, which becomes a link.
+  if (!/\n/.test(text) && !marked) return raw.length > LIMITS.maxTextLength || hasAddress(raw) ? linesToBlocks(raw) : null;
   // One line that only looks like a heading or a list item, pasted into a sentence: its characters as they
   // are ("see - 5 degrees"), never a new block in the middle of the sentence.
   if (marked && !/\n/.test(text.replace(/\r\n?/g, "\n").replace(/\n+$/, "")) && inSentence(state)) return linesToBlocks(raw);
@@ -734,7 +757,7 @@ export function pastePlainText(view: EditorView, text: string): boolean {
   const prepared = preparedPaste(view.state, null, true);
   const selection = prepared ? prepared.selection : view.state.selection;
   if (inCode(selection)) insertIntoCode(view, prepared ?? view.state.tr, text.replace(/\r\n?/g, "\n"));
-  else insertPastedBlocks(view, linesToBlocks(text), { tr: prepared ?? undefined });
+  else insertPastedBlocks(view, linesToBlocks(text, false), { tr: prepared ?? undefined });
   return true;
 }
 
@@ -769,7 +792,7 @@ export function handleEditorPaste(view: EditorView, event: ClipboardEvent, slice
   }
   if (options.editable && pasteIsPlain(view) && text.trim()) {
     event.preventDefault();
-    insertPastedBlocks(view, linesToBlocks(text), { tr: prepared ?? undefined });
+    insertPastedBlocks(view, linesToBlocks(text, false), { tr: prepared ?? undefined });
     return true;
   }
   // Blocks copied in a Folevi note (they may come with a picture of themselves for other apps). Blocks cut

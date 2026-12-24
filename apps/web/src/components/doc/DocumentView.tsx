@@ -47,6 +47,7 @@ import { useOfflineQuery, useOutboxSelect } from "@/lib/sync/queryCache";
 import { pendingNoteFolders, waitingRowPage } from "@/lib/sync/overlays";
 import { formatRelative } from "@/lib/format";
 import { Avatar } from "@/components/ui/Avatar";
+import { useDuplicateNote } from "@/lib/hooks/useDuplicateNote";
 import { useAppState } from "@/lib/app/state";
 import { documentScope, inCurrentScope, type DocumentHome } from "@/lib/app/scope";
 import { AppLink, useAppRouter } from "@/lib/app/router";
@@ -377,7 +378,7 @@ export function DocumentView({ documentId }: { documentId: string }) {
       if (!live) return;
       if (row?.summary) setCopied(row.summary);
       if (cached) {
-        if (!engine.documentBlocks(documentId).length) engine.reconcileDocument(documentId, cached.blocks);
+        if (!engine.documentBlocks(documentId).length) engine.reconcileDocument(documentId, cached.blocks, { saved: true });
         setCacheLoaded(true);
         return;
       }
@@ -399,10 +400,15 @@ export function DocumentView({ documentId }: { documentId: string }) {
   useEffect(() => {
     if (!engine || !server) return;
     let revisions = 0;
-    for (const b of server.blocks) revisions += b.revision ?? 0;
+    let sealed = false;
+    for (const b of server.blocks) {
+      revisions += b.revision ?? 0;
+      // (An encrypted note's lines, opened once it's unlocked, have the revisions they had.)
+      if ((b.type as string) === "sealed") sealed = true;
+    }
     // (`head` rises with every block change, deleted blocks included: a line cut and pasted elsewhere, both at
     // revision 1, leaves the count and the sum of revisions as they were, and that change was skipped.)
-    const at = `${server.revision}:${server.contentSeq}:${server.head}:${server.blocks.length}:${revisions}`;
+    const at = `${server.revision}:${server.contentSeq}:${server.head}:${server.blocks.length}:${revisions}:${sealed}`;
     if (reconciledAt.current?.engine === engine && reconciledAt.current.at === at) return;
     reconciledAt.current = { engine, at };
     editorRef.current?.flush();
@@ -1025,7 +1031,7 @@ export function DocumentView({ documentId }: { documentId: string }) {
     ...(meta?.breadcrumbs ?? []).map((b) => ({ href: `/d/${b.id}`, label: b.title || "Untitled", icon: null })),
   ];
   // Native chrome mode (the native apps): the note takes the native toolbar's and menus' commands (lib/engine).
-  const duplicateNote = useMutation(api.documents.duplicate);
+  const duplicateNote = useDuplicateNote();
   const restoreFromTrash = useMutation(api.documents.restoreFromTrash);
   const restoreToast = useToast();
   const restoreNote = () =>
@@ -1829,6 +1835,8 @@ function DocumentHeader({
   // Every title this field saved. The server's copy can arrive late, and out of order with newer saves: one
   // of these coming back is our own earlier version, never a reason to replace what's being typed.
   const savedTitles = useRef(new Set<string>());
+  const titleNow = useRef(title);
+  titleNow.current = title;
   useEffect(() => {
     if (pendingTitle.current !== null) {
       if (title !== pendingTitle.current) return;
@@ -1838,10 +1846,36 @@ function DocumentHeader({
     if (field && document.activeElement === field && savedTitles.current.has(title) && title !== field.value) return;
     setValue(title);
   }, [title]);
+  // Said here, the refused title leaves the sync status's list (once the answer it came with is taken in).
+  const offerTitle = useRef((_opId: string, _mine: string, _base: number | null) => undefined as void);
+  offerTitle.current = (opId, mine, base) => {
+    setTimeout(() => engine?.clearErrors([opId]), 0);
+    toastRef.current?.show("Someone else renamed this page, so your title wasn't saved.", {
+      action: {
+        label: "Use my title",
+        onClick: () => {
+          setValue(mine);
+          engine?.updateDocument(documentId, { title: mine }, base);
+        },
+      },
+    });
+  };
   // If the server refuses our title (e.g. conflict), show what the server has.
   useEffect(() => {
     if (!engine) return;
+    // Refused while the page was closed (a title written offline): said now that it's open.
+    const refused = engine.state.errors.find((e) => e.code === "title_conflict" && e.documentId === documentId);
+    if (refused?.patch?.title !== undefined) offerTitle.current(refused.opId, refused.patch.title, null);
     return engine.subscribe((e) => {
+      // A title of an encrypted note, refused for good: what's still being typed is part of it, then the server's shows.
+      if (e.type === "settle" && e.documentId === documentId) return flushTitle.current?.();
+      if (e.type === "refused" && e.documentId === documentId) {
+        if (pendingTitle.current === null) return;
+        pendingTitle.current = null;
+        savedTitles.current.clear();
+        setValue(titleNow.current);
+        return;
+      }
       if (e.type !== "document-result") return;
       const doc = (e.result as { document?: { id: string; title: string } }).document;
       if (doc?.id === documentId && e.result.status !== "applied" && e.result.status !== "duplicate") {
@@ -1849,18 +1883,7 @@ function DocumentHeader({
         setValue(doc.title);
         // Someone renamed the page while this edit was on its way (or offline): say so, and offer ours back.
         const mine = sentTitles.current.get(e.opId);
-        if (e.result.status === "conflict" && mine !== undefined && mine !== doc.title) {
-          const base = e.result.revision ?? null;
-          toastRef.current?.show("Someone else renamed this page, so your title wasn't saved.", {
-            action: {
-              label: "Use my title",
-              onClick: () => {
-                setValue(mine);
-                engine.updateDocument(documentId, { title: mine }, base);
-              },
-            },
-          });
-        }
+        if (e.result.status === "conflict" && mine !== undefined && mine !== doc.title) offerTitle.current(e.opId, mine, e.result.revision ?? null);
       }
       sentTitles.current.delete(e.opId);
     });
@@ -1986,6 +2009,7 @@ function DocumentHeader({
           id={`title-${documentId}`}
           ref={titleRef}
           rows={1}
+          dir="auto"
           value={value}
           readOnly={readOnly}
           placeholder="Untitled"
@@ -2345,7 +2369,7 @@ function useDocumentActions({
   const setArchived = useOptimisticMutation(api.documents.setArchived, archivedSet);
   const trash = useOptimisticMutation(api.documents.moveToTrash, trashed);
   const restore = useOptimisticMutation(api.documents.restoreFromTrash, restored);
-  const duplicate = useMutation(api.documents.duplicate);
+  const duplicate = useDuplicateNote();
   const toast = useToast();
   const { navigate } = useAppRouter();
   // Foli DNA of this note, wherever the map is (a library on this device has it without Related notes).

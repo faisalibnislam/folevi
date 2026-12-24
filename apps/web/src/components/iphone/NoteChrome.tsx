@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ChevronRight, FileText, Share } from "lucide-react";
 import { AppLink, useAppRouter } from "@/lib/app/router";
 import { useBackendMode } from "@/lib/mode";
@@ -80,12 +80,53 @@ const TITLES: Record<InspectorTab, string> = { ai: "Foli AI", insert: "Insert", 
 
 /**
  * A note's tools in the iPhone app (Foli AI, Insert, Format, Style, Comments, Info): one sheet, its size
- * suited to the tool (Format and Insert leave the note visible above them; Foli AI and Comments can fill
- * the screen).
+ * suited to the tool (Insert is as tall as what it holds; the others open at half height, the note in sight
+ * above them, and can be pulled up to fill the screen).
  */
 export function ToolSheet({ open, tab, onClose, children }: { open: boolean; tab: InspectorTab; onClose: () => void; children: ReactNode }) {
+  // Format: the line it changes stays in sight above the sheet.
+  useEffect(() => {
+    if (!open || tab !== "format") return;
+    let watch: ResizeObserver | undefined;
+    let roomy: HTMLElement | null = null;
+    let frame = 0;
+    const reveal = () => {
+      const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null;
+      const from = range?.startContainer instanceof Element ? range.startContainer : range?.startContainer.parentElement;
+      const scroller = from?.closest(".fb-editor") ? from.closest<HTMLElement>("[data-iphone-scroll]") : null;
+      const sheet = document.querySelector<HTMLElement>("dialog[open] [data-iphone-sheet]");
+      if (!from || !range || !scroller) return;
+      // (Not drawn yet: next frame.)
+      if (!sheet) return void (frame = requestAnimationFrame(reveal));
+      const line = range.getClientRects().length ? range.getBoundingClientRect() : from.getBoundingClientRect();
+      const hidden = line.bottom + 16 - (window.innerHeight - sheet.offsetHeight);
+      if (hidden > 0) {
+        // By the note's end there's nothing left to scroll: room under it while the sheet is open.
+        const left = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+        if (hidden > left) {
+          roomy = scroller;
+          scroller.style.paddingBottom = `${(parseFloat(getComputedStyle(scroller).paddingBottom) || 0) + hidden - left}px`;
+        }
+        scroller.scrollBy({ top: hidden });
+      }
+      // The keyboard goes as the sheet comes, and the note is laid out again without it: once more then.
+      if (!watch && typeof ResizeObserver !== "undefined") {
+        watch = new ResizeObserver(reveal);
+        // (Its outer size: the room added above changes the inner one.)
+        watch.observe(scroller, { box: "border-box" });
+      }
+    };
+    frame = requestAnimationFrame(reveal);
+    const settled = window.setTimeout(() => watch?.disconnect(), 1200);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(settled);
+      watch?.disconnect();
+      if (roomy) roomy.style.paddingBottom = "";
+    };
+  }, [open, tab]);
   return (
-    <Sheet open={open} onClose={onClose} title={TITLES[tab]} size={tab === "ai" || tab === "comments" || tab === "style" ? "medium" : "fit"} bodyClassName="flex flex-col" bodyPad={false}>
+    <Sheet open={open} onClose={onClose} title={TITLES[tab]} size={tab === "ai" || tab === "comments" || tab === "style" || tab === "format" ? "medium" : "fit"} bodyClassName="flex flex-col" bodyPad={false}>
       {/* (The tool's own panel scrolls, behind the home indicator: Inspector keeps the room for it.) */}
       <div id="document-inspector" className="flex min-h-0 flex-1 flex-col [&>div]:min-h-0 [&>div]:flex-1">
         {children}

@@ -274,6 +274,8 @@ enum RebuildSync {
 
     static func describe(_ s: SyncStatusValue?, state: SyncState, pending n: Int, local: Bool = false) -> String {
         guard s != nil || debugState != nil else { return "Starting\u{2026}" }
+        // (The engine's own reason, when it has one: changes this iPhone couldn't store aren't "kept" on it.)
+        if let trouble = s?.trouble.value, s?.authRequired != true, state == .error || state == .saving || state == .syncing { return trouble }
         switch state {
         case .saved: return local ? "Every change is saved in your library." : "Every change is saved to Folevi."
         case .saving, .syncing: return n == 1 ? "Sending 1 change." : n > 0 ? "Sending \(n) changes." : "Sending your latest changes."

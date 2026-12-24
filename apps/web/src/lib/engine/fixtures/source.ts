@@ -211,7 +211,7 @@ const SPACES = [
   { id: "ws_studio", kind: "workspace" as const, name: "Airly Studio", role: "admin", canEdit: true, canManage: true, encrypted: false, locked: false, canLock: true, level: "standard" },
 ];
 
-const SYNC_SAVED: SyncStatusValue = { state: "saved", label: "Saved", pending: 0, conflicts: 0, online: true, authRequired: false, spaces: [{ space: "personal", state: "ready", have: 0, total: null }] };
+const SYNC_SAVED: SyncStatusValue = { state: "saved", label: "Saved", pending: 0, conflicts: 0, online: true, authRequired: false, trouble: null, unsent: 0, spaces: [{ space: "personal", state: "ready", have: 0, total: null }] };
 
 
 const TODAY = "2026-10-24";
@@ -525,6 +525,12 @@ export const FIXTURES: Record<string, Fixture> = {
     },
   }),
   "view.sync.status": view({ name: "sync.status", description: "Everything saved.", args: {}, value: SYNC_SAVED }),
+  "view.sync.status.trouble": view({
+    name: "sync.status",
+    description: "Changes to encrypted notes wait for the unlock (revision 43).",
+    args: {},
+    value: { ...SYNC_SAVED, state: "saving", label: "Saving…", pending: 2, trouble: "Waiting to unlock your encrypted notes. Your changes are kept on this device.", unsent: 3 },
+  }),
   "view.sync.status.offline": view({
     name: "sync.status",
     description: "Offline with changes waiting; the encrypted workspace's copy still downloading.",

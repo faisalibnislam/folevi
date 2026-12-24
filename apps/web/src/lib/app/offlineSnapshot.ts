@@ -1,6 +1,6 @@
 "use client";
 
-import { localDb } from "@/lib/sync/db";
+import { cacheDb, localDb } from "@/lib/sync/db";
 import { isShell, shell } from "@/lib/shell";
 import type { Profile, Workspace } from "./state";
 
@@ -22,7 +22,7 @@ const LAST_PLACE_KEY = "folevi:last-account-place";
 
 export async function saveAccountSnapshot(profile: Profile, workspaces: Workspace[]): Promise<void> {
   try {
-    const db = await localDb(profile.id);
+    const db = await cacheDb(profile.id);
     await db.put("meta", { profile, workspaces, savedAt: Date.now() } satisfies AccountSnapshot, SNAPSHOT_KEY);
     localStorage.setItem(LAST_ACCOUNT_KEY, profile.id);
     const place = shell()?.places?.current;

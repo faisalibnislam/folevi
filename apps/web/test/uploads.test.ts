@@ -8,6 +8,7 @@ import type { ConvexReactClient } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { SyncOp, WireScope } from "@folevi/editor-schema";
 import { SyncEngine } from "@/lib/sync/engine";
+import { serverGot } from "./e2ee/nothingUnsealed";
 import { localDb } from "@/lib/sync/db";
 import { completedUploadFor, enqueueUpload, imageFileSize, localPreviewUrl, onUploadAbandoned, PREVIEW_RELEASE_MS, retryUploads, Uploader } from "@/lib/sync/uploads";
 
@@ -22,6 +23,7 @@ function fakeServer() {
   let failNext: unknown = null;
   const client = {
     mutation: vi.fn(async (_fn: unknown, args: { ops?: SyncOp[]; documentId?: string }) => {
+      serverGot("mutation", args);
       if (args.ops) {
         return args.ops.map((o) => {
           if (o.kind === "document.create") pages.add(o.document.id);
@@ -112,7 +114,7 @@ describe("uploads for pages made on this device", () => {
     engine.setOnline(true);
     const uploadId = await enqueueUpload("acct-upload-3", engine, { documentId: "doc-deleted", blockId: "img-3", file: file("gif", "a.gif", "image/gif"), kind: "image" });
     const db = await localDb("acct-upload-3");
-    await db.put("uploads", { ...(await db.get("uploads", uploadId))!, attempts: 7 });
+    await db.put("uploads", { ...(await db.get("uploads", uploadId))!, attempts: 7, missing: 7 });
     await pass(uploader);
     expect(server.asked).toEqual(["doc-deleted"]);
     expect(await db.get("uploads", uploadId)).toBeUndefined();
@@ -239,13 +241,111 @@ describe("what a finished or abandoned upload leaves behind", () => {
     await enqueueUpload("acct-upload-11", engine, { documentId: "doc-there", blockId: "rec-11", file: file("sound", "Recording.m4a", "audio/mp4"), kind: "audio" });
     const offered: { filename: string; size: number; kind: string }[] = [];
     const stop = onUploadAbandoned((f) => offered.push({ filename: f.filename, size: f.blob.size, kind: f.kind }));
-    server.failWith(new ConvexError({ code: "quota_exceeded", message: "Your storage is full." }));
+    server.failWith(new ConvexError({ code: "unsupported_file", message: "That file type can't be added." }));
     await pass(uploader);
     stop();
     expect(offered).toEqual([{ filename: "Recording.m4a", size: 5, kind: "audio" }]);
-    expect(errors).toEqual(["Your storage is full."]);
+    expect(errors).toEqual(["That file type can't be added."]);
     uploader.stop();
   });
+
+  test("a listener that kept it is told about", async () => {
+    const { server, engine, uploader, errors } = await setUp("acct-upload-kept");
+    engine.setOnline(true);
+    server.pages.add("doc-there");
+    await enqueueUpload("acct-upload-kept", engine, { documentId: "doc-there", blockId: "rec-k", file: file("sound", "Recording.m4a", "audio/mp4"), kind: "audio" });
+    const stop = onUploadAbandoned((f) => !f.gone);
+    server.failWith(new ConvexError({ code: "unsupported_file", message: "That file type can't be added." }));
+    await pass(uploader);
+    stop();
+    expect(errors).toEqual(["That file type can't be added. “Recording.m4a” was saved to your downloads."]);
+    uploader.stop();
+  });
+
+  test("no storage left: the file and its block stay, it's said once, and it uploads once there's room", async () => {
+    const { server, engine, uploader, errors } = await setUp("acct-upload-full");
+    engine.setOnline(true);
+    server.pages.add("doc-there");
+    const uploadId = await enqueueUpload("acct-upload-full", engine, { documentId: "doc-there", blockId: "rec-f", file: file("sound", "Recording.m4a", "audio/mp4"), kind: "audio" });
+    engine.upsertBlock("doc-there", { ...image("rec-f"), type: "audio", props: { fileId: "", name: "Recording.m4a", size: 5, mimeType: "audio/mp4" } }, ["content", "position"]);
+    const db = await localDb("acct-upload-full");
+    for (let i = 0; i < 2; i++) {
+      server.failWith(new ConvexError({ code: "quota_exceeded", message: "Your storage is full." }));
+      (uploader as unknown as { eager: boolean }).eager = true;
+      await pass(uploader);
+    }
+    expect((await db.get("uploads", uploadId))?.blob).toBeDefined();
+    expect(engine.documentBlocks("doc-there").map((b) => b.id)).toEqual(["rec-f"]);
+    expect(errors).toEqual(["Your storage is full. “Recording.m4a” is kept on this device and uploads once there's room."]);
+    (uploader as unknown as { eager: boolean }).eager = true;
+    await pass(uploader);
+    expect(await db.get("uploads", uploadId)).toBeUndefined();
+    expect(engine.documentBlocks("doc-there")[0]!.props).toMatchObject({ fileId: "file-1" });
+    uploader.stop();
+  });
+});
+
+test("a file whose note can't take it any more is offered back, then forgotten", async () => {
+  const { engine, uploader, errors } = await setUp("acct-refused-file");
+  engine.setOnline(true);
+  const uploadId = await enqueueUpload("acct-refused-file", engine, { documentId: "doc", blockId: "img-r", file: file("png", "a.png", "image/png"), kind: "image" });
+  engine.state = { ...engine.state, uploads: engine.state.uploads.map((u) => ({ ...u, refused: "This note isn't encrypted anymore." })) };
+  const offered: string[] = [];
+  const stop = onUploadAbandoned((f) => (offered.push(`${f.filename} ${f.gone}`), true));
+  await pass(uploader);
+  stop();
+  expect(offered).toEqual(["a.png false"]);
+  expect(errors).toEqual(["This note isn't encrypted anymore. “a.png” was saved to your downloads."]);
+  expect(engine.state.uploads).toEqual([]);
+  expect(await (await localDb("acct-refused-file")).get("uploads", uploadId)).toBeUndefined();
+  uploader.stop();
+});
+
+describe("tries that say nothing about the note", () => {
+  test("a file kept through full storage and lost connections isn't let go at the first \"not found\"", async () => {
+    const { server, engine, uploader, errors } = await setUp("acct-upload-count");
+    engine.setOnline(true);
+    server.pages.add("doc-there");
+    const uploadId = await enqueueUpload("acct-upload-count", engine, { documentId: "doc-there", blockId: "rec-c", file: file("sound", "a.m4a", "audio/mp4"), kind: "audio" });
+    const go = async (error: unknown) => {
+      server.failWith(error);
+      (uploader as unknown as { eager: boolean }).eager = true;
+      await pass(uploader);
+    };
+    for (let i = 0; i < 9; i++) await go(i % 2 ? new Error("network") : new ConvexError({ code: "quota_exceeded", message: "Your storage is full." }));
+    await go(new ConvexError({ code: "forbidden", message: "You can't edit this document." }));
+    expect((await (await localDb("acct-upload-count")).get("uploads", uploadId))?.blob).toBeDefined();
+    expect(errors).toHaveLength(1);
+    uploader.stop();
+  });
+});
+
+describe("two tabs of one account", () => {
+  test("a file waiting in the other tab is left alone; one this tab let go, or a very old one nobody waits for, goes", async () => {
+    const a = await setUp("acct-two-tabs");
+    const b = await SyncEngine.open(a.server.client, "acct-two-tabs", PERSONAL, "other-tab");
+    const other = new Uploader(a.server.client, "acct-two-tabs", b, () => undefined);
+    a.engine.setOnline(false);
+    b.setOnline(false);
+    const uploadId = await enqueueUpload("acct-two-tabs", a.engine, { documentId: "doc-there", blockId: "img-a", file: file("gif", "a.gif", "image/gif"), kind: "image" });
+    a.engine.upsertBlock("doc-there", image("img-a"), ["content", "position"]);
+    await pass(other);
+    const db = await localDb("acct-two-tabs");
+    expect(await db.get("uploads", uploadId)).toBeDefined();
+
+    // Its block deleted where it was added: not needed any more.
+    a.engine.deleteBlock("doc-there", "img-a");
+    await pass(a.uploader);
+    expect(await db.get("uploads", uploadId)).toBeUndefined();
+
+    const old = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    await db.put("uploads", { uploadId: old, documentId: "d", blockId: "b", kind: "file", filename: "x", mimeType: "text/plain", size: 1, blob: new Blob(["x"]), attempts: 0, nextAttemptAt: 0 });
+    await pass(other);
+    expect(await db.get("uploads", old)).toBeUndefined();
+    a.uploader.stop();
+    other.stop();
+  });
+
 });
 
 describe("a picture's size, read before it's uploaded", () => {
@@ -269,5 +369,25 @@ describe("a picture's size, read before it's uploaded", () => {
     );
     Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
     expect(await imageFileSize(new Blob(["x"]))).toBeNull();
+  });
+
+  test("a file both have a record of is uploaded once, and both get it", async () => {
+    const a = await setUp("acct-both");
+    a.server.pages.add("doc-there");
+    a.engine.setOnline(true);
+    const uploadId = await enqueueUpload("acct-both", a.engine, { documentId: "doc-there", blockId: "img-b", file: file("gif", "a.gif", "image/gif"), kind: "image" });
+    a.engine.upsertBlock("doc-there", image("img-b"), ["content", "position"]);
+    await a.engine.persisted();
+    const b = await SyncEngine.open(a.server.client, "acct-both", PERSONAL, "other-tab");
+    expect(b.state.uploads).toHaveLength(1);
+    const other = new Uploader(a.server.client, "acct-both", b, () => undefined);
+    await pass(other);
+    await pass(a.uploader);
+    expect(a.server.asked).toHaveLength(1);
+    expect(a.engine.state.uploads).toEqual([]);
+    expect(a.engine.documentBlocks("doc-there")[0]!.props).toMatchObject({ fileId: "file-1" });
+    expect(await (await localDb("acct-both")).get("uploads", uploadId)).toBeUndefined();
+    a.uploader.stop();
+    other.stop();
   });
 });

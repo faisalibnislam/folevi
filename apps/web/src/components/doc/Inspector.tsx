@@ -142,7 +142,8 @@ export function Inspector({
     <div className="flex h-full flex-col">
       <div className={`flex-none px-3 ${bare || sheet ? "pt-0" : "pt-2.5"} ${sheet ? "sr-only" : ""}`}>
         {sheet ? (
-          <h2 id={`${baseId}-tab-${tab}`}>{TITLES[tab] ?? "Comments"}</h2>
+          // (The sheet's own title is the heading; this only names the panel.)
+          <span hidden id={`${baseId}-tab-${tab}`}>{TITLES[tab] ?? "Comments"}</span>
         ) : hideTabs && tab !== "comments" ? (
           <div className="flex h-9 items-center gap-1 px-1">
             <h2 id={`${baseId}-tab-${tab}`} className="ui-display flex flex-1 items-center gap-2 text-title-3">
@@ -654,11 +655,12 @@ function StylePanel({ documentId, meta, disabled }: { documentId: string; meta: 
 
 function InfoPanel({ documentId, meta, onHistory, actions, disabled }: { documentId: string; meta: Meta | null; onHistory?: () => void; actions: (MenuItem | "separator")[]; disabled: boolean }) {
   const [view, setView] = useState<"page" | "actions">("page");
+  const phone = useIphoneApp();
   return (
     <div className="space-y-4">
       <div role="group" aria-label="Info view" className="ui-seg ui-well">
         <button type="button" aria-pressed={view === "page"} onClick={() => setView("page")}>
-          Page info
+          {phone ? "Note info" : "Page info"}
         </button>
         <button type="button" aria-pressed={view === "actions"} onClick={() => setView("actions")}>
           Actions
@@ -696,6 +698,7 @@ function ActionList({ actions }: { actions: (MenuItem | "separator")[] }) {
 }
 
 function PageInfo({ documentId, meta, onHistory, disabled }: { documentId: string; meta: Meta | null; onHistory?: () => void; disabled: boolean }) {
+  const phone = useIphoneApp();
   const info = useQuery(api.documents.info, meta ? { documentId } : "skip");
   // Tags come from the note's own scope (it may be open from another context than the current one).
   const home = meta?.isMember ? documentScope(meta.document) : null;
@@ -735,7 +738,7 @@ function PageInfo({ documentId, meta, onHistory, disabled }: { documentId: strin
         </dl>
       </section>
       <section>
-        <h3 className="ui-caps mb-2 px-1">Stats · full document</h3>
+        <h3 className="ui-caps mb-2 px-1">Stats · {phone ? "whole note" : "full document"}</h3>
         <dl className="grid grid-cols-3 gap-2">
           {[
             ["Words", info?.wordCount.toLocaleString(), "Words in the page body (the title isn’t counted)"],
@@ -809,7 +812,7 @@ function PageInfo({ documentId, meta, onHistory, disabled }: { documentId: strin
                   aria-label={`Remove tag ${t.name}`}
                   title="Remove tag"
                   onClick={() => void setTags({ documentId, tagIds: tags.filter((x) => x.id !== t.id).map((x) => x.id) }).catch((err) => toast.show(errorMessage(err), { tone: "error" }))}
-                  className="text-faint hover:text-ink"
+                  className="ui-hit text-faint hover:text-ink"
                 >
                   <X size={11} aria-hidden />
                 </button>

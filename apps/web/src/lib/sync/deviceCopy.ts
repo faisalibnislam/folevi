@@ -21,7 +21,7 @@
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { scopeIdKey, type WireBlock, type WireScope } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { COPY_ORG_PREFIX, COPY_PREFIX, localDb, type CachedBlocks, type CachedDocument } from "./db";
+import { COPY_ORG_PREFIX, COPY_PREFIX, cacheDb, type CachedBlocks, type CachedDocument } from "./db";
 
 /** What the copy needs of a backend client (the account's Convex client or the E2EE router passing it through). */
 export interface CopyClient {
@@ -385,7 +385,7 @@ export class DeviceCopy {
   private async state(scopeKey: string): Promise<ScopeCopyState> {
     let st = this.states.get(scopeKey);
     if (st) return st;
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const kept = (await db.get("meta", stateKey(scopeKey))) as ScopeCopyState | undefined;
     st = kept?.v === 1 ? kept : fresh();
     this.states.set(scopeKey, st);
@@ -397,7 +397,7 @@ export class DeviceCopy {
 
   private async save(scopeKey: string, st: ScopeCopyState) {
     this.states.set(scopeKey, st);
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     await db.put("meta", st, stateKey(scopeKey));
     this.publish();
   }
@@ -411,7 +411,7 @@ export class DeviceCopy {
   private async listPage(scope: WireScope, scopeKey: string, st: ScopeCopyState) {
     const page = (await this.deps.client.query(api.sync.manifest, { scope, after: st.after, limit: MANIFEST_PAGE })) as { notes: ManifestNote[]; next: number | null; head: number };
     const now = this.now();
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const tx = db.transaction(["documents", "blocks"], "readwrite");
     const docs = tx.objectStore("documents");
     for (const n of page.notes) {
@@ -439,7 +439,7 @@ export class DeviceCopy {
 
   /** Drops this scope's rows the listing didn't see (gone, or no longer yours to open), and their content. */
   private async prune(scopeKey: string, generation: number) {
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const rows = await db.getAllFromIndex("documents", "by_scope", scopeKey);
     const gone = rows.filter((r) => r.copyGen !== generation && !this.deps.hasLocalWork?.(r.id)).map((r) => r.id);
     if (!gone.length) return;
@@ -453,7 +453,7 @@ export class DeviceCopy {
 
   /** The notes of a scope whose content this device doesn't hold whole: on screen first, then by last change. */
   private async computeWants(scopeKey: string, quiet = false) {
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const rows = await db.getAllFromIndex("documents", "by_scope", scopeKey);
     const kept = rows.filter((r) => r.copyGen !== undefined);
     const tx = db.transaction("blocks");
@@ -496,7 +496,7 @@ export class DeviceCopy {
   private async fillAsked() {
     const ids = this.asked.splice(0, FILL_BATCH);
     try {
-      const db = await localDb(this.deps.accountKey);
+      const db = await cacheDb(this.deps.accountKey);
       const need: string[] = [];
       for (const id of ids) {
         const [entry, row] = await Promise.all([db.get("blocks", id), db.get("documents", id)]);
@@ -516,7 +516,7 @@ export class DeviceCopy {
     const res = (await this.deps.client.query(api.sync.pullDocs, { ids })) as { notes: PulledDoc[] };
     const now = this.now();
     const settled = new Set<string>();
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const tx = db.transaction(["documents", "blocks"], "readwrite");
     const docs = tx.objectStore("documents");
     const blocks = tx.objectStore("blocks");
@@ -548,7 +548,7 @@ export class DeviceCopy {
     const page = (await this.deps.client.query(api.sync.pullAll, { scope, cursor: st.cursor, limit: PULL_PAGE })) as PullPage;
     const now = this.now();
     this.lastPull.set(scopeKey, now);
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const tx = db.transaction(["documents", "blocks", "meta"], "readwrite");
     const docs = tx.objectStore("documents");
     const blocks = tx.objectStore("blocks");
@@ -621,7 +621,7 @@ export class DeviceCopy {
    * opened here before. It fills again only if "Keep all notes" stays on.
    */
   async clear(): Promise<void> {
-    const db = await localDb(this.deps.accountKey);
+    const db = await cacheDb(this.deps.accountKey);
     const tx = db.transaction(["documents", "blocks", "meta"], "readwrite");
     let cursor = await tx.objectStore("blocks").openCursor();
     while (cursor) {

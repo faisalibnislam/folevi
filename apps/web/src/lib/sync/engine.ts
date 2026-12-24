@@ -4,6 +4,7 @@ import type { FoleviClient } from "@/lib/convex/client";
 import { ConvexError } from "convex/values";
 import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
+import { joinAccountTabs, type AccountTabs } from "./accountTabs";
 import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, isForgotten, localDb, onForgotten, rememberAccount, syncBlockKeys } from "./db";
 
 export type EngineEvent =
@@ -65,9 +66,10 @@ export class SyncEngine {
   static async open(client: FoleviClient, accountKey: string, scope: WireScope, deviceId: string, teamWorkspaceIds?: readonly string[]): Promise<SyncEngine> {
     const engine = new SyncEngine(client, accountKey, scope, deviceId);
     rememberAccount(accountKey);
+    const tabs = await joinAccountTabs(accountKey, () => engine.anotherTabOpened());
+    engine.tabs = tabs;
     const loaded = await loadAccountState(accountKey);
     engine.savedOn = await localDb(accountKey);
-    for (const u of loaded?.state.uploads ?? []) engine.uploadsSeen.add(u.uploadId);
     if (loaded) {
       const saved = loaded.state;
       // Anything in flight when the page closed may or may not have landed: resend (ops are idempotent), as
@@ -76,10 +78,17 @@ export class SyncEngine {
       engine.state = { ...sync.emptySyncState(), ...saved, pending: [...inflight, ...saved.pending], inflight: [] };
       if (loaded.blocksStored) engine.savedBlocks = engine.state.blocks;
     }
+    engine.loaded = true;
+    // (Or one that opened while this one was reading.)
+    if (tabs.others || engine.others) {
+      engine.others = true;
+      engine.state = besideOthers(engine.state, tabs.others && tabs.answered, accountKey);
+    }
+    for (const u of engine.state.uploads) engine.uploadsSeen.add(u.uploadId);
     // This tab's own journal (a reload), and those left by tabs that have since closed.
     const journals = await readJournals(accountKey);
     if (journals.length) {
-      for (const j of journals) engine.state = mergeJournal(engine.state, j.ops, j.uploads);
+      for (const j of journals) engine.state = mergeJournal(engine.state, j.ops, j.uploads, j);
       engine.commit(engine.state);
       // Removed only once IndexedDB holds what they added.
       void engine.persisted().then(() => !engine.saveFailed && journals.forEach((j) => removeJournal(j.key)));
@@ -91,6 +100,27 @@ export class SyncEngine {
     }
     engine.state = sync.setConnection(engine.state, typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "online");
     return engine;
+  }
+
+  private tabs: AccountTabs | null = null;
+  /**
+   * Another tab of this account is (or was) open: its saves replace this one's queue in the database, so this tab keeps
+   * a journal of its own as well, which outlives a crash. Never unset: when the other goes, its last save may still land.
+   */
+  private others = false;
+  /** The saved queue has been read. */
+  private loaded = false;
+
+  /**
+   * Another tab is about to read the queue. What waits is as good as sent from here on (either tab may send it, with
+   * these words): more typing goes in a change of its own, instead of into one the other tab sends without it.
+   */
+  private async anotherTabOpened(): Promise<void> {
+    this.others = true;
+    // Still opening: it holds nothing yet, and must save nothing.
+    if (!this.loaded) return;
+    this.commit({ ...this.state, pending: freeze(this.state.pending) });
+    await this.persisted();
   }
 
   subscribe(listener: Listener): () => void {
@@ -159,7 +189,7 @@ export class SyncEngine {
       this.journaling = false;
       this.journalClosing = false;
       void this.persisted().then(() => {
-        if (!this.journaling && !this.saveFailed) removeJournal(key);
+        if (!this.journaling && !this.saveFailed && !this.others) removeJournal(key);
       });
     };
     // Capture, so this runs before the editor's own flush on the same event (which writes the journal again).
@@ -186,7 +216,7 @@ export class SyncEngine {
         const j = parseJournal(other, readStorage(other) ?? "");
         if (!j) return;
         const touched = new Set(j.ops.flatMap((op) => ("documentId" in op ? [op.documentId] : [])));
-        this.commit(mergeJournal(this.state, j.ops, j.uploads));
+        this.commit(mergeJournal(this.state, j.ops, j.uploads, j));
         void this.persisted().then(() => !this.saveFailed && removeJournal(other));
         for (const documentId of touched) this.emit({ type: "remote", documentId });
         this.scheduleFlush(0);
@@ -220,13 +250,19 @@ export class SyncEngine {
     this.writeState();
     this.unwatch?.();
     this.unwatch = null;
+    this.tabs?.leave();
+    // (With another tab open, the journal is what keeps this one's queue: it's for whoever opens the account next.)
+    if (this.others) {
+      this.journalClosing = true;
+      this.journal();
+    }
     this.journaling = false;
   }
 
   private commit(next: SyncState) {
     this.state = next;
     for (const u of next.uploads) this.uploadsSeen.add(u.uploadId);
-    if (this.journaling || this.saveFailed) this.journal();
+    if (this.journaling || this.saveFailed || this.others) this.journal();
     if (this.batching) {
       this.batchDirty = true;
       return;
@@ -258,7 +294,7 @@ export class SyncEngine {
 
   private journal() {
     if (isForgotten(this.accountKey)) return;
-    this.journalFailed = !writeJournal(journalKey(this.accountKey, ownTab()), this.state, this.journalClosing);
+    this.journalFailed = !writeJournal(journalKey(this.accountKey, ownTab()), this.state, this.journalClosing, this.others);
   }
 
   /** What waits here is only in this tab's memory: the device couldn't store it, and it isn't getting to the server. */
@@ -302,7 +338,7 @@ export class SyncEngine {
         if (!this.saveFailed) return;
         this.saveFailed = false;
         this.saveRetry = 0;
-        if (!this.journaling) removeJournal(journalKey(this.accountKey, ownTab()));
+        if (!this.journaling && !this.others) removeJournal(journalKey(this.accountKey, ownTab()));
         this.emit({ type: "state" });
       })
       .catch(() => {
@@ -1064,25 +1100,56 @@ interface Journal {
   ops: SyncOp[];
   /** Attachments those ops wait for (a block whose image was still uploading). */
   uploads: SyncState["uploads"];
+  /** Open conflicts and refused changes (their words may be nowhere else), when another tab saves over the database. */
+  conflicts: SyncState["conflicts"];
+  errors: SyncState["errors"];
   /** Written as the tab closed (not just hidden): another tab may take it over. */
   closed: boolean;
 }
 
+/** Changes another tab may send too, never added to from now on. (One waiting for its file is the tab's that has it.) */
+const freeze = (ops: SyncOp[]): SyncOp[] => ops.map((op) => (op.sent || (op.kind === "block.upsert" && op.blockedBy) ? op : { ...op, sent: true }));
+
+/**
+ * The saved queue as a tab that opens beside others takes it: theirs to send too, worded as in the tab that wrote it
+ * (its journal is ahead of the database). What waits for a file stays with the tab uploading it (two uploads of one
+ * file would end in a conflict), once every tab has said it keeps its own.
+ */
+function besideOthers(state: SyncState, answered: boolean, accountKey: string): SyncState {
+  const written = new Map<string, SyncOp>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(journalPrefix(accountKey))) continue;
+      for (const op of parseJournal(key, localStorage.getItem(key) ?? "")?.ops ?? []) written.set(op.opId, op);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  const pending = freeze(state.pending.map((op) => written.get(op.opId) ?? op));
+  if (!answered) return { ...state, pending };
+  return { ...state, pending: pending.filter((op) => !(op.kind === "block.upsert" && op.blockedBy)), uploads: [] };
+}
+
 function parseJournal(key: string, raw: string): Journal | null {
   try {
-    const parsed = JSON.parse(raw) as { ops?: SyncOp[]; uploads?: SyncState["uploads"]; closed?: boolean };
-    return Array.isArray(parsed.ops) ? { key, ops: parsed.ops, uploads: Array.isArray(parsed.uploads) ? parsed.uploads : [], closed: Boolean(parsed.closed) } : null;
+    const parsed = JSON.parse(raw) as Partial<Journal>;
+    const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
+    return Array.isArray(parsed.ops)
+      ? { key, ops: parsed.ops, uploads: list(parsed.uploads), conflicts: list(parsed.conflicts), errors: list(parsed.errors), closed: Boolean(parsed.closed) }
+      : null;
   } catch {
     return null;
   }
 }
 
 /** Whether the journal holds the changes now. */
-function writeJournal(key: string, state: SyncState, closed: boolean): boolean {
+function writeJournal(key: string, state: SyncState, closed: boolean, others: boolean): boolean {
   try {
     const ops = [...state.inflight, ...state.pending];
-    if (!ops.length) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify({ ops, uploads: state.uploads, closed, at: Date.now() }));
+    const asked = others && (state.conflicts.length || state.errors.length) ? { conflicts: state.conflicts, errors: state.errors } : null;
+    if (!ops.length && !asked) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify({ ops, uploads: state.uploads, ...asked, closed, at: Date.now() }));
     return true;
   } catch {
     // Storage full or blocked: the IndexedDB save is still on its way.
@@ -1146,7 +1213,10 @@ function removeJournal(key: string) {
  * others are added, and the blocks they carry become the local version. The uploads they wait for come
  * along; an op still waiting for an upload nobody has any more is sent as it is.
  */
-export function mergeJournal(state: SyncState, ops: SyncOp[], uploads: SyncState["uploads"] = []): SyncState {
+export function mergeJournal(state: SyncState, ops: SyncOp[], uploads: SyncState["uploads"] = [], asked: Partial<Pick<SyncState, "conflicts" | "errors">> = {}): SyncState {
+  const conflicts = (asked.conflicts ?? []).filter((c) => !state.conflicts.some((x) => x.id === c.id));
+  const errors = (asked.errors ?? []).filter((e) => !state.errors.some((x) => x.opId === e.opId));
+  if (conflicts.length || errors.length) state = { ...state, conflicts: [...state.conflicts, ...conflicts], errors: [...state.errors, ...errors] };
   if (!ops.length) return state;
   let pending = [...state.pending];
   const blocks = { ...state.blocks };
@@ -1156,6 +1226,11 @@ export function mergeJournal(state: SyncState, ops: SyncOp[], uploads: SyncState
     const at = pending.findIndex((p) => p.opId === op.opId);
     if (at >= 0) pending[at] = op;
     else pending.push(op);
+  }
+  // What each block holds is its last change's (two tabs' journals can each have one of a line's).
+  const touched = new Set(ops.map((op) => (op.kind === "block.upsert" ? op.block.id : op.kind === "block.delete" ? op.blockId : null)));
+  for (const op of pending) {
+    if (!touched.has(op.kind === "block.upsert" ? op.block.id : op.kind === "block.delete" ? op.blockId : null)) continue;
     if (op.kind === "block.upsert") {
       const prev = blocks[op.block.id];
       blocks[op.block.id] = { documentId: op.documentId, block: op.block, serverRevision: prev?.serverRevision ?? op.baseRevision ?? null, deleted: false };

@@ -206,6 +206,22 @@ The client state is `{ entities, pending, inflight, conflicts, status }`, persis
 | Conflict | at least one unresolved conflict |
 | Error | a rejected op or repeated batch failure; the details popover explains and offers retry |
 
+### Refused changes
+
+- What was refused is kept with its error: a block's content, a page's patch, a whole new page. Retry sends it with a
+  fresh op id. If the block here went back to the server's version and changed since, the refused words go on a line of
+  their own below. Text and code over the limit continue in more blocks.
+- A `document.create` refused only for where it was going is sent again by itself: without a deleted folder, or, when
+  its parent page is gone, at the top of the writer's own Personal.
+- A title based on an older one than the server's is kept as `title_conflict`; sending it again replaces theirs.
+
+### Several tabs
+
+Tabs of one account share the database, and each save holds the whole queue as that tab knows it. A tab that opens says
+so first (`lib/sync/accountTabs.ts`). The others mark what waits as `sent` (never added to again), and every tab keeps a
+journal of its own queue, open conflicts and refused changes in localStorage from then on. The next opening merges the
+journals of tabs that are gone.
+
 ## Reconnect pipeline
 
 1. Refresh credentials (`/api/auth/token`). On failure → status

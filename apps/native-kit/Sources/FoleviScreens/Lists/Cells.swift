@@ -287,23 +287,6 @@ struct FolderCardCell: View {
     }
 }
 
-/// Gathers the notes of a multi-item drop, then hands them over once.
-@MainActor
-final class DropCollector {
-    private var items: [NoteDragItem] = []
-    private var remaining: Int
-    private let done: ([NoteDragItem]) -> Void
-    init(expected: Int, done: @escaping ([NoteDragItem]) -> Void) {
-        self.remaining = expected
-        self.done = done
-    }
-    func add(_ item: NoteDragItem?) {
-        if let item { items.append(item) }
-        remaining -= 1
-        if remaining == 0, !items.isEmpty { done(items) }
-    }
-}
-
 /// A drag's preview: the card, with the cards behind it and a count when it carries several.
 struct DragStack<Content: View>: View {
     let count: Int

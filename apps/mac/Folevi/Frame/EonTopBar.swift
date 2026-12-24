@@ -135,7 +135,7 @@ private struct EonOverviewButton: View {
 }
 
 @MainActor
-private struct EonTabStripView: View {
+struct EonTabStripView: View {
     @Bindable var model: FrameModel
     let preview: EonTabPreviewController
     let windowActive: Bool
@@ -282,16 +282,23 @@ private struct EonTabStripView: View {
         }
     }
 
+    /// Where the strip scrolls to show a tab at `x`: unmoved while the tab is clear of both fades.
+    static func revealOffset(x: CGFloat, width w: CGFloat, offset: CGFloat, available: CGFloat, limit: CGFloat, fade: CGFloat = 26) -> CGFloat {
+        if x - (offset > 0 ? fade : 0) < offset { return min(limit, max(0, x - fade)) }
+        if x + w + (offset < limit ? fade : 0) > offset + available { return max(0, min(limit, x + w + fade - available)) }
+        return offset
+    }
+
     private func revealTab(_ id: String, in listed: [FrameTab], widths: [CGFloat], available: CGFloat) {
         guard let idx = listed.firstIndex(where: { $0.id == id }) else { return }
         var x: CGFloat = 0
         for i in 0..<idx { x += widths[i] + tabGap }
         let w = widths[idx]
         let limit = max(0, totalTrackWidth - available)
-        if x < scrollOffset {
-            withAnimation(MacLook.animation(reduceMotion)) { scrollOffset = max(0, x) }
-        } else if x + w > scrollOffset + available {
-            withAnimation(MacLook.animation(reduceMotion)) { scrollOffset = min(limit, x + w - available) }
+        // (Clear of the fade at either end, not only of the edge: a tab brought just inside it showed half faded.)
+        let next = Self.revealOffset(x: x, width: w, offset: scrollOffset, available: available, limit: limit)
+        if next != scrollOffset {
+            withAnimation(MacLook.animation(reduceMotion)) { scrollOffset = next }
         }
     }
 
@@ -1309,16 +1316,18 @@ private struct EonSyncPopoverContent: View {
     var body: some View {
         let s = model.sync.value
         let state = s?.indicator ?? .syncing()
+        // A library kept on this Mac has no Folevi server to be saved to.
+        let local = model.session.value?.mode == .local && state == .saved
         VStack(alignment: .leading, spacing: MacLook.Space.s) {
             HStack(spacing: MacLook.Space.s) {
                 MacSymbol(Self.symbol(state), size: 15, weight: .medium)
                     .foregroundStyle(Self.tone(state))
                     .accessibilityHidden(true)
-                Text(s?.headline ?? "Connecting\u{2026}")
+                Text(local ? "Saved on this Mac" : s?.headline ?? "Connecting\u{2026}")
                     .font(EonFonts.headline)
                     .foregroundStyle(MacLook.Colors.label)
             }
-            Text(s?.detail ?? "Folevi is starting.")
+            Text(local ? "Your notes are files in your library folder. Settings \u{203A} Library shows where it is." : s?.detail ?? "Folevi is starting.")
                 .font(EonFonts.body)
                 .foregroundStyle(MacLook.Colors.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1345,7 +1354,7 @@ private struct EonSyncPopoverContent: View {
                     .font(EonFonts.small)
                     .foregroundStyle(MacLook.Colors.tertiary)
             }
-            if let spaces = s?.spaces, !spaces.isEmpty {
+            if let spaces = s?.spaces, !spaces.isEmpty, !local {
                 Divider()
                     .opacity(0.45)
                 VStack(alignment: .leading, spacing: 6) {

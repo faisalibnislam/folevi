@@ -1266,7 +1266,7 @@ private struct EonColumnArrangeDrop: DropDelegate {
 
     private func side(_ info: DropInfo) -> Bool { info.location.y > height / 2 }
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.foleviNoteRef]) }
+    func validateDrop(info: DropInfo) -> Bool { info.carries(.foleviNoteRef) }
     func dropUpdated(info: DropInfo) -> DropProposal? {
         let s = side(info)
         if below != s { below = s }

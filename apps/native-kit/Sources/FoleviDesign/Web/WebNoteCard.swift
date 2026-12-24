@@ -372,6 +372,26 @@ public struct WebNoteCard: View {
         .frame(width: w, height: h, alignment: .topLeading)
     }
 
+    /// A plain note's paper. The Mac's card is the system's control background, in dark the very grey of the web's
+    /// dark paper: a note card was a few dots on the page. There the paper is a step lighter, as it is on the web's
+    /// darker canvas.
+    static func plainPaper(_ paper: RGBA, scheme: ColorScheme) -> RGBA {
+        #if os(macOS)
+        scheme == .dark ? RGBA(43, 43, 46) : paper
+        #else
+        paper
+        #endif
+    }
+
+    /// Whether a card draws a hairline round it in dark, where its shadow can't be seen.
+    static func edgedInDark(phone: Bool) -> Bool {
+        #if os(macOS)
+        true
+        #else
+        phone
+        #endif
+    }
+
     private func face(width w: CGFloat, height h: CGFloat, behind withBehind: Bool) -> some View {
         let cq = w / 100
         let sheetStyle = s("sheet")
@@ -383,7 +403,7 @@ public struct WebNoteCard: View {
         let shape = phone ? WebCornersShape.phoneNoteCard : WebCornersShape.noteCard
         let sheetW = w - cq, sheetH = h - cq
         let look = model.look
-        let paper = pal?.paper ?? sheetStyle.background
+        let paper = pal?.paper ?? Self.plainPaper(sheetStyle.background, scheme: scheme)
         // `color-mix(in oklab, var(--color-heading) p%, var(--color-surface))`: on the cover the note's colours (outside
         // it the app's: behind).
         let tint = { (p: Double) in heading.oklabMix(paper, p / 100) }
@@ -446,7 +466,7 @@ public struct WebNoteCard: View {
             .clipShape(shape)
             .overlay(WebShapeBox(shape: shape, fill: nil, shadows: s("edge").visibleShadows))
             .overlay {
-                if phone && scheme == .dark {
+                if Self.edgedInDark(phone: phone) && scheme == .dark {
                     shape.stroke(Color.white.opacity(0.08), lineWidth: 1).clipShape(shape)
                 }
             }
@@ -466,7 +486,11 @@ public struct WebNoteCard: View {
 
     @ViewBuilder private var spine: some View {
         if case .plain = model.cover {
+            #if os(macOS)
+            (scheme == .dark ? RGBA(58, 58, 62) : s("spine").background).color
+            #else
             s("spine").background.color
+            #endif
         } else {
             CoverFill(model.cover).clipped()
         }

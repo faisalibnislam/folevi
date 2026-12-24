@@ -390,12 +390,9 @@ struct SectionDrop: DropDelegate {
     var onFolder: (FolderDragItem) -> Void
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: FolderDrop.operation) }
     func performDrop(info: DropInfo) -> Bool {
-        guard let provider = info.itemProviders(for: [.foleviFolderRef]).first else { return false }
-        _ = provider.loadTransferable(type: FolderDragItem.self) { result in
-            guard case .success(let item) = result else { return }
-            Task { @MainActor in onFolder(item) }
+        DropData.items(.foleviFolderRef, as: FolderDragItem.self, from: info) { [onFolder] items in
+            if let item = items.first { onFolder(item) }
         }
-        return true
     }
 }
 

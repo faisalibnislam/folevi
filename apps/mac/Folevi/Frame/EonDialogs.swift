@@ -134,9 +134,11 @@ public enum EonDialogs {
             backing: .buffered,
             defer: false
         )
-        p.isFloatingPanel = true
+        // (A child of the window it belongs to, at that window's level: as a floating panel a dialog stayed over every
+        // other app's windows after a switch away from Folevi.)
+        p.isFloatingPanel = false
         p.hidesOnDeactivate = false
-        p.level = .floating
+        p.level = .normal
         p.collectionBehavior = [.moveToActiveSpace, .transient, .ignoresCycle]
         p.isReleasedWhenClosed = false
 

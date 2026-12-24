@@ -44,7 +44,7 @@ export type Route =
   | { name: "notes" }
   | { name: "tags" }
   | { name: "tag"; id: string }
-  | { name: "settings"; section: "account" | "ai" | "billing" | "security" | "privacy" | "devices" | "connected-apps" | "appearance" | "writing" | "notifications" | "workspace" | "members" | "workspace-guests" | "workspace-billing" | "workspace-data" | "workspace-privacy" | "sync" | "library" | "data" | "desktop" | "this-device" }
+  | { name: "settings"; section: "account" | "ai" | "billing" | "security" | "privacy" | "devices" | "connected-apps" | "appearance" | "writing" | "notifications" | "workspace" | "members" | "workspace-guests" | "workspace-billing" | "workspace-data" | "workspace-privacy" | "sync" | "library" | "data" | "desktop" | "this-device" | "about" }
   | { name: "help" }
   | { name: "onboarding" }
   /** The Mac app's Quick Add window (apps/mac QuickAddPanel.swift). */

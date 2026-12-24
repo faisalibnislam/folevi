@@ -8,7 +8,7 @@ vi.mock("@/lib/auth/client", () => ({ authClient: { getSession: async () => ({ d
 vi.mock("@/lib/nativeDevice", () => ({ forgetThisDevice: async () => undefined }));
 
 const { SyncEngine } = await import("@/lib/sync/engine");
-const { clearAllLocalData, localDb } = await import("@/lib/sync/db");
+const { clearAllLocalData, localDb, outboxKeys } = await import("@/lib/sync/db");
 const { signOutNow, unsyncedChangeCount } = await import("@/components/auth/SignOut");
 
 const PERSONAL: WireScope = { kind: "personal" };
@@ -51,6 +51,80 @@ describe("signed out without asking for it", () => {
     expect(names).not.toContain("folevi-acctSettled");
     const back = await open("acctUnsent");
     expect(back.state.pending).toHaveLength(1);
+    back.dispose();
+  });
+
+  test("only what's unsent stays: cached notes go, a waiting change is sent by the same person, and no one else sees it", async () => {
+    const engine = await open("acctLost");
+    // Two notes held from the server, one of them with a line changed here; and what's cached of them.
+    engine.reconcileDocument("cached", [{ ...block("c1", "CACHED, nothing waiting"), revision: 4 }]);
+    engine.reconcileDocument("doc", [{ ...block("a", "as the server has it"), revision: 2 }, { ...block("d2", "CACHED, the line below"), revision: 1 }]);
+    engine.batch(() => engine.upsertBlock("doc", block("a", "changed offline"), ["content"]));
+    await engine.persisted();
+    const db = await localDb("acctLost");
+    await db.put("documents", { id: "cached", title: "CACHED title" } as never);
+    await db.put("blocks", { documentId: "cached", blocks: [block("c1", "CACHED")], cachedAt: 1 });
+    await db.put("meta", { value: "CACHED list" }, "query:documents:list:{}");
+    await db.put("meta", { profile: "CACHED" }, "accountSnapshot");
+    await db.put("meta", { id: "o1", name: "comments.create" }, "outbox:o1");
+    await db.put("uploads", { uploadId: "u1", documentId: "doc", blockId: "img", kind: "image", filename: "a.png", mimeType: "image/png", size: 1, blob: new Blob(["x"]), attempts: 0, nextAttemptAt: 0 });
+    localStorage.setItem("folevi:tabs:acctLost", "CACHED tabs");
+
+    await signOutNow("/signin?notice=session_ended", { keepUnsent: true });
+    // The page's own engine is still there as it goes, and must not write the rest back.
+    window.dispatchEvent(new Event("pagehide"));
+    engine.dispose();
+    await engine.persisted();
+
+    const left = await localDb("acctLost");
+    const all = JSON.stringify([await left.getAll("meta"), await left.getAll("syncState"), await left.getAll("documents"), await left.getAll("blocks"), { ...localStorage }]);
+    expect(all).not.toContain("CACHED");
+    expect(all).toContain("changed offline");
+    expect(await left.getAllKeys("meta", outboxKeys())).toEqual(["outbox:o1"]);
+    expect(await left.count("uploads")).toBe(1);
+
+    // Someone else signs in here: they neither see it nor send it.
+    const sent: { who: string; text: unknown; base: unknown }[] = [];
+    const as = (who: string) =>
+      ({
+        mutation: vi.fn(async (_fn: unknown, a: { ops: { opId: string; block: WireBlock; baseRevision: number }[] }) =>
+          a.ops.map((o) => (sent.push({ who, text: o.block.text, base: o.baseRevision }), { opId: o.opId, status: "applied", revision: 3 })),
+        ),
+      }) as unknown as ConvexReactClient;
+    const other = await SyncEngine.open(as("other"), "acctOther", PERSONAL, "web-dev");
+    other.setOnline(true);
+    await other.flush();
+    expect(other.state.pending).toEqual([]);
+    expect(other.documentBlocks("doc")).toEqual([]);
+    expect(sent).toEqual([]);
+    other.dispose();
+
+    const back = await SyncEngine.open(as("me"), "acctLost", PERSONAL, "web-dev");
+    back.setOnline(true);
+    await back.flush();
+    expect(sent).toEqual([{ who: "me", text: [{ type: "text", text: "changed offline" }], base: 2 }]);
+    expect(back.status()).toBe("saved");
+    back.dispose();
+  });
+
+  test("a conflict and a refused change keep their words, in the database and in a journal", async () => {
+    const engine = await open("acctAsked");
+    engine.reconcileDocument("doc", [{ ...block("a", "theirs"), revision: 2 }, { ...block("b", "short"), revision: 2 }, { ...block("c", "CACHED"), revision: 1 }]);
+    engine.state = {
+      ...engine.state,
+      conflicts: [{ id: "k", documentId: "doc", blockId: "a", reason: "content", server: block("a", "theirs"), client: block("a", "mine") }],
+      errors: [{ opId: "x", code: "invalid_block", documentId: "doc", block: block("b", "much longer"), revertedTo: 2 }],
+    };
+    engine.clearErrors([]);
+    await engine.persisted();
+    localStorage.setItem("folevi:sync-journal:acctAsked:gone", JSON.stringify({ ops: [{ opId: "j", kind: "block.upsert", documentId: "doc", block: block("j", "in a journal"), baseRevision: null, fields: ["content", "position"] }], closed: true }));
+    await signOutNow("/signin?notice=session_ended", { keepUnsent: true });
+    engine.dispose();
+    const back = await open("acctAsked");
+    expect(back.state.conflicts[0]!.client.text).toEqual([{ type: "text", text: "mine" }]);
+    expect(back.state.errors[0]!.block!.text).toEqual([{ type: "text", text: "much longer" }]);
+    expect(Object.keys(back.state.blocks).sort()).toEqual(["a", "b", "j"]);
+    expect(back.state.pending.map((op) => op.opId)).toEqual(["j"]);
     back.dispose();
   });
 

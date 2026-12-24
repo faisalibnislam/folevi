@@ -164,4 +164,21 @@ describe("a page's own changes", () => {
     expect(await d.lines(doc)).toEqual(["still here"]);
     expect(d.state.errors).toEqual([]);
   });
+
+  test("a second daily note for the same day, written on another device, becomes an ordinary note with its words", async () => {
+    const p = await person(setup(), "daily@example.com");
+    const [laptop, phone] = [device(p, "device-laptop"), device(p, "device-phone")];
+    const daily = { kind: "daily", dailyDate: "2026-12-24", title: "December 24" };
+    const first = phone.create(daily);
+    phone.write(first, para(ulid(), "from the phone"));
+    await phone.send();
+    const second = laptop.create(daily);
+    laptop.write(second, para(ulid(), "from the laptop, offline"));
+    await laptop.send();
+    expect(await note(p, first)).toMatchObject({ kind: "daily" });
+    expect(await note(p, second)).toMatchObject({ kind: "document", title: "December 24" });
+    expect(await phone.lines(first)).toEqual(["from the phone"]);
+    expect(await laptop.lines(second)).toEqual(["from the laptop, offline"]);
+    expect(sync.syncStatus(laptop.state)).toBe("saved");
+  });
 });

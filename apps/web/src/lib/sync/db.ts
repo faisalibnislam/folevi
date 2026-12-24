@@ -229,6 +229,12 @@ export const isForgotten = (accountKey: string): boolean => forgotten.has(`folev
 /** The account is opened again (its engine starts anew). */
 export const rememberAccount = (accountKey: string): void => void forgotten.delete(`folevi-${accountKey}`);
 
+/** The database for what's only kept for reading offline: refused once the account's copy was cleared, or it would come back. */
+export async function cacheDb(accountKey: string): Promise<IDBPDatabase<FoleviDB>> {
+  if (isForgotten(accountKey)) throw new Error("This account's copy was cleared.");
+  return await localDb(accountKey);
+}
+
 /** Tells this browser's other tabs that a copy is being deleted on purpose (engine.ts reloads them). */
 const FORGET_CHANNEL = "folevi-forget";
 function forget(name: string) {
@@ -266,21 +272,29 @@ const ACCOUNT_KEY_PREFIXES = ["folevi:device-copy:", "folevi:tabs:", "folevi:hom
 
 const JOURNAL_PREFIX = "folevi:sync-journal:";
 
-/** The op ids an account's journals hold: changes a tab wrote there because its database might not have them. */
-export function journaledOps(accountKey: string): string[] {
-  const out: string[] = [];
+interface StoredJournal {
+  ops?: SyncState["pending"];
+  conflicts?: SyncState["conflicts"];
+  errors?: SyncState["errors"];
+}
+
+/** An account's journals (engine.ts): what its tabs wrote there because the database might not have it. */
+function journalsOf(accountKey: string): StoredJournal[] {
+  const out: StoredJournal[] = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k !== `${JOURNAL_PREFIX}${accountKey}` && !k?.startsWith(`${JOURNAL_PREFIX}${accountKey}:`)) continue;
-      const { ops } = JSON.parse(localStorage.getItem(k) ?? "{}") as { ops?: { opId: string }[] };
-      for (const op of ops ?? []) out.push(op.opId);
+      out.push(JSON.parse(localStorage.getItem(k) ?? "{}") as StoredJournal);
     }
   } catch {
     /* storage unavailable, or not a journal */
   }
   return out;
 }
+
+/** The op ids an account's journals hold. */
+export const journaledOps = (accountKey: string): string[] => journalsOf(accountKey).flatMap((j) => (j.ops ?? []).map((op) => op.opId));
 
 function deleteDatabase(name: string): Promise<void> {
   return new Promise<void>((resolve) => {
@@ -296,9 +310,15 @@ function deleteDatabase(name: string): Promise<void> {
  */
 export async function clearAccountData(profileId: string, userId?: string | null): Promise<void> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(profileId)) return;
-  const ids = [profileId, ...(userId && /^[A-Za-z0-9_-]{1,64}$/.test(userId) ? [userId] : [])];
   const own = `folevi-${profileId}`;
   forget(own);
+  await clearAround(profileId, userId, { database: true });
+}
+
+/** What an account has here, its database and journals only as asked. */
+async function clearAround(profileId: string, userId: string | null | undefined, opts: { database: boolean }): Promise<void> {
+  const ids = [profileId, ...(userId && /^[A-Za-z0-9_-]{1,64}$/.test(userId) ? [userId] : [])];
+  const own = `folevi-${profileId}`;
   const replicas = `folevi-e2ee-${profileId}-`;
   for (const [name, db] of [...dbs]) {
     if (name !== own) continue;
@@ -308,8 +328,8 @@ export async function clearAccountData(profileId: string, userId?: string | null
   const all = (await indexedDB.databases?.()) ?? [];
   // Its end-to-end encrypted copies: Personal's (`folevi-e2ee-personal_<profileId>`) and each workspace's (`…_<profileId>`).
   const isReplica = (n: string) => n.startsWith(replicas) || (n.startsWith("folevi-e2ee-") && (n === `folevi-e2ee-personal_${profileId}` || n.endsWith(`_${profileId}`)));
-  await Promise.all(all.filter((d) => d.name === own || (d.name && isReplica(d.name))).map((d) => deleteDatabase(d.name!)));
-  if (!all.some((d) => d.name === own)) await deleteDatabase(own);
+  await Promise.all(all.filter((d) => (d.name === own && opts.database) || (d.name && d.name !== own && isReplica(d.name))).map((d) => deleteDatabase(d.name!)));
+  if (opts.database && !all.some((d) => d.name === own)) await deleteDatabase(own);
   // The attachments its device copy downloaded (deviceFiles.ts).
   try {
     if (typeof caches !== "undefined") await caches.delete(`folevi-files-${profileId}`);
@@ -323,11 +343,55 @@ export async function clearAccountData(profileId: string, userId?: string | null
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
+      if (!opts.database && k?.startsWith(JOURNAL_PREFIX)) continue;
       if (k && ACCOUNT_KEY_PREFIXES.some((p) => ids.some((id) => k === `${p}${id}` || k.startsWith(`${p}${id}:`)))) keys.push(k);
     }
     for (const k of keys) localStorage.removeItem(k);
   } catch {
     /* storage unavailable */
+  }
+}
+
+/**
+ * Clears an account like `clearAccountData`, except what the server doesn't have yet: queued changes, open conflicts and
+ * refused changes with their text, the outbox, files waiting to upload, and the journals. They're kept under the
+ * account's own profile id, so only signing in as the same person opens and sends them. (The session ended without
+ * the person asking, maybe because the device was lost: nothing they can get back from the server stays here.)
+ */
+export async function keepOnlyUnsent(profileId: string, userId?: string | null): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(profileId)) return;
+  const own = `folevi-${profileId}`;
+  // The page's engine, if it's still there, would write the whole account back. (Other tabs clear up for themselves.)
+  forgotten.add(own);
+  try {
+    const db = await localDb(profileId);
+    const tx = db.transaction(["meta", "syncState", "documents", "blocks"], "readwrite");
+    const states = tx.objectStore("syncState");
+    const meta = tx.objectStore("meta");
+    // The blocks something unsent is about: its text here, and the revision it was written on.
+    const needed = new Set<string>();
+    const need = (s: Partial<SyncState>) => {
+      for (const op of [...(s.pending ?? []), ...(s.inflight ?? [])]) if (op.kind === "block.upsert") needed.add(op.block.id);
+        else if ("blockId" in op) needed.add(op.blockId);
+      for (const c of s.conflicts ?? []) needed.add(c.blockId);
+      for (const e of s.errors ?? []) if (e.block) needed.add(e.block.id);
+    };
+    for (const j of journalsOf(profileId)) need({ pending: j.ops, conflicts: j.conflicts, errors: j.errors });
+    const keys = await states.getAllKeys();
+    const saved = await states.getAll();
+    saved.forEach(need);
+    await Promise.all([
+      // (States saved by older builds hold their blocks themselves.)
+      ...saved.map((s, i) => states.put({ ...s, blocks: Object.fromEntries(Object.entries(s.blocks ?? {}).filter(([id]) => needed.has(id))) }, keys[i]!)),
+      ...(await meta.getAllKeys())
+        .filter((k) => k !== "deviceId" && !k.startsWith(OUTBOX_PREFIX) && !(k.startsWith(SYNC_BLOCK_PREFIX) && needed.has(k.slice(SYNC_BLOCK_PREFIX.length))))
+        .map((k) => meta.delete(k)),
+      tx.objectStore("documents").clear(),
+      tx.objectStore("blocks").clear(),
+      tx.done,
+    ]);
+  } finally {
+    await clearAround(profileId, userId, { database: false });
   }
 }
 

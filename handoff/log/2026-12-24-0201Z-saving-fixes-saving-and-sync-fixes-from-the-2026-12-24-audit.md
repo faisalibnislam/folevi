@@ -10,7 +10,7 @@ code, so they reach the Mac, iPhone and iPad with their next build.
 - Refused changes are kept and Retry sends what was written. Code and formulas over the limit are no longer emptied.
 - The outbox, waiting uploads and the queue survive a device that can't write, a save that hangs, another tab, and an
   account switch. The status says when nothing could be stored.
-- A session that ends by itself, and "Sign in again", keep unsent work. A chosen sign-out still removes everything.
+- A session that ends by itself, and "Sign in again", keep unsent work and nothing else of the account. A chosen sign-out still removes everything.
 - Copies and duplicates include the last words typed.
 - Two tabs of one account keep a journal each and no longer add to changes the other has loaded.
 

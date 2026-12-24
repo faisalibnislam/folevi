@@ -9,7 +9,7 @@ import { nativeApp } from "@/lib/nativeApp";
 import { hostAuth } from "@/lib/auth/shellFetch";
 import { shell } from "@/lib/shell";
 import { forgetThisDevice } from "@/lib/nativeDevice";
-import { clearAccountData, clearAllLocalData, journaledOps, localDb, outboxKeys } from "@/lib/sync/db";
+import { clearAccountData, clearAllLocalData, journaledOps, keepOnlyUnsent, localDb, outboxKeys } from "@/lib/sync/db";
 import { forgetLearntSpelling } from "@/lib/spelling/learnt";
 import { adoptNextSignIn, pinnedUserId } from "@/lib/places/pin";
 import { knownAccount } from "@/lib/places/registry";
@@ -82,7 +82,7 @@ function signedOutDestination(): string {
  * stay (a trusted browser unlocks with no prompt afterwards) and the page opens whoever signs in next.
  *
  * `keepUnsent`: the person didn't ask to be signed out (the session ended), or signs in again right away. What the
- * server doesn't have yet stays on this device with its account's copy, and syncs once they're back.
+ * server doesn't have yet stays on this device, and nothing else of the account does; it syncs once they're back.
  *
  * In the apps' built-in interface the host ends its own session and forgets the token.
  */
@@ -97,11 +97,15 @@ export async function signOutNow(destination = signedOutDestination(), opts: { f
   const unsent = opts.keepUnsent ? await accountsWithUnsent() : new Set<string>();
   const keep = (name: string) => (name === "folevi-e2ee" && keepE2ee) || unsent.has(name);
   const clearAccount = async (profileId: string, userId?: string | null) => {
-    if (!unsent.has(`folevi-${profileId}`)) await clearAccountData(profileId, userId);
+    if (unsent.has(`folevi-${profileId}`)) await reduce(profileId, userId);
+    else await clearAccountData(profileId, userId);
   };
+  // (A database that can't be read can't be sorted either: it's left as it is, rather than lose what's in it.)
+  const reduce = (profileId: string, userId?: string | null) => keepOnlyUnsent(profileId, userId).catch(() => undefined);
   // No account is left on this device: its copy goes, and what the browser learnt from its notes with it.
   const clearDevice = async () => {
     forgetLearntSpelling();
+    for (const name of unsent) await reduce(name.slice("folevi-".length));
     await clearAllLocalData({ keep });
   };
   await endKeySession({ forget }).catch(() => undefined);
@@ -111,7 +115,8 @@ export async function signOutNow(destination = signedOutDestination(), opts: { f
     // Several places: only this account goes (its copy here, then its session, token and keys in the host, which
     // opens the next place). The library and the other accounts stay.
     if (host?.places && place?.startsWith("acct:")) {
-      if (opts.profileId) await clearAccount(opts.profileId, place.slice(5));
+      const profileId = opts.profileId ?? (opts.keepUnsent ? knownAccount(place.slice(5))?.profileId : null);
+      if (profileId) await clearAccount(profileId, place.slice(5));
       await host.places.signOut(place).catch(() => undefined);
       return;
     }

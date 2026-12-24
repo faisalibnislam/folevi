@@ -10,36 +10,41 @@ import { ulid } from "@folevi/editor-schema";
 /** How long an opening tab waits for the others (a tab the browser froze doesn't answer). */
 const ANSWER_MS = 400;
 
-type Message = { kind: "hello" | "here"; from: string; to?: string };
+type Message = { kind: "hello"; from: string } | { kind: "here"; from: string; to: string; uploads: string[] };
 
 export interface AccountTabs {
   /** Another tab of this account is open. */
   others: boolean;
-  /** Every one of them answered: their queues are saved, and in their journals. */
-  answered: boolean;
+  /** The uploads they said they hold: those are theirs to send. */
+  uploads: ReadonlySet<string>;
   leave(): void;
 }
 
-/** Joins the account's tabs. `onHello` runs when another opens, and is answered once it's done. */
-export async function joinAccountTabs(accountKey: string, onHello: () => Promise<void>): Promise<AccountTabs> {
+/**
+ * Joins the account's tabs. `onHello` runs when another opens, and is answered once it's done, with the uploads this one
+ * holds (none while it's still opening itself: two that open at once must not each leave a file to the other).
+ */
+export async function joinAccountTabs(accountKey: string, onHello: () => Promise<string[]>): Promise<AccountTabs> {
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
-  if (!locks || typeof BroadcastChannel === "undefined") return { others: false, answered: true, leave: () => undefined };
+  if (!locks || typeof BroadcastChannel === "undefined") return { others: false, uploads: new Set(), leave: () => undefined };
   const me = ulid();
   const prefix = `folevi:account:${accountKey}:`;
   const channel = new BroadcastChannel(`folevi-tabs:${accountKey}`);
   const here = new Set<string>();
+  const uploads = new Set<string>();
   let heard = () => undefined as void;
   channel.onmessage = (e: MessageEvent<Message>) => {
     const m = e.data;
     if (m.kind === "here" && m.to === me) {
       here.add(m.from);
+      for (const id of m.uploads) uploads.add(id);
       heard();
     } else if (m.kind === "hello" && m.from !== me) {
       void onHello()
-        .catch(() => undefined)
-        .then(() => {
+        .catch(() => [])
+        .then((held) => {
           try {
-            channel.postMessage({ kind: "here", from: me, to: m.from } satisfies Message);
+            channel.postMessage({ kind: "here", from: me, to: m.from, uploads: held } satisfies Message);
           } catch {
             /* closed meanwhile */
           }
@@ -73,7 +78,7 @@ export async function joinAccountTabs(accountKey: string, onHello: () => Promise
   }
   return {
     others: open > 0,
-    answered: here.size >= open,
+    uploads,
     leave: () => {
       release();
       channel.close();

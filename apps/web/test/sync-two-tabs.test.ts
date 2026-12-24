@@ -33,6 +33,7 @@ function server() {
     const again = ops.has(op.opId);
     ops.set(op.opId, true);
     if (op.kind === "document.update") {
+      if (!again && op.baseRevision !== null && op.baseRevision < note.revision) return { opId: op.opId, status: "conflict", revision: note.revision, document: { id: op.documentId, title: note.title } };
       if (!again) Object.assign(note, { title: op.patch.title, revision: note.revision + 1 });
       return { opId: op.opId, status: again ? "duplicate" : "applied", revision: note.revision, document: { id: op.documentId, title: note.title } };
     }
@@ -50,9 +51,9 @@ function server() {
 
 let tabs = 0;
 /** A tab of its own: its own copy of the engine's module, and its own id. */
-async function tab(account: string, client: ConvexReactClient) {
+async function tab(account: string, client: ConvexReactClient, id = `tab-${++tabs}`) {
   vi.resetModules();
-  sessionStorage.setItem("folevi:tab-id", `tab-${++tabs}`);
+  sessionStorage.setItem("folevi:tab-id", id);
   const { SyncEngine } = await import("@/lib/sync/engine");
   const engine = await SyncEngine.open(client, account, PERSONAL, `device-${tabs}`);
   engine.setOnline(false);
@@ -181,6 +182,106 @@ describe("two tabs of one account", () => {
     a.upsertBlock("doc", block("x", "one"), ["content", "position"]);
     await a.persisted();
     expect(Object.keys(localStorage).filter((k) => k.includes("sync-journal"))).toEqual([]);
+    a.dispose();
+  });
+
+  test("both edited one line and its title offline, then a crash: one is saved, the other is asked about, neither is lost", async () => {
+    const s = server();
+    s.blocks.set("x", { ...block("x", "base"), revision: 1 });
+    const a = await tab("two-line", s.client);
+    const b = await tab("two-line", s.client);
+    for (const e of [a, b]) e.reconcileDocument("doc", [{ ...block("x", "base"), revision: 1 }]);
+    a.upsertBlock("doc", block("x", "from the first tab"), ["content"]);
+    a.updateDocument("doc", { title: "First" }, 1);
+    await a.persisted();
+    b.upsertBlock("doc", block("x", "from the second tab"), ["content"]);
+    b.updateDocument("doc", { title: "Second" }, 1);
+    await b.persisted();
+    crash();
+    const next = await tab("two-line", s.client);
+    next.setOnline(true);
+    await next.flush();
+    expect(next.state.conflicts).toHaveLength(1);
+    expect([words(s.blocks.get("x")), words(next.state.conflicts[0]!.client)].sort()).toEqual(["from the first tab", "from the second tab"]);
+    const refused = next.state.errors.find((e) => e.code === "title_conflict");
+    expect([s.note.title, refused?.patch?.title].sort()).toEqual(["First", "Second"]);
+    expect(next.status()).not.toBe("saved");
+    for (const e of [a, b, next]) e.dispose();
+  });
+
+  test("a tab that reloads beside another keeps its journal: the other's next save and a crash lose nothing", async () => {
+    const s = server();
+    const b = await tab("two-reload", s.client);
+    const a = await tab("two-reload", s.client);
+    a.upsertBlock("doc", block("x", "typed before the reload"), ["content", "position"]);
+    await a.persisted();
+    // The reload: the same tab, a new page.
+    const id = sessionStorage.getItem("folevi:tab-id")!;
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+    held.delete(`folevi:tab:${id}`);
+    a.dispose();
+    window.dispatchEvent(new PageTransitionEvent("pageshow"));
+    const again = await tab("two-reload", s.client, id);
+    await again.persisted();
+    await new Promise((r) => setTimeout(r, 20));
+    b.upsertBlock("other", block("y", "z"), ["content", "position"]);
+    await b.persisted();
+    crash();
+    const next = await tab("two-reload", s.client);
+    expect(next.state.pending.map((op) => op.kind === "block.upsert" && op.block.id)).toContain("x");
+    for (const e of [b, again, next]) e.dispose();
+  });
+
+  test("two that open at once don't both leave a waiting file to the other", async () => {
+    const s = server();
+    const first = await tab("two-files", s.client);
+    first.queueUpload("doc", "img", "up-1");
+    first.upsertBlock("doc", { ...block("img", ""), type: "image" }, ["content", "position"]);
+    await first.persisted();
+    first.dispose();
+    localStorage.clear();
+    const [a, b] = await Promise.all([tab("two-files", s.client), tab("two-files", s.client)]);
+    expect(Math.max(a.state.uploads.length, b.state.uploads.length)).toBe(1);
+    for (const e of [a, b]) e.dispose();
+  });
+
+  test("a question answered in one tab isn't asked again after a crash because the other still had it", async () => {
+    const s = server();
+    const a = await tab("two-answer", s.client);
+    s.blocks.set("x", { ...block("x", "theirs"), revision: 3 });
+    a.upsertBlock("doc", block("x", "mine"), ["content", "position"]);
+    a.setOnline(true);
+    await a.flush();
+    await a.persisted();
+    const b = await tab("two-answer", s.client);
+    expect(b.state.conflicts).toHaveLength(1);
+    a.resolveConflict(a.state.conflicts[0]!.id, "theirs");
+    await a.persisted();
+    b.upsertBlock("other", block("y", "z"), ["content", "position"]);
+    await b.persisted();
+    crash();
+    const next = await tab("two-answer", s.client);
+    expect(next.state.conflicts).toEqual([]);
+    for (const e of [a, b, next]) e.dispose();
+  });
+
+  test("a journal taken in is gone once a later save succeeds, and stays when its tab wrote to it meanwhile", async () => {
+    const s = server();
+    const journal = (id: string) => JSON.stringify({ ops: [{ opId: `op-${id}`, kind: "block.upsert", documentId: "doc", block: block(id, id), baseRevision: null, fields: ["content", "position"] }], closed: true });
+    localStorage.setItem("folevi:sync-journal:one-merge:gone", journal("p"));
+    localStorage.setItem("folevi:sync-journal:one-merge:busy", journal("q"));
+    let failures = 1;
+    const real = IDBObjectStore.prototype.put;
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (this.name === "syncState" && failures-- > 0) throw new DOMException("full", "QuotaExceededError");
+      return real.apply(this, args);
+    });
+    const a = await tab("one-merge", s.client);
+    localStorage.setItem("folevi:sync-journal:one-merge:busy", journal("r"));
+    expect(a.state.pending).toHaveLength(2);
+    await vi.waitFor(() => expect(localStorage.getItem("folevi:sync-journal:one-merge:gone")).toBeNull(), { timeout: 5000 });
+    expect(localStorage.getItem("folevi:sync-journal:one-merge:busy")).toContain("op-r");
+    put.mockRestore();
     a.dispose();
   });
 });

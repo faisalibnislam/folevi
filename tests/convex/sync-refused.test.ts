@@ -7,7 +7,7 @@ import { para, person, PERSONAL, setup, ulid } from "./helpers";
 type Person = Awaited<ReturnType<typeof person>>;
 
 /** A device: the reducer's state, and a way to send all that waits. */
-function device(p: Person, deviceId: string) {
+function device(p: Person, deviceId: string, opts?: { refile?: boolean }) {
   let state: SyncState = sync.emptySyncState();
   const queue = (op: SyncOp) => (state = { ...state, pending: [...state.pending, op] });
   const list = async (documentId: string) => (await p.as.query(api.blocks.list, { documentId }))!.blocks as WireBlock[];
@@ -29,9 +29,17 @@ function device(p: Person, deviceId: string) {
         state = sync.takeBatch(state);
         if (!state.inflight.length) return;
         const ops = state.inflight.map(({ sent: _sent, ...op }) => op);
-        state = sync.applyResults(state, (await p.as.mutation(api.sync.push, { scope: PERSONAL, deviceId, ops: ops as never })) as never);
+        state = sync.applyResults(state, (await p.as.mutation(api.sync.push, { scope: PERSONAL, deviceId, ops: ops as never })) as never, opts);
       }
     },
+    /** Sent, and the answer never came back. */
+    async sendUnanswered() {
+      const sent = sync.takeBatch(state);
+      await p.as.mutation(api.sync.push, { scope: PERSONAL, deviceId, ops: sent.inflight.map(({ sent: _sent, ...op }) => op) as never });
+      state = sync.batchFailed(sent, "server");
+    },
+    remove: (documentId: string, blockId: string) => (state = sync.localDelete(state, { opId: ulid(), documentId, blockId })),
+    take: (from: SyncState) => (state = from),
     lines: async (documentId: string) => (await list(documentId)).sort((a, b) => (a.rank < b.rank ? -1 : 1)).map((b) => plainText(b.text)),
     list,
   };
@@ -154,31 +162,130 @@ describe("a page's own changes", () => {
     expect(sync.syncStatus(d.state)).toBe("saved");
   });
 
-  test("a page made under one deleted since goes to the writer's own Personal, words and all", async () => {
+  test("a page made under one that's gone stays here with its words, and is never put anywhere else by itself", async () => {
     const p = await person(setup(), "under@example.com");
     const d = device(p, "device-under");
     const doc = d.create({ parentDocumentId: ulid(), scope: undefined });
     d.write(doc, para(ulid(), "still here"));
     await d.send();
-    expect((await note(p, doc)).parentDocumentId).toBeNull();
-    expect(await d.lines(doc)).toEqual(["still here"]);
+    expect(await p.as.query(api.documents.get, { documentId: doc })).toBeNull();
+    expect(d.state.errors.map((e) => e.document?.title ?? plainText(e.block!.text))).toEqual(["Plan", "still here"]);
+  });
+
+  test("a page and its sub-page go to Drafts as they were, one under the other", async () => {
+    const p = await person(setup(), "nested@example.com");
+    const d = device(p, "device-nested");
+    const top = d.create({ folderId: ulid() });
+    const under = d.create({ parentDocumentId: top, scope: undefined, title: "Under it" });
+    d.write(under, para(ulid(), "in the sub-page"));
+    await d.send();
+    expect(await note(p, top)).toMatchObject({ folderId: null, parentDocumentId: null });
+    expect(await note(p, under)).toMatchObject({ title: "Under it", parentDocumentId: top });
+    expect(await d.lines(under)).toEqual(["in the sub-page"]);
     expect(d.state.errors).toEqual([]);
   });
 
-  test("a second daily note for the same day, written on another device, becomes an ordinary note with its words", async () => {
+  test("a note that was to be encrypted, or might be, is never sent again without its folder", async () => {
+    const p = await person(setup(), "sealed@example.com");
+    for (const how of ["known", "unsure"] as const) {
+      const d = device(p, `device-${how}`, how === "unsure" ? { refile: false } : undefined);
+      const doc = d.create({ folderId: ulid() });
+      if (how === "known") d.state.sealedNotes = [doc];
+      d.write(doc, para(ulid(), "secret"));
+      await d.send();
+      expect(await p.as.query(api.documents.get, { documentId: doc })).toBeNull();
+      expect(d.state.errors).toHaveLength(2);
+    }
+  });
+
+  test("a title written before its page's create was refused goes with the page", async () => {
+    const p = await person(setup(), "folded@example.com");
+    const d = device(p, "device-folded");
+    const folder = (await p.as.mutation(api.organization.createFolder, { scope: PERSONAL, name: "Trips" })) as { id: string };
+    const parent = d.create();
+    await d.send();
+    await bulk(p, parent, "trash");
+    const doc = d.create({ parentDocumentId: parent, scope: undefined, title: "" });
+    d.title(doc, "Named right away", null);
+    await d.send();
+    expect(d.state.errors).toMatchObject([{ document: { id: doc, title: "Named right away" } }]);
+    await bulk(p, parent, "restore");
+    d.retry();
+    await d.send();
+    expect((await note(p, doc)).title).toBe("Named right away");
+    expect(folder.id).toBeTruthy();
+  });
+
+  test("a second daily note for the same day stays here, also when the first answer was lost", async () => {
     const p = await person(setup(), "daily@example.com");
-    const [laptop, phone] = [device(p, "device-laptop"), device(p, "device-phone")];
     const daily = { kind: "daily", dailyDate: "2026-12-24", title: "December 24" };
-    const first = phone.create(daily);
-    phone.write(first, para(ulid(), "from the phone"));
+    const phone = device(p, "device-phone");
+    phone.create(daily);
     await phone.send();
-    const second = laptop.create(daily);
-    laptop.write(second, para(ulid(), "from the laptop, offline"));
+    for (const lost of [false, true]) {
+      const laptop = device(p, "device-laptop");
+      const second = laptop.create(daily);
+      laptop.write(second, para(ulid(), "from the laptop, offline"));
+      if (lost) await laptop.sendUnanswered();
+      await laptop.send();
+      expect(laptop.state.errors.map((e) => [e.code, e.document?.title ?? plainText(e.block!.text)])).toEqual([
+        ["exists", "December 24"],
+        ["not_found", "from the laptop, offline"],
+      ]);
+    }
+  });
+
+  test("a server from before that answers \"sent already\" with no page: the note isn't taken for made", () => {
+    const op: SyncOp = { opId: "op-daily-1", kind: "document.create", document: { id: "d", kind: "daily", title: "December 24" } as never };
+    const state = sync.applyResults({ ...sync.emptySyncState(), inflight: [op] }, [{ opId: op.opId, status: "duplicate" }]);
+    expect(state.errors).toMatchObject([{ document: { id: "d", title: "December 24" } }]);
+  });
+
+  test("a title in conflict is still said when the answer that said so was lost", async () => {
+    const p = await person(setup(), "lost@example.com");
+    const [laptop, phone] = [device(p, "device-laptop"), device(p, "device-phone")];
+    const doc = laptop.create();
     await laptop.send();
-    expect(await note(p, first)).toMatchObject({ kind: "daily" });
-    expect(await note(p, second)).toMatchObject({ kind: "document", title: "December 24" });
-    expect(await phone.lines(first)).toEqual(["from the phone"]);
-    expect(await laptop.lines(second)).toEqual(["from the laptop, offline"]);
-    expect(sync.syncStatus(laptop.state)).toBe("saved");
+    laptop.title(doc, "Laptop", 1);
+    phone.title(doc, "Phone", 1);
+    await phone.send();
+    await laptop.sendUnanswered();
+    await laptop.send();
+    expect(laptop.state.errors).toMatchObject([{ code: "title_conflict", message: "Phone", patch: { title: "Laptop" } }]);
+  });
+});
+
+describe("Retry", () => {
+  const refused = async (email: string) => {
+    const p = await person(setup(), email);
+    const d = device(p, "device-retry");
+    const doc = d.create();
+    const line = para(ulid(), "short");
+    d.write(doc, line);
+    await d.send();
+    d.write(doc, { ...line, text: [{ type: "text", text: LONG }] });
+    await d.send();
+    return { p, d, doc, line };
+  };
+
+  test("the line was deleted meanwhile: the refused words go on lines of their own", async () => {
+    const { d, doc, line } = await refused("deleted@example.com");
+    d.remove(doc, line.id);
+    d.retry();
+    await d.send();
+    expect((await d.lines(doc)).join(" ")).toBe(LONG);
+    expect(d.state.errors).toEqual([]);
+  });
+
+  test("in two tabs that both list the change: the lines aren't there twice", async () => {
+    const { p, d, doc, line } = await refused("twice@example.com");
+    d.write(doc, { ...line, text: [{ type: "text", text: "newer" }] });
+    const other = device(p, "device-retry");
+    other.take(d.state);
+    for (const tab of [d, other]) {
+      tab.retry();
+      await tab.send();
+    }
+    expect((await d.lines(doc)).slice(1).join(" ")).toBe(LONG);
   });
 });

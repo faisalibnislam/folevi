@@ -147,6 +147,7 @@ class LocalSync {
     if (prior.status === "rejected") return { opId: op.opId, status: "rejected", error: { code: prior.errorCode ?? "rejected", message: "Rejected earlier." } };
     if (op.kind === "document.create" || op.kind === "document.update") {
       const doc = await this.ctx.db.get("documents", op.kind === "document.create" ? op.document.id : op.documentId);
+      if (prior.status === "conflict") return { opId: op.opId, status: "conflict", revision: doc?.revision, document: doc ? toSummary(doc, this.profile.id) : undefined, conflict: { reason: op.kind === "document.create" ? "exists" : "content", server: null, client: null } };
       return { opId: op.opId, status: "duplicate", revision: doc?.revision, document: doc ? toSummary(doc, this.profile.id) : undefined };
     }
     const row = await this.ctx.db.get("blocks", entityOf(op), op.documentId);

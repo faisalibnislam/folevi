@@ -61,3 +61,8 @@ export function dailyDocumentId(profileId: string, scopeKey: string, date: strin
 export function inboxDocumentId(profileId: string, scopeKey: string): string {
   return `inbox-${fnv1a64(`${profileId}:${scopeKey}`)}`;
 }
+
+/** The same id for the same seed on every device and in every tab (what one of them made already isn't made twice). */
+export function derivedId(seed: string): string {
+  return fnv1a64(seed) + fnv1a64(`${seed}#`);
+}

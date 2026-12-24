@@ -6,7 +6,7 @@ import { canonicalJson } from "./parse";
 import { LIMITS } from "./generated/schema";
 import { compareRank, isValidRank, rankSequence } from "./rank";
 import { plainText, splitCode, splitInline } from "./richtext";
-import { ulid } from "./ids";
+import { derivedId } from "./ids";
 
 /**
  * What an upsert changes. "collapsed" is a toggle opened or closed, and nothing else: it's taken last-writer-wins,
@@ -33,7 +33,16 @@ export type SyncOp = (
   | { opId: string; kind: "block.restore"; documentId: string; blockId: string }
   | { opId: string; kind: "document.create"; document: WireDocumentCreate }
   | { opId: string; kind: "document.update"; documentId: string; patch: WireDocumentPatch; baseRevision: number | null }
-) & { sent?: boolean };
+) & {
+  sent?: boolean;
+  /** The tab that made it, in what's saved (see `apart`). */
+  by?: string;
+  /**
+   * Made in another tab on the same line or title as an op queued before it, and without seeing it: it's never based on
+   * what that one becomes, so the server sees two edits and asks.
+   */
+  apart?: true;
+};
 
 export type OpStatus = "applied" | "duplicate" | "conflict" | "rejected";
 
@@ -107,6 +116,8 @@ export interface SyncState {
   uploads: UploadRecord[];
   connection: "online" | "offline";
   authRequired: boolean;
+  /** Notes with changes waiting here that are end-to-end encrypted: those go out sealed, or not at all. */
+  sealedNotes?: string[];
 }
 
 export type SyncStatus = "saved" | "saving" | "offline" | "syncing" | "conflict" | "error";
@@ -338,14 +349,15 @@ export function takeBatch(prev: SyncState, max = 100): SyncState {
   return state;
 }
 
-export function applyResults(prev: SyncState, results: OpResult[]): SyncState {
+/** `refile: false`: this account may have encrypted folders, so a note never goes without the one it was made for. */
+export function applyResults(prev: SyncState, results: OpResult[], opts: { refile?: boolean } = {}): SyncState {
   // Copied as it changes (each entity before it's written to), not as a whole: a deep copy of a large
   // account cost tens of milliseconds for every answer from the server.
   const state: SyncState = { ...prev, blocks: { ...prev.blocks }, pending: [...prev.pending], conflicts: [...prev.conflicts], errors: [...prev.errors] };
   const byId = new Map(results.map((r) => [r.opId, r]));
   const unanswered: SyncOp[] = [];
   const reranks: Extract<SyncOp, { kind: "block.upsert" }>[] = [];
-  const refiled = refiledCreates(state.inflight, byId);
+  const refiled = opts.refile === false ? new Map<string, SyncOp>() : refiledCreates(state, byId);
   const again: SyncOp[] = [];
   for (const op of state.inflight) {
     const result = byId.get(op.opId);
@@ -383,7 +395,7 @@ export function applyResults(prev: SyncState, results: OpResult[]): SyncState {
         const theirsSince = result.status === "duplicate" && op.kind === "block.upsert" && Boolean(result.block) && !result.deleted && !sameWrittenContent(result.block!, op.block);
         if (!theirsSince) {
           state.pending = state.pending.map((p) =>
-            opBlockId(p) === blockId && (p.kind === "block.upsert" || p.kind === "block.delete") && p.baseRevision === oldRevision ? { ...p, baseRevision: entity.serverRevision } : p,
+            opBlockId(p) === blockId && (p.kind === "block.upsert" || p.kind === "block.delete") && !p.apart && p.baseRevision === oldRevision ? { ...p, baseRevision: entity.serverRevision } : p,
           );
         }
         const stillOutstanding =
@@ -498,19 +510,20 @@ export function applyResults(prev: SyncState, results: OpResult[]): SyncState {
 const REFILED = "-refiled";
 
 /**
- * Creates refused only for where the page was going, as they go again: a folder deleted since (it goes to Drafts),
- * the page it was under deleted or closed to this person (to their own Personal: what it was in is unknown here),
- * a second Daily Note for a day (an ordinary note). Without this, everything written in the page was refused too.
+ * Notes refused only because their folder was deleted since, as they go again: in Drafts of the same place. Pages made
+ * under one of them go again as they were. A note that's encrypted never does (its folder may be why it is), and
+ * nothing else moves by itself: it stays here, refused, with its words.
  */
-function refiledCreates(inflight: readonly SyncOp[], results: ReadonlyMap<string, OpResult>): Map<string, SyncOp> {
+function refiledCreates(state: SyncState, results: ReadonlyMap<string, OpResult>): Map<string, SyncOp> {
   const out = new Map<string, SyncOp>();
-  for (const op of inflight) {
+  for (const op of state.inflight) {
     if (op.kind !== "document.create" || op.opId.endsWith(REFILED)) continue;
     const result = results.get(op.opId);
-    const { folderId, parentDocumentId, ...document } = op.document;
-    if (result?.status === "conflict" && document.kind === "daily") out.set(document.id, { ...op, document: { ...op.document, kind: "document", dailyDate: null } });
-    else if (result?.status === "rejected" && result.error?.code === "not_found" && (folderId || parentDocumentId))
-      out.set(document.id, { ...op, document: { ...document, folderId: null, parentDocumentId: null, ...(parentDocumentId ? { scope: { kind: "personal" as const } } : {}) } });
+    const { folderId, parentDocumentId, id } = op.document;
+    if (result?.status !== "rejected" || result.error?.code !== "not_found" || state.sealedNotes?.includes(id)) continue;
+    if (parentDocumentId) {
+      if (out.has(parentDocumentId)) out.set(id, op);
+    } else if (folderId && op.document.scope) out.set(id, { ...op, document: { ...op.document, folderId: null } });
   }
   return out;
 }
@@ -519,10 +532,16 @@ function refiledCreates(inflight: readonly SyncOp[], results: ReadonlyMap<string
 function documentAnswer(state: SyncState, op: Extract<SyncOp, { kind: "document.create" | "document.update" }>, result: OpResult): void {
   const documentId = op.kind === "document.create" ? op.document.id : op.documentId;
   const title = op.kind === "document.update" ? titleOf(op.patch) : null;
-  const took = result.status === "applied" || result.status === "duplicate";
+  // (A create answered as sent before, with no page to show for it, was refused then: servers up to now say no more.)
+  const unmade = op.kind === "document.create" && (result.status === "conflict" || (result.status === "duplicate" && result.revision === undefined));
+  const took = !unmade && (result.status === "applied" || result.status === "duplicate");
   // One title in question per page: a newer one of ours (or one that was taken) settles the older.
   if (title) state.errors = state.errors.filter((e) => e.code !== "title_conflict" || e.documentId !== documentId);
   if (took) return;
+  if (unmade) {
+    state.errors.push({ opId: op.opId, code: result.status === "conflict" ? "exists" : "not_made", documentId, document: op.document });
+    return;
+  }
   if (result.status === "conflict") {
     if (!title) return;
     const theirs = (result as { document?: { title?: string } }).document?.title;
@@ -530,8 +549,11 @@ function documentAnswer(state: SyncState, op: Extract<SyncOp, { kind: "document.
     return;
   }
   const code = result.error?.code ?? "rejected";
-  // The page is gone (or closed to this person): there's nothing left for its title or look to go to.
-  if (op.kind === "document.update" && code === "not_found") return;
+  if (op.kind === "document.update" && code === "not_found") {
+    // The page itself was refused: this goes with it. Else it's gone (or closed to this person), and its title with it.
+    state.errors = state.errors.map((e) => (e.document?.id === documentId ? { ...e, document: { ...e.document, ...createFields(op.patch) } } : e));
+    return;
+  }
   state.errors.push({
     opId: op.opId,
     code,
@@ -539,6 +561,11 @@ function documentAnswer(state: SyncState, op: Extract<SyncOp, { kind: "document.
     documentId,
     ...(op.kind === "document.create" ? { document: op.document } : { patch: op.patch, baseRevision: op.baseRevision }),
   });
+}
+
+/** A patch's fields that a create has too. */
+function createFields({ title, icon, cover, style, folderId, parentDocumentId }: WireDocumentPatch): Partial<WireDocumentCreate> {
+  return JSON.parse(JSON.stringify({ title, icon, cover, style, folderId, parentDocumentId })) as Partial<WireDocumentCreate>;
 }
 
 /** The title in a patch (sealed or not), on its own; null when it changes none. */
@@ -608,11 +635,11 @@ function requeueReranked(state: SyncState, items: { opId: string; documentId: st
   }
 }
 
-/** The new op's id for a refused change sent again (op ids have a longest length). */
-const retryId = (opId: string, newId: () => string) => (opId.length > 48 ? newId() : `${opId}-retry`);
+/** The new op's id for a refused change sent again: the same in every tab that lists it (op ids have a longest length). */
+const retryId = (opId: string) => (opId.length > 48 ? derivedId(`${opId}-retry`) : `${opId}-retry`);
 
 /** A block whose text or code is over the limit, as blocks that fit: the first keeps the id. Nothing is left out. */
-export function splitLongBlock(block: WireBlock, newId: () => string = ulid): WireBlock[] {
+export function splitLongBlock(block: WireBlock): WireBlock[] {
   const props = block.props as { code?: unknown };
   const pieces: Partial<WireBlock>[] =
     block.type === "code" && typeof props.code === "string" && props.code.length > LIMITS.maxCodeLength
@@ -620,67 +647,70 @@ export function splitLongBlock(block: WireBlock, newId: () => string = ulid): Wi
       : Array.isArray(block.text) && plainText(block.text).length > LIMITS.maxTextLength
         ? splitInline(block.text, LIMITS.maxTextLength).map((text) => ({ text }))
         : [{}];
-  return pieces.map((piece, i) => ({ ...block, ...piece, id: i ? newId() : block.id }));
+  return pieces.map((piece, i) => ({ ...block, ...piece, id: i ? derivedId(`${block.id}:${plainText(block.text).length}:${i}`) : block.id }));
 }
 
-/** Puts new lines right after a block this device holds, and queues them. */
-function addAfter(state: SyncState, documentId: string, after: WireBlock, blocks: readonly WireBlock[], newId: () => string): void {
-  if (!blocks.length) return;
+/** Puts new lines right after a block this device holds, and queues them (`seed` names them: see `retryId`). */
+function addAfter(state: SyncState, documentId: string, after: WireBlock, blocks: readonly WireBlock[], seed: string): void {
   const next = Object.values(state.blocks)
     .filter((e) => e.documentId === documentId && !e.deleted && e.block.parentId === after.parentId && compareRank(e.block.rank, after.rank) > 0)
     .map((e) => e.block.rank)
     .sort(compareRank)[0];
   const ranks = rankSequence(blocks.length, after.rank, next ?? null);
   blocks.forEach((b, i) => {
-    const block = { ...clone(b), parentId: after.parentId, rank: ranks[i]! };
+    const block = { ...clone(b), id: derivedId(`${seed}:${i}`), parentId: after.parentId, rank: ranks[i]! };
     state.blocks[block.id] = { documentId, block, serverRevision: null, deleted: false };
-    state.pending.push({ opId: newId(), kind: "block.upsert", documentId, block: clone(block), baseRevision: null, fields: ["content", "position"] });
+    state.pending.push({ opId: derivedId(`${seed}:${i}:op`), kind: "block.upsert", documentId, block: clone(block), baseRevision: null, fields: ["content", "position"] });
   });
 }
 
 /**
  * Retry for changes the server refused: each is sent again with a fresh op id, blocks with a valid rank in their
  * place. Where the block here went back to the server's version, what was written goes back in it; if the block
- * has changed since, it goes on a line of its own below (neither is lost). Text over the length limit continues in
+ * has changed or gone since, it goes on a line of its own (neither is lost). Text over the length limit continues in
  * more blocks. A refusal for another reason may come back again, and stays listed; nothing is dropped.
  * `titles: false` leaves the pages someone else renamed as they are (sending ours replaces their title).
  */
-export function retryRejected(prev: SyncState, opts: { titles?: boolean; newId?: () => string } = {}): SyncState {
-  const newId = opts.newId ?? ulid;
+export function retryRejected(prev: SyncState, opts: { titles?: boolean } = {}): SyncState {
   const state: SyncState = { ...prev, blocks: { ...prev.blocks }, pending: [...prev.pending], errors: [...prev.errors] };
   const items: { opId: string; documentId: string; blockId: string; fields: ChangedField[] }[] = [];
-  const more: { documentId: string; blockId: string; blocks: WireBlock[] }[] = [];
+  const more: { documentId: string; blockId: string; blocks: WireBlock[]; seed: string }[] = [];
   const pages: SyncOp[] = [];
   const outstanding = new Set([...state.pending, ...state.inflight].flatMap((op) => (op.kind === "block.upsert" ? [op.block.id] : [])));
   state.errors = state.errors.filter((err) => {
     if (err.document) {
-      pages.push({ opId: retryId(err.opId, newId), kind: "document.create", document: err.document });
+      pages.push({ opId: retryId(err.opId), kind: "document.create", document: err.document });
       return false;
     }
     if (err.patch && err.documentId) {
       if (err.code === "title_conflict" && opts.titles === false) return true;
-      pages.push({ opId: retryId(err.opId, newId), kind: "document.update", documentId: err.documentId, patch: err.patch, baseRevision: err.baseRevision ?? null });
+      pages.push({ opId: retryId(err.opId), kind: "document.update", documentId: err.documentId, patch: err.patch, baseRevision: err.baseRevision ?? null });
       return false;
     }
     if (!err.block || !err.documentId) return true;
     const id = err.block.id;
     const held = state.blocks[id];
-    if (held?.deleted) return false;
+    const below = (blocks: WireBlock[]) => more.push({ documentId: err.documentId!, blockId: id, blocks, seed: err.opId });
+    // Its line was deleted since (here, maybe without these words in sight, or elsewhere): they get one of their own.
+    if (held?.deleted) {
+      below(splitLongBlock(err.block));
+      return false;
+    }
     const taken = outstanding.has(id) || items.some((i) => i.blockId === id);
     const same = held !== undefined && sameWrittenContent(held.block, err.block);
     // (What older builds saved doesn't say; those blocks went back to the server's version for this code.)
     const reverted = held !== undefined && !same && (typeof err.revertedTo === "number" || (err.revertedTo === undefined && err.code === "invalid_block"));
     if (reverted && (taken || held.serverRevision !== err.revertedTo)) {
-      more.push({ documentId: err.documentId, blockId: id, blocks: splitLongBlock({ ...err.block, id: newId() }, newId) });
+      below(splitLongBlock(err.block));
       return false;
     }
     // Already on its way again, or listed twice: nothing more to send for it.
     if (taken) return false;
     // The newest content this device has for it; the refused copy when it isn't what's held.
-    const [first, ...rest] = splitLongBlock(clone(!held || reverted ? err.block : held.block), newId);
+    const [first, ...rest] = splitLongBlock(clone(!held || reverted ? err.block : held.block));
     state.blocks[id] = { documentId: err.documentId, block: first!, serverRevision: held?.serverRevision ?? null, deleted: false };
-    items.push({ opId: retryId(err.opId, newId), documentId: err.documentId, blockId: id, fields: ["content", "position"] });
-    if (rest.length) more.push({ documentId: err.documentId, blockId: id, blocks: rest });
+    items.push({ opId: retryId(err.opId), documentId: err.documentId, blockId: id, fields: ["content", "position"] });
+    if (rest.length) below(rest);
     return false;
   });
   if (items.length) {
@@ -693,7 +723,7 @@ export function retryRejected(prev: SyncState, opts: { titles?: boolean; newId?:
     }
     if (needRank.length) requeueReranked(state, needRank);
   }
-  for (const m of more) addAfter(state, m.documentId, state.blocks[m.blockId]!.block, m.blocks, newId);
+  for (const m of more) addAfter(state, m.documentId, state.blocks[m.blockId]!.block, m.blocks, m.seed);
   // A page before what's in it, and before newer changes to it.
   if (pages.length) state.pending = [...pages, ...state.pending];
   return state;

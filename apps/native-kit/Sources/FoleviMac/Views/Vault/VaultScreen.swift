@@ -244,7 +244,8 @@ struct VaultBar<Controls: View>: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: MacLook.Space.l) {
                 VaultTabs(model: model, below: 0).fixedSize()
-                controls.frame(minWidth: room, maxWidth: .infinity, alignment: .trailing)
+                Spacer(minLength: 0)
+                controls.frame(minWidth: room, maxWidth: 520, alignment: .trailing)
             }
             VStack(alignment: .leading, spacing: MacLook.Space.m) {
                 VaultTabs(model: model, below: 0)

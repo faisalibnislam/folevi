@@ -145,11 +145,19 @@ public final class MacSettingsModel {
 
     /// A `settings.query` store, kept while the model lives.
     func query(_ key: SettingsQueryKey, _ args: [String: JSONValue]? = nil) -> ValueStore<SettingsQueryValue> {
-        let id = "\(key.rawValue)|\(args.map { String(describing: $0) } ?? "")"
+        let id = "\(key.rawValue)|\(args.map(Self.queryKey) ?? "")"
         if let s = queries[id] { return s }
         let s = client.watch(.settingsQuery(key: key, args: args))
         queries[id] = s
         return s
+    }
+
+    /// A query's arguments as one text, the same for the same arguments. (A dictionary's own description lists its keys
+    /// in an order of its own each time, so a page asked again at random for what it had, and showed Loading meanwhile.)
+    static func queryKey(_ args: [String: JSONValue]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(args)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
     /// One Convex query the account's sections read (viewsSettings.ts QUERIES).

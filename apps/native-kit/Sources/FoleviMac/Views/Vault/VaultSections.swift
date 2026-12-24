@@ -93,7 +93,7 @@ struct VaultRow<Trailing: View>: View {
         }
         .padding(row.padding.edgeInsets)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? VS.color("glass-active", scheme) : over && action != nil ? VS.color("surface", scheme) : .clear)
+        .background(fill)
         .contentShape(Rectangle())
         .onHover { over = $0 }
         if let action {
@@ -101,6 +101,15 @@ struct VaultRow<Trailing: View>: View {
         } else {
             content
         }
+    }
+
+    private var fill: Color {
+        #if os(macOS)
+        // (The web's glass is white in the light Vault: the chosen row couldn't be told from the others.)
+        selected ? Color.primary.opacity(0.1) : over && action != nil ? Color.primary.opacity(0.05) : .clear
+        #else
+        selected ? VS.color("glass-active", scheme) : over && action != nil ? VS.color("surface", scheme) : .clear
+        #endif
     }
 }
 
@@ -570,8 +579,8 @@ struct VaultPasswords: View {
         }
         .modifier(NativeFieldBox(focused: searching))
         .contentShape(Rectangle())
-        .onTapGesture { searching = true }
-        .frame(maxWidth: 320)
+        .onTapGesture { searching = true } // (no hover: a field, the click puts the cursor in it)
+        .frame(maxWidth: .infinity)
         #else
         webSearch
         #endif

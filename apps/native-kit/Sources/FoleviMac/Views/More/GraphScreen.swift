@@ -660,6 +660,9 @@ struct GraphScreen: View {
     @State private var exporter = DnaExporter()
     /// A phone-wide screen (the iPhone, a narrow iPad window): the header stacks.
     @State private var compact = false
+    /// The Mac's page too narrow for every filter beside the map's switches: Show comes first and the row fades where
+    /// it goes on.
+    @State private var snug = false
     private var inset: CGFloat { MacLook.pick(slot != nil ? MacLook.contentInset : compact ? 16 : 24, compact ? 16 : 24) }
 
     var body: some View {
@@ -678,6 +681,7 @@ struct GraphScreen: View {
         // never switched to the phone layout.
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { compact = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 680 } action: { snug = MacLook.pick($0 && slot != nil, false) }
         .onAppear { model.apply(path: path) }
         .onChange(of: path) { _, p in model.apply(path: p) }
         .onChange(of: model.value?.views.map(\.id) ?? []) { _, _ in model.apply(path: path) }
@@ -985,7 +989,7 @@ struct GraphScreen: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 18) {
                 // On a phone the row scrolls: Show comes first so it's never off the end.
-                if compact { showMenu(v, orphanCount: orphanCount) }
+                if compact || snug { showMenu(v, orphanCount: orphanCount) }
                 // Around one note the filters don't apply (the map reads the whole of it).
                 if model.center == nil {
                 WebBareSelect(label: v.folders.first { $0.id == folderId }?.name ?? "All folders", options: [("", "All folders")] + v.folders.map { ($0.id, $0.name) }, selected: folderId) { id in model.settings.filter.folders = id.isEmpty ? [] : [id] }.dnaHover(radius: 6, outset: 6)
@@ -997,10 +1001,11 @@ struct GraphScreen: View {
                 .dnaHover(radius: 6, outset: 6)
                 }
                 WebBareSelect(label: colorTitles[model.settings.colorBy] ?? "Color by kind", options: [("kind", "Color by kind"), ("folder", "Color by folder"), ("tag", "Color by tag")], selected: model.settings.colorBy) { model.settings.colorBy = $0 }.dnaHover(radius: 6, outset: 6)
-                if !compact { showMenu(v, orphanCount: orphanCount) }
+                if !compact && !snug { showMenu(v, orphanCount: orphanCount) }
             }
             .padding(.horizontal, 6)
         }
+        .modifier(EdgeFade(leading: false, trailing: snug))
         .padding(.horizontal, -6)
     }
 
@@ -1329,7 +1334,7 @@ struct GraphCanvasView: View {
                     Rectangle().fill(moreVar("color-accent", scheme).opacity(0.08)).overlay(Rectangle().stroke(moreVar("color-accent", scheme), lineWidth: 1))
                         .frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY).allowsHitTesting(false)
                 }
-                if let sparse {
+                if let sparse, MacLook.pick(model.tourDone, true) {
                     Text(verbatim: sparse).webText(.role(.subheadline)).foregroundStyle(moreVar("color-ink-muted", scheme))
                         .padding(.horizontal, 12).padding(.vertical, 8)
                         .frame(maxWidth: min(340, geo.size.width - 80), alignment: .leading)
@@ -1896,7 +1901,7 @@ struct GraphCanvasView: View {
             Text(verbatim: what).webText(.role(.footnote)).foregroundStyle(moreVar("color-ink-muted", scheme))
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .frame(maxWidth: 240, alignment: .leading)
+        .frame(maxWidth: MacLook.pick(chrome != nil ? 360 : 240, 240), alignment: .leading)
         .modifier(DnaOverMap())
         .webBox(WebStyles.named("menu.panel"))
         .fixedSize()

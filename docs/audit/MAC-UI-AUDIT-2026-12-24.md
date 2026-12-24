@@ -74,6 +74,8 @@ Found on the way and fixed:
 - [x] Settings: names asked for in semibold came out regular (`.weight()` on a Core Text font). The same in notifications, the Vault's CSV preview and a quiz's answer.
 - [x] Settings: long pages opened 4 pt higher than short ones; gaps between cards were 20 on one page and 28 on another. One gap (24), one top.
 - [x] Settings: searching "quick add" opened General and went nowhere (the card is called Menu bar note now); Note lists and Foli AI's On this Mac couldn't be found; a workspace's encryption result went nowhere. A test holds every result to something on a page.
+- [x] Settings: a page asked at random again for what it already had, and showed Loading meanwhile (its queries were kept under a dictionary's description, whose order changes each time).
+- [x] The band under a page's title was a lighter stripe across every page in dark (it took the desktop's tint). It is the card's own fill. In the light Vault the chosen password looked like the others.
 - [x] Settings: Members (or another workspace page) stayed as a title over an empty page once Personal was open.
 - [x] Settings: choosing System left the Settings window in the old theme until it was opened again.
 - [x] Settings: Save was on with nothing to save; a disabled Save was light words on mid grey; fields looked off on a grey card; examples in fields were nearly as dark as typed words; "What each choice means" looked like plain text; About's links were blue; three buttons stacked where two fit on a line; the light and dark theme tiles had no edge.

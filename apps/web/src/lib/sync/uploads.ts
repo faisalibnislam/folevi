@@ -406,8 +406,9 @@ export class Uploader {
           soonest = Math.min(soonest, u.nextAttemptAt);
           continue;
         }
-        // The page is new and still on its way (made offline, or a moment ago): looked at again shortly.
-        if (this.engine.waitsToSync(u.documentId, null)) {
+        // The page is new and still on its way (made offline, or a moment ago): looked at again shortly. (Or it isn't
+        // known yet whether it's encrypted, and so how the file and its name are sent.)
+        if (this.engine.waitsToSync(u.documentId, null) || this.engine.isUndecided(u.documentId)) {
           soonest = Math.min(soonest, Date.now() + PAGE_WAIT_MS);
           continue;
         }

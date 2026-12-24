@@ -7,7 +7,7 @@
 //   (e2ee.spaces.mine, users.me, sync.push, e2ee.pull.*, blocks.list, documents.get, e2ee.content.*) as an
 //   in-memory server that stores what it's sent, never opens anything, and refuses plaintext for sealed notes
 //   as WP3's sync engine does. Watches re-run after every mutation.
-import { serverGot } from "./nothingUnsealed";
+import { serverGot, type Kind } from "./nothingUnsealed";
 import { ConvexError } from "convex/values";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { ctx as aad, deriveNoteKeys, deriveSpaceKeys, openRecord, randomBytes, sealRecord, toWireBytes, type NoteKeys, type SpaceKeys } from "@folevi/local-store/e2ee";
@@ -184,6 +184,17 @@ export class FakeConvex {
   constructor(profile: LocalProfile) {
     this.profile = profile;
   }
+
+  /** Threads and comments made sealed, and their notes. */
+  private comments = new Map<string, string>();
+  /** What is encrypted here, for `serverGot`: a sealed note or folder, and all of a place that's encrypted as a whole. */
+  private isEncrypted = (kind: Kind, id: string): boolean => {
+    if (kind === "place") return this.spaces.some((s) => scopeKey(s.scope) === id && s.level !== "standard" && s.state === "on");
+    if (kind === "thread" || kind === "comment") return this.comments.has(id) && this.isEncrypted("note", this.comments.get(id)!);
+    const sealed = kind === "note" ? this.docs.get(id)?.sealed : this.folders.get(id)?.sealedName;
+    const scope = (kind === "note" ? this.docs : this.folders).get(id)?.scope;
+    return !!sealed || (scope !== undefined && this.isEncrypted("place", scope));
+  };
 
   private bump() {
     for (const w of [...this.watchers]) w();
@@ -422,7 +433,8 @@ export class FakeConvex {
     },
     mutation: async (ref: FunctionReference<"mutation">, args: Record<string, unknown> = {}) => {
       const name = getFunctionName(ref);
-      serverGot(name, args);
+      serverGot(name, args, this.isEncrypted);
+      if (name === "e2ee/content:createComment") for (const id of [args.threadId, args.commentId]) this.comments.set(String(id), String(args.documentId));
       this.log.push({ name, args });
       const r = this.mutate(name, args);
       queueMicrotask(() => this.bump());
@@ -430,7 +442,8 @@ export class FakeConvex {
     },
     action: async (ref: FunctionReference<"action">, args: Record<string, unknown> = {}) => {
       const name = getFunctionName(ref);
-      serverGot(name, args);
+      serverGot(name, args, this.isEncrypted);
+      if (name === "e2ee/content:createComment") for (const id of [args.threadId, args.commentId]) this.comments.set(String(id), String(args.documentId));
       this.log.push({ name, args });
       return this.mutate(name, args);
     },

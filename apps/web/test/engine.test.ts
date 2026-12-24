@@ -159,7 +159,7 @@ describe("changes to notes that were encrypted when they were written", () => {
   async function setRouter(say: ((op: SyncOp) => Say) | null, client?: unknown) {
     const { setActiveRouter } = await import("@/lib/e2ee/router/active");
     const spaces = { isSealed: (id: string) => id.startsWith("note"), document: (id: string) => (id.startsWith("note") ? { scope: "personal", sealed: true } : null) };
-    setActiveRouter(say ? (Object.assign(client as object, { spaces, sealsCreate: () => "personal", sealing: say }) as never) : null);
+    setActiveRouter(say ? (Object.assign(client as object, { spaces, sealsCreate: () => "personal", sealing: say, placing: () => ({ sealed: false }), placeSeen: () => undefined, placesKnown: () => true, isPlain: () => true }) as never) : null);
   }
   /** An engine with a change to an encrypted note waiting, and a plain one's. `down`: the server can't be reached. */
   async function waiting(account: string, say: ((op: SyncOp) => Say) | null, before?: (engine: SyncEngine) => void) {

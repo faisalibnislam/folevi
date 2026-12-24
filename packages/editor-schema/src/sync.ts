@@ -130,6 +130,12 @@ export interface SyncState {
   sealedNotes?: Record<string, string | null>;
   /** The same for notes whose lines are here with no change waiting: an edit to one is an encrypted note's too. */
   sealedKept?: Record<string, string | null>;
+  /** This state was saved by a build that keeps `sealedKept`. */
+  marked?: true;
+  /** Notes with lines or changes from a build before that: whether they're encrypted isn't known yet. */
+  unsure?: string[];
+  /** The place (its scope key) of ordinary notes with changes waiting here, as it was when those were written. */
+  placed?: Record<string, string>;
 }
 
 export type SyncStatus = "saved" | "saving" | "offline" | "syncing" | "conflict" | "error";

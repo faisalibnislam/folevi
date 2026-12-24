@@ -1028,7 +1028,7 @@ function WarmNote({ documentId }: { documentId: string }) {
     void (async () => {
       const db = await localDb(profile.id);
       const cached = await db.get("blocks", documentId).catch(() => undefined);
-      if (live && cached && !engine.documentBlocks(documentId).length) engine.reconcileDocument(documentId, cached.blocks);
+      if (live && cached && !engine.documentBlocks(documentId).length) engine.reconcileDocument(documentId, cached.blocks, { saved: true });
     })().catch(() => undefined);
     return () => {
       live = false;

@@ -24,7 +24,7 @@ async function world(account: string, opts: { level?: "standard" | "full"; locke
   const start = async (lock: "locked" | "unlocked", shown: Record<string, string> = {}) => {
     const session = new FakeSession(lock);
     const router = new E2eeRouterClient(fake.client as never, { session, keyring, persist: () => false, locks: null });
-    router.setEngine({ state: sync.emptySyncState(), isSealedNote: () => false, sealedScope: () => null, sealedHere: (id: string) => shown[id], documentBlocks: () => [], hasLocalWork: () => false, subscribe: () => () => undefined } as never);
+    router.setEngine({ state: sync.emptySyncState(), isSealedNote: () => false, sealedScope: () => null, sealedHere: (id: string) => shown[id], documentBlocks: () => [], hasLocalWork: () => false, isUnsure: () => false, placedIn: () => undefined, subscribe: () => () => undefined } as never);
     await router.ready();
     setActiveRouter(router);
     const outbox = await Outbox.open(router as never, account);

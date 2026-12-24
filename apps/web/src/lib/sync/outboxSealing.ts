@@ -20,7 +20,7 @@ export function outboxSealing(client: FoleviClient, workspaces: () => ReadonlySe
       if (!r) return accountUnencrypted() ? null : undefined;
       const mark = r.markCall(args, about);
       // A note that's open to be commented on, and that nothing here says is encrypted: a locked one can't be read.
-      return mark === undefined && (about ?? args.documentId) && r.placesKnown() ? null : mark;
+      return mark === undefined && (about ?? args.documentId) && r.placesKnown(about ?? args.documentId) ? null : mark;
     },
     verdict: (entry: OutboxEntry) => {
       const r = router();

@@ -259,7 +259,7 @@ export function AppStateProvider({ profile, offlineWorkspaces, children }: { pro
     router.setEngine(engine);
     // Changes to encrypted notes wait for the unlock, and for their space to be here: they go then.
     const go = () => {
-      if (engine.state.sealedNotes && engine.pendingCount()) engine.scheduleFlush(200);
+      if (engine.pendingCount()) engine.scheduleFlush(200);
       outbox?.scheduleFlush(200);
     };
     const offs = [router.onRoutesChanged(go), router.replicas.subscribe(go)];

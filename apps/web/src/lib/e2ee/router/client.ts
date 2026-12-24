@@ -39,6 +39,9 @@ export function lockedSessionError(): ConvexError<{ code: string; message: strin
   return new ConvexError({ code: "e2ee_locked_session", message: "Unlock end-to-end encryption on this device to open this." });
 }
 
+/** The scope key of something in this workspace, or in Personal; null when it's someone else's Personal. */
+const seenIn = (workspaceId: string | null | undefined, isMember: unknown): string | null => (workspaceId ? `workspace:${workspaceId}` : isMember === false ? null : "personal");
+
 /**
  * A call while this device is locked: about an encrypted space or a sealed note, it waits for the unlock
  * screen; about a Standard space that only has some locked notes, it goes to Convex as it is (Standard
@@ -845,7 +848,7 @@ export class E2eeRouterClient {
     const named = about ?? (typeof args.documentId === "string" ? args.documentId : null);
     const kept = named && !this.spaces.document(named) ? this.engineOf()?.sealedHere(named) : undefined;
     if (kept !== undefined) return { documentId: named, scope: kept };
-    if (!this.spacesReady) return undefined;
+    if (!this.spacesReady || (named && this.engineOf()?.isUnsure(named))) return undefined;
     const res = this.spaces.resolve(about ? { documentId: about } : args);
     const parent = typeof args.parentFolderId === "string" ? this.spaces.ref("folder", args.parentFolderId) : null;
     const locked = typeof args.folderId === "string" ? this.spaces.ref("folder", args.folderId) : parent;
@@ -854,13 +857,21 @@ export class E2eeRouterClient {
     if (locked && this.spaces.get(locked.scope)) return { documentId: null, scope: locked.scope };
     if (isEncryptedLevel(res.space)) return { documentId: res.documentId, scope: scopeKeyOf(res.space!.scope) };
     if (doc) return null;
-    // Nothing here knows what it names: plain, once every encrypted place is here and it's in none.
-    const sure = this.spacesAnswered && (this.spaces.any || this.signedIn) && this.spaces.list().every((s) => this.replicas.status(s.scope).state === "ready");
-    return sure ? null : undefined;
+    if (this.allHere()) return null;
+    if (!this.placesKnown()) return undefined;
+    // Nothing here knows what it names. The place it says it's in, or that the server's answers on screen have it in.
+    const scope = args.scope as WireScope | undefined;
+    if (scope && !this.spaces.get(scope)) return null;
+    const folder = args.folderId ?? args.parentFolderId;
+    if (scope && !folder) return null;
+    const seen = named ? this.noteSeen(named) : typeof folder === "string" ? this.folderSeen(folder, scope) : typeof args.collectionId === "string" ? this.collectionSeen(args.collectionId) : null;
+    if (!seen) return undefined;
+    return seen.sealed || isEncryptedLevel(this.spaces.get(seen.scope)) ? { documentId: named, scope: seen.scope } : null;
   }
 
-  /** Whether this device knows which places are encrypted (their notes may still be on their way). */
-  placesKnown(): boolean {
+  /** Whether this device knows which places are encrypted (their notes may still be on their way), and that note isn't in doubt. */
+  placesKnown(note?: unknown): boolean {
+    if (typeof note === "string" && this.engineOf()?.isUnsure(note)) return false;
     return this.spacesReady && this.spacesAnswered;
   }
 
@@ -896,21 +907,98 @@ export class E2eeRouterClient {
   private placeOf(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
     if (op.kind === "document.create") {
       const d = op.document;
-      if (d.parentDocumentId) {
-        const parent = this.spaces.document(d.parentDocumentId);
-        if (parent) return { sealed: parent.sealed, space: this.spaces.get(parent.scope) };
-        return { sealed: false, space: null };
-      }
+      if (d.parentDocumentId) return this.placeOfNote(d.parentDocumentId);
       const scope = d.scope ?? routing;
       const space = this.spaces.get(scope);
       const lockedFolder = d.folderId ? this.spaces.ref("folder", d.folderId) : null;
-      return { sealed: isEncryptedLevel(space) || (lockedFolder !== null && !!space), space };
+      const sealed = isEncryptedLevel(space) || (lockedFolder !== null && !!space);
+      // (A folder that may be a locked one, while this device can't see its locked notes.)
+      if (!sealed && space && d.folderId && this.replicas.status(space.scope).state !== "ready" && this.folderSeen(d.folderId, space.scope)?.sealed !== false) return null;
+      return { sealed, space };
     }
-    const doc = this.spaces.document(op.documentId);
+    return this.placeOfNote(op.documentId);
+  }
+
+  private placeOfNote(id: string): { sealed: boolean; space: E2eeSpace | null } | null {
+    const doc = this.spaces.document(id);
     if (doc) return { sealed: doc.sealed, space: this.spaces.get(doc.scope) };
-    // A note the index doesn't know: a Standard one, unless an encrypted space's copy hasn't caught up yet.
+    if (this.engineOf()?.isUnsure(id)) return null;
+    // One the index doesn't know. The server's answer on screen may say what it is, or its place is known from before.
+    const seen = this.noteSeen(id);
+    if (seen?.sealed) return null;
+    const at = this.engineOf()?.placedIn(id) ?? seen?.scope;
+    if (at !== undefined && !isEncryptedLevel(this.spaces.get(at))) return { sealed: false, space: this.spaces.get(at) };
+    // Else an ordinary one, unless an encrypted space's copy hasn't caught up yet.
     for (const s of this.spaces.list()) if (isEncryptedLevel(s) && this.replicas.status(s.scope).state !== "ready") return null;
     return { sealed: false, space: null };
+  }
+
+  /** `placeOf`, for the engine (a change, or a note by its id): null while this device can't tell. */
+  placing(about: SyncOp | string, routing: WireScope): { sealed: boolean } | null {
+    return typeof about === "string" ? this.placeOfNote(about) : this.placeOf(about, routing);
+  }
+
+  isLocked(): boolean {
+    return this.session.state() !== "unlocked";
+  }
+
+  // ---- what the server's answers on screen say (raw, before anything is opened) ------------------------------
+
+  private onScreen(ref: FunctionReference<"query">, args: Args): Record<string, unknown> | null {
+    try {
+      return ((this.inner.watchQuery as unknown as (r: unknown, a: unknown) => WatchLike)(ref, args).localQueryResult() as Record<string, unknown> | null | undefined) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A note's place (its scope key; null when it's someone else's) and whether it's sealed. */
+  private noteSeen(id: string): { scope: string | null; sealed: boolean } | null {
+    const got = this.onScreen(api.documents.get, { documentId: id });
+    const doc = got?.document as { workspaceId?: string | null; sealed?: unknown } | undefined;
+    return doc ? { scope: seenIn(doc.workspaceId, got!.isMember), sealed: !!doc.sealed } : null;
+  }
+
+  private folderSeen(id: string, scope?: WireScope): { scope: string; sealed: boolean } | null {
+    for (const at of [scope, this.spaces.context]) {
+      if (!at) continue;
+      const folders = this.onScreen(api.organization.sidebar, { scope: at })?.folders as { id: string; sealedName?: unknown }[] | undefined;
+      const folder = folders?.find((f) => f.id === id);
+      if (folder) return { scope: scopeKeyOf(at), sealed: !!folder.sealedName };
+    }
+    return null;
+  }
+
+  private collectionSeen(id: string): { scope: string | null; sealed: boolean } | null {
+    const got = this.onScreen(api.collections.get, { collectionId: id });
+    if (!got) return null;
+    const host = String(got.hostDocumentId ?? "");
+    return { scope: seenIn(got.workspaceId as string | null, got.isMember), sealed: this.spaces.isSealed(host) || this.noteSeen(host)?.sealed === true };
+  }
+
+  /** Where an ordinary note on screen is, for the engine to keep with its changes. */
+  placeSeen(id: string): string | undefined {
+    const seen = this.noteSeen(id);
+    return seen && !seen.sealed ? (seen.scope ?? undefined) : undefined;
+  }
+
+  /** Whether a note is an ordinary one; undefined while this device can't tell. `create`: its own, if that still waits. */
+  isPlain(id: string, create: SyncOp | undefined, routing: WireScope): boolean | undefined {
+    if (create) {
+      const place = this.placeOf(create, routing);
+      return place ? !place.sealed : undefined;
+    }
+    const doc = this.spaces.document(id);
+    if (doc) return !doc.sealed;
+    const seen = this.noteSeen(id);
+    if (seen?.sealed) return false;
+    if (seen && !isEncryptedLevel(this.spaces.get(seen.scope))) return true;
+    return this.allHere() ? true : undefined;
+  }
+
+  /** Every encrypted place is here: a note, folder or table that isn't in one of them is an ordinary one. */
+  private allHere(): boolean {
+    return this.spacesAnswered && (this.spaces.any || this.signedIn) && this.spaces.list().every((s) => this.replicas.status(s.scope).state === "ready");
   }
 
   /** The current look of a sealed note (a patch changes part of it; the whole is sealed again). */

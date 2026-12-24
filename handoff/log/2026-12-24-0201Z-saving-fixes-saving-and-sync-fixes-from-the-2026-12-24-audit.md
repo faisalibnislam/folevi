@@ -19,6 +19,8 @@ code, so they reach the Mac, iPhone and iPad with their next build.
 - Words of a refused change to an encrypted note leave the note here, so moving the line or undo can't send them.
   Comments, folder names and table changes waiting in the outbox go out sealed or not at all. The fake servers in the web
   tests fail any test where such words reach them (`apps/web/test/e2ee/nothingUnsealed.ts`).
+- A note is ordinary again once its lines come readable, and a locked note's saved readable lines go once they come
+  sealed. While one place is locked, changes in ordinary places are sent (`apps/web/test/e2ee/sealed-places.test.ts`).
 
 **Checked.** New tests: `apps/web/test/sync-two-tabs`, `sign-out-unsent`, `editor-long-blocks`, `editor-refused-words`, `e2ee/outbox-sealed`, and additions to
 `sync-save-recovery`, `uploads`, `outbox`, `engine`, `move-or-copy-dialog`; `tests/convex/sync-refused`. The web

@@ -2,8 +2,9 @@
 
 import type { FoleviClient } from "@/lib/convex/client";
 import { ConvexError } from "convex/values";
-import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
+import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, scopeIdKey, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
+import { localApiOf } from "@/lib/convex/client";
 import { accountUnencrypted, activeRouter, onActiveRouter } from "@/lib/e2ee/router/active";
 import { joinAccountTabs, type AccountTabs } from "./accountTabs";
 import { assertSealed, carriesWords, placeGone, refusedFor, UNSEALABLE, type Sealing } from "./sealedOnly";
@@ -97,9 +98,10 @@ export class SyncEngine {
       engine.takeIn(journals);
       void engine.persisted();
     }
+    engine.markEarlier(loaded?.state.marked === true);
     engine.watchUnload();
     // The router comes up, or the account turns out to have no encryption: what waits for that is looked at again.
-    engine.unwatchSealing = onActiveRouter(() => engine.state.sealedNotes && engine.scheduleFlush(0));
+    engine.unwatchSealing = onActiveRouter(() => (engine.state.sealedNotes || engine.state.unsure) && engine.scheduleFlush(0));
     if (teamWorkspaceIds) {
       const adopted = adoptLegacyCreates(engine.state, teamWorkspaceIds);
       if (adopted !== engine.state) engine.commit(adopted);
@@ -316,10 +318,18 @@ export class SyncEngine {
    * locked, it doesn't, and their words must not go out as they are.
    */
   private noteSealed(state: SyncState) {
-    const spaces = activeRouter()?.spaces;
-    if (!spaces && !state.sealedNotes && !state.sealedKept) return;
+    const router = activeRouter();
+    const spaces = router?.spaces;
+    if (!spaces && !state.sealedNotes && !state.sealedKept && !state.placed) return;
     const kept = state.sealedKept ?? {};
     const work = new Set([...state.pending, ...state.inflight].map(noteOf));
+    const placed: Record<string, string> = {};
+    for (const id of work) {
+      const at = state.placed?.[id] ?? (router && (router as unknown) === this.client && !spaces!.document(id) ? router.placeSeen(id) : undefined);
+      if (at) placed[id] = at;
+    }
+    if (Object.keys(placed).length) state.placed = placed;
+    else delete state.placed;
     // (What was refused for good here doesn't count: what's written in that note from then on is an ordinary note's.)
     for (const x of [...state.conflicts, ...state.errors.filter((e) => e.code !== sync.UNSEALED)]) if (x.documentId) work.add(x.documentId);
     const sealed: Record<string, string | null> = {};
@@ -335,11 +345,16 @@ export class SyncEngine {
   }
 
   /** What becomes of an op of a note that was encrypted when it was written; "seal" for any other's. */
-  private sealing(op: SyncOp): Sealing {
-    if (!this.isSealedNote(noteOf(op))) return "seal";
+  private sealing(op: SyncOp, undecided = (id: string) => this.isUndecided(id)): Sealing {
     const router = activeRouter();
+    const id = noteOf(op);
+    if (!this.isSealedNote(id)) {
+      if (!carriesWords(op)) return "seal";
+      return undecided(id) ? "wait" : "seal";
+    }
     // (A change with no words in it needs no key: it goes once it's certain that nothing here has one.)
     const certain = (what: Sealing) => (what === "wait" || carriesWords(op) ? what : "seal");
+    if (this.turnedPlain.has(id)) return certain("never");
     if (!router || (router as unknown) !== this.client) return certain(!router && accountUnencrypted() ? "never" : "wait");
     // A note made here goes as its page above, or its own create, does: the router knows neither before that.
     let about = op;
@@ -352,6 +367,128 @@ export class SyncEngine {
     // (And one in a folder that's still on its way waits for that, not for a key.)
     if (this.hold?.(about)) return "seal";
     return certain(placeGone(router.sealing(about, this._scope), this.sealedScope(noteOf(about)), this.workspaces));
+  }
+
+  /** Whether this device can't tell yet if a note is encrypted. What's written in it waits for that, and nothing else does. */
+  isUndecided(documentId: string, creates = this.creates()): boolean {
+    if (this.isUnsure(documentId)) return true;
+    const router = activeRouter();
+    if (!router || (router as unknown) !== this.client || this.isSealedNote(documentId)) return false;
+    // (A note made here is where its own create says.)
+    return router.placing(creates.get(documentId) ?? documentId, this._scope) === null;
+  }
+
+  private creates(): Map<string, SyncOp> {
+    return new Map([...this.state.pending, ...this.state.inflight].flatMap((op) => (op.kind === "document.create" ? [[op.document.id, op] as const] : [])));
+  }
+
+  /** `isUndecided`, asked once a note: for going through the whole queue. */
+  private undecidedOnce(): (documentId: string) => boolean {
+    const creates = this.creates();
+    const known = new Map<string, boolean>();
+    return (id) => {
+      const had = known.get(id);
+      if (had !== undefined) return had;
+      const now = this.isUndecided(id, creates);
+      known.set(id, now);
+      return now;
+    };
+  }
+
+  /** Notes with changes from when they were encrypted, whose lines the server has readable now. */
+  private turnedPlain = new Set<string>();
+
+  /** The scope key of an ordinary note with changes here, if that was known when they were written. */
+  placedIn(documentId: string): string | undefined {
+    return this.state.placed?.[documentId];
+  }
+
+  /** Whether the note's lines or changes here are from a build that didn't say if it was encrypted, and that isn't known yet. */
+  isUnsure(documentId: string): boolean {
+    return this.state.unsure?.includes(documentId) ?? false;
+  }
+
+  /** What an earlier build saved doesn't say which notes were encrypted. */
+  private markEarlier(marked: boolean) {
+    const state: SyncState = { ...this.state, marked: true };
+    // (A library on this device has no encrypted notes.)
+    if (!marked && !localApiOf(this.client)) {
+      const asked = [...state.errors, ...state.conflicts].map((x) => x.documentId ?? (x as { document?: { id: string } }).document?.id);
+      const notes = new Set([...Object.values(state.blocks).map((e) => e.documentId), ...state.pending.map(noteOf), ...asked.filter((id) => id !== undefined)]);
+      const unsure = [...notes].filter((id) => this.sealedHere(id) === undefined);
+      if (unsure.length) state.unsure = unsure;
+    }
+    this.state = state;
+  }
+
+  private linesDropped = false;
+
+  /** Learns what those notes are, from what this device has synced. In an account with encryption, idle lines of the rest go. */
+  private settleUnsure() {
+    const unsure = this.state.unsure;
+    if (!unsure) return;
+    const router = activeRouter();
+    if (router ? (router as unknown) !== this.client || !router.placesKnown() : !accountUnencrypted()) return;
+    const left: string[] = [];
+    const drop: string[] = [];
+    const sealed: Record<string, string | null> = {};
+    for (const id of unsure) {
+      const create = this.state.pending.find((op) => op.kind === "document.create" && op.document.id === id);
+      const plain = router ? router.isPlain(id, create, this._scope) : true;
+      if (plain) continue;
+      drop.push(id);
+      if (plain === false) sealed[id] = router!.spaces.document(id)?.scope ?? null;
+      else left.push(id);
+    }
+    // (Once: what is shown from this device's own copy after that waits like the rest.)
+    const blocks = this.linesDropped ? this.state.blocks : this.withoutIdle(drop);
+    this.linesDropped = true;
+    if (left.length === unsure.length && blocks === this.state.blocks) return;
+    const { unsure: _unsure, ...state } = this.state;
+    this.commit({ ...state, blocks, ...(left.length ? { unsure: left } : {}), sealedKept: { ...state.sealedKept, ...sealed } });
+  }
+
+  /** The blocks without these notes' lines, except those something waiting is about (`which` narrows it down). */
+  private withoutIdle(notes: readonly string[], which: (block: WireBlock) => boolean = () => true): SyncState["blocks"] {
+    const s = this.state;
+    const waiting = new Set([
+      ...[...s.pending, ...s.inflight].flatMap((op) => (op.kind === "block.upsert" ? [op.block.id] : "blockId" in op ? [op.blockId] : [])),
+      ...s.conflicts.map((c) => c.blockId),
+      ...s.errors.flatMap((e) => (e.block ? [e.block.id] : [])),
+    ]);
+    const gone = notes.flatMap((id) => this.blockIdsOf(s.blocks, id).filter((b) => !waiting.has(b) && which(s.blocks[b]!.block)));
+    if (!gone.length) return s.blocks;
+    const blocks = { ...s.blocks };
+    for (const id of gone) delete blocks[id];
+    return blocks;
+  }
+
+  /** The server's lines of a note say whether it's encrypted: they come sealed (or opened by the router), or readable. */
+  private learn(documentId: string, rows: readonly WireBlock[]) {
+    const spaces = activeRouter()?.spaces;
+    const come = rows.some(isSealedRow);
+    if (come || spaces?.isSealed(documentId)) {
+      this.turnedPlain.delete(documentId);
+      // What's here the other way round goes: the revisions are the same, so nothing else would replace it.
+      const blocks = this.withoutIdle([documentId], (b) => isSealedRow(b) !== come);
+      const known = this.sealedHere(documentId) !== undefined && !this.isUnsure(documentId);
+      if (come) void (this.savedOn as Awaited<ReturnType<typeof localDb>> | null)?.delete("blocks", documentId).catch(() => undefined);
+      if (known && blocks === this.state.blocks) return;
+      this.commit({ ...this.state, blocks, unsure: this.sureOf(documentId), sealedKept: { ...this.state.sealedKept, [documentId]: this.sealedHere(documentId) ?? spaces?.document(documentId)?.scope ?? null } });
+      return;
+    }
+    // (A note with no lines says nothing by them.)
+    if (!rows.length && !spaces?.document(documentId) && !accountUnencrypted()) return;
+    if (this.isUnsure(documentId)) this.commit({ ...this.state, unsure: this.sureOf(documentId) });
+    if (this.isSealedNote(documentId)) {
+      if (!this.turnedPlain.has(documentId)) this.scheduleFlush(0);
+      this.turnedPlain.add(documentId);
+    } else this.forgetKept([documentId]);
+  }
+
+  private sureOf(documentId: string): string[] | undefined {
+    const left = this.state.unsure?.filter((id) => id !== documentId);
+    return left?.length ? left : undefined;
   }
 
   /** The workspaces this person is in; null while that isn't known. */
@@ -407,6 +544,7 @@ export class SyncEngine {
     this.forgetWords(next.errors.flatMap((e) => (e.block && notes.has(e.documentId ?? "") ? [[e.documentId!, e.block.id] as const] : [])), notes);
     // (Not for someone who was taken out of it: it's as encrypted as it was.)
     this.forgetKept([...notes].filter((id) => why.get(id) !== UNSEALABLE.access));
+    for (const id of notes) this.turnedPlain.delete(id);
   }
 
   /** These notes are ordinary ones from now on. */
@@ -423,7 +561,7 @@ export class SyncEngine {
     this.commit({ ...this.state, blocks });
     for (const id of notes) {
       const rows = this.lastRows.get(id);
-      if (rows) this.reconcileDocument(id, rows);
+      if (rows) this.reconcileDocument(id, rows, { saved: true });
       this.emit({ type: "refused", documentId: id });
       this.emit({ type: "remote", documentId: id });
     }
@@ -489,7 +627,12 @@ export class SyncEngine {
   /** Why nothing is being taken by the server, in its words; null while it is (or it can't be reached). */
   refusedBecause(): string | null {
     if (!this.pendingCount()) return null;
-    return this.refusal ?? (this.state.sealedNotes && this.state.pending.some((op) => this.sealing(op) === "wait") ? "Waiting to unlock your encrypted notes." : null);
+    if (this.refusal) return this.refusal;
+    // (For a note that may be an ordinary one, only while there's something to unlock.)
+    const locked = activeRouter()?.isLocked?.() ?? false;
+    if (!this.state.sealedNotes && !locked) return null;
+    const undecided = this.undecidedOnce();
+    return this.state.pending.some((op) => (locked || this.isSealedNote(noteOf(op))) && this.sealing(op, undecided) === "wait") ? "Waiting to unlock your encrypted notes." : null;
   }
   /** The blocks as the last save wrote them (each one a record of its own); null when every block must be written. */
   private savedBlocks: SyncState["blocks"] | null = null;
@@ -736,8 +879,10 @@ export class SyncEngine {
     const op = { opId, kind: "document.create" as const, document: routed };
     const above = routed.parentDocumentId ?? "";
     const place = activeRouter()?.sealsCreate(op, this._scope) ?? null;
-    const sealed = place !== null || this.isSealedNote(above);
-    this.commit({ ...this.state, pending: [...this.state.pending, op], ...(sealed ? { sealedNotes: { ...this.state.sealedNotes, [routed.id]: place ?? this.sealedScope(above) } } : {}) });
+    const sealed = place !== null || this.sealedHere(above) !== undefined;
+    const router = activeRouter();
+    const at = routed.parentDocumentId ? this.placedIn(above) : (router as unknown) === this.client && router?.placing(op, this._scope) === null ? undefined : scopeIdKey(routed.scope ?? (routed.workspaceId ? { kind: "workspace", workspaceId: routed.workspaceId } : this._scope));
+    this.commit({ ...this.state, pending: [...this.state.pending, op], ...(sealed ? { sealedNotes: { ...this.state.sealedNotes, [routed.id]: place ?? this.sealedHere(above) ?? null } } : at ? { placed: { ...this.state.placed, [routed.id]: at } } : {}) });
     this.scheduleFlush();
     return opId;
   }
@@ -826,11 +971,9 @@ export class SyncEngine {
   // ------------------------------------------------------------------ remote changes
 
   /** Server rows for one document (subscription). Also drops rows the server no longer has. */
-  reconcileDocument(documentId: string, serverBlocks: WireBlock[]) {
-    const spaces = activeRouter()?.spaces;
-    if (spaces?.isSealed(documentId)) {
-      if (!(documentId in (this.state.sealedKept ?? {}))) this.commit({ ...this.state, sealedKept: { ...this.state.sealedKept, [documentId]: spaces.document(documentId)?.scope ?? null } });
-    } else if (spaces?.document(documentId)) this.forgetKept([documentId]);
+  /** `saved`: the lines are this device's own copy, not the server's answer, so they don't say what the note is now. */
+  reconcileDocument(documentId: string, serverBlocks: WireBlock[], from: { saved?: boolean } = {}) {
+    if (!from.saved) this.learn(documentId, serverBlocks);
     this.lastRows.delete(documentId);
     this.lastRows.set(documentId, serverBlocks);
     if (this.lastRows.size > 16) this.lastRows.delete(this.lastRows.keys().next().value!);
@@ -1090,13 +1233,14 @@ export class SyncEngine {
   /** The ops `hold` keeps back now: the ones it names, and the ops on (or under) pages whose create it keeps. */
   private heldOps(): Set<SyncOp> {
     const held = new Set<SyncOp>();
-    const sealed = this.state.sealedNotes !== undefined;
+    const sealed = this.state.sealedNotes !== undefined || this.state.unsure !== undefined || (activeRouter() as unknown) === this.client;
     if (!this.hold && !sealed) return held;
     const pages = new Set<string>();
+    const undecided = this.undecidedOnce();
     for (const op of this.state.pending) {
       const page = op.kind === "document.create" ? op.document.parentDocumentId : op.documentId;
       // (An encrypted note's change, where nothing can seal it yet.)
-      const unsealed = sealed && this.sealing(op) !== "seal";
+      const unsealed = sealed && this.sealing(op, undecided) !== "seal";
       if (!unsealed && !this.hold?.(op) && !(page && pages.has(page))) continue;
       held.add(op);
       if (op.kind === "document.create") pages.add(op.document.id);
@@ -1143,6 +1287,7 @@ export class SyncEngine {
     // Whether the rounds below ran out with more to send (a very long paste, a long time offline).
     let more = false;
     try {
+      this.settleUnsure();
       this.refuseUnsealable();
       for (let rounds = 0; ; rounds++) {
         if (rounds === 20) {
@@ -1162,7 +1307,7 @@ export class SyncEngine {
         let results: (OpResult & { document?: unknown })[];
         try {
           // (With no router in between, nothing seals: the last look before it leaves.)
-          if ((activeRouter() as unknown) !== this.client) assertSealed(batched.inflight, (id) => this.isSealedNote(id));
+          if ((activeRouter() as unknown) !== this.client) assertSealed(batched.inflight, (id) => this.isSealedNote(id) || this.isUnsure(id));
           results = (await withTimeout(
             this.client.mutation(api.sync.push, { scope: this._scope, deviceId: this.deviceId, ops: batched.inflight.map(wireOp) as never }),
             45_000,
@@ -1232,6 +1377,9 @@ const NOT_SENT: Record<NotSent, string> = {
 const notSent = (code: NotSent): Error => Object.assign(new Error(NOT_SENT[code]), { data: { code, message: NOT_SENT[code] } });
 
 /** The note an op is about. */
+/** A line of an encrypted note as the server has it: nothing in it can be read. */
+const isSealedRow = (block: WireBlock): boolean => (block.type as string) === "sealed";
+
 const noteOf = (op: SyncOp): string => (op.kind === "document.create" ? op.document.id : op.documentId);
 
 /** An op as the server takes it (without what only this device keeps about it). */

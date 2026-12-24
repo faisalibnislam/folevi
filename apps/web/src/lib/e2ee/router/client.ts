@@ -804,17 +804,14 @@ export class E2eeRouterClient {
   }
 
   /**
-   * Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet. `refuse`: it's
-   * known to be encrypted, but nothing here can seal it (the note, or the folder that made it so, is gone): it's never
-   * sent as it is.
+   * Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet, or it's known to be
+   * encrypted and isn't here. It's never sent as it is then: the engine keeps it, and asks the server (lib/sync/stillSealed.ts).
    */
-  private opSealing(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null; refuse?: true } | null {
+  private opSealing(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
     const place = this.placeOf(op, routing);
     if (!place || place.sealed || !this.mustSeal(op)) return place;
     // Known here, and not encrypted (any more): it goes as it is.
-    if (op.kind !== "document.create" && this.spaces.document(op.documentId)) return place;
-    if (this.spaces.list().some((s) => this.replicas.status(s.scope).state !== "ready")) return null;
-    return { ...place, refuse: true };
+    return op.kind !== "document.create" && this.spaces.document(op.documentId) ? place : null;
   }
 
   private placeOf(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
@@ -832,6 +829,8 @@ export class E2eeRouterClient {
     }
     const doc = this.spaces.document(op.documentId);
     if (doc) return { sealed: doc.sealed, space: this.spaces.get(doc.scope) };
+    // (The engine asked the server about it.)
+    if (this.engineOf()?.knownOpen?.(op.documentId)) return { sealed: false, space: null };
     // A note the index doesn't know: a Standard one, unless an encrypted space's copy hasn't caught up yet.
     for (const s of this.spaces.list()) if (isEncryptedLevel(s) && this.replicas.status(s.scope).state !== "ready") return null;
     return { sealed: false, space: null };
@@ -1028,15 +1027,10 @@ export class E2eeRouterClient {
     const sent = new Map<string, SyncOp>();
     const touched = new Map<string, { scope: WireScope; ops: SyncOp[] }>();
     const extra = new Map<string, string>();
-    const refused: OpResult[] = [];
     for (const op of ops) {
       const s = this.opSealing(op, scope);
       // This device can't tell yet whether the note is sealed: the batch waits (the engine retries it).
       if (s === null) throw new Error("This encrypted space is still downloading on this device.");
-      if (s.refuse) {
-        refused.push({ opId: op.opId, status: "rejected", error: { code: "not_found", message: op.kind === "document.create" ? "The encrypted folder it was for is gone." : "Document not found." } });
-        continue;
-      }
       if (!s.sealed) {
         wire.push(op);
         if (s.space) track(touched, s.space.scope, op);
@@ -1056,16 +1050,14 @@ export class E2eeRouterClient {
         if (op.kind === "block.upsert") this.spaces.noteRef("block", op.block.id, s.space.scope, op.documentId);
       }
     }
-    const raw = !wire.length ? [] : (await this.inner.mutation(api.sync.push, { scope, deviceId, ops: wire as never })) as (OpResult & { document?: unknown })[];
+    const raw = (await this.inner.mutation(api.sync.push, { scope, deviceId, ops: wire as never })) as (OpResult & { document?: unknown })[];
     const opened = await this.openResults(raw, sent);
     // Template blocks this router added aren't the engine's: their results stay here.
     const answer = opened.filter((r) => !extra.has(r.opId));
     const extras = [...sent.values()].filter((o) => extra.has(o.opId));
     // A device query right after this mutation already sees the change (§6.5).
     await Promise.all([...touched.values()].map(async ({ scope: s, ops: list }) => await this.replicas.get(s)?.applyAccepted(opened, [...list, ...extras])));
-    if (!refused.length) return answer;
-    const order = new Map(ops.map((op, i) => [op.opId, i]));
-    return [...answer, ...refused].sort((a, b) => order.get(a.opId)! - order.get(b.opId)!);
+    return answer;
   }
 
   // ---- the engine's unsent edits over the replica (§6.5 "Pending edits") -------------------------------------

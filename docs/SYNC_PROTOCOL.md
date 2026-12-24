@@ -215,7 +215,9 @@ The client state is `{ entities, pending, inflight, conflicts, status }`, persis
   the pages under it. Nothing else moves by itself, and an encrypted note (or any note of an account with encryption)
   never goes without the folder it was made for: it stays refused, with its words.
 - The queue keeps which notes were encrypted when their changes were written (`sealedNotes`). Those changes wait until
-  they can be sealed. If nothing here can seal them any more, they are refused on the device, never sent as they are.
+  they can be sealed. When nothing here can seal them, the server is asked (`lib/sync/stillSealed.ts`): only its clear
+  answer that the note isn't encrypted lets them go as they are. No answer keeps them waiting; a note that's gone is
+  refused on the device.
 - A title based on an older one than the server's is kept as `title_conflict`; sending it again replaces theirs.
 
 ### Several tabs

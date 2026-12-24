@@ -172,17 +172,24 @@ describe("a change to a note known to be encrypted, on a device that can't tell 
     expect(JSON.stringify(fake.log)).not.toContain("ZQXJ");
   });
 
-  test("is refused here, never sent as it is, once its space is all here and it isn't in it", async () => {
+  test("goes once the server said it isn't encrypted, even while another encrypted space never opens here", async () => {
+    const { fake, router } = await world({ locked: true });
+    const op = upsert("OPENED", para(ulid(), "plain by now"));
+    await expect(push(router, [op])).rejects.toThrow();
+    router.setEngine({ isSealedNote: () => false, knownOpen: (id: string) => id === "OPENED" } as never);
+    await push(router, [op]);
+    expect(JSON.stringify(fake.log)).toContain("plain by now");
+  });
+
+  test("isn't sent as it is either once its space is all here and it isn't in it: the engine asks the server", async () => {
     const { fake, router } = await world({ level: "standard", lockedCount: 1 });
     router.setEngine(engineOf("GONE", "NEW"));
     await until(() => router.status(PERSONAL).state === "ready");
-    const ops = [upsert("GONE", para(ulid(), "ZQXJ-SECRET")), upsert("PLAIN", para(ulid(), "plain words")), create("NEW", "ZQXJ-TITLE", { folderId: "LOST-FOLDER" })];
-    expect(ops.map((op) => router.holdsOp(op, PERSONAL))).toEqual([false, false, false]);
-    const results = await push(router, ops);
-    expect(results.map((r) => r.opId)).toEqual(ops.map((o) => o.opId));
-    expect([results[0]!.status, results[2]!.status]).toEqual(["rejected", "rejected"]);
-    const sent = fake.log.filter((l) => l.name === "sync:push").flatMap((l) => (l.args as { ops: SyncOp[] }).ops.map((o) => o.opId));
-    expect(sent).toEqual([ops[1]!.opId]);
+    const ops = [upsert("GONE", para(ulid(), "ZQXJ-SECRET")), create("NEW", "ZQXJ-TITLE", { folderId: "LOST-FOLDER" })];
+    for (const op of ops) {
+      expect(router.holdsOp(op, PERSONAL)).toBe(true);
+      await expect(push(router, [op])).rejects.toThrow();
+    }
     expect(JSON.stringify(fake.log)).not.toContain("ZQXJ");
   });
 });

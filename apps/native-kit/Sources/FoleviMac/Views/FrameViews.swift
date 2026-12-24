@@ -498,8 +498,9 @@ public final class ContentViewController: NSViewController {
         let note = model.route.isNote && body.isHidden
         (view as? ContentCard)?.drawsCard = !note
         clip.layer?.masksToBounds = !note
-        // (Home has no title for its content to run under: the band only hid its date and Customize.)
-        edge.isHidden = note || model.route.isNote || model.route == .home
+        // (Home has no title for its content to run under: the band only hid its date and Customize. The Vault draws its
+        // own in its own canvas color: the card's fill over it was a lighter stripe that faded to black.)
+        edge.isHidden = note || model.route.isNote || model.route == .home || Self.drawsOtherTheme(model.route)
         syncChromeAppearance()
     }
 

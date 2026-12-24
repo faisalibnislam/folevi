@@ -114,14 +114,30 @@ private struct VaultBody: View {
                     VStack(alignment: .leading, spacing: 0) {
                         main
                     }
-                    .frame(maxWidth: 1180 - content.padding.left - content.padding.right, alignment: .topLeading)
-                    .padding(content.padding.edgeInsets)
+                    .frame(maxWidth: MacLook.pick(MacLook.contentMaxWidth, 1180) - insets(content).leading - insets(content).trailing, alignment: .topLeading)
+                    .padding(insets(content))
                     .frame(maxWidth: .infinity)
                 }
             }
             .scrollIndicators(.automatic)
+            #if os(macOS)
+            // What scrolls fades out under the page's title in the Vault's own color (the card's scroll edge effect is
+            // the card's color: ContentViewController hides it here).
+            VStack(spacing: 0) {
+                view.background.color.frame(height: barRoom - 10)
+                LinearGradient(colors: [view.background.color, view.background.color.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 20)
+            }
+            .padding(.top, -barRoom)
+            .allowsHitTesting(false)
+            #endif
         }
         .foregroundStyle(view.color.color)
+    }
+
+    /// The page's own margins on the Mac: its title's edge and its controls' (MacLook.contentInset).
+    private func insets(_ content: WebComputedStyle) -> EdgeInsets {
+        let web = content.padding.edgeInsets
+        return MacLook.pick(EdgeInsets(top: MacLook.Space.xs, leading: MacLook.contentInset, bottom: max(web.bottom, AiAskOverlay.clearance), trailing: MacLook.contentInset), web)
     }
 
     @ViewBuilder private var main: some View {
@@ -129,7 +145,8 @@ private struct VaultBody: View {
             if let key = v.recoveryToSave, let id = v.vaultId {
                 RecoveryKeyCard(model: model, vaultId: id, key: key)
             } else if v.state == .open {
-                VaultTabs(model: model)
+                // (Files & Notes and Passwords put their own controls on the tabs' line: VaultBar.)
+                if !VaultBar<EmptyView>.has(model.section) { VaultTabs(model: model) }
                 VaultSectionView(model: model)
             } else if v.state != .none {
                 VaultGateView(model: model, summary: v)
@@ -211,8 +228,39 @@ private struct VaultHeader: View {
 
 // MARK: tabs
 
+/// The Mac: the sections and the open section's controls on one line, or on two where they don't fit. Everywhere else
+/// the controls alone (the tabs are over the section).
+struct VaultBar<Controls: View>: View {
+    @Bindable var model: VaultModel
+    /// The least room the controls need beside the tabs.
+    let room: CGFloat
+    @ViewBuilder let controls: Controls
+
+    /// Whether a section draws its tabs with its controls.
+    static func has(_ s: VaultSection) -> Bool { MacLook.pick(s == .files || s == .passwords, false) }
+
+    var body: some View {
+        #if os(macOS)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: MacLook.Space.l) {
+                VaultTabs(model: model, below: 0).fixedSize()
+                controls.frame(minWidth: room, maxWidth: .infinity, alignment: .trailing)
+            }
+            VStack(alignment: .leading, spacing: MacLook.Space.m) {
+                VaultTabs(model: model, below: 0)
+                controls.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .padding(.bottom, MacLook.Space.l)
+        #else
+        controls
+        #endif
+    }
+}
+
 private struct VaultTabs: View {
     @Bindable var model: VaultModel
+    var below = VaultPill.below
     @Environment(\.colorScheme) private var scheme
     @Environment(\.nativeChrome) private var chrome
     @State private var hovered: VaultSection?
@@ -234,7 +282,7 @@ private struct VaultTabs: View {
             .modifier(VaultPill.Track())
             Spacer(minLength: 0)
         }
-        .padding(.bottom, VaultPill.below)
+        .padding(.bottom, below)
     }
 
     private func pill(_ s: VaultSection) -> some View {
@@ -465,13 +513,22 @@ struct PasscodeInput: View {
             }))
             .textFieldStyle(.plain)
             .textContentType(.oneTimeCode)
-            .webText(input.text)
             .focused($focused)
             .onSubmit(onSubmit)
+            #if os(macOS)
+            // (The Mac's one field, so the cursor's place shows.)
+            .font(WebFont.ui(NativeField.textSize))
+            .modifier(NativeFieldBox(focused: focused))
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true }
+            .accessibilityLabel(label)
+            #else
+            .webText(input.text)
             .padding(input.padding.edgeInsets)
             .frame(height: input.height)
             .foregroundStyle(input.color.color)
             .webBox(VS.pair("vault.gate.input"))
+            #endif
         }
         // (On an iPad without a hardware keyboard the cursor waits for a tap: the on-screen one would cover half the screen.)
         .onAppear { if autoFocus && HardwareKeyboard.shared.connected { focused = true } }
@@ -615,11 +672,17 @@ private struct VaultGateView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Vault recovery key").webText(VS.style("vault.gate.label", scheme).text).foregroundStyle(VS.style("vault.gate.label", scheme).color.color)
                         TextField("", text: $recovery)
+                            #if os(macOS)
+                            .font(WebFont.font(.mono, size: 13))
+                            .nativeTextField()
+                            .accessibilityLabel("Vault recovery key")
+                            #else
                             .textFieldStyle(.plain)
                             .font(WebFont.font(.mono, size: 14))
                             .padding(VS.style("vault.gate.input", scheme).padding.edgeInsets)
                             .frame(height: 40)
                             .webBox(VS.pair("vault.gate.input"))
+                            #endif
                     }
                     NewPasscodeFields(label: "New passcode", lengths: summary.passcodeLengths, pin: $next)
                 }
@@ -760,12 +823,16 @@ private struct EncryptionStep: View {
                         SecureField("", text: $secret).webText(input.text)
                     }
                 }
-                .textFieldStyle(.plain)
                 .onSubmit { unlock() }
+                #if os(macOS)
+                .nativeTextField()
+                #else
+                .textFieldStyle(.plain)
                 .padding(input.padding.edgeInsets)
                 .frame(height: input.height)
                 .foregroundStyle(input.color.color)
                 .webBox(VS.pair("vault.gate.input"))
+                #endif
                 .onChange(of: secret) { error = nil }
             }
             if let error { ErrorLine(text: error) }
@@ -912,7 +979,7 @@ private struct TouchIdOffer: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: VS.style("vault.gate.input", scheme).radius, style: .continuous).fill(VS.color("sunken", scheme)))
+                .background(RoundedRectangle(cornerRadius: VS.style("vault.gate.input", scheme).radius, style: .continuous).fill(VS.color("surface-sunken", scheme)))
             }
         }
     }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { newPerson, waitForSaved } from "./helpers";
+import { newPerson, spokenBullets, waitForSaved } from "./helpers";
 
 test.describe("editor", () => {
   test("create a document, write with Markdown shortcuts and the slash menu, and it persists", async ({ browser }) => {
@@ -38,8 +38,8 @@ test.describe("editor", () => {
     const reloaded = page.getByRole("textbox", { name: "Document body" });
     await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Harbor notes");
     await expect(reloaded.locator("h3")).toHaveText("Plan");
-    // A bulleted line starts with hidden words for screen readers ("Bullet, ").
-    await expect(reloaded.locator('[data-block="bulleted"]').nth(1)).toHaveText("Bullet, Thermos");
+    await expect(reloaded.locator('[data-block="bulleted"]').nth(1)).toHaveText("Thermos");
+    expect(await spokenBullets(reloaded.locator('[data-block="bulleted"]'))).toEqual(["Bullet", "Bullet"]);
     await expect(reloaded.locator('[data-block="todo"]')).toContainText("Book the ferry");
     await expect(reloaded.locator("blockquote")).toHaveText("Slow is smooth.");
   });
@@ -63,14 +63,14 @@ test.describe("editor", () => {
     await page.keyboard.press("Tab");
     const body = page.getByRole("textbox", { name: "Document body" });
     await expect(body.locator("strong")).toHaveText("bold");
-    // A bulleted line starts with hidden words for screen readers ("Bullet, ", "Bullet, level 2, ").
-    await expect(body.locator('[data-block="bulleted"][data-depth="1"]')).toHaveText("Bullet, level 2, child");
+    await expect(body.locator('[data-block="bulleted"][data-depth="1"]')).toHaveText("child");
+    expect(await spokenBullets(body.locator('[data-block="bulleted"]'))).toEqual(["Bullet", "Bullet, level 2"]);
     // Move the nested block up with Alt+Shift+Up: it becomes the first list item group's leader.
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Alt+Shift+ArrowUp");
-    await expect(body.locator('[data-block="bulleted"]').first()).toHaveText("Bullet, child");
+    await expect(body.locator('[data-block="bulleted"]').first()).toHaveText("child");
     await page.keyboard.press(`${mod}+z`);
-    await expect(body.locator('[data-block="bulleted"]').first()).toHaveText("Bullet, parent");
+    await expect(body.locator('[data-block="bulleted"]').first()).toHaveText("parent");
     await waitForSaved(page);
   });
 

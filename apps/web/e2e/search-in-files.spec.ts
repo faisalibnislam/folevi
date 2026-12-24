@@ -57,9 +57,10 @@ async function pasteFile(page: Page, file: { name: string; type: string; base64:
   }, file);
 }
 
-/** Opens ⌘K and types `query`; returns the palette. */
+/** Opens ⌘K and types `query`; returns the palette. (In the iPhone and iPad app it is ⌘K wherever the test runs: Ctrl+K there edits text.) */
 async function search(page: Page, query: string) {
-  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const command = process.platform === "darwin" || (await page.evaluate(() => document.documentElement.dataset.native === "ios"));
+  await page.keyboard.press(command ? "Meta+k" : "Control+k");
   const input = page.getByRole("combobox", { name: /Search notes/ });
   await expect(input).toBeFocused();
   await input.fill(query);

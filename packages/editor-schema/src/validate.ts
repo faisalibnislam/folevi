@@ -612,10 +612,11 @@ export function repairWireBlock(block: WireBlock): { block: WireBlock; repaired:
     props.height = Math.round(Math.min(visual.maxHeight, Math.max(visual.minHeight, Number.isFinite(h) ? h : visual.minHeight)));
   }
   let next: WireBlock = { ...block, props, text: text as never };
-  // Whatever props are still wrong: an optional one goes, a required one takes its default.
+  // Whatever props are still wrong: an optional one goes, a required one takes its default. One that is only too
+  // long is left as it is (code, a formula): its default is empty, and all of it would be lost without a word.
   for (let pass = 0; pass < 2; pass++) {
     const left = validateWireBlock(next);
-    const fixes = left.filter((i) => i.path.startsWith("props."));
+    const fixes = left.filter((i) => i.path.startsWith("props.") && i.code !== "too_long");
     if (!fixes.length) break;
     const p = { ...(next.props as Record<string, unknown>) };
     for (const issue of fixes) {

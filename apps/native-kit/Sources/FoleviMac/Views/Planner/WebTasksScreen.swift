@@ -208,7 +208,7 @@ struct WebTasksScreen: View {
         .scrollIndicators(.automatic)
         .background(TasksKeys(model: model, open: { frame.showQuickAdd(in: tasks.window) }, filter: {
             #if os(macOS)
-            NotificationCenter.default.post(name: CardFilterField.focusRequest, object: nil)
+            if let window = tasks.window { _ = CardFilterFocus.ask(in: window) }
             #else
             filterFocused = true
             #endif

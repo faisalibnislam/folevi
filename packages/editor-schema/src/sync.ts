@@ -430,6 +430,21 @@ export function applyResults(prev: SyncState, results: OpResult[], opts: { refil
       }
       case "conflict": {
         const c = result.conflict;
+        // Another tab's change to it still waits, made without seeing this one: this one's own words are asked about
+        // now, and that one's when it's answered.
+        const apart = state.pending.filter((p) => p.apart && opBlockId(p) === blockId);
+        if (apart.length) {
+          const mine = ownWords(state, op, blockId);
+          if (c?.server && entity) entity.serverRevision = c.server.revision ?? null;
+          state.pending = state.pending.filter((p) => p.apart || opBlockId(p) !== blockId);
+          const server = c?.server ? stripRevision(c.server) : null;
+          const client = mine ?? server;
+          if (client && !(op.kind === "block.delete" && c?.reason === "deleted")) {
+            const reason = !mine && c?.reason === "content" ? "edited" : (c?.reason ?? "content");
+            state.conflicts.push({ id: op.opId, documentId, blockId, reason, server, client: stripRevision(client) });
+          }
+          break;
+        }
         // The most recent local content is what the person would want to keep.
         const latestLocal = entity?.block ?? (op.kind === "block.upsert" ? op.block : null);
         // What the person did to it after this op (queued behind it) decides the question: deleted since, it's
@@ -476,16 +491,22 @@ export function applyResults(prev: SyncState, results: OpResult[], opts: { refil
           else if (!entity) state.blocks[blockId] = { documentId: op.documentId, block: clone(op.block), serverRevision: result.block?.revision ?? null, deleted: false };
           break;
         }
-        const refused = op.kind === "block.upsert" ? clone(entity?.block ?? op.block) : null;
+        // (With another tab's change to it still waiting, the block here holds that one's words.)
+        const apart = state.pending.some((p) => p.apart && opBlockId(p) === blockId);
+        const refused = op.kind === "block.upsert" ? clone((apart ? ownWords(state, op, blockId) : entity?.block) ?? op.block) : null;
         // (Refused again with the same content: listed once.)
         if (refused) state.errors = state.errors.filter((e) => e.block?.id !== refused.id || !sameWrittenContent(e.block, refused));
         state.errors.push({
           opId: op.opId,
           code: result.error?.code ?? "rejected",
           ...(result.error?.message ? { message: result.error.message.slice(0, 200) } : {}),
-          ...(refused ? { blockType: refused.type, documentId, block: refused, revertedTo: entity && result.block ? (result.block.revision ?? entity.serverRevision) : null } : {}),
+          ...(refused ? { blockType: refused.type, documentId, block: refused, revertedTo: apart ? ELSEWHERE : entity && result.block ? (result.block.revision ?? entity.serverRevision) : null } : {}),
         });
         if (!entity) break;
+        if (apart) {
+          if (result.block) entity.serverRevision = result.block.revision ?? entity.serverRevision;
+          break;
+        }
         if (result.block) {
           const b = clone(result.block);
           const rev = b.revision ?? entity.serverRevision;
@@ -506,6 +527,15 @@ export function applyResults(prev: SyncState, results: OpResult[], opts: { refil
   if (reranks.length) requeueReranked(state, reranks.map((op) => ({ opId: op.opId, documentId: op.documentId, blockId: op.block.id, fields: op.fields })));
   if (results.length) state.authRequired = false;
   return state;
+}
+
+/** `revertedTo` of words the block here never held: another tab's change to it did. Retry gives them a line of their own. */
+const ELSEWHERE = -1;
+
+/** What an op's own tab last wrote in the block: its later changes count, another tab's don't. Null once deleted there. */
+function ownWords(state: SyncState, op: SyncOp, blockId: string): WireBlock | null {
+  const last = [op, ...state.pending.filter((p) => !p.apart && opBlockId(p) === blockId)].at(-1)!;
+  return last.kind === "block.upsert" ? last.block : null;
 }
 
 /** The suffix of an op sent again after its page was refused where it was going (it's never refiled twice). */
@@ -535,10 +565,11 @@ function documentAnswer(state: SyncState, op: Extract<SyncOp, { kind: "document.
   const documentId = op.kind === "document.create" ? op.document.id : op.documentId;
   const title = op.kind === "document.update" ? titleOf(op.patch) : null;
   // (A create answered as sent before, with no page to show for it, was refused then: servers up to now say no more.)
-  const unmade = op.kind === "document.create" && (result.status === "conflict" || (result.status === "duplicate" && result.revision === undefined));
+  const unmade = op.kind === "document.create" && (result.status === "conflict" || (result.status === "duplicate" && result.revision === undefined && !result.deleted));
   const took = !unmade && (result.status === "applied" || result.status === "duplicate");
   // One title in question per page: a newer one of ours (or one that was taken) settles the older.
-  if (title) state.errors = state.errors.filter((e) => e.code !== "title_conflict" || e.documentId !== documentId);
+  // (Not another tab's, written without seeing it: both are listed.)
+  if (title && !op.apart) state.errors = state.errors.filter((e) => e.code !== "title_conflict" || e.documentId !== documentId);
   if (took) return;
   if (unmade) {
     state.errors.push({ opId: op.opId, code: result.status === "conflict" ? "exists" : "not_made", documentId, document: op.document });
@@ -553,7 +584,9 @@ function documentAnswer(state: SyncState, op: Extract<SyncOp, { kind: "document.
   const code = result.error?.code ?? "rejected";
   if (op.kind === "document.update" && code === "not_found") {
     // The page itself was refused: this goes with it. Else it's gone (or closed to this person), and its title with it.
-    state.errors = state.errors.map((e) => (e.document?.id === documentId ? { ...e, document: { ...e.document, ...createFields(op.patch) } } : e));
+    // (Another tab's title beside this one's: listed on its own.)
+    if (op.apart && title && state.errors.some((e) => e.document?.id === documentId)) state.errors.push({ opId: op.opId, code: "title_conflict", documentId, patch: title });
+    else state.errors = state.errors.map((e) => (e.document?.id === documentId ? { ...e, document: { ...e.document, ...createFields(op.patch) } } : e));
     return;
   }
   state.errors.push({

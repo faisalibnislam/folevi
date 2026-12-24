@@ -28,14 +28,14 @@ function device(p: Person, deviceId: string, opts?: { refile?: boolean }) {
       for (let i = 0; i < 10; i++) {
         state = sync.takeBatch(state);
         if (!state.inflight.length) return;
-        const ops = state.inflight.map(({ sent: _sent, ...op }) => op);
+        const ops = state.inflight.map(({ sent: _sent, apart: _apart, ...op }) => op);
         state = sync.applyResults(state, (await p.as.mutation(api.sync.push, { scope: PERSONAL, deviceId, ops: ops as never })) as never, opts);
       }
     },
     /** Sent, and the answer never came back. */
     async sendUnanswered() {
       const sent = sync.takeBatch(state);
-      await p.as.mutation(api.sync.push, { scope: PERSONAL, deviceId, ops: sent.inflight.map(({ sent: _sent, ...op }) => op) as never });
+      await p.as.mutation(api.sync.push, { scope: PERSONAL, deviceId, ops: sent.inflight.map(({ sent: _sent, apart: _apart, ...op }) => op) as never });
       state = sync.batchFailed(sent, "server");
     },
     remove: (documentId: string, blockId: string) => (state = sync.localDelete(state, { opId: ulid(), documentId, blockId })),
@@ -253,6 +253,68 @@ describe("a page's own changes", () => {
     await laptop.send();
     expect(laptop.state.errors).toMatchObject([{ code: "title_conflict", message: "Phone", patch: { title: "Laptop" } }]);
   });
+});
+
+describe("two tabs' changes to one line or title, the second made without seeing the first", () => {
+  const two = async (email: string) => {
+    const p = await person(setup(), email);
+    const d = device(p, "device-tabs");
+    const doc = d.create();
+    const line = para(ulid(), "base");
+    d.write(doc, line);
+    await d.send();
+    const op = (text: string, apart?: true): SyncOp => ({ opId: ulid(), kind: "block.upsert", documentId: doc, block: para(line.id, text), baseRevision: 1, fields: ["content"], ...(apart ? { apart } : {}) });
+    const title = (text: string, apart?: true): SyncOp => ({ opId: ulid(), kind: "document.update", documentId: doc, patch: { title: text }, baseRevision: 1, ...(apart ? { apart } : {}) });
+    const queue = () => {
+      d.take({
+        ...d.state,
+        pending: [op("first tab"), title("First"), op("second tab", true), title("Second", true)],
+        blocks: { ...d.state.blocks, [line.id]: { ...d.state.blocks[line.id]!, block: para(line.id, "second tab") } },
+      });
+    };
+    return { p, d, doc, line, queue };
+  };
+
+  test("both in conflict with a third device: each has its own words", async () => {
+    const { p, d, doc, line, queue } = await two("apart@example.com");
+    const phone = device(p, "device-phone");
+    phone.take(d.state);
+    phone.write(doc, para(line.id, "the phone's"));
+    phone.title(doc, "Phone", 1);
+    await phone.send();
+    queue();
+    await d.send();
+    expect(d.state.conflicts.map((c) => plainText(c.client.text))).toEqual(["first tab", "second tab"]);
+    expect(d.state.errors.map((e) => e.patch?.title)).toEqual(["First", "Second"]);
+  });
+
+  test("both refused (the note is in Trash), then sent again: nothing is missing", async () => {
+    const { p, d, doc, queue } = await two("apart2@example.com");
+    await bulk(p, doc, "trash");
+    queue();
+    await d.send();
+    expect(d.state.errors.map((e) => e.patch?.title ?? plainText(e.block!.text)).sort()).toEqual(["First", "Second", "first tab", "second tab"]);
+    await bulk(p, doc, "restore");
+    d.retry();
+    await d.send();
+    expect((await d.lines(doc)).sort()).toEqual(["first tab", "second tab"]);
+  });
+});
+
+test("a note that was made, then deleted for good before its answer came: it isn't listed as not saved", async () => {
+  const t = setup();
+  const p = await person(t, "landed@example.com");
+  const d = device(p, "device-landed");
+  const doc = d.create();
+  await d.sendUnanswered();
+  // (Its row, as the purge leaves it: deleting for good finishes in the background.)
+  await t.run(async (ctx) => {
+    const row = await ctx.db.query("documents").withIndex("by_public_id", (q) => q.eq("publicId", doc)).unique();
+    await ctx.db.delete(row!._id);
+  });
+  expect(await p.as.query(api.documents.get, { documentId: doc })).toBeNull();
+  await d.send();
+  expect(d.state.errors).toEqual([]);
 });
 
 describe("Retry", () => {

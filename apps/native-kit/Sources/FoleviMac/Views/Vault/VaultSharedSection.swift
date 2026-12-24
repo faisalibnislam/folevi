@@ -133,11 +133,12 @@ private struct VaultSharedDialog: View {
     }
 
     private func field(_ f: VaultFieldValue) -> some View {
-        let secret = f.type == "secret"
+        // (A 2FA setup key is as good as a password: hidden until Show too.)
+        let secret = f.type == "secret" || f.type == "totp"
         let hidden = secret && !shown.contains(f.key)
         return HStack(spacing: 12) {
             Text(f.label).font(WebFont.ui(12)).foregroundStyle(Color.primary.opacity(0.62)).frame(width: 120, alignment: .leading)
-            Text(hidden ? "••••••••" : f.value).font(secret || f.type == "totp" ? WebFont.uiMono(13) : WebFont.ui(13))
+            Text(hidden ? "••••••••" : f.value).font(secret ? WebFont.uiMono(13) : WebFont.ui(13))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(hidden ? "Hidden" : f.value)
             if hidden { WebButton("Show", variant: .quiet) { shown.insert(f.key) } }

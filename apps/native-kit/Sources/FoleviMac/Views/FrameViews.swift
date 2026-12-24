@@ -520,13 +520,6 @@ public final class ContentViewController: NSViewController {
             look = NSAppearance(named: view.effectiveAppearance.isDark ? .aqua : .darkAqua)
         }
         (view as? ContentCard)?.fillAppearance = look
-        if look != nil {
-            // The Vault's canvas is its own colour, darker than the card's.
-            let canvas = WebStyles.named("vault.view")
-            (edge as? ScrollEdgeBand)?.fill = MacLook.dynamic(light: NSColor((canvas.dark.background).color), dark: NSColor((canvas.light.background).color))
-        } else {
-            (edge as? ScrollEdgeBand)?.fill = .controlBackgroundColor
-        }
         for v in [edge, controls, askAiView, toasts] as [NSView?] where v?.appearance?.name != look?.name {
             v?.appearance = look
         }
@@ -537,12 +530,22 @@ public final class ContentViewController: NSViewController {
     /// keep even an empty toast region centred.
     public static let toastCentrePriority = NSLayoutConstraint.Priority.dragThatCannotResizeWindow
 
-    /// Toasts sit at the bottom centre of the window, as the web's fixed toast region (not of the content card).
+    /// Toasts sit at the bottom centre of the window, as the web's fixed toast region. Where the card starts far to one
+    /// side (Columns, or a note beside the inspector) that point is at the card's edge, which squeezed the words onto
+    /// two lines: there they centre on the card.
     public override func viewDidAppear() {
         super.viewDidAppear()
+        centreToasts()
+    }
+
+    private func centreToasts() {
         guard let toasts, let cv = view.window?.contentView, toasts.isDescendant(of: cv) else { return }
+        let card = clip.convert(clip.bounds, to: cv)
+        let onCard = abs(card.midX - cv.bounds.midX) > 150 || card.width < 480
+        let target: NSView = onCard ? clip : cv
+        guard toastCentre?.secondItem as? NSView !== target || toastCentre?.isActive != true else { return }
         toastCentre?.isActive = false
-        toastCentre = toasts.centerXAnchor.constraint(equalTo: cv.centerXAnchor)
+        toastCentre = toasts.centerXAnchor.constraint(equalTo: target.centerXAnchor)
         toastCentre?.priority = Self.toastCentrePriority
         toastCentre?.isActive = true
     }
@@ -553,6 +556,7 @@ public final class ContentViewController: NSViewController {
         // window): the card's height less the controls' room and the chat's lift above the card's bottom edge.
         let h = view.bounds.height - MacLook.barHeight - AiAskOverlay.panelLift
         if abs(askAi.maxHeight - h) > 0.5 { askAi.maxHeight = h }
+        centreToasts()
     }
 
     public override func viewDidLoad() {
@@ -795,24 +799,15 @@ final class ScrollEdgeBand: NSView {
         layer?.mask = fadeMask
     }
 
-    // (The card's own fill, so it reads as the card under the title, not as a bar. The system's content material takes
-    // the desktop's tint, which in dark was a lighter stripe across every page.)
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor }
-
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
     /// The page's own fill, so the band reads as the card under the title and not as a bar over it. (As a system
     /// material it took the wallpaper's tint, which the page under it doesn't: a blue stripe over every dark page.)
-    var fill: NSColor = .controlBackgroundColor {
-        didSet { if fill != oldValue { needsDisplay = true } }
-    }
-
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = fill.withAlphaComponent(0.97).cgColor
+        layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.97).cgColor
     }
 
     override func viewDidChangeEffectiveAppearance() {

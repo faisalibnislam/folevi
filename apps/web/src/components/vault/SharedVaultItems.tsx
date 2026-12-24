@@ -138,12 +138,14 @@ function SharedItemDialog({ row, onClose }: { row: Row; onClose: () => void }) {
             {(ITEM_KINDS[s.kind]?.fields ?? []).map((f) => {
               const v = s.fields[f.key] ?? (item.secrets as ItemSecrets | null)?.fields[f.key];
               if (!v) return null;
-              const hidden = f.type === "secret" && !revealed.has(f.key);
+              // (A 2FA setup key is as good as a password: hidden until Show too.)
+              const masked = f.type === "secret" || f.type === "totp";
+              const hidden = masked && !revealed.has(f.key);
               return (
                 <div key={f.key} className="flex items-center gap-3 py-2">
                   <dt className="w-32 flex-none text-footnote text-muted">{f.label}</dt>
-                  <dd className={`min-w-0 flex-1 break-words text-ink ${f.type === "secret" || f.type === "totp" ? "font-mono" : ""}`}>{hidden ? "••••••••" : v}</dd>
-                  {f.type === "secret" ? (
+                  <dd className={`min-w-0 flex-1 break-words text-ink ${masked ? "font-mono" : ""}`}>{hidden ? "••••••••" : v}</dd>
+                  {masked ? (
                     <Button variant="quiet" onClick={() => setRevealed(new Set([...revealed, f.key]))} disabled={!hidden}>
                       Show
                     </Button>

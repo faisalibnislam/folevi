@@ -4,6 +4,31 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.13.97: Small update
+
+Released 2026-12-25 03:24:33+06:00 (build 132, tag v1.13.97)
+
+The Mac app has one look on every screen, and a long list of bugs found by using it is fixed.
+
+### Improved
+
+- On the Mac, every page has one typeface, one bar with its title and buttons, and content lined up under it, in windows of every width.
+- Dark mode on the Mac: note cards, folder icons and page tops are easy to read.
+- Tasks, Calendar, Columns, search, Settings, Foli AI, Foli DNA, the Vault and a note's side panel are reworked on the Mac.
+- Times on the Mac follow its 12 or 24 hour setting everywhere.
+- The setup key of a Vault item someone shared with you stays hidden until you press Show.
+
+### Fixed
+
+- Dragging works again on macOS 27: notes onto folders and Bookmarks, and tasks onto another day or hour.
+- Tabs no longer run over the window's buttons or take clicks while they're out of sight.
+- Dialogs and menus on the Mac no longer stay on top of other apps.
+- Command-F on a list goes to that list's own filter.
+- The calendar shows events in the last weeks of short months, and a link to a day opens that day.
+- Two windows typing in the same line keep both versions in a library on this device.
+- Unsent changes are kept when a session ends by itself or the device can't save for a moment.
+- Seventeen writing fixes, among them Chinese and Japanese at the start of a bullet, arrow keys around columns, and right-to-left lines.
+
 ## Version 1.13.96: Big update
 
 Released 2026-12-23 21:26:43+06:00 (build 131, tag v1.13.96)

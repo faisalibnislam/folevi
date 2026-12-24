@@ -14,6 +14,43 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.13.97",
+    name: "A tidier Mac app",
+    date: "2026-12-25",
+    label: "December 25, 2026",
+    intro: "Every screen of the Mac app now has the same look, and dragging works again on macOS 27.",
+    groups: [
+      {
+        title: "Better on the Mac",
+        items: [
+          "One typeface and one bar on every page, with the content lined up under it in windows of any width",
+          "Note cards, folder icons and page tops are easy to read in dark mode",
+          "Reworked Tasks, Calendar, Columns, search, Settings, Foli AI, Foli DNA, Vault and side panel",
+          "Times follow your Mac's 12 or 24 hour setting",
+        ],
+      },
+      {
+        title: "Fixed on the Mac",
+        items: [
+          "Drag notes onto folders and Bookmarks, and tasks onto another day or hour",
+          "Tabs no longer run over the window's buttons",
+          "Dialogs and menus no longer stay on top of other apps",
+          "Command-F on a list goes to that list's filter",
+          "The calendar shows events in the last weeks of short months, and a link to a day opens that day",
+        ],
+      },
+      {
+        title: "Fixed on the Mac and the web",
+        items: [
+          "Two windows typing in the same line keep both versions in a library on this device",
+          "Unsent changes are kept when you're signed out unexpectedly",
+          "Chinese and Japanese typed at the start of a bullet stay, and right-to-left lines run from the right",
+          "The setup key of a Vault item shared with you stays hidden until you press Show",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.13.96",
     name: "The Mac app catches up with the web",
     date: "2026-12-23",

@@ -1325,6 +1325,13 @@ struct HourGrid: View {
                             ForEach(Array(1..<24).filter { !showsToday || abs($0 * 60 - now) >= 20 }, id: \.self) { h in
                                 Text(Self.hourLabel(h)).webText(label.text).monospacedDigit().lineLimit(1).fixedSize().foregroundStyle(label.color.color)
                                     .padding(.trailing, 8)
+                                    #if os(macOS)
+                                    // (Whole or not at all: at the grid's top or bottom edge half of an hour's name showed.)
+                                    .visualEffect { words, geo in
+                                        let seen = geo.bounds(of: .scrollView(axis: .vertical))
+                                        return words.opacity(seen.map { $0.minY <= 1 && $0.maxY >= geo.size.height - 1 } ?? true ? 1 : 0)
+                                    }
+                                    #endif
                                     .offset(y: CGFloat(h) * hour - label.height / 2)
                             }
                             if showsToday {

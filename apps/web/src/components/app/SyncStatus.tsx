@@ -5,7 +5,7 @@ import { useTopLayer } from "@/components/ui/topLayer";
 import { POP_IN, popOut } from "@/lib/native/ui";
 import { useQueries } from "convex/react";
 import { AlertTriangle, Check, Cloud, CloudOff, FileText, GitMerge, ListTodo, Loader2, Paperclip, RefreshCw } from "lucide-react";
-import { blocksToMarkdown, type sync, type SyncStatus as EngineStatus } from "@folevi/editor-schema";
+import { blocksToMarkdown, sync, type SyncStatus as EngineStatus } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
 import { useAppState } from "@/lib/app/state";
 import { AppLink } from "@/lib/app/router";
@@ -34,6 +34,9 @@ export const SYNC_LABELS = {
 const LIST_LIMIT = 6;
 
 type RefusedChange = sync.RefusedChange;
+
+/** Whether all that's wrong is changes that are never sent again (to copy, or dismiss): Retry would do nothing. */
+export const onlyUnsealed = (errors: readonly RefusedChange[], status: EngineStatus, more: boolean) => status === "error" && !more && errors.length > 0 && errors.every((e) => e.code === sync.UNSEALED);
 
 /**
  * Honest sync status. "Saved" appears only when every change has been acknowledged by the server.
@@ -193,7 +196,7 @@ export function SyncStatus({ documentId, compact = true, align = "end" }: { docu
           ) : null}
           {status !== "saved" || errors.length ? (
           <div className="mt-3 flex flex-wrap gap-2 pl-4">
-            {status !== "saved" ? (
+            {status !== "saved" && !onlyUnsealed(errors, status, authRequired || waiting > 0) ? (
               <button
                 type="button"
                 className="ui-btn ui-btn-secondary h-control px-3 text-footnote"
@@ -440,6 +443,7 @@ function sameErrors(a: readonly SyncError[], b: readonly SyncError[]): boolean {
 const BLOCK_NAMES: Record<string, string> = { paragraph: "A paragraph", heading: "A heading", bulleted: "A bulleted item", numbered: "A numbered item", todo: "A task", toggle: "A toggle", quote: "A quote", callout: "A callout", code: "A code block", image: "An image", file: "A file", table: "A table", page: "A page link", bookmark: "A bookmark", embed: "An embed", formula: "A formula", whiteboard: "A whiteboard", flowchart: "A flowchart", audio: "A recording" };
 
 export function describeError({ code, message, blockType, patch, document }: SyncError): string {
+  if (code === sync.UNSEALED && message) return message;
   if (code === "title_conflict") return `Someone else renamed a page${message ? ` to “${message}”` : ""}. Retry to use your title${patch?.title ? `, “${patch.title}”` : ""}.`;
   // A page's own change: what it was, then the server's reason.
   if (patch || document) {

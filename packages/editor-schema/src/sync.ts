@@ -86,6 +86,9 @@ export interface UploadRecord {
   full?: true;
 }
 
+/** The code of a change refused here because its note isn't encrypted any more. It's never sent again (`retryRejected`). */
+export const UNSEALED = "unsealed";
+
 export interface RefusedChange {
   opId: string;
   /** The server's code, or "title_conflict": someone else renamed the page first (their title is in `message`). */
@@ -118,8 +121,11 @@ export interface SyncState {
   uploads: UploadRecord[];
   connection: "online" | "offline";
   authRequired: boolean;
-  /** Notes with changes waiting here that are end-to-end encrypted: those go out sealed, or not at all. */
-  sealedNotes?: string[];
+  /**
+   * Notes with changes waiting here that were end-to-end encrypted when those were written, and the place each was in
+   * (its scope key; null when that isn't known). Their changes go out sealed, or not at all.
+   */
+  sealedNotes?: Record<string, string | null>;
 }
 
 export type SyncStatus = "saved" | "saving" | "offline" | "syncing" | "conflict" | "error";
@@ -552,7 +558,7 @@ function refiledCreates(state: SyncState, results: ReadonlyMap<string, OpResult>
     if (op.kind !== "document.create" || op.opId.endsWith(REFILED)) continue;
     const result = results.get(op.opId);
     const { folderId, parentDocumentId, id } = op.document;
-    if (result?.status !== "rejected" || result.error?.code !== "not_found" || state.sealedNotes?.includes(id)) continue;
+    if (result?.status !== "rejected" || result.error?.code !== "not_found" || id in (state.sealedNotes ?? {})) continue;
     if (parentDocumentId) {
       if (out.has(parentDocumentId)) out.set(id, op);
     } else if (folderId && op.document.scope) out.set(id, { ...op, document: { ...op.document, folderId: null } });
@@ -713,6 +719,8 @@ export function retryRejected(prev: SyncState, opts: { titles?: boolean } = {}):
   const pages: SyncOp[] = [];
   const outstanding = new Set([...state.pending, ...state.inflight].flatMap((op) => (op.kind === "block.upsert" ? [op.block.id] : [])));
   state.errors = state.errors.filter((err) => {
+    // Written for a note that was encrypted: only the person can add it again.
+    if (err.code === UNSEALED) return true;
     if (err.document) {
       pages.push({ opId: retryId(err.opId), kind: "document.create", document: err.document });
       return false;

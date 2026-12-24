@@ -17,6 +17,19 @@ export function activeRouter(): E2eeRouterClient | null {
   return active;
 }
 
+let unencrypted = false;
+
+/** Set by lib/convex/provider.tsx: the server said this account has no encryption set up (not merely no answer). */
+export function setAccountUnencrypted(value: boolean): void {
+  if (unencrypted === value) return;
+  unencrypted = value;
+  for (const l of [...listeners]) l();
+}
+
+export function accountUnencrypted(): boolean {
+  return unencrypted;
+}
+
 export function requireActiveRouter(): E2eeRouterClient {
   if (!active) throw new Error("End-to-end encryption isn't set up on this account.");
   return active;

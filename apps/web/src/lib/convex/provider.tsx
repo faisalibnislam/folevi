@@ -9,7 +9,7 @@ import { BackendModeContext } from "@/lib/mode";
 import type { LocalClient } from "@/lib/local/client";
 import { api } from "@/lib/convex/api";
 import type { E2eeRouterClient } from "@/lib/e2ee/router/client";
-import { setActiveRouter } from "@/lib/e2ee/router/active";
+import { setActiveRouter, setAccountUnencrypted } from "@/lib/e2ee/router/active";
 import { adoptSession, pinnedUserId } from "@/lib/places/pin";
 import { runtimeConfig } from "@/lib/runtime/config";
 
@@ -297,13 +297,17 @@ export function useAccountClient(raw: ConvexReactClient, make: (raw: ConvexReact
         return;
       }
       // Undefined: no answer yet. Null: not signed in yet (the query answers null rather than failing).
+      setAccountUnencrypted(s?.setUp === false);
       if (s === undefined || s === null) return;
       writeHint(s.setUp === true);
       setWanted(s.setUp === true);
     };
     const off = w.onUpdate(read);
     read();
-    return off;
+    return () => {
+      off();
+      setAccountUnencrypted(false);
+    };
   }, [raw]);
   useEffect(() => {
     if (!wanted) return;

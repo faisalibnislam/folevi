@@ -214,11 +214,12 @@ The client state is `{ entities, pending, inflight, conflicts, status }`, persis
 - A `document.create` refused only because its folder is gone is sent again by itself, to Drafts of the same place, with
   the pages under it. Nothing else moves by itself, and an encrypted note (or any note of an account with encryption)
   never goes without the folder it was made for: it stays refused, with its words.
-- The queue keeps which notes were encrypted when their changes were written (`sealedNotes`). Those changes wait until
-  they can be sealed. When nothing here can seal them, the server is asked (`lib/sync/stillSealed.ts`): only its clear
-  answer that the note isn't encrypted lets them go as they are, and only in the next send. That answer is never kept: it
-  ends with that send whatever comes of it, on going offline, and when the encrypted places or the lock change. No answer
-  keeps them waiting (asked less and less often, up to every 15 minutes); a note that's gone is refused on the device.
+- The queue keeps which notes were encrypted when their changes were written, and where (`sealedNotes`). Those changes
+  leave the device sealed, or not at all, also on Retry: `lib/sync/sealedOnly.ts` checks what is about to be sent. They
+  wait while the device is locked or can't tell. When what the device has synced says for certain that the note or its
+  place isn't encrypted any more (or it isn't there any more), they are refused on the device (`unsealed`), with their
+  words to copy, and never sent again. A failed list of encrypted places is never certain; an empty one is only while
+  signed in.
 - A title based on an older one than the server's is kept as `title_conflict`; sending it again replaces theirs.
 
 ### Several tabs

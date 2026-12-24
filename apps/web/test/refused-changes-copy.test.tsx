@@ -7,7 +7,7 @@ import type { WireBlock } from "@folevi/editor-schema";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const toasts: string[] = [];
 vi.mock("@/components/ui/Toast", async (actual) => ({ ...(await actual<typeof import("@/components/ui/Toast")>()), useToast: () => ({ show: (m: string) => toasts.push(m) }) }));
-const { CopyRefusedText, describeError } = await import("@/components/app/SyncStatus");
+const { CopyRefusedText, describeError, onlyUnsealed } = await import("@/components/app/SyncStatus");
 
 const block = (id: string, text: string): WireBlock => ({ id, type: "paragraph", parentId: "gone", rank: "V", schemaVersion: 1, text: [{ type: "text", text }], props: {} });
 let root: Root | null = null;
@@ -38,6 +38,16 @@ describe("what the server refused", () => {
 
   test("isn't offered when nothing refused had words", () => {
     expect(show([{ opId: "1", code: "forbidden", documentId: "d", patch: { icon: "x" } }]).querySelector("button")).toBeNull();
+  });
+
+  test("a change for a note that isn't encrypted any more: its own words, to copy, and no Retry when that's all there is", () => {
+    const message = "This note isn't encrypted anymore, so this change wasn't sent. Copy the text to add it again.";
+    const unsealed = { opId: "4", code: "unsealed", message, documentId: "d", block: block("a", "x") };
+    expect(describeError(unsealed)).toBe(message);
+    expect(show([unsealed]).querySelector("button")!.textContent).toBe("Copy text");
+    expect(onlyUnsealed([unsealed], "error", false)).toBe(true);
+    expect(onlyUnsealed([unsealed, { opId: "5", code: "forbidden" }], "error", false)).toBe(false);
+    expect(onlyUnsealed([unsealed], "error", true)).toBe(false);
   });
 
   test("a second daily note says why it wasn't saved", () => {

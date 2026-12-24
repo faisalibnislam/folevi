@@ -10,7 +10,7 @@ import { usePendingDocs } from "@/lib/hooks/usePendingDocs";
 import { useLocalNotes } from "@/lib/hooks/useLocalNotes";
 import type { Outbox } from "@/lib/sync/outbox";
 import { useOutboxEntries } from "@/lib/sync/queryCache";
-import { combinedStatus, CopyRefusedText, describeError, SYNC_LABELS, useSyncTrouble } from "@/components/app/SyncStatus";
+import { combinedStatus, CopyRefusedText, describeError, onlyUnsealed, SYNC_LABELS, useSyncTrouble } from "@/components/app/SyncStatus";
 import { NOT_KEPT, storageFullText } from "@/lib/sync/trouble";
 import { t } from "@/i18n";
 import { Sheet } from "./Sheet";
@@ -255,20 +255,22 @@ function SyncSheet({ open, onClose, sync }: { open: boolean; onClose: () => void
         ) : null}
         {status !== "saved" ? (
           <div className="grid gap-2">
-            <button
-              type="button"
-              className="ui-btn ui-btn-primary flex h-control items-center justify-center gap-2 rounded-capsule text-headline font-semibold disabled:opacity-50"
-              disabled={!sync.online && status === "offline"}
-              onClick={() => {
-                // Refused changes whose content was kept go again (where this build can repair them).
-                (engine as { retryRejected?: () => unknown } | null)?.retryRejected?.();
-                engine?.authRefreshed();
-                engine?.scheduleFlush(0);
-                outbox?.authRefreshed();
-              }}
-            >
-              <RefreshCw size={17} aria-hidden /> {status === "offline" ? "Syncs when you’re online" : "Try again now"}
-            </button>
+            {onlyUnsealed(sync.errors, status, sync.authRequired || entries.length > 0) ? null : (
+              <button
+                type="button"
+                className="ui-btn ui-btn-primary flex h-control items-center justify-center gap-2 rounded-capsule text-headline font-semibold disabled:opacity-50"
+                disabled={!sync.online && status === "offline"}
+                onClick={() => {
+                  // Refused changes whose content was kept go again (where this build can repair them).
+                  (engine as { retryRejected?: () => unknown } | null)?.retryRejected?.();
+                  engine?.authRefreshed();
+                  engine?.scheduleFlush(0);
+                  outbox?.authRefreshed();
+                }}
+              >
+                <RefreshCw size={17} aria-hidden /> {status === "offline" ? "Syncs when you’re online" : "Try again now"}
+              </button>
+            )}
             <CopyRefusedText errors={sync.errors} className="h-11 text-body text-muted" />
             {sync.errorCount ? (
               <button type="button" className="h-11 text-body text-muted" onClick={() => engine?.clearErrors()}>

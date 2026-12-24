@@ -14,6 +14,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { canonicalJson, DEFAULT_COVER, DEFAULT_DOCUMENT_STYLE, randomNoteEmoji, sanitizeTitle, type OpResult, type SyncOp, type WireBlock, type WireScope } from "@folevi/editor-schema";
 import type { ConvexReactClient } from "convex/react";
 import { api } from "@/lib/convex/api";
+import { assertSealed } from "@/lib/sync/sealedOnly";
 import type { SyncEngine } from "@/lib/sync/engine";
 import type { LocalProfile } from "@/lib/local/functions/shared";
 import type { LocalBlock, LocalDocument, LocalFile as LocalFileRow } from "@/lib/local/store";
@@ -335,6 +336,7 @@ export class E2eeRouterClient {
       } catch {
         return;
       }
+      this.signedIn = me?.state === "ready";
       if (me?.state !== "ready" || !me.profile) return;
       const profile = omit(me.profile, ["avatarUrl", "entitlements"]) as LocalProfile;
       const json = JSON.stringify(profile);
@@ -389,9 +391,11 @@ export class E2eeRouterClient {
       let rows: MineSpaceRow[] | undefined;
       try {
         rows = w.localQueryResult() as MineSpaceRow[] | undefined;
+        this.spacesAnswered = rows !== undefined;
       } catch {
         // No answer (signed out, an older server): nothing is e2ee-active as far as this device knows.
         rows = [];
+        this.spacesAnswered = false;
       }
       if (rows === undefined) return;
       this.applySpaces(rows);
@@ -399,6 +403,10 @@ export class E2eeRouterClient {
     this.stops.push(w.onUpdate(read));
     read();
   }
+
+  /** The list of spaces is the server's answer, not what's shown for want of one; and it was asked as this person. */
+  private spacesAnswered = false;
+  private signedIn = false;
 
   /** The e2ee-active spaces changed: replicas open for new ones and close for those gone. */
   applySpaces(rows: readonly MineSpaceRow[]): void {
@@ -787,39 +795,42 @@ export class E2eeRouterClient {
 
   // ---- sync.push (§6.6) -----------------------------------------------------------------------------------
 
-  /** Whether the engine knows an op's note is encrypted, from when the change was made (this index starts empty). */
-  private mustSeal(op: SyncOp): boolean {
-    return this.engineOf()?.isSealedNote(op.kind === "document.create" ? op.document.id : op.documentId) ?? false;
-  }
+  /** Whether a note was encrypted when a change waiting in the engine was written (this index starts empty). */
+  private readonly mustSeal = (documentId: string): boolean => this.engineOf()?.isSealedNote(documentId) ?? false;
 
-  /** Whether the server just told the engine that an op's note isn't encrypted: that covers the send being made now. */
-  private saidOpen(op: SyncOp): boolean {
-    return this.engineOf()?.knownOpen?.(op.kind === "document.create" ? op.document.id : op.documentId) ?? false;
-  }
-
-  /** Whether the note a create makes has to be sealed, as far as this device knows. */
-  sealsCreate(op: Extract<SyncOp, { kind: "document.create" }>, routing: WireScope): boolean {
-    return this.placeOf(op, routing)?.sealed ?? false;
-  }
-
-  /** Whether an op stays in the engine's queue for now: its note is encrypted, and can't be sealed here yet. */
-  holdsOp(op: SyncOp, routing: WireScope): boolean {
-    if (!this.mustSeal(op) || this.saidOpen(op)) return false;
-    return !this.spacesReady || this.session.state() !== "unlocked" || this.opSealing(op, routing) === null;
+  /** The place a new note has to be sealed for (its scope key), as far as this device knows; null when it's a plain one. */
+  sealsCreate(op: Extract<SyncOp, { kind: "document.create" }>, routing: WireScope): string | null {
+    const place = this.placeOf(op, routing);
+    return place?.sealed ? scopeKeyOf(place.space?.scope ?? op.document.scope ?? routing) : null;
   }
 
   /**
-   * Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet, or the note was
-   * encrypted when the change was made and nothing here can seal it, whatever this device last knew of it. It's never
-   * sent as it is then: the engine keeps it, and asks the server first (lib/sync/stillSealed.ts).
+   * What becomes of a change to a note that was encrypted when it was written, from what this device has synced. "seal": it
+   * can go, sealed. "wait": it's locked, or that isn't certain yet. "never": the note, or its place, surely isn't
+   * encrypted any more. "gone": it surely isn't in its place any more.
    */
-  private opSealing(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
-    const must = this.mustSeal(op);
-    if (must && this.saidOpen(op)) return { sealed: false, space: null };
+  sealing(op: SyncOp, routing: WireScope): "seal" | "wait" | "never" | "gone" {
     const place = this.placeOf(op, routing);
-    return !place || place.sealed || !must ? place : null;
+    const unlocked = this.session.state() === "unlocked";
+    if (!this.spacesReady) return "wait";
+    if (place?.sealed) return unlocked ? "seal" : "wait";
+    // An empty list is an answer only for someone signed in; a failed one never is.
+    if (!this.spacesAnswered || !(this.spaces.any || this.signedIn)) return "wait";
+    const create = op.kind === "document.create" ? op.document : null;
+    const about = create ? (create.parentDocumentId ?? null) : (op as { documentId: string }).documentId;
+    const known = about ? this.spaces.document(about) : null;
+    const key = known?.scope ?? (about ? (this.engineOf()?.sealedScope(about) ?? this.engineOf()?.sealedScope(create?.id ?? about)) : scopeKeyOf(create!.scope ?? routing));
+    if (!key) return "wait";
+    const space = this.spaces.get(key);
+    if (!space) return "never";
+    // Here but not converted yet: it's converted before it's edited (sealBeforeEditing).
+    if (known && isEncryptedLevel(space) && !create) return unlocked && space.state !== "disabling" ? "seal" : "wait";
+    if (space.state === "disabling" || this.replicas.status(space.scope).state !== "ready") return "wait";
+    if (known || !about) return "never";
+    return "gone";
   }
 
+  /** Whether an op's note is sealed, or the note it creates must be. Null: this device can't tell yet. */
   private placeOf(op: SyncOp, routing: WireScope): { sealed: boolean; space: E2eeSpace | null } | null {
     if (op.kind === "document.create") {
       const d = op.document;
@@ -941,7 +952,8 @@ export class E2eeRouterClient {
   private async pushSealed(args: { scope: WireScope; deviceId: string; ops: SyncOp[] }, ref: FunctionReference<"mutation">, options?: unknown): Promise<unknown> {
     if (args.scope) this.spaces.setContextScope(this.spaces.context ?? args.scope);
     if (!this.spacesReady) await this.ready();
-    if (!this.spaces.any && !args.ops.some((op) => this.mustSeal(op) && !this.saidOpen(op))) return await (this.inner.mutation as (r: unknown, a: unknown, o?: unknown) => Promise<unknown>)(ref, args, options);
+    if (!this.spaces.any) assertSealed(args.ops, this.mustSeal);
+    if (!this.spaces.any) return await (this.inner.mutation as (r: unknown, a: unknown, o?: unknown) => Promise<unknown>)(ref, args, options);
     return await this.pushOps(args.scope, args.deviceId, args.ops);
   }
 
@@ -987,7 +999,7 @@ export class E2eeRouterClient {
     const effects: { space: E2eeSpace; c: Captured }[] = [];
     for (const s of this.spaces.list()) {
       if (!isEncryptedLevel(s)) continue;
-      const mine = ops.filter((o) => E2eeRouterClient.needsDevice(o) && this.opSealing(o, scope)?.space === s);
+      const mine = ops.filter((o) => E2eeRouterClient.needsDevice(o) && this.placeOf(o, scope)?.space === s);
       if (!mine.length) continue;
       const c = await this.deviceEffects(s, deviceId, mine);
       if (c) effects.push({ space: s, c });
@@ -1032,7 +1044,7 @@ export class E2eeRouterClient {
     const touched = new Map<string, { scope: WireScope; ops: SyncOp[] }>();
     const extra = new Map<string, string>();
     for (const op of ops) {
-      const s = this.opSealing(op, scope);
+      const s = this.placeOf(op, scope);
       // This device can't tell yet whether the note is sealed: the batch waits (the engine retries it).
       if (s === null) throw new Error("This encrypted space is still downloading on this device.");
       if (!s.sealed) {
@@ -1054,6 +1066,7 @@ export class E2eeRouterClient {
         if (op.kind === "block.upsert") this.spaces.noteRef("block", op.block.id, s.space.scope, op.documentId);
       }
     }
+    assertSealed(wire, this.mustSeal);
     const raw = (await this.inner.mutation(api.sync.push, { scope, deviceId, ops: wire as never })) as (OpResult & { document?: unknown })[];
     const opened = await this.openResults(raw, sent);
     // Template blocks this router added aren't the engine's: their results stay here.

@@ -182,7 +182,13 @@ function incoming(s: KeySessionImpl, first: ApprovalListRow): { item: IncomingAp
         const u = s.unlocked();
         if (!u.device || u.device.kind === "session") throw new KeysError("forbidden", "Only a trusted device or browser can approve.");
         nonce = randomBytes(32);
-        await u.server.devices.answerApproval({ requestId: first.requestId, nonce: wire(nonce), approverDeviceId: u.device.deviceId });
+        try {
+          await u.server.devices.answerApproval({ requestId: first.requestId, nonce: wire(nonce), approverDeviceId: u.device.deviceId });
+        } catch (e) {
+          // Every trusted device that's open answers by itself, and the first one counts: another has the code.
+          if (errorCode(e) === "conflict") throw new KeysError("e2ee_approval_elsewhere", "Another of your devices answered this request.");
+          throw e;
+        }
         const r = await whenRevealed();
         const newNonce = bytes(r.requesterNonce!);
         const newX = bytes(r.x25519Pub);

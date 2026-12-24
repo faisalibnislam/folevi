@@ -159,6 +159,11 @@ final class RebuildFrameController: UIViewController, PhoneRouting {
         root.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(root.view)
         root.didMove(toParent: self)
+        model.takeKeyboard = { [weak self] in
+            guard let self else { return }
+            self.pageHost.pageView.becomeFirstResponder()
+            self.model.editor(.focus)
+        }
         // Tab stacks stay mounted behind opacity. The controller owns page attachment because a retained
         // destination need not receive onAppear (or view-level observation) when its tab becomes active.
         observers.append(Observer { [weak self] in
@@ -347,7 +352,8 @@ final class RebuildFrameController: UIViewController, PhoneRouting {
         let appeared = overlap > 0 && !model.keyboardVisible
         if overlap == 0, model.keyboardVisible {
             keyboardHidAt = Date()
-            model.keyboardLeaving = true
+            // (Only the note's own: the writing bar flashed as another field's keyboard went, a comment's.)
+            model.keyboardLeaving = model.editing
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
                 guard let self, !self.model.keyboardVisible else { return }
                 self.model.keyboardLeaving = false

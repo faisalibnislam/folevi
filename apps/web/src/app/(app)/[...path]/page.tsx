@@ -1,11 +1,14 @@
 import { notFound, redirect } from "next/navigation";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ProductApp } from "@/components/app/ProductApp";
 import { APP_ROUTE_HEADS } from "@/lib/app/routes";
 import { hasSessionCookie } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: { absolute: "Folevi" }, robots: { index: false, follow: false } };
+// The on-screen keyboard makes the page shorter instead of covering it, where the browser can (Chrome on Android,
+// newer Safaris): the app's bars and the line being written stay in sight. Elsewhere lib/native/visibleFrame.ts does it.
+export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
 /**
  * Every product URL (/documents, /d/:id, /tasks/today, /settings/security, …) renders the same client

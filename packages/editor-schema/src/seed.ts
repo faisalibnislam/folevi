@@ -13,7 +13,7 @@ export function welcomeBlocks(today: string, opts: { local?: boolean } = {}): Bl
   return [
     {
       type: "paragraph",
-      md: "Folevi is a quiet place for ideas that keep growing. Start with a loose thought, give it shape when you are ready, and find it again when you need it.",
+      md: "Folevi is a digital workspace for your notes, tasks and ideas. Start with a loose thought, give it shape when you are ready, and find it again when you need it.",
     },
     opts.local
       ? { type: "callout", props: { tone: "info", icon: "✳︎" }, md: "Everything you type here is saved as you go, on this device first. The status in the top bar says **Saved** once it is. Your library's folder gets it a few seconds later, and your other devices from there." }

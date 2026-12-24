@@ -377,10 +377,20 @@ public struct PhoneKeyboardBarState: Equatable, Sendable {
     public var link: Bool
     public var undo: Bool
     public var redo: Bool
+    /// The marks on at the caret or over the whole selection ("bold", "italic", "strike", ...).
+    public var marks: Set<String>
+    /// Text is selected: the bar offers its formatting.
+    public var selecting: Bool
+    /// The note's own text has the keyboard. While something else has it (the title, a table's cell, Find) the keys
+    /// would change the note behind it, so only the one that hides the keyboard shows.
+    public var inText: Bool
 
-    public init(block: String? = nil, link: Bool = false, undo: Bool = false, redo: Bool = false) {
+    public init(block: String? = nil, link: Bool = false, undo: Bool = false, redo: Bool = false, marks: Set<String> = [], selecting: Bool = false, inText: Bool = true) {
         self.block = block
         self.link = link
+        self.marks = marks
+        self.selecting = selecting
+        self.inText = inText
         self.undo = undo
         self.redo = redo
     }
@@ -388,11 +398,14 @@ public struct PhoneKeyboardBarState: Equatable, Sendable {
 
 /// A key on the keyboard bar.
 public enum PhoneKeyboardKey: Sendable {
-    case insert, format, ai, todo, indent, outdent, link, mention, image, undo, redo, hide
+    case insert, format, ai, todo, indent, outdent, link, unlink, mention, image, undo, redo, hide
+    case bold, italic, underline, strike, highlight, code
 }
 
 /// The bar over the keyboard while writing: a glass capsule 48 tall, 8 pt in from the screen's sides and the
-/// keyboard's top; its keys (44 pt) scroll sideways and fade out before the key that puts the keyboard away.
+/// keyboard's top; its keys (44 pt) scroll sideways and fade out before the key that puts the keyboard away. While text
+/// is selected the keys are the text's formatting (as the web's bar, NoteBars.tsx): nothing of Folevi's floats over the
+/// note, where iOS puts its own edit menu and the selection's handles.
 public struct PhoneKeyboardBar: View {
     let state: PhoneKeyboardBarState
     let aiOn: Bool
@@ -408,13 +421,28 @@ public struct PhoneKeyboardBar: View {
     @Environment(\.webSnapshot) private var snapshot
 
     public var body: some View {
+        if state.inText {
+            bar
+        } else {
+            key(.hide, "Hide keyboard") { WebIconView(.chevronDown, size: 24, strokeWidth: 2.2) }
+                .padding(2)
+                .liquidGlass()
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+        }
+    }
+
+    private var bar: some View {
         HStack(spacing: 0) {
             // (A picture for the diffs can't draw a scroll view: the keys are clipped at the same place instead.)
             Group {
                 if snapshot {
                     Color.clear.frame(height: 44).overlay(alignment: .leading) { keys.fixedSize() }.clipped()
                 } else {
+                    // (Its own identity: each set of keys starts scrolled to its first.)
                     ScrollView(.horizontal, showsIndicators: false) { keys }
+                        .id(state.selecting)
                         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                         // (Scrolled to the end, the last key stops clear of the fade.)
                         .contentMargins(.trailing, 20, for: .scrollContent)
@@ -436,12 +464,33 @@ public struct PhoneKeyboardBar: View {
         .padding(.bottom, 8)
     }
 
-    private var keys: some View {
+    @ViewBuilder private var keys: some View {
+        if state.selecting { selectionKeys } else { writingKeys }
+    }
+
+    private func on(_ mark: String) -> Bool { state.marks.contains(mark) }
+
+    private var selectionKeys: some View {
+        HStack(spacing: 0) {
+            key(.bold, "Bold", pressed: on("bold")) { WebIconView(.bold, size: 22) }
+            key(.italic, "Italic", pressed: on("italic")) { WebIconView(.italic, size: 22) }
+            key(.underline, "Underline", pressed: on("underline")) { WebIconView(.underline, size: 22) }
+            key(.strike, "Strikethrough", pressed: on("strike")) { WebIconView(.strikethrough, size: 22) }
+            key(.highlight, "Highlight", pressed: on("highlight")) { WebIconView(.highlighter, size: 22) }
+            key(.link, "Link", pressed: state.link) { WebIconView(.link2, size: 22) }
+            if state.link { key(.unlink, "Remove link") { WebIconView(.unlink, size: 22) } }
+            key(.code, "Inline code", pressed: on("code")) { WebIconView(.codeXml, size: 22) }
+            key(.format, "Format") { formatGlyph }
+            if aiOn { key(.ai, "Foli AI") { AiMarkGlyph(size: 22) } }
+        }
+    }
+
+    private var writingKeys: some View {
         HStack(spacing: 0) {
             key(.insert, "Insert") { WebIconView(.plus, size: 23, strokeWidth: 2.2) }
-            key(.format, "Format") {
-                Text("Aa").webText(WebTextStyle(size: WebTypeRole.headline.metrics.size, leading: WebTypeRole.headline.metrics.size, weight: FoleviTokens.FontWeight.semibold, letterSpacing: -0.01 * WebTypeRole.headline.metrics.size))
-            }
+            key(.format, "Format") { formatGlyph }
+            key(.bold, "Bold", pressed: on("bold")) { WebIconView(.bold, size: 22) }
+            key(.italic, "Italic", pressed: on("italic")) { WebIconView(.italic, size: 22) }
             if aiOn { key(.ai, "Foli AI") { AiMarkGlyph(size: 22) } }
             key(.todo, "To-do", pressed: state.block == "todo") { WebIconView(.squareCheck, size: 22) }
             key(.indent, "Indent") { WebIconView(.listIndentIncrease, size: 22) }
@@ -454,12 +503,21 @@ public struct PhoneKeyboardBar: View {
         }
     }
 
+    private var formatGlyph: some View {
+        Text("Aa").webText(WebTextStyle(size: WebTypeRole.headline.metrics.size, leading: WebTypeRole.headline.metrics.size, weight: FoleviTokens.FontWeight.semibold, letterSpacing: -0.01 * WebTypeRole.headline.metrics.size))
+    }
+
     private func key<L: View>(_ k: PhoneKeyboardKey, _ label: String, pressed: Bool = false, disabled: Bool = false, @ViewBuilder icon: () -> L) -> some View {
         Button { run(k) } label: { icon() }
             .buttonStyle(KeyStyle(pressed: pressed))
             .disabled(disabled)
             .accessibilityLabel(label)
             .accessibilityAddTraits(pressed ? .isSelected : [])
+            // The keys keep their size with large text on: held, iOS shows them large.
+            .accessibilityShowsLargeContentViewer {
+                icon()
+                Text(label)
+            }
     }
 }
 

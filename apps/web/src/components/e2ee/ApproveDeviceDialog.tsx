@@ -5,6 +5,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { copy } from "@/lib/e2ee/copy";
+import { errorCode } from "@/lib/e2ee/keys/util";
 import { getKeySession, useApprovals, type ApprovalHandle, type IncomingApproval } from "@/lib/e2ee/keys";
 
 /** "482019" shown as "482 019", in large type, read out digit by digit. */
@@ -90,7 +91,8 @@ export function NewDeviceApprovalDialog({ open, onClose, onApproved }: { open: b
 
 /**
  * On a trusted device, over whatever is open (§10.6): a new device asks to unlock. The first waiting
- * request is shown; "They don't match" cancels it and says what that may mean.
+ * request is shown; "They don't match" cancels it and says what that may mean. A request that another trusted device
+ * answered first, or that the new device gave up, says just that: only a code that doesn't match is a warning.
  */
 export function IncomingApprovalHost() {
   const approvals = useApprovals();
@@ -118,11 +120,14 @@ function IncomingApprovalDialog({ request, onClose }: { request: IncomingApprova
   const a = copy.approve;
   const toast = useToast();
   const [code, setCode] = useState<string | null>(null);
-  const [cancelled, setCancelled] = useState(false);
+  const [over, setOver] = useState<"cancelled" | "elsewhere" | "ended" | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    void request.start().then((c) => live && setCode(c), () => live && setCancelled(true));
+    void request.start().then((c) => live && setCode(c), (e) => {
+      const why = errorCode(e);
+      if (live) setOver(why === "e2ee_approval_elsewhere" ? "elsewhere" : why === "e2ee_approval_ended" ? "ended" : "cancelled");
+    });
     return () => {
       live = false;
     };
@@ -132,10 +137,10 @@ function IncomingApprovalDialog({ request, onClose }: { request: IncomingApprova
       open
       onClose={onClose}
       title={a.incomingTitle}
-      description={cancelled ? undefined : a.incomingBody(request.label)}
+      description={over ? undefined : a.incomingBody(request.label)}
       size="sm"
       footer={
-        cancelled ? (
+        over ? (
           <Button variant="primary" onClick={onClose}>
             {copy.members.close}
           </Button>
@@ -147,7 +152,7 @@ function IncomingApprovalDialog({ request, onClose }: { request: IncomingApprova
                 setBusy(true);
                 await request.reject().catch(() => undefined);
                 setBusy(false);
-                setCancelled(true);
+                setOver("cancelled");
               }}
             >
               {a.noMatch}
@@ -176,9 +181,9 @@ function IncomingApprovalDialog({ request, onClose }: { request: IncomingApprova
       }
     >
       <div className="space-y-2 text-subheadline" aria-live="polite">
-        {cancelled ? (
+        {over ? (
           <p role="alert" className="text-ink">
-            {a.cancelled}
+            {a[over]}
           </p>
         ) : code ? (
           <>

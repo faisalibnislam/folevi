@@ -89,6 +89,26 @@ describe("device approval", () => {
     await expect(handle.code).resolves.toMatch(/^\d{6}$/);
   });
 
+  test("with two trusted devices open the first to answer has the code; the other says so, and that isn't a cancel", async () => {
+    const { fake, trusted, fresh } = await twoDevices();
+    const first = await fresh.requestApproval();
+    const one = await until(() => trusted.approvals[0]);
+    await one.start();
+    await one.confirm();
+    await first.done;
+    const third = new KeySessionImpl();
+    await third.start({ server: fake.as("p1"), profileId: "p1", store: memoryKeyStore(), mac: null, newDeviceId: async () => "web-third" });
+    const handle = await third.requestApproval();
+    const [a, b] = await Promise.all([until(() => trusted.approvals[0]), until(() => fresh.approvals[0])]);
+    const answers = await Promise.allSettled([a.start(), b.start()]);
+    const lost = answers.filter((x) => x.status === "rejected");
+    expect(lost).toHaveLength(1);
+    expect(lost[0]).toMatchObject({ reason: { code: "e2ee_approval_elsewhere" } });
+    // The request goes on: its code is the one the first device shows.
+    const won = answers.find((x) => x.status === "fulfilled")!;
+    expect(await handle.code).toBe((won as PromiseFulfilledResult<string>).value);
+  });
+
   test("a server that substitutes the new device's keys is caught by the commitment", async () => {
     const { fake, trusted, fresh } = await twoDevices();
     const handle = await fresh.requestApproval();

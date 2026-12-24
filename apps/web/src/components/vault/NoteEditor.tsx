@@ -7,6 +7,7 @@ import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { Bold, CheckSquare, Code2, Heading2, Italic, List, ListOrdered, Minus, Quote, Strikethrough } from "lucide-react";
 import { ALL_MARKS, Bulleted, Code, Divider, Doc, HardBreak, Heading, Numbered, Paragraph, Quote as QuoteBlock, Text, Todo } from "@/components/editor/extensions";
+import { IosInput } from "@/components/editor/iosInput";
 import { BlockIdentity, BlockKeymap, MarkdownShortcuts } from "@/components/editor/plugins";
 import { IconButton } from "@/components/ui/Button";
 
@@ -27,6 +28,7 @@ export const NOTE_EXTENSIONS = [
   UndoRedo.configure({ depth: 200, newGroupDelay: 600 }),
   Placeholder.configure({ placeholder: "Write here. It's end-to-end encrypted.", showOnlyCurrent: true }),
   BlockIdentity,
+  IosInput,
   BlockKeymap,
   MarkdownShortcuts,
 ];

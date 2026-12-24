@@ -133,7 +133,7 @@ final class PhoneModel {
             noteMeta[meta.id] = meta
             keepMeta(meta.id)
         case .noteReady(let e):
-            readyNotes.insert(e.id)
+            ready(e.id)
         case .editorState(let e):
             editorState = e
         case .editorPanel(let e):
@@ -178,8 +178,12 @@ final class PhoneModel {
     func show(_ id: String, focus: Bool = false) {
         if shownNote != id { readyNotes.remove(id) }
         shownNote = id
+        // A new note is asked for with the caret in it, then again by the screen that shows it. Until the page has the
+        // note the last request wins, so every one of them says it (the note opened with no caret and no keyboard).
+        if focus { focusWhenReady = id } else if focusWhenReady != id { focusWhenReady = nil }
+        let focus = focusWhenReady == id
         Task {
-            if let r = try? await client.editor(.noteShow(id: id, focus: focus ? true : nil)), r.ready { readyNotes.insert(r.id) }
+            if let r = try? await client.editor(.noteShow(id: id, focus: focus ? true : nil)), r.ready { ready(r.id) }
         }
     }
 
@@ -200,6 +204,20 @@ final class PhoneModel {
     }
 
     func isReady(_ id: String) -> Bool { readyNotes.contains(id) }
+
+    /// Gives the note's page the keyboard and the caret (the frame that holds the page).
+    var takeKeyboard: (() -> Void)?
+
+    /// The note that opens with the caret in it, until the page has it.
+    private var focusWhenReady: String?
+
+    private func ready(_ id: String) {
+        readyNotes.insert(id)
+        guard focusWhenReady == id else { return }
+        focusWhenReady = nil
+        // The page put the caret in while its view wasn't the one with the keyboard: asked for again, now that it can be.
+        if shownNote == id, !keyboardVisible { takeKeyboard?() }
+    }
 
     /// Asks the page where the selection is (the keyboard came up without an `editor.state` event: a focus the
     /// page made itself, the title; docs/NATIVE_CONTRACT_REQUESTS.md R5.5). Retried briefly while focus lands.

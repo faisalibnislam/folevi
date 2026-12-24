@@ -272,7 +272,7 @@ function Home({ pages, art, ai, compact }: { pages: StarterPage[]; art: CoverArt
             <div className="min-w-0 px-4 py-3.5">
               <p className="ob-note-h truncate text-body">Welcome to Folevi</p>
               <p className="ob-note-muted mt-0.5 text-footnote">{art ? art.name : "Plain"}</p>
-              <p className="mt-2 line-clamp-2 text-footnote leading-[1.45]">A quiet place for ideas that keep growing.</p>
+              <p className="mt-2 line-clamp-2 text-footnote leading-[1.45]">A digital workspace for your notes, tasks and ideas.</p>
             </div>
           </div>
         </li>
@@ -304,7 +304,7 @@ function NotePage({ art, styleId, seen, ai, highlight, compact }: { art: CoverAr
         </div>
         <div className={`${compact ? "px-6" : "px-12"} pb-24 ${art ? "pt-5" : "pt-9"} text-body leading-[1.6]`} style={{ fontFamily: "var(--font-serif)" }}>
           <p className={`ob-note-title ${compact ? "text-title-1" : "text-large-title"}`}>Welcome to Folevi</p>
-          <p className="mt-3">Folevi is a quiet place for ideas that keep growing. Start with a loose thought, give it shape when you are ready, and find it again when you need it.</p>
+          <p className="mt-3">Folevi is a digital workspace for your notes, tasks and ideas. Start with a loose thought, give it shape when you are ready, and find it again when you need it.</p>
           <p className="ob-note-callout mt-3 flex gap-2.5 px-3.5 py-2.5">
             <Asterisk size={14} className="ob-note-accent mt-[3px] flex-none" />
             <span>Everything you type here is saved as you go.</span>

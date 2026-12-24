@@ -81,7 +81,7 @@ export function SuggestionStrip({ editor }: { editor: Editor }) {
           {row.guesses.map((g) =>
             chip(g, () => {
               const { state } = editor;
-              if (state.doc.textBetween(row.from, row.to) === row.word) editor.view.dispatch(state.tr.insertText(g, row.from, row.to));
+              if (state.doc.textBetween(row.from, row.to) === row.word) editor.view.dispatch(state.tr.replaceWith(row.from, row.to, state.schema.text(g, state.doc.resolve(row.from + 1).marks())));
             }),
           )}
           {chip("Add to dictionary", () => learnWebSpelling(row.word, noteId ? isSealedDocument(noteId) : false), true)}

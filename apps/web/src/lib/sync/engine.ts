@@ -4,7 +4,7 @@ import type { FoleviClient } from "@/lib/convex/client";
 import { ConvexError } from "convex/values";
 import { canonicalJson, flattenTree, randomNoteEmoji, repairWireBlock, sync, type ChangedField, type ConflictRecord, type OpResult, type SyncOp, type SyncState, type WireBlock, type WireDocumentCreate, type WireDocumentPatch, type WireScope, ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, localDb, syncBlockKeys } from "./db";
+import { ACCOUNT_SYNC_KEY, SYNC_BLOCK_PREFIX, dropLocalDb, localDb, syncBlockKeys } from "./db";
 
 export type EngineEvent =
   | { type: "state" }
@@ -77,7 +77,7 @@ export class SyncEngine {
       for (const j of journals) engine.state = mergeJournal(engine.state, j.ops, j.uploads);
       engine.commit(engine.state);
       // Removed only once IndexedDB holds what they added.
-      void engine.persisted().then(() => journals.forEach((j) => removeJournal(j.key)));
+      void engine.persisted().then(() => !engine.saveFailed && journals.forEach((j) => removeJournal(j.key)));
     }
     engine.watchUnload();
     if (teamWorkspaceIds) {
@@ -149,22 +149,24 @@ export class SyncEngine {
       // Edits waiting for the next batch go now too.
       if (this.state.pending.length) this.scheduleFlush(0);
     };
+    // In front again: the journal goes once IndexedDB has what it holds.
+    const back = () => {
+      this.journaling = false;
+      this.journalClosing = false;
+      void this.persisted().then(() => {
+        if (!this.journaling && !this.saveFailed) removeJournal(key);
+      });
+    };
     // Capture, so this runs before the editor's own flush on the same event (which writes the journal again).
     // A page kept for back/forward (persisted) isn't closing: its journal stays its own.
     const onPageHide = (e: PageTransitionEvent) => hide(!e.persisted);
     const onVisibility = () => {
       if (document.visibilityState === "hidden") hide(false);
       else {
-        this.journaling = false;
-        this.journalClosing = false;
-        removeJournal(key);
+        back();
       }
     };
-    const onPageShow = () => {
-      this.journaling = false;
-      this.journalClosing = false;
-      removeJournal(key);
-    };
+    const onPageShow = () => back();
     // Another tab of this account closed with changes IndexedDB may not have: take them over.
     // A reload writes a closing journal too, then reads it back: wait a moment, and leave it if that tab is
     // back (it holds its tab lock again).
@@ -180,7 +182,7 @@ export class SyncEngine {
         if (!j) return;
         const touched = new Set(j.ops.flatMap((op) => ("documentId" in op ? [op.documentId] : [])));
         this.commit(mergeJournal(this.state, j.ops, j.uploads));
-        void this.persisted().then(() => removeJournal(other));
+        void this.persisted().then(() => !this.saveFailed && removeJournal(other));
         for (const documentId of touched) this.emit({ type: "remote", documentId });
         this.scheduleFlush(0);
       }, TAKEOVER_DELAY);
@@ -215,7 +217,7 @@ export class SyncEngine {
 
   private commit(next: SyncState) {
     this.state = next;
-    if (this.journaling) writeJournal(journalKey(this.accountKey, ownTab()), next, this.journalClosing);
+    if (this.journaling || this.saveFailed) writeJournal(journalKey(this.accountKey, ownTab()), next, this.journalClosing);
     if (this.batching) {
       this.batchDirty = true;
       return;
@@ -234,6 +236,12 @@ export class SyncEngine {
    */
   private unsaved = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * The last save to IndexedDB failed: changes are kept in the journal as well until one succeeds, which is tried again
+   * by itself (sooner at first, then every half minute).
+   */
+  private saveFailed = false;
+  private saveRetry = 0;
   /** The blocks as the last save wrote them (each one a record of its own); null when every block must be written. */
   private savedBlocks: SyncState["blocks"] | null = null;
 
@@ -268,10 +276,20 @@ export class SyncEngine {
           tx.objectStore("syncState").put({ ...snapshot, blocks: {} }, ACCOUNT_SYNC_KEY),
           tx.done,
         ]);
+        if (!this.saveFailed) return;
+        this.saveFailed = false;
+        this.saveRetry = 0;
+        if (!this.journaling) removeJournal(journalKey(this.accountKey, ownTab()));
       })
       .catch(() => {
-        // Not saved: the next save writes every block again.
+        // Not saved: the next save writes every block again, over a new connection.
         this.savedBlocks = null;
+        this.unsaved = true;
+        this.saveFailed = true;
+        dropLocalDb(this.accountKey);
+        if (typeof window === "undefined" || !this.unwatch) return;
+        writeJournal(journalKey(this.accountKey, ownTab()), this.state, this.journalClosing);
+        this.saveTimer ??= setTimeout(() => this.writeState(), Math.min(30_000, 1000 * 2 ** this.saveRetry++));
       });
   }
 

@@ -2310,8 +2310,15 @@ public struct EditorStateEvent: Codable, Hashable, Sendable {
     public var format: EditorFormatState?
     /// Revision 31: what the note's "..." menu offers (null with no note open; an older page leaves it out).
     public var menu: NoteMenuState?
+    /// Revision 42: text is selected, so the bar on the keyboard offers its formatting.
+    public var selecting: Bool
+    /// Revision 42: the note's own text has the keyboard. False with `focused` while something else on the page has it
+    /// (the title, a table's cell, a caption, Find), where the bar's keys would act on the note behind it.
+    public var inText: Bool
+    /// Revision 42: the address of the link at the selection, or null.
+    public var linkHref: String?
 
-    public init(noteId: String? = nil, focused: Bool, canEdit: Bool, block: String, marks: [EditorMark], link: Bool, undo: Bool, redo: Bool, focus: Bool, locked: Bool, canLock: Bool, format: EditorFormatState? = nil, menu: NoteMenuState? = nil) {
+    public init(noteId: String? = nil, focused: Bool, canEdit: Bool, block: String, marks: [EditorMark], link: Bool, undo: Bool, redo: Bool, focus: Bool, locked: Bool, canLock: Bool, format: EditorFormatState? = nil, menu: NoteMenuState? = nil, selecting: Bool, inText: Bool, linkHref: String? = nil) {
         self.noteId = noteId
         self.focused = focused
         self.canEdit = canEdit
@@ -2325,6 +2332,9 @@ public struct EditorStateEvent: Codable, Hashable, Sendable {
         self.canLock = canLock
         self.format = format
         self.menu = menu
+        self.selecting = selecting
+        self.inText = inText
+        self.linkHref = linkHref
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -2342,6 +2352,9 @@ public struct EditorStateEvent: Codable, Hashable, Sendable {
         try container.encode(self.canLock, forKey: .canLock)
         try container.encode(self.format, forKey: .format)
         try container.encode(self.menu, forKey: .menu)
+        try container.encode(self.selecting, forKey: .selecting)
+        try container.encode(self.inText, forKey: .inText)
+        try container.encode(self.linkHref, forKey: .linkHref)
     }
 }
 

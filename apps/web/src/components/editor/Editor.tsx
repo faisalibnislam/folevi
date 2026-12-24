@@ -357,6 +357,9 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(
         const plain = TextSelection.findFrom(tr.doc.resolve(0), 1, true);
         if (plain) tr.setSelection(plain);
       }
+      // Bold turned on before the next word stays on: ProseMirror forgets it at any change to the note.
+      const { storedMarks, selection } = ed.state;
+      if (storedMarks && selection.empty && tr.selection.empty && tr.selection.$from.parent.type === selection.$from.parent.type) tr.setStoredMarks(storedMarks);
       ed.view.dispatch(tr.setMeta("remote", true).setMeta("addToHistory", false));
     }
     showEngine();

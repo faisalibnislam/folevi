@@ -7,10 +7,12 @@
 // `note.ready`. Imported only by the note page, so it loads with the editor's code, never with the first screen.
 import { useEffect, useRef } from "react";
 import type { Editor } from "@tiptap/core";
-import { HIGHLIGHT_COLORS, TEXT_COLORS, applyLink, changeDepth, clearFormatting, duplicateBlocks, insertBlockAfterCurrent, moveBlock, removeLink, selectedBlockFormat, setBlockFormat, setHighlight, setTextColor, turnInto } from "@/components/editor/commands";
+import { HIGHLIGHT_COLORS, TEXT_COLORS, applyLink, changeDepth, clearFormatting, duplicateBlocks, insertBlockAfterCurrent, insertTrigger, moveBlock, removeLink, selectedBlockFormat, setBlockFormat, setHighlight, setTextColor, turnInto } from "@/components/editor/commands";
 import { insertKind } from "@/components/doc/InsertPanel";
 import { requestSpecialInsert, type SpecialInsert } from "@/components/editor/EditorMenus";
 import { EDIT_LINK_EVENT } from "@/components/editor/EditorContextMenu";
+import { undoStep } from "@/components/editor/plugins";
+import { textSelected } from "@/components/editor/textSelected";
 import { findState, setFind } from "@/components/editor/findReplace";
 import { AI_FOCUS_EVENT, askNoteAi, takeNoteAiFix } from "@/components/ai/chat/events";
 import { studyItems, unmarkedToggles } from "@/components/ai/study";
@@ -23,6 +25,7 @@ import { insertAiMindmap } from "@/components/editor/mindmap/noteConvert";
 import { flowchartFromNoteWithAi } from "@/components/editor/flowchart/noteConvert";
 import { nativeChrome } from "@/lib/nativeApp";
 import { setNativeBars } from "@/lib/native/bars";
+import { appKeyboardUp } from "@/lib/native/ui";
 import { desktop } from "@/lib/desktop";
 import { blockFullScreen, bridgeListening, emitNoteEvent, focusMode, markNoteReady, onNoteHost, registerNote, setFocusMode, type NoteHandle } from "./noteHost";
 import { clearMatches, findMatches, MAX_MATCHES, paintMatches, revealMatch } from "@/components/doc/findInNote";
@@ -147,13 +150,15 @@ export function formatState(editor: Editor): EditorFormatState {
 
 /** `format.set`: the Format panel's other tools, as it runs them. */
 function setFormat(editor: Editor, args: Record<string, unknown>) {
+  // (The iPhone's Format sheet covers the keyboard's place: focusing the note would bring the keyboard up over it.)
+  const focus = nativeChrome()?.platform !== "ios";
   if (args.textStyle !== undefined) {
     const style = oneOf(args, "textStyle", TEXT_STYLES);
     if (style === "title" || style === "subtitle" || style === "heading") turnInto(editor, "heading", { level: style === "title" ? 1 : style === "subtitle" ? 2 : 3 });
     else turnInto(editor, "paragraph", { textStyle: style === "body" ? null : style });
   }
-  if (args.textColor !== undefined) setTextColor(editor, args.textColor === null ? null : oneOf(args, "textColor", TEXT_COLORS));
-  if (args.highlight !== undefined) setHighlight(editor, args.highlight === null ? null : oneOf(args, "highlight", HIGHLIGHT_COLORS));
+  if (args.textColor !== undefined) setTextColor(editor, args.textColor === null ? null : oneOf(args, "textColor", TEXT_COLORS), focus);
+  if (args.highlight !== undefined) setHighlight(editor, args.highlight === null ? null : oneOf(args, "highlight", HIGHLIGHT_COLORS), focus);
   if (args.align !== undefined) {
     const align = oneOf(args, "align", ALIGNS);
     setBlockFormat(editor, { align: align === "left" ? null : align });
@@ -168,12 +173,12 @@ function setFormat(editor: Editor, args: Record<string, unknown>) {
     if (node?.type.name !== "codeBlock") throw new BridgeError("invalid_args", "The caret isn't in a code block.");
     editor.view.dispatch(editor.state.tr.setNodeMarkup($from.before(1), undefined, { ...node.attrs, language }));
   }
-  if (args.clear === true) clearFormatting(editor);
+  if (args.clear === true) clearFormatting(editor, focus);
 }
 
 export function editorState(editor: Editor | null, noteId: string, readOnly: boolean, lock: { locked?: boolean; canLock?: boolean } = {}, menu: NoteMenuState | null = null): EditorStateEvent {
   const extra = { focus: focusMode() || blockFullScreen(), locked: Boolean(lock.locked), canLock: Boolean(lock.canLock), menu };
-  if (!editor || editor.isDestroyed) return { noteId, focused: typingOnPage(), canEdit: !readOnly, block: "paragraph", marks: [], link: false, undo: false, redo: false, ...extra, format: null };
+  if (!editor || editor.isDestroyed) return { noteId, focused: typingOnPage(), canEdit: !readOnly, block: "paragraph", marks: [], link: false, undo: false, redo: false, ...extra, format: null, selecting: false, inText: false, linkHref: null };
   return {
     ...extra,
     format: formatState(editor),
@@ -184,6 +189,9 @@ export function editorState(editor: Editor | null, noteId: string, readOnly: boo
     block: blockAtSelection(editor),
     marks: EDITOR_MARKS.filter((m) => editor.isActive(m)),
     link: editor.isActive("link"),
+    selecting: textSelected(editor.state),
+    inText: editor.view.hasFocus(),
+    linkHref: (editor.getAttributes("link").href as string | undefined) ?? null,
     undo: editor.can().undo(),
     redo: editor.can().redo(),
   };
@@ -299,9 +307,9 @@ export function runEditorCommand(o: NativeNoteOptions, name: EditorCommandName, 
       only(args, ["kind"]);
       const e = editing();
       const kind = text(args, "kind", { max: 40 }) as string;
-      if (kind === "mention") e.chain().focus().insertContent("@").run();
+      if (kind === "mention") insertTrigger(e, "@");
       // "/" where the caret is: the editor's own slash menu opens, as typing it does.
-      else if (kind === "slash") e.chain().focus().insertContent("/").run();
+      else if (kind === "slash") insertTrigger(e, "/");
       else if (kind === "divider") insertBlockAfterCurrent(e, "divider");
       else if (kind === "code") insertBlockAfterCurrent(e, "codeBlock");
       else if ((SPECIAL as readonly string[]).includes(kind)) requestSpecialInsert(e, kind as SpecialInsert);
@@ -319,7 +327,7 @@ export function runEditorCommand(o: NativeNoteOptions, name: EditorCommandName, 
     }
     case "undo":
       only(args, []);
-      editing().commands.undo();
+      undoStep(editing());
       return ok;
     case "redo":
       only(args, []);
@@ -339,6 +347,10 @@ export function runEditorCommand(o: NativeNoteOptions, name: EditorCommandName, 
       // An untitled, empty note starts in its title (as the web's new note does); any other in the body.
       {
         const title = titleField(o.documentId);
+        // The app asks with its keyboard away: something here may still have the focus from before, and focusing it
+        // again does nothing, so no keyboard came (a new note, a sheet closed over the note).
+        const had = document.activeElement;
+        if (nativeChrome()?.platform === "ios" && !appKeyboardUp() && had instanceof HTMLElement && had !== document.body) had.blur();
         if (title && !o.readOnly && !title.value.trim() && editor.isEmpty) title.focus();
         else editor.commands.focus();
       }

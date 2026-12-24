@@ -256,6 +256,8 @@ export const copy = {
     match: "They match",
     noMatch: "They don't match",
     cancelled: "Approval canceled. If you weren't setting up a device, someone may have your password: change it in Settings > Security.",
+    elsewhere: "Another of your devices is showing the code for this request. Compare it there.",
+    ended: "The new device stopped asking. Nothing was unlocked.",
     done: "Device approved",
     codeLabel: (code: string) => `Code ${code.split("").join(" ")}`,
   },

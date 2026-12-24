@@ -3,14 +3,17 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { SuggestionStrip } from "./SuggestionStrip";
 import type { Editor } from "@tiptap/react";
-import { AtSign, ChevronDown, Image as ImageIcon, IndentDecrease, IndentIncrease, Link2, MessageCircle, Paintbrush, Plus, Redo2, SquareCheck, Type, Undo2 } from "lucide-react";
+import { AtSign, Bold, ChevronDown, Code2, Highlighter, Image as ImageIcon, IndentDecrease, IndentIncrease, Italic, Link2, MessageCircle, Paintbrush, Plus, Redo2, SquareCheck, Strikethrough, Type, Underline, Undo2, Unlink } from "lucide-react";
 import { AiIcon } from "@/components/ai/AiIcon";
-import { applyLink, changeDepth, turnInto } from "@/components/editor/commands";
+import { changeDepth, insertTrigger, removeLink, turnInto } from "@/components/editor/commands";
+import { EDIT_LINK_EVENT } from "@/components/editor/EditorContextMenu";
+import { undoStep } from "@/components/editor/plugins";
+import { textSelected } from "@/components/editor/textSelected";
 import { requestSpecialInsert } from "@/components/editor/EditorMenus";
 import type { InspectorTab } from "@/components/doc/Inspector";
-import { useToast } from "@/components/ui/Toast";
-import { KEYBOARD_EASE, askText, feel, letKeyboardGo, onKeyboardFrame, prepareFeel, setKeyboardInteractiveDismiss, type NativeKeyboardFrame } from "@/lib/native/ui";
+import { KEYBOARD_EASE, feel, letKeyboardGo, onKeyboardFrame, prepareFeel, setKeyboardInteractiveDismiss, type NativeKeyboardFrame } from "@/lib/native/ui";
 import { nativeApp } from "@/lib/nativeApp";
+import { fitsVisibleFrame } from "@/lib/native/visibleFrame";
 import { PillButton } from "./Glass";
 import { useIphoneChrome } from "./chrome";
 import "./editor-phone.css";
@@ -177,6 +180,8 @@ function useKeyboardRide(): (el: HTMLElement | null) => void {
   const state = useRef({ frame: null as NativeKeyboardFrame | null, at: 0, rest: 0, inner: 0, up: 0 });
   const bar = useRef<HTMLElement | null>(null);
   const ride = useRef<{ apply: (el: HTMLElement, shift: number, ms: number, elapsed?: number) => void; watch: () => void; mount: (el: HTMLElement) => void } | null>(null);
+  // In a phone's browser the whole layout ends at the keyboard (visibleFrame.ts), and the bar with it.
+  const framed = useRef(fitsVisibleFrame());
   if (!ride.current) {
     // How high above the page's bottom edge the bar belongs: the keyboard's height less what the web view
     // already gave up for it.
@@ -254,6 +259,7 @@ function useKeyboardRide(): (el: HTMLElement | null) => void {
     };
   }
   useEffect(() => {
+    if (framed.current) return;
     const s = state.current;
     s.rest = s.inner = window.innerHeight;
     const stop = onKeyboardFrame((f) => {
@@ -280,7 +286,7 @@ function useKeyboardRide(): (el: HTMLElement | null) => void {
   }, []);
   return useCallback((el: HTMLElement | null) => {
     bar.current = el;
-    if (el) ride.current!.mount(el);
+    if (el && !framed.current) ride.current!.mount(el);
   }, []);
 }
 
@@ -293,9 +299,15 @@ function lineType(editor: Editor): string | undefined {
 interface BarState {
   type: string | undefined;
   link: boolean;
+  /** The marks on at the caret or over the whole selection ("bold italic"), as one string to compare. */
+  marks: string;
+  /** Text is selected: the bar offers its formatting. */
+  selecting: boolean;
   undo: boolean;
   redo: boolean;
 }
+
+const MARKS = ["bold", "italic", "underline", "strike", "highlight", "code"] as const;
 
 /**
  * The keyboard bar's state, read once a frame after the note changes or the caret moves (not on every
@@ -303,7 +315,7 @@ interface BarState {
  * it's different (docs/IOS_PERFORMANCE.md).
  */
 function useBarState(editor: Editor): BarState {
-  const read = useCallback((): BarState => ({ type: lineType(editor), link: editor.isActive("link"), undo: editor.can().undo(), redo: editor.can().redo() }), [editor]);
+  const read = useCallback((): BarState => ({ type: lineType(editor), link: editor.isActive("link"), marks: MARKS.filter((m) => editor.isActive(m)).join(" "), selecting: textSelected(editor.state), undo: editor.can().undo(), redo: editor.can().redo() }), [editor]);
   const [state, setState] = useState(read);
   useEffect(() => {
     let frame = 0;
@@ -311,7 +323,7 @@ function useBarState(editor: Editor): BarState {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const next = read();
-        setState((had) => (had.type === next.type && had.link === next.link && had.undo === next.undo && had.redo === next.redo ? had : next));
+        setState((had) => (had.type === next.type && had.link === next.link && had.marks === next.marks && had.selecting === next.selecting && had.undo === next.undo && had.redo === next.redo ? had : next));
       });
     };
     later();
@@ -326,24 +338,28 @@ function useBarState(editor: Editor): BarState {
   return state;
 }
 
-/** The bar over the keyboard while writing. Its buttons never take focus, so the keyboard stays up. */
+/**
+ * The bar over the keyboard while writing. Its buttons never take focus, so the keyboard stays up. While text is
+ * selected it holds the text's formatting instead: nothing floats over the note on a phone, where iOS puts its own
+ * Cut, Copy and Paste menu and the selection's handles.
+ */
 function KeyboardBar({ editor, ai, onPick, ride, leaving = false }: { editor: Editor; ai: boolean; onPick: (t: InspectorTab) => void; ride: (el: HTMLElement | null) => void; /** Riding down with the keyboard: not for tapping. */ leaving?: boolean }) {
   // What the buttons show (the line's kind, a link, undo and redo), drawn again only when it changes.
   const bar = useBarState(editor);
   const type = bar.type;
   // Where a finger went down: lifting it far from there was a scroll along the bar, not a tap.
   const down = useRef<{ x: number; y: number } | null>(null);
-  const toast = useToast();
   const toggle = (t: string, attrs: Record<string, unknown> = {}) => {
     feel("choose");
     if (lineType(editor) === t) turnInto(editor, "paragraph");
     else turnInto(editor, t, attrs);
   };
-  const link = async () => {
-    const current = String(editor.getAttributes("link").href ?? "");
-    const href = await askText({ title: current ? "Edit link" : "Add link", value: current, placeholder: "Paste or type a link", confirm: current ? "Update" : "Link", capitalize: "none", maxLength: 2000 });
-    if (href === null) return editor.commands.focus();
-    if (!applyLink(editor, href)) toast.show("That doesn’t look like a web address.", { tone: "error" });
+  // (The same question the note's own menu asks: EditorMenus.tsx SelectionBubble.)
+  const link = () => void editor.view.dom.dispatchEvent(new CustomEvent(EDIT_LINK_EVENT));
+  const marks = bar.marks.split(" ");
+  const mark = (name: (typeof MARKS)[number]) => () => {
+    feel("choose");
+    editor.chain().toggleMark(name, name === "highlight" ? { value: "yellow" } : undefined).run();
   };
   const key = (label: string, icon: ReactNode, run: () => void, opts: { pressed?: boolean; disabled?: boolean; menu?: boolean } = {}) => (
     <button
@@ -386,41 +402,69 @@ function KeyboardBar({ editor, ai, onPick, ride, leaving = false }: { editor: Ed
     >
       {/* Spelling suggestions or the next word (SuggestionStrip.tsx), over the bar when there are any. */}
       <SuggestionStrip editor={editor} />
-      <div role="toolbar" aria-label="Writing tools" className="ui-liquid flex h-12 items-center rounded-capsule px-0.5">
-        <div className="iphone-kb-scroll flex min-w-0 flex-1 items-center overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {key("Insert", <Plus size={23} strokeWidth={2.2} aria-hidden />, () => {
-            feel("toggle");
-            onPick("insert");
-          }, { menu: true })}
-          {key("Format", <span className="text-headline font-semibold leading-none tracking-[-0.01em]">Aa</span>, () => {
-            feel("toggle");
-            onPick("format");
-          }, { menu: true })}
-          {ai
-            ? key("Foli AI", <AiIcon size={22} />, () => {
+      <div role="toolbar" aria-label="Writing tools" className="ui-liquid-strong flex h-12 items-center rounded-capsule px-0.5">
+        {/* (Keyed: each set of keys starts scrolled to its first.) */}
+        <div key={bar.selecting ? "selection" : "writing"} className="iphone-kb-scroll flex min-w-0 flex-1 items-center overflow-x-auto pr-5 [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)] [mask-image:linear-gradient(to_right,#000_calc(100%-24px),transparent)] overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {bar.selecting ? (
+            <>
+              {key("Bold", <Bold {...icon} />, mark("bold"), { pressed: marks.includes("bold") })}
+              {key("Italic", <Italic {...icon} />, mark("italic"), { pressed: marks.includes("italic") })}
+              {key("Underline", <Underline {...icon} />, mark("underline"), { pressed: marks.includes("underline") })}
+              {key("Strikethrough", <Strikethrough {...icon} />, mark("strike"), { pressed: marks.includes("strike") })}
+              {key("Highlight", <Highlighter {...icon} />, mark("highlight"), { pressed: marks.includes("highlight") })}
+              {key("Link", <Link2 {...icon} />, link, { pressed: bar.link })}
+              {bar.link ? key("Remove link", <Unlink {...icon} />, () => removeLink(editor)) : null}
+              {key("Inline code", <Code2 {...icon} />, mark("code"), { pressed: marks.includes("code") })}
+              {key("Format", <span className="text-headline font-semibold leading-none tracking-[-0.01em]">Aa</span>, () => {
                 feel("toggle");
-                onPick("ai");
-              }, { menu: true })
-            : null}
-          {key("To-do", <SquareCheck {...icon} />, () => toggle("todo", { checked: false }), { pressed: type === "todo" })}
-          {key("Indent", <IndentIncrease {...icon} />, () => {
-            feel("choose");
-            changeDepth(editor, 1);
-          })}
-          {key("Outdent", <IndentDecrease {...icon} />, () => {
-            feel("choose");
-            changeDepth(editor, -1);
-          })}
-          {key("Link", <Link2 {...icon} />, () => void link(), { pressed: bar.link })}
-          {key("Mention a date or page", <AtSign {...icon} />, () => {
-            feel("choose");
-            editor.chain().focus().insertContent("@").run();
-          })}
-          {key("Image", <ImageIcon {...icon} />, () => requestSpecialInsert(editor, "image"))}
-          {key("Undo", <Undo2 {...icon} />, () => editor.commands.undo(), { disabled: !bar.undo })}
-          {key("Redo", <Redo2 {...icon} />, () => editor.commands.redo(), { disabled: !bar.redo })}
+                onPick("format");
+              }, { menu: true })}
+              {ai
+                ? key("Foli AI", <AiIcon size={22} />, () => {
+                    feel("toggle");
+                    onPick("ai");
+                  }, { menu: true })
+                : null}
+            </>
+          ) : (
+            <>
+              {key("Insert", <Plus size={23} strokeWidth={2.2} aria-hidden />, () => {
+                feel("toggle");
+                onPick("insert");
+              }, { menu: true })}
+              {key("Format", <span className="text-headline font-semibold leading-none tracking-[-0.01em]">Aa</span>, () => {
+                feel("toggle");
+                onPick("format");
+              }, { menu: true })}
+              {key("Bold", <Bold {...icon} />, mark("bold"), { pressed: marks.includes("bold") })}
+              {key("Italic", <Italic {...icon} />, mark("italic"), { pressed: marks.includes("italic") })}
+              {ai
+                ? key("Foli AI", <AiIcon size={22} />, () => {
+                    feel("toggle");
+                    onPick("ai");
+                  }, { menu: true })
+                : null}
+              {key("To-do", <SquareCheck {...icon} />, () => toggle("todo", { checked: false }), { pressed: type === "todo" })}
+              {key("Indent", <IndentIncrease {...icon} />, () => {
+                feel("choose");
+                changeDepth(editor, 1);
+              })}
+              {key("Outdent", <IndentDecrease {...icon} />, () => {
+                feel("choose");
+                changeDepth(editor, -1);
+              })}
+              {key("Link", <Link2 {...icon} />, link, { pressed: bar.link })}
+              {key("Mention a date or page", <AtSign {...icon} />, () => {
+                feel("choose");
+                insertTrigger(editor, "@");
+              })}
+              {key("Image", <ImageIcon {...icon} />, () => requestSpecialInsert(editor, "image"))}
+              {marks.includes("code") ? key("Inline code", <Code2 {...icon} />, mark("code"), { pressed: true }) : null}
+              {key("Undo", <Undo2 {...icon} />, () => undoStep(editor), { disabled: !bar.undo })}
+              {key("Redo", <Redo2 {...icon} />, () => editor.commands.redo(), { disabled: !bar.redo })}
+            </>
+          )}
         </div>
-        <span aria-hidden className="mx-0.5 h-6 w-px flex-none bg-[var(--iphone-separator)]" />
         {key("Hide keyboard", <ChevronDown size={24} strokeWidth={2.2} aria-hidden />, () => {
           // (The page is laid out at its full height under the keyboard first, so nothing shows blank as it goes.)
           const active = document.activeElement;

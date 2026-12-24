@@ -730,6 +730,27 @@ function dividerInPlace(tr: Transaction, state: EditorState, pos: number, node: 
   tr.setSelection(TextSelection.near(tr.doc.resolve(pos + divider.nodeSize + 1)));
 }
 
+/** Takes back a Markdown shortcut that was the last thing typed, giving back its text; false when there is none. */
+function undoShortcut(editor: Editor): boolean {
+  const st = editor.state;
+  const rules = st.plugins.find((p) => (p.spec as { isInputRules?: boolean }).isInputRules);
+  const undoable = rules?.getState(st) as { from: number; to: number; text?: string; transform?: Transaction } | null | undefined;
+  if (!undoable?.text || !undo(st, editor.view.dispatch)) return false;
+  const after = editor.state;
+  // Only when the undo took back exactly the shortcut (a rule that didn't start its own undo step takes
+  // the typing before it too, and the positions no longer fit).
+  if (undoable.transform && after.doc.eq(undoable.transform.before)) {
+    const tr = after.tr.insertText(undoable.text, undoable.from, undoable.to);
+    editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, undoable.from + undoable.text.length)));
+  }
+  return true;
+}
+
+/** Undo, as ⌘Z does it: for the buttons on a phone's keyboard and the apps. */
+export function undoStep(editor: Editor): boolean {
+  return undoShortcut(editor) || editor.commands.undo();
+}
+
 export const BlockKeymap = Extension.create({
   name: "blockKeymap",
   priority: 1000,
@@ -880,20 +901,7 @@ export const BlockKeymap = Extension.create({
       "Mod-Shift-9": () => turnInto(editor, "todo", { checked: false }),
       // ⌘Z right after a Markdown shortcut ("- ", "**bold**"): the typed text comes back as it was, marker
       // and space included (the next ⌘Z takes back the marker, then the typing before it).
-      "Mod-z": () => {
-        const st = editor.state;
-        const rules = st.plugins.find((p) => (p.spec as { isInputRules?: boolean }).isInputRules);
-        const undoable = rules?.getState(st) as { from: number; to: number; text?: string; transform?: Transaction } | null | undefined;
-        if (!undoable?.text || !undo(st, editor.view.dispatch)) return false;
-        const after = editor.state;
-        // Only when the undo took back exactly the shortcut (a rule that didn't start its own undo step takes
-        // the typing before it too, and the positions no longer fit).
-        if (undoable.transform && after.doc.eq(undoable.transform.before)) {
-          const tr = after.tr.insertText(undoable.text, undoable.from, undoable.to);
-          editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, undoable.from + undoable.text.length)));
-        }
-        return true;
-      },
+      "Mod-z": () => undoShortcut(editor),
       "Mod-Enter": () => {
         const cur = currentBlock(editor.state);
         if (!cur) return false;

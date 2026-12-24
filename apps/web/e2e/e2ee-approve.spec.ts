@@ -26,6 +26,8 @@ test("approve a new browser from a trusted one, and refuse one", async ({ browse
   await expect(ask).toHaveCount(0, { timeout: 30_000 });
   await page.getByRole("button", { name: "Continue" }).click();
 
+  // Closed, so the first browser is the one that answers (every trusted one that's open does; the first counts).
+  await fresh.close();
   const other = await browser.newContext();
   const second = await signIn(other, trusted.account);
   await second.goto(`${APP}/documents`);
@@ -37,5 +39,5 @@ test("approve a new browser from a trusted one, and refuse one", async ({ browse
   await expect(ask.getByRole("alert")).toContainText("Approval canceled.");
   await expect(second.getByRole("dialog", { name: "Waiting for approval" }).getByRole("alert")).toBeVisible({ timeout: 30_000 });
 
-  await Promise.all([trusted.context.close(), fresh.close(), other.close()]);
+  await Promise.all([trusted.context.close(), other.close()]);
 });

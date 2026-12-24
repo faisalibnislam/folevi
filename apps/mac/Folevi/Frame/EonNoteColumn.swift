@@ -1229,8 +1229,14 @@ public struct EonNoteColumnView: View {
                 column.selectAll()
                 return nil
             case .clear:
-                guard column.notesModel?.selection.isEmpty == false else { return event }
-                column.notesModel?.selection.removeAll()
+                // (The selection first, then the filter.)
+                if column.notesModel?.selection.isEmpty == false {
+                    column.notesModel?.selection.removeAll()
+                } else if !column.filterQuery.isEmpty {
+                    column.filterBinding.wrappedValue = ""
+                } else {
+                    return event
+                }
                 return nil
             }
         }

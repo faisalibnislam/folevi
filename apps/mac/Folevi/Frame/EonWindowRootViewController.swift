@@ -818,6 +818,7 @@ final class EonWindowRootViewController: NSViewController {
 
     private func relayoutSplit(animated: Bool) {
         let splitView = frameRoot.split.view
+        chrome.tabPreview.quiet()
         splitView.needsLayout = true
         if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, view.window != nil {
             if !isFocusBarHidden {

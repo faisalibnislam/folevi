@@ -1803,8 +1803,7 @@ private struct EonAIInspector: View {
                     EonAIWelcomeView(chat: chat)
                         .transition(.opacity)
                 } else {
-                    FoliThreadView(model: chat, compact: true, bottomInset: 0)
-                        .eonSoftTopScrollEdge()
+                    EonAIThread(chat: chat, model: model)
                         .transition(.opacity)
                 }
             }
@@ -2260,11 +2259,119 @@ private struct EonAIWelcomeView: View {
     }
 }
 
+/// The conversation, in the messages the Foli AI page draws (AiMessages.swift), at the panel's type sizes. (It was the
+/// iPhone's thread: 17 pt text beside 13 pt controls, and a row of actions broken in the middle of its words.)
+@MainActor
+private struct EonAIThread: View {
+    @Bindable var chat: FoliChatModel
+    let model: FrameModel
+    @State private var following = true
+    @State private var behind = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // (No reading of the answer's length while it's followed: the anchor below keeps its end in view.)
+        let streamed = following || behind ? 0 : (chat.streamingMessage.flatMap { chat.answer($0.id)?.shownText.utf8.count } ?? 0)
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 12) {
+                    rows
+                    Color.clear.frame(height: 0).id("end")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, MacLook.Space.m)
+                .padding(.vertical, MacLook.Space.s)
+            }
+            .scrollIndicators(.never)
+            .eonSoftTopScrollEdge()
+            .defaultScrollAnchor(.top, for: .alignment)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(following ? .bottom : .top, for: .sizeChanges)
+            .onScrollGeometryChange(for: AiScrollFollow.Reading.self) { g in
+                AiScrollFollow.Reading(offset: g.contentOffset.y, atEnd: g.contentSize.height - g.contentOffset.y - g.containerSize.height < 56, height: g.contentSize.height)
+            } action: { old, new in
+                following = AiScrollFollow.following(following, old: old, new: new)
+                if new.atEnd { behind = false }
+                if following, !new.atEnd, new.offset >= old.offset { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            .onChange(of: chat.messages.count + (chat.shownPending == nil ? 0 : 1)) { _, _ in toEnd(proxy) }
+            .onChange(of: chat.conversationId) { _, _ in toEnd(proxy) }
+            .onChange(of: streamed) { _, _ in if !following { behind = true } }
+            .overlay(alignment: .bottom) {
+                if behind {
+                    Button { toEnd(proxy) } label: {
+                        HStack(spacing: 6) {
+                            WebIconView(.arrowDown, size: 14)
+                            Text("Jump to latest")
+                        }
+                    }
+                    .buttonStyle(EonCapsuleButtonStyle())
+                    .background(MacLook.Colors.window, in: Capsule())
+                    .nativeShadow(.floating)
+                    .padding(.bottom, 8)
+                    .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    private func toEnd(_ proxy: ScrollViewProxy) {
+        following = true
+        behind = false
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        if chat.isLoading { waiting("Loading the conversation…") }
+        if chat.isMissing {
+            Text("This conversation isn't here anymore. Ask something to start a new one.")
+                .font(EonFonts.body)
+                .foregroundStyle(MacLook.Colors.secondary)
+        }
+        let messages = chat.messages
+        let lastUser = chat.lastUserMessageId
+        let purchases = model.session.value?.capabilities.purchases ?? false
+        ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
+            if m.role == .user {
+                AiUserMessage(text: m.text, files: m.attachments, onEdit: m.id == lastUser && chat.conversationId != nil && !chat.readOnly ? { text in
+                    chat.edit(m)
+                    chat.draft = text
+                    chat.send()
+                } : nil, disabled: chat.isWorking)
+            } else {
+                AiAssistantMessage(model: chat, message: m, last: i == messages.count - 1 && !chat.readOnly, purchases: purchases, onBilling: openBilling)
+            }
+        }
+        if let pending = chat.shownPending {
+            AiUserMessage(text: pending.text)
+            waiting("Thinking…")
+        }
+        if let problem = chat.problemError {
+            AiProblemNotice(problem: AiProblem(problem), purchases: purchases, onBilling: openBilling)
+        } else if let text = chat.problem {
+            AiProblemNotice(problem: AiProblem(message: text))
+        }
+    }
+
+    private func openBilling() { model.open(.web("/settings/billing")) }
+
+    private func waiting(_ words: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.mini)
+            Text(words).font(EonFonts.body).foregroundStyle(MacLook.Colors.secondary)
+        }
+    }
+}
+
 @MainActor
 private struct EonAIComposer: View {
     @Bindable var chat: FoliChatModel
     @FocusState private var focused: Bool
     @State private var pickingNote = false
+    /// The note a new chat is about, kept for its chip once the chat has begun and only says "A note".
+    @State private var started: (conversation: String, title: String)?
+    private var startedHere: String? { started.flatMap { $0.conversation == chat.conversationId ? $0.title : nil } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -2352,6 +2459,9 @@ private struct EonAIComposer: View {
         .sheet(isPresented: $pickingNote) {
             EonAINotePickerSheet(chat: chat) { pickingNote = false }
         }
+        .onChange(of: chat.conversationId) { _, id in
+            if let id, chat.context.count == 1, let note = chat.context.first, note.kind != .folder { started = (id, note.name) }
+        }
         .onChange(of: chat.editingMessageId) { _, id in
             if id != nil { focused = true }
         }
@@ -2361,7 +2471,8 @@ private struct EonAIComposer: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 5) {
                 if let label = chat.conversationContextLabel, !chat.isNew {
-                    contextChip(title: label, icon: .messageSquare, removableId: nil)
+                    // ("A note": this one, by its name, where the chat was started here.)
+                    contextChip(title: startedHere ?? label, icon: startedHere == nil ? .messageSquare : .fileText, removableId: nil)
                 } else if chat.context.isEmpty {
                     contextChip(title: chat.placeName, icon: .layers, removableId: nil)
                 } else {

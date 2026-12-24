@@ -46,6 +46,11 @@ final class PanelsTests: XCTestCase {
         }
     }
 
+    func testCentringAToastNeverResizesTheWindow() {
+        // Columns in a narrow window grew it to 1116 pt.
+        XCTAssertLessThan(FoleviMac.ContentViewController.toastCentrePriority, .windowSizeStayPut)
+    }
+
     // MARK: Inspector
 
     func testAllTheSwatchesOfAStyleRowFitThePanel() {
@@ -187,6 +192,23 @@ final class PanelsTests: XCTestCase {
     }
 
     // MARK: Tab overview
+
+    @MainActor
+    func testNoTabPreviewWhileTheStripSlides() async {
+        let preview = EonTabPreviewController()
+        let frame = CGRect(x: 0, y: 0, width: 100, height: 28)
+        preview.enter("a", frame: frame, active: false)
+        for _ in 0..<100 where preview.shown == nil { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(preview.shown?.id, "a")
+        preview.quiet(for: .milliseconds(60))
+        XCTAssertNil(preview.shown, "the one that was out goes")
+        preview.enter("b", frame: frame, active: false)
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(preview.shown, "a tab slid under a still pointer")
+        preview.enter("b", frame: frame, active: false)
+        for _ in 0..<100 where preview.shown == nil { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(preview.shown?.id, "b")
+    }
 
     func testTheOverviewLeavesTheSearchFieldItsKeys() {
         typealias Logic = EonTabOverviewLogic

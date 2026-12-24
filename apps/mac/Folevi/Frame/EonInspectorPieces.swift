@@ -316,7 +316,12 @@ struct PanelField: View {
         .overlay(PanelLook.shape.strokeBorder(focused ? MacLook.Colors.label.opacity(0.55) : PanelLook.edge, lineWidth: focused ? 1 : 0.5))
         .contentShape(PanelLook.shape)
         .onTapGesture { focused = true }
-        .onAppear { if startsFocused { focused = true } }
+        .task {
+            // (A moment later: the view isn't in its window yet as it appears, and the note's page has the keyboard.)
+            guard startsFocused else { return }
+            try? await Task.sleep(for: .milliseconds(40))
+            focused = true
+        }
         .opacity(isEnabled ? 1 : 0.5)
     }
 }

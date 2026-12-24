@@ -22,6 +22,8 @@ public final class EonTabPreviewController {
     public private(set) var shown: (id: String, frame: CGRect)?
 
     @ObservationIgnored private var previewing = false
+    /// The strip is moving under the pointer until then (the sidebar or the inspector opened or closed).
+    @ObservationIgnored private var quietUntil = ContinuousClock.now
     @ObservationIgnored private var pendingTask: Task<Void, Never>?
     @ObservationIgnored private var pendingID: String?
 
@@ -31,7 +33,7 @@ public final class EonTabPreviewController {
         pendingTask?.cancel()
         pendingTask = nil
         pendingID = nil
-        if active {
+        if active || ContinuousClock.now < quietUntil {
             shown = nil
             return
         }
@@ -55,6 +57,13 @@ public final class EonTabPreviewController {
         pendingTask?.cancel()
         pendingTask = nil
         pendingID = nil
+    }
+
+    /// The strip is about to slide: no preview for a tab that only came to rest under a still pointer, and none left
+    /// behind over a tab that slid away.
+    public func quiet(for time: Duration = .milliseconds(450)) {
+        hide()
+        quietUntil = ContinuousClock.now + time
     }
 
     public func hide() {

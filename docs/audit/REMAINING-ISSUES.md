@@ -21,8 +21,21 @@
 - iOS: a key pressed within about 15 ms of Return in the title is dropped while iOS changes fields. Not reachable by hand.
 - iOS: a tap very near the caret keeps it where it was. The same in any text field.
 
+## Known, from the second pass (saving, phone screens, desktop writing)
+
+- P1 A library kept on the device, open in two windows: typing in the same line in both within about two seconds drops
+  one side's words. Being fixed on `claude/desktop-editing`.
+- P2 On the first start after the update, changes already waiting are held until the server says whether the account uses
+  encryption. If that answer never came, they would wait without a reason shown.
+- P2 Encrypted places: while one is locked, folder and table changes wait when this device can't tell which place they
+  belong to. Words written before encryption was turned off elsewhere are offered to copy, not sent.
+- P3 A page made offline under a page that was deleted meanwhile can only be copied out.
+- P3 Cards and search show a date mention as 2027-01-05. The week starts on Monday in the calendars and by locale in the
+  date pickers, the same as in the native apps.
+- P3 Arabic and Hebrew titles in the sidebar, tabs and contents list still run from the left.
+- Needs a person: VoiceOver on bullets, a real input method over a selected picture in the Mac app, the keyboard rising
+  for Quick task and New folder on an iPhone.
+
 ## Not started
 
-The rest of the owner's list (December 24, 2026), in this order: data safety when the app or browser closes mid-edit and
-between devices; sync and offline; security review of what changed since the last audit; speed on long notes and large
-libraries on the phone; every screen's looks and wording; accessibility with VoiceOver; the Mac's and desktop web's editing.
+A fresh look at every Mac screen, and the native iPad app.

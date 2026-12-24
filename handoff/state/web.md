@@ -4,6 +4,8 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- Saving and sync (2026-12-24, `docs/SYNC_PROTOCOL.md`): what the device can't store or the server refuses is kept and said ("Not saved", with the reason and Copy text), two tabs no longer overwrite each other's queue, and signing out counts everything unsent. Open points: `docs/audit/REMAINING-ISSUES.md`.
+- Phone screens (2026-12-24): the layout and accessibility findings are fixed, guarded by `e2e/phone-web-layout.spec.ts`.
 - Writing at a computer (2026-12-24): the 17 findings of the desktop editing audit are fixed. Arabic and Hebrew lines run from the right. Guarded by `e2e/desktop-editing.spec.ts` and `test/desktop-editing.test.ts`. A bulleted list still has to be heard with VoiceOver.
 - Vault notes (2026-12-23): the Code button works, and "Move out of the Vault" is hidden in a library on the device. The engine has new commands for the Mac (`docs/MAC_WEB_PARITY.md`).
 - Move or copy to workspace (2026-12-21, `components/views/MoveOrCopyDialog.tsx`): one dialog for notes, folders and mixed selections, in note menus, folder menus and the selection bar. An open note or folder that moves is followed to its new place.

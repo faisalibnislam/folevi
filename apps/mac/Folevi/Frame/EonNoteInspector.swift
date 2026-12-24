@@ -927,7 +927,7 @@ private struct EonStyleInspector: View {
                         }
                         .padding(5)
                     }
-                    .frame(width: 36, height: height * 0.72)
+                    .frame(width: height * 0.8, height: height * 0.72)
                     .shadow(color: .black.opacity(0.12), radius: 1.5, y: 0.5)
             }
         }
@@ -1190,7 +1190,7 @@ private struct EonFormatInspector: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: PanelLook.section) {
                 textSection.disabled(inCode)
-                groupsSection.disabled(!hasBlockTools)
+                groupsSection.disabled(!hasBlockTools).foleviTooltip(blockHint)
                 VStack(spacing: PanelLook.gap) {
                     marksRow.disabled(inCode)
                     listsRow.disabled(inCode)
@@ -1198,7 +1198,7 @@ private struct EonFormatInspector: View {
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Text and block formatting")
-                decorationsSection.disabled(!hasBlockTools)
+                decorationsSection.disabled(!hasBlockTools).foleviTooltip(blockHint)
                 blocksSection
                 if state?.block == "callout" { calloutToneSection }
                 if inCode { codeLanguageSection }
@@ -1236,13 +1236,12 @@ private struct EonFormatInspector: View {
                 PanelTile(icon: .fileText, title: "Page", on: fmt?.group != .card) { applyFormat { $0.group = .page } }
                 PanelTile(icon: .panelTop, title: "Card", on: fmt?.group == .card) { applyFormat { $0.group = fmt?.group == .card ? .page : .card } }
             }
-            if !hasBlockTools, canEdit {
-                Text("Put the cursor in text, a list or a quote to use these.")
-                    .font(EonFonts.small)
-                    .foregroundStyle(MacLook.Colors.secondary)
-            }
         }
     }
+
+    /// Why Groups, alignment and Decorations are off. (A tooltip: the line of text the web shows would push every control
+    /// under it down as the caret moves.)
+    private var blockHint: String { hasBlockTools || !canEdit ? "" : "Put the cursor in text, a list or a quote to use these." }
 
     private var marksRow: some View {
         PanelTrack {
@@ -1390,6 +1389,8 @@ private struct EonFormatInspector: View {
             return
         }
         model.editor(.link(href: typed))
+        // (A new link leaves the caret after it, with nothing to update: the field is ready for the next one.)
+        if state?.link != true { linkDraft = "" }
     }
 
     private var textColorSection: some View {

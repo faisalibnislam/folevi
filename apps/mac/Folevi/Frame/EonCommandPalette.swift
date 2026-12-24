@@ -935,9 +935,8 @@ private struct EonPaletteSearchHeader: View {
 
     @ViewBuilder
     private func whereItem(_ title: String, everywhere: Bool) -> some View {
-        Button { search.everywhere = everywhere } label: {
-            if search.everywhere == everywhere { Label(title, systemImage: "checkmark") } else { Text(title) }
-        }
+        // (A Toggle for its tick: macOS 27 hides a menu item's picture, so a drawn checkmark never shows.)
+        Toggle(title, isOn: Binding(get: { search.everywhere == everywhere }, set: { _ in search.everywhere = everywhere }))
     }
 }
 
@@ -1030,15 +1029,7 @@ private struct EonPaletteFilterStrip: View {
     private func filterMenu(_ name: String, label: String, active: Bool, options: [(String, String)], selection: Binding<String>) -> some View {
         Menu {
             ForEach(options, id: \.0) { opt in
-                Button {
-                    selection.wrappedValue = opt.0
-                } label: {
-                    if selection.wrappedValue == opt.0 {
-                        Label(opt.1, systemImage: "checkmark")
-                    } else {
-                        Text(opt.1)
-                    }
-                }
+                Toggle(opt.1, isOn: Binding(get: { selection.wrappedValue == opt.0 }, set: { _ in selection.wrappedValue = opt.0 }))
             }
         } label: {
             EonPaletteChip(title: label, on: active)

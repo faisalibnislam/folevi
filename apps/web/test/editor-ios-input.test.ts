@@ -7,7 +7,7 @@ import { Editor, type JSONContent } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";
 import { TextSelection } from "@tiptap/pm/state";
 import { ALL_MARKS, ALL_NODES } from "@/components/editor/extensions";
-import { BlockIdentity, BlockKeymap, undoStep } from "@/components/editor/plugins";
+import { BlockIdentity, BlockKeymap, MarkdownShortcuts, undoStep } from "@/components/editor/plugins";
 import { IosInput, beforeIosInput, caretToTappedLine, iosEngine, tappedWord, wordEdge } from "@/components/editor/iosInput";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
@@ -23,7 +23,7 @@ const line = (type: string, text = "", marks?: JSONContent["marks"]): JSONConten
 function make(content: JSONContent[]) {
   const element = document.createElement("div");
   document.body.append(element);
-  return new Editor({ element, extensions: [...ALL_NODES, ...ALL_MARKS, UndoRedo, BlockIdentity, BlockKeymap, IosInput], content: { type: "doc", content } });
+  return new Editor({ element, extensions: [...ALL_NODES, ...ALL_MARKS, UndoRedo, BlockIdentity, BlockKeymap, MarkdownShortcuts, IosInput], content: { type: "doc", content } });
 }
 const shape = (e: Editor) => {
   const out: string[] = [];
@@ -86,6 +86,28 @@ describe("a new line without a key press", () => {
     expect(before(e, "insertLineBreak")).toBe(true);
     expect(e.state.doc.childCount).toBe(1);
     expect(e.state.doc.child(0).child(1).type.name).toBe("hardBreak");
+  });
+});
+
+describe("a word and its space in one go (swipe typing)", () => {
+  const swipe = (e: Editor, text: string) => {
+    const { from, to } = e.state.selection;
+    const insert = () => e.state.tr.insertText(text, from, to);
+    if (!e.view.someProp("handleTextInput", (f) => f(e.view, from, to, text, insert))) e.view.dispatch(insert());
+  };
+  test("the space still makes the shortcut", () => {
+    const e = make([line("paragraph", "-")]);
+    caret(e, 0, 1);
+    swipe(e, " Milk");
+    expect(shape(e)).toEqual(["bulleted:Milk"]);
+  });
+  test("ordinary words go in as they came, several too, and Bold stays on", () => {
+    const e = make([line("paragraph", "Buy")]);
+    caret(e, 0, 3);
+    e.view.dispatch(e.state.tr.addStoredMark(e.state.schema.marks.bold!.create()));
+    swipe(e, " milk and ");
+    expect(shape(e)).toEqual(["paragraph:Buy milk and "]);
+    expect(e.state.doc.child(0).lastChild!.marks.map((m) => m.type.name)).toEqual(["bold"]);
   });
 });
 

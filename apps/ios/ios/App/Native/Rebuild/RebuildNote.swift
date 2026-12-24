@@ -109,6 +109,7 @@ struct RebuildNoteScreen: View {
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safe = $0 }
         .onChange(of: insets) { _, i in sendInsets(i) }
         // (For taking the keyboard back after iPhone Duo folds or unfolds mid-sentence: NotePageSlot.)
+        .onChange(of: immersive, initial: true) { _, on in NotePageRegistry.controller(for: noteId).drawing = on }
         .onChange(of: editing, initial: true) { _, e in
             NotePageRegistry.controller(for: noteId).writing = e
         }
@@ -654,6 +655,48 @@ enum NotePageRegistry {
     }
 }
 
+/// Keeps a sideways drag in the note while it has a use for one: moving a selection's handle, scrolling a table, a
+/// stroke in a full-screen drawing. The swipes that leave the note (iOS 26's from anywhere, and the zoom's own) wait
+/// for this one to fail; it takes the drag, does nothing with it, and lets everything in the page go on. A swipe from
+/// the screen's edge still leaves a note being written in.
+final class SidewaysHold: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    /// Asked as a drag to the right begins: whether the note keeps it (`atEdge`: it began at the screen's edge).
+    var holds: (_ atEdge: Bool) -> Bool = { _ in false }
+    private var startedAt: CGFloat = 0
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+        maximumNumberOfTouches = 1
+        delegate = self
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let t = touches.first { startedAt = t.location(in: nil).x }
+        super.touchesBegan(touches, with: event)
+    }
+
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        let v = velocity(in: view)
+        return v.x > abs(v.y) && holds(startedAt < 24)
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        !isAbove(other)
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        other is UIPanGestureRecognizer && isAbove(other)
+    }
+
+    /// On a view around the note (the navigation stack's), not in it.
+    private func isAbove(_ other: UIGestureRecognizer) -> Bool {
+        guard let mine = view, let theirs = other.view else { return false }
+        return theirs !== mine && mine.isDescendant(of: theirs)
+    }
+}
+
 /// Where the page view goes for one note: under a cover (the note's title on the canvas) until the page says the
 /// note is drawn, so a zoom never shows a blank page or the previous note.
 final class NotePageController: UIViewController, PageViewOwner {
@@ -667,6 +710,9 @@ final class NotePageController: UIViewController, PageViewOwner {
         didSet { if oldValue, !writing { stoppedWriting = Date() } }
     }
     private var stoppedWriting: Date?
+    /// A canvas fills the screen.
+    var drawing = false
+    private let holdBack = SidewaysHold()
     /// Writing now, or until a moment ago: the keyboard goes as the window changes size, just before the move.
     var wasWriting: Bool {
         writing || stoppedWriting.map { Date().timeIntervalSince($0) < 0.8 } == true
@@ -711,6 +757,11 @@ final class NotePageController: UIViewController, PageViewOwner {
             spinner.centerYAnchor.constraint(equalTo: cover.centerYAnchor, constant: -40),
         ])
         view.addSubview(cover)
+        holdBack.holds = { [weak self] atEdge in
+            guard let self else { return false }
+            return self.drawing || (self.writing && !atEdge)
+        }
+        view.addGestureRecognizer(holdBack)
     }
 
     /// The engine is up (or not yet): once it is, the page has a second and a half to draw the note; then it's asked

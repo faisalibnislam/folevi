@@ -11,13 +11,10 @@
 
 ## Known, not fixed
 
-- P2 Folevi's own spelling suggestions and next-word prediction show over the keyboard on the website, never in the iPhone
-  and iPad apps, though Settings > Writing says they do.
-- P2 iPhone: in the first two seconds after a fresh install and launch, the first tap in a note was ignored twice (of four
-  tries). Not seen later.
+- P3 iPhone: right after a cold launch, a tap made while the first note is still loading is lost (the cover takes it). Seen
+  twice, on a Mac so busy that the page took seconds to start.
+- iPhone: a full-screen drawing keeps swipes to itself now (`SidewaysHold`); seen working while writing, not tried with a drawing.
 - P3 iPhone: tapping the caret again by the end of a word, where iOS misplaces it (A7), doesn't open Paste and Select.
-- P2 iPhone: swiping back while drawing on a full-screen canvas can leave the note.
-- P3 A word that arrives with its space (swipe typing) skips Markdown shortcuts and automatic links.
 - P3 The caret stays but the selection goes when the block it is in is moved on another device.
 - iOS: a key pressed within about 15 ms of Return in the title is dropped while iOS changes fields. Not reachable by hand.
 - iOS: a tap very near the caret keeps it where it was. The same in any text field.

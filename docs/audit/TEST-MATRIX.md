@@ -9,3 +9,17 @@
 | Unit tests, web | 2,670 | Pass. 2 that measure time failed on a busy Mac and pass alone |
 | iPad app | Compiles | **Not run** |
 | A real iPhone or iPad, Mobile Safari, Chrome on Android | | **Not run** |
+
+## Speed on a long note
+
+`e2e/editor-long-note.spec.ts` against the web build in TestFlight 1.13.96: a note of 2,000 blocks at iPhone size, in
+Chromium with the processor slowed four times. The Mac was busy with other builds, so the times are on the high side.
+
+| What | Median | 95th percentile |
+| --- | --- | --- |
+| A letter typed at the start, middle and end, until the screen shows it | 17 to 18 ms | 28 to 30 ms |
+| Return, then a letter | 44 ms | 69 ms |
+| Delete | 45 ms | 157 ms |
+| A frame while scrolling | 17 ms | 17 ms |
+
+The note opens in 0.9 s. Nothing runs while nobody types. No change was needed.

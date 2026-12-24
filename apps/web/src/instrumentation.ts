@@ -19,6 +19,8 @@ export async function register() {
     environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV,
     dataCollection: { ...DATA_COLLECTION, httpBodies: [], httpHeaders: { allow: ["user-agent"] } },
     tracesSampleRate: 0.1,
+    // Whole traces, so beforeSendTransaction sees them (lib/diagnostics/client.ts).
+    traceLifecycle: "static",
     beforeBreadcrumb: (crumb) => scrubBreadcrumb(crumb),
     beforeSend: (event) => scrubEvent(event),
     beforeSendTransaction: (event) => scrubEvent(event),

@@ -527,7 +527,7 @@ describe("access and safety", () => {
       ["get_note", true],
       ["rename_note", false],
     ]);
-    expect(bodies[1]).toContain("You can only read “Roadmap”, so it can't be changed.");
+    expect(bodies[1]).toContain("You can only read this note, so it can't be changed.");
     expect(await titleOf(owner, shared.id)).toBe("Roadmap");
 
     // The owner's own run can't be approved, undone or discarded by anyone else.

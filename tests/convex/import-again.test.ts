@@ -4,7 +4,7 @@
 // page from the old importer (no key, dead links for its pictures) is found by folder and title and repaired.
 import { describe, expect, test } from "vitest";
 import { api } from "../../convex/_generated/api";
-import { person, PERSONAL, setup, ulid, type T } from "./helpers";
+import { join, person, PERSONAL, setup, teamWorkspace, ulid, type T } from "./helpers";
 
 type Person = Awaited<ReturnType<typeof person>>;
 
@@ -40,6 +40,43 @@ const note = (folderId: string, o: { content: string; modified: number; imageMap
   ...(o.fileMap ? { fileMap: o.fileMap } : {}),
   ...(o.keys ? { attachmentKeys: o.keys } : {}),
   missingAttachments: o.missing ?? 0,
+});
+
+describe("a restricted page with the same title or key", () => {
+  test("isn't read, changed or given away by a member's import", async () => {
+    const t = setup();
+    const owner = await person(t, "import-owner@example.com");
+    const member = await person(t, "import-member@example.com");
+    const { workspaceId, scope } = await teamWorkspace(owner, "Acme");
+    await join(t, owner, member, "import-member@example.com", workspaceId, "editor");
+    const f = ulid();
+    await owner.as.mutation(api.organization.createFolder, { scope, id: f, name: "Travel" });
+    const byTitle = await owner.as.mutation(api.imports.importText, { scope, filename: "Trip.md", format: "markdown", folderId: f, content: "# Trip\n\nSalaries are secret" });
+    await owner.as.mutation(api.sharing.setAccessMode, { documentId: byTitle.document.id, mode: "restricted" });
+
+    const mine = { ...note(f, { content: "# Trip\n\nMine", modified: 1000 }), scope };
+    const ask = { scope, notes: [{ key: mine.importKey, title: "Trip", folderId: f }] };
+    expect(await member.as.query(api.imports.importedState, ask)).toMatchObject([{ documentId: null, legacy: false }]);
+    const made = await member.as.mutation(api.imports.importText, mine);
+    expect(made.outcome).toBe("created");
+    expect(made.document.id).not.toBe(byTitle.document.id);
+    expect(JSON.stringify(made)).not.toContain("secret");
+
+    // By the key too: the owner's own import of that note, restricted.
+    const keyed = { ...mine, importKey: "apple-notes:theirs", content: "# Trip\n\nAlso secret" };
+    const theirs = await owner.as.mutation(api.imports.importText, { ...keyed, folderId: undefined });
+    await owner.as.mutation(api.sharing.setAccessMode, { documentId: theirs.document.id, mode: "restricted" });
+    const again = await member.as.mutation(api.imports.importText, { ...keyed, folderId: undefined, content: "# Trip\n\nOverwritten" });
+    expect(again.outcome).toBe("created");
+
+    const all = await pages(t);
+    const text = (id: string) => JSON.stringify(all.find((p) => p.id === id)!.blocks);
+    expect(text(byTitle.document.id)).toContain("Salaries are secret");
+    expect(all.find((p) => p.id === byTitle.document.id)!.importKey).toBeUndefined();
+    expect(text(theirs.document.id)).toContain("Also secret");
+    // The owner's next import still finds theirs.
+    expect((await owner.as.mutation(api.imports.importText, { ...keyed, folderId: undefined })).document.id).toBe(theirs.document.id);
+  });
 });
 
 describe("importing Apple Notes again", () => {

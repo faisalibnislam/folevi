@@ -248,7 +248,7 @@ async function createMemberInvite(
     .withIndex("by_email", (q) => q.eq("email", email))
     .unique();
   if (existingProfile && (await membership(ctx, existingProfile._id, workspace._id))) {
-    fail("invalid_argument", `${existingProfile.displayName || email} is already a member of ${label}.`);
+    fail("invalid_argument", `They're already a member of ${label}.`);
   }
   const prior = await ctx.db
     .query("workspaceInvites")
@@ -565,7 +565,7 @@ export const transferOwnership = mutation({
       .query("workspaces")
       .withIndex("by_owner", (q) => q.eq("ownerId", targetId))
       .collect();
-    if (owned.filter((w) => w.status !== "deleting").length >= 10) fail("limit_exceeded", `${targetProfile.displayName} already owns 10 workspaces.`);
+    if (owned.filter((w) => w.status !== "deleting").length >= 10) fail("limit_exceeded", "They already own 10 workspaces.");
     // The workspace's subscription belongs to the workspace, so it stays as it is; only who owns it changes.
     await ctx.db.patch(target._id, { role: "owner", memberAccess: undefined, canManageBilling: undefined });
     await ctx.db.patch(member._id, { role: "admin", memberAccess: undefined, canManageBilling: undefined });

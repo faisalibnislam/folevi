@@ -33,10 +33,15 @@ const MAX_IMPORT_KEY = 400;
 /** A page from an import edited here since: changed more than this after it was made (imports before keys were kept). */
 const LEGACY_EDIT_SLACK_MS = 60_000;
 
-/** The page an earlier import made from this note: by the note's key, or (an import before keys were kept) by its folder and title. */
-async function previousImport(ctx: QueryCtx | MutationCtx, scope: Scope, key: string, folderId: Doc<"folders">["_id"] | undefined, title: string): Promise<Doc<"documents"> | null> {
+/**
+ * The page an earlier import made from this note: by the note's key, or (an import before keys were kept) by its
+ * folder and title. Only a page the person can edit: a restricted one with that title isn't theirs to update, and
+ * saying it's there would give it away.
+ */
+async function previousImport(ctx: QueryCtx | MutationCtx, profile: Doc<"profiles">, scope: Scope, key: string, folderId: Doc<"folders">["_id"] | undefined, title: string): Promise<Doc<"documents"> | null> {
   const live = (d: Doc<"documents">) => inScope(d, scope) && d.deletedAt === undefined && !d.inTrash && d.kind === "document";
-  for (const d of await ctx.db.query("documents").withIndex("by_import_key", (q) => q.eq("importKey", key)).take(20)) if (live(d)) return d;
+  const theirs = async (d: Doc<"documents">) => accessAtLeast(await documentAccess(ctx, profile, d), "write");
+  for (const d of await ctx.db.query("documents").withIndex("by_import_key", (q) => q.eq("importKey", key)).take(20)) if (live(d) && (await theirs(d))) return d;
   if (!folderId) return null;
   const want = sanitizeTitle(title);
   const inFolder = await ctx.db
@@ -44,7 +49,8 @@ async function previousImport(ctx: QueryCtx | MutationCtx, scope: Scope, key: st
     .withIndex("by_folder_listed", (q) => q.eq("folderId", folderId).eq("parentDocumentId", undefined).eq("inTrash", false))
     .take(5000);
   // The oldest page of that title that no other note claimed.
-  return inFolder.filter((d) => live(d) && d.importKey === undefined && d.title === want).sort((a, b) => a._creationTime - b._creationTime)[0] ?? null;
+  for (const d of inFolder.filter((d) => live(d) && d.importKey === undefined && d.title === want).sort((a, b) => a._creationTime - b._creationTime)) if (await theirs(d)) return d;
+  return null;
 }
 
 const importSourceOf = (doc: Doc<"documents">): ImportSource | undefined => doc.importSource;
@@ -203,7 +209,7 @@ export const importText = mutation({
     const importedKeys = blocks.map(keyOf).filter((k): k is string => k !== null);
 
     // Imported before: updated in place, or only given what it's missing, never made twice.
-    const before = key ? await previousImport(ctx, scope, key, folderId, title) : null;
+    const before = key ? await previousImport(ctx, profile, scope, key, folderId, title) : null;
     if (before) {
       const source = importSourceOf(before);
       const rows = await liveBlocks(ctx, before._id);
@@ -289,7 +295,7 @@ export const importedState = query({
         }
         folderId = folders.get(n.folderId);
       }
-      const doc = await previousImport(ctx, scope, n.key.slice(0, MAX_IMPORT_KEY), folderId, n.title.slice(0, 200));
+      const doc = await previousImport(ctx, profile, scope, n.key.slice(0, MAX_IMPORT_KEY), folderId, n.title.slice(0, 200));
       out.push({
         key: n.key,
         documentId: doc?.publicId ?? null,

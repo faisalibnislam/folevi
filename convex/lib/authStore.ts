@@ -85,6 +85,10 @@ export interface OAuthAccessToken {
   userId?: string | null;
   sessionId?: string | null;
   expiresAt?: number | null;
+  /** Set when the session it came from ended, or the app gave it back. */
+  revoked?: unknown;
+  /** Bound to a key the app has to prove it holds (DPoP): never good as a plain bearer token. */
+  confirmation?: unknown;
   scopes: string[];
 }
 

@@ -30,7 +30,7 @@ export interface ExecEnv {
 const DEVICE = "ai-agent";
 const TAG_COLORS = ["accent", "moss", "marigold", "plum", "coral"];
 
-const CHANGED = (title: string) => `${q(title)} changed after this was proposed, so it wasn't changed. Ask again to get a fresh proposal.`;
+const CHANGED = "This note changed after this was proposed, so it was left alone. Ask again to get a fresh proposal.";
 
 /** Applies sync operations as the person; anything the engine refuses or finds in conflict fails the whole operation. */
 async function sync(ctx: MutationCtx, env: ExecEnv, ops: SyncOp[]): Promise<void> {
@@ -64,7 +64,7 @@ const firstRootRank = (rows: Doc<"blocks">[]) => rows.filter((r) => r.parentId =
 /** Blocks added to the end of a note. */
 async function appendBlocks(ctx: MutationCtx, env: ExecEnv, op: AgentOp, doc: Doc<"documents">, blocks: WireBlock[]): Promise<void> {
   const rows = await liveBlocks(ctx, doc._id);
-  if (rows.length + blocks.length > LIMITS.maxBlocksPerDocument) fail("limit_exceeded", `${q(doc.title)} would have too many blocks.`);
+  if (rows.length + blocks.length > LIMITS.maxBlocksPerDocument) fail("limit_exceeded", "This note would have too many blocks.");
   const top = blocks.filter((b) => b.parentId === null);
   const ranks = rankSequence(top.length, lastRootRank(rows), null);
   top.forEach((b, i) => (b.rank = ranks[i]!));
@@ -85,7 +85,7 @@ async function targetFolder(ctx: MutationCtx, env: ExecEnv, op: AgentOp, ops: Ag
   let publicId: string | null | undefined = op.folderId;
   if (op.folderOp) {
     const made = ops.find((o) => o.id === op.folderOp);
-    if (!made || made.status !== "applied" || !made.result?.folderId) fail("not_found", `The folder ${q(op.folderName ?? "")} wasn't made, so this wasn't done.`);
+    if (!made || made.status !== "applied" || !made.result?.folderId) fail("not_found", "The new folder wasn't made, so this wasn't done.");
     publicId = made.result.folderId;
   }
   if (!publicId) return null;
@@ -93,7 +93,7 @@ async function targetFolder(ctx: MutationCtx, env: ExecEnv, op: AgentOp, ops: Ag
     .query("folders")
     .withIndex("by_public_id", (q) => q.eq("publicId", publicId))
     .unique();
-  if (!folder || folder.deletedAt || !inScope(folder, env.scope)) fail("not_found", `The folder ${q(op.folderName ?? "")} isn't there anymore.`);
+  if (!folder || folder.deletedAt || !inScope(folder, env.scope)) fail("not_found", "That folder isn't there anymore.");
   return folder;
 }
 
@@ -121,7 +121,7 @@ async function afterChange(ctx: MutationCtx, doc: Doc<"documents">, notes: RunNo
 /** The note an operation changes, checked again now: it's here, they can edit it, and it hasn't changed. */
 async function noteNow(ctx: MutationCtx, env: ExecEnv, op: AgentOp): Promise<Doc<"documents">> {
   const doc = await writableNote(ctx, env.profile, env.scope, op.noteId ?? "");
-  if (op.fromTitle !== undefined && doc.title !== op.fromTitle) fail("conflict", CHANGED(op.fromTitle));
+  if (op.fromTitle !== undefined && doc.title !== op.fromTitle) fail("conflict", CHANGED);
   return doc;
 }
 
@@ -238,11 +238,11 @@ export async function executeOp(ctx: MutationCtx, env: ExecEnv, op: AgentOp, ops
       // Checked before anything changes: every block it edits is still there, as it was.
       for (const e of op.edits ?? []) {
         if (e.action === "insert") {
-          if (e.afterBlockId && !byId.has(e.afterBlockId)) fail("conflict", CHANGED(doc.title));
+          if (e.afterBlockId && !byId.has(e.afterBlockId)) fail("conflict", CHANGED);
           continue;
         }
         const row = byId.get(e.blockId ?? "");
-        if (!row || row.contentRev !== e.baseRev) fail("conflict", CHANGED(doc.title));
+        if (!row || row.contentRev !== e.baseRev) fail("conflict", CHANGED);
       }
       await beforeChange(ctx, env, doc, notes);
       const syncOps: SyncOp[] = [];
@@ -295,7 +295,7 @@ export async function executeOp(ctx: MutationCtx, env: ExecEnv, op: AgentOp, ops
           for (const x of fresh) syncOps.push(upsert(id(), doc.publicId, x));
         }
       }
-      if (rows.length + syncOps.length > LIMITS.maxBlocksPerDocument) fail("limit_exceeded", `${q(doc.title)} would have too many blocks.`);
+      if (rows.length + syncOps.length > LIMITS.maxBlocksPerDocument) fail("limit_exceeded", "This note would have too many blocks.");
       await sync(ctx, env, [...syncOps, ...deletes]);
       await afterChange(ctx, doc, notes);
       return { noteId: doc.publicId, title: doc.title || "Untitled" };

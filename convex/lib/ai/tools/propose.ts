@@ -23,8 +23,8 @@ export async function writableNote(ctx: QueryCtx, profile: Doc<"profiles">, scop
   if (!doc || doc.deletedAt !== undefined || !inScope(doc, scope)) fail("not_found", NOT_HERE);
   const access = await documentAccess(ctx, profile, doc);
   if (access === "none") fail("not_found", NOT_HERE);
-  if (!accessAtLeast(access, "write")) fail("forbidden", `You can only read ${q(doc.title)}, so it can't be changed.`);
-  if (doc.inTrash) fail("forbidden", `${q(doc.title)} is in Trash.`);
+  if (!accessAtLeast(access, "write")) fail("forbidden", "You can only read this note, so it can't be changed.");
+  if (doc.inTrash) fail("forbidden", "This note is in Trash.");
   return doc;
 }
 

@@ -13,8 +13,16 @@ import FoleviMac
 import FoleviScreens
 
 @MainActor
-private final class EonTabFrameRegistry {
+final class EonTabFrameRegistry {
     var stripFrames: [String: CGRect] = [:]
+    /// The track the tabs scroll in, in the strip's own space.
+    var trackFrame: CGRect?
+
+    /// Whether a tab is on show `x` points into it, not scrolled out past the track's edge.
+    func shows(_ id: String, at x: CGFloat) -> Bool {
+        guard let track = trackFrame, let tab = stripFrames[id] else { return true }
+        return track.minX...track.maxX ~= tab.minX + x
+    }
 }
 
 @MainActor
@@ -135,7 +143,7 @@ private struct EonOverviewButton: View {
 }
 
 @MainActor
-private struct EonTabStripView: View {
+struct EonTabStripView: View {
     @Bindable var model: FrameModel
     let preview: EonTabPreviewController
     let windowActive: Bool
@@ -232,6 +240,10 @@ private struct EonTabStripView: View {
             }
             .background(MacLook.Colors.track)
             .clipShape(Capsule())
+            // (A clip only hides: the tabs scrolled out of the track went on taking clicks over the sidebar's button,
+            // Back and Home, and a click there opened a tab nobody could see.)
+            .contentShape(Capsule())
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(stripSpace)) } action: { frameRegistry.trackFrame = $0 }
             .onHover { inside in
                 if !inside { preview.hide() }
             }
@@ -282,16 +294,23 @@ private struct EonTabStripView: View {
         }
     }
 
+    /// Where the strip scrolls to show a tab at `x`: unmoved while the tab is clear of both fades.
+    static func revealOffset(x: CGFloat, width w: CGFloat, offset: CGFloat, available: CGFloat, limit: CGFloat, fade: CGFloat = 26) -> CGFloat {
+        if x - (offset > 0 ? fade : 0) < offset { return min(limit, max(0, x - fade)) }
+        if x + w + (offset < limit ? fade : 0) > offset + available { return max(0, min(limit, x + w + fade - available)) }
+        return offset
+    }
+
     private func revealTab(_ id: String, in listed: [FrameTab], widths: [CGFloat], available: CGFloat) {
         guard let idx = listed.firstIndex(where: { $0.id == id }) else { return }
         var x: CGFloat = 0
         for i in 0..<idx { x += widths[i] + tabGap }
         let w = widths[idx]
         let limit = max(0, totalTrackWidth - available)
-        if x < scrollOffset {
-            withAnimation(MacLook.animation(reduceMotion)) { scrollOffset = max(0, x) }
-        } else if x + w > scrollOffset + available {
-            withAnimation(MacLook.animation(reduceMotion)) { scrollOffset = min(limit, x + w - available) }
+        // (Clear of the fade at either end, not only of the edge: a tab brought just inside it showed half faded.)
+        let next = Self.revealOffset(x: x, width: w, offset: scrollOffset, available: available, limit: limit)
+        if next != scrollOffset {
+            withAnimation(MacLook.animation(reduceMotion)) { scrollOffset = next }
         }
     }
 
@@ -489,7 +508,8 @@ private struct EonTopBarLead: View {
     var body: some View {
         let hidden = model.sidebarHidden
         let targetWidth = hidden
-            ? MacLook.trafficLightsRoom + 38
+            // (Its button clear of the zoom light: 10 pt, the button, 8 pt.)
+            ? MacLook.trafficLightsRoom + 10 + MacLook.stripButtonWidth + 8
             : chrome.effectiveSidebarWidth
         return HStack(spacing: 0) {
             Color.clear.frame(width: MacLook.trafficLightsRoom)
@@ -689,6 +709,7 @@ private struct EonTabCellView: View {
         .overlay {
             EonTabInteractionOverlay(
                 catcherRef: catcherRef,
+                takes: { [frameRegistry, id = tab.id, isHome = tab.isHome] x in isHome || frameRegistry.shows(id, at: x) },
                 onMiddleClick: {
                     if !tab.isHome && !tab.pinned { model.closeTab(tab.id) }
                 },
@@ -1042,11 +1063,14 @@ private final class SidewaysWheelNSView: NSView {
 
 private struct EonTabInteractionOverlay: NSViewRepresentable {
     let catcherRef: EonCatcherRef
+    /// Whether the tab shows `x` points into it (a tab half out of the track takes no clicks where it's hidden).
+    let takes: @MainActor (CGFloat) -> Bool
     let onMiddleClick: @MainActor () -> Void
     let menuProvider: @MainActor () -> NSMenu
 
     func makeNSView(context: Context) -> TabClickCatcherView {
         let v = TabClickCatcherView()
+        v.takes = takes
         v.onMiddleClick = onMiddleClick
         v.menuProvider = menuProvider
         catcherRef.view = v
@@ -1054,6 +1078,7 @@ private struct EonTabInteractionOverlay: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: TabClickCatcherView, context: Context) {
+        nsView.takes = takes
         nsView.onMiddleClick = onMiddleClick
         nsView.menuProvider = menuProvider
         if catcherRef.view !== nsView {
@@ -1066,6 +1091,7 @@ private struct EonTabInteractionOverlay: NSViewRepresentable {
 private final class TabClickCatcherView: NSView {
     var onMiddleClick: (@MainActor () -> Void)?
     var menuProvider: (@MainActor () -> NSMenu)?
+    var takes: (@MainActor (CGFloat) -> Bool)?
 
     func barSpaceRect() -> CGRect? {
         guard let window else { return nil }
@@ -1084,7 +1110,7 @@ private final class TabClickCatcherView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard bounds.contains(point) else { return nil }
+        guard bounds.contains(point), takes?(point.x) ?? true else { return nil }
         if let e = NSApp.currentEvent {
             if e.type == .rightMouseDown || e.type == .otherMouseDown || (e.type == .leftMouseDown && e.modifierFlags.contains(.control)) {
                 return self
@@ -1309,16 +1335,18 @@ private struct EonSyncPopoverContent: View {
     var body: some View {
         let s = model.sync.value
         let state = s?.indicator ?? .syncing()
+        // A library kept on this Mac has no Folevi server to be saved to.
+        let local = model.session.value?.mode == .local && state == .saved
         VStack(alignment: .leading, spacing: MacLook.Space.s) {
             HStack(spacing: MacLook.Space.s) {
                 MacSymbol(Self.symbol(state), size: 15, weight: .medium)
                     .foregroundStyle(Self.tone(state))
                     .accessibilityHidden(true)
-                Text(s?.headline ?? "Connecting\u{2026}")
+                Text(local ? "Saved on this Mac" : s?.headline ?? "Connecting\u{2026}")
                     .font(EonFonts.headline)
                     .foregroundStyle(MacLook.Colors.label)
             }
-            Text(s?.detail ?? "Folevi is starting.")
+            Text(local ? "Your notes are files in your library folder. Settings \u{203A} Library shows where it is." : s?.detail ?? "Folevi is starting.")
                 .font(EonFonts.body)
                 .foregroundStyle(MacLook.Colors.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1345,7 +1373,7 @@ private struct EonSyncPopoverContent: View {
                     .font(EonFonts.small)
                     .foregroundStyle(MacLook.Colors.tertiary)
             }
-            if let spaces = s?.spaces, !spaces.isEmpty {
+            if let spaces = s?.spaces, !spaces.isEmpty, !local {
                 Divider()
                     .opacity(0.45)
                 VStack(alignment: .leading, spacing: 6) {

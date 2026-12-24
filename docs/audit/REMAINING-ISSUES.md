@@ -23,8 +23,6 @@
 
 ## Known, from the second pass (saving, phone screens, desktop writing)
 
-- P1 A library kept on the device, open in two windows: typing in the same line in both within about two seconds drops
-  one side's words. Being fixed on `claude/desktop-editing`.
 - P2 On the first start after the update, changes already waiting are held until the server says whether the account uses
   encryption. If that answer never came, they would wait without a reason shown.
 - P2 Encrypted places: while one is locked, folder and table changes wait when this device can't tell which place they
@@ -34,7 +32,8 @@
   date pickers, the same as in the native apps.
 - P3 Arabic and Hebrew titles in the sidebar, tabs and contents list still run from the left.
 - Needs a person: VoiceOver on bullets, a real input method over a selected picture in the Mac app, the keyboard rising
-  for Quick task and New folder on an iPhone.
+  for Quick task and New folder on an iPhone, and a floating note beside the main window in the Mac app (two windows
+  typing in one line keep both texts now; tested in browsers).
 
 ## Not started
 

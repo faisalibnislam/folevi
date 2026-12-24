@@ -9,6 +9,8 @@
 //   evalIn      { target: "quickAdd", script }   like eval, in that window's page
 //   titleBar    { window? }   the window buttons' frames, the page's spot and drag areas, the window's title
 //   hitTest     { window?, x, y }   what a click at (x, y) from the window's top left would reach
+//   key         { key?: "down" | "return" | ..., text?, modifiers?: ["cmd", ...], times?, window?: number }   key presses
+//               through the app's own queue, to its key window (the search palette) or the window with that number
 //   chrome      the Dock badge, recent notes, save state, the front page's menu state, the settings
 //   restore     { action: "save" | "read" }   windows.json now
 //   notifyAction { action, kind, notification, path?, place?, text?, thread? }   a notification's click or action
@@ -70,6 +72,7 @@ enum ChromeEval {
         MacEval.commands["titleBar"] = titleBar
         MacEval.commands["hitTest"] = hitTest
         MacEval.commands["click"] = click
+        MacEval.commands["key"] = key
         MacEval.commands["chrome"] = { _, done in
             let front = WindowManager.shared.frontMain?.view
             let s = front.flatMap { Chrome.states[ObjectIdentifier($0)] }
@@ -249,6 +252,48 @@ enum ChromeEval {
             delay += 0.03
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.5) { done(["value": true]) }
+    }
+
+    /// Real key presses through the app's queue, to the app's own window: never the Mac's keyboard. Typed text goes in a
+    /// letter at a time, as a person's would.
+    private static func key(_ req: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
+        let number = req["window"] as? Int
+        guard let w = number.flatMap({ n in NSApp.windows.first { $0.windowNumber == n } }) ?? NSApp.keyWindow ?? EonCommandPalette.shared.panel ?? WindowManager.shared.frontMain?.window else {
+            return done(["error": "no window"])
+        }
+        let named: [String: (UInt16, String)] = [
+            "up": (126, "\u{F700}"), "down": (125, "\u{F701}"), "left": (123, "\u{F702}"), "right": (124, "\u{F703}"),
+            "return": (36, "\r"), "esc": (53, "\u{1b}"), "tab": (48, "\t"), "delete": (51, "\u{7f}"),
+        ]
+        var flags: NSEvent.ModifierFlags = []
+        for m in req["modifiers"] as? [String] ?? [] {
+            switch m {
+            case "cmd": flags.insert(.command)
+            case "opt": flags.insert(.option)
+            case "ctrl": flags.insert(.control)
+            case "shift": flags.insert(.shift)
+            default: return done(["error": "unknown modifier \(m)"])
+            }
+        }
+        var presses: [(UInt16, String)] = (req["text"] as? String ?? "").map { (0, String($0)) }
+        if let name = req["key"] as? String {
+            guard let k = named[name] else { return done(["error": "unknown key \(name)"]) }
+            presses += Array(repeating: k, count: req["times"] as? Int ?? 1)
+        }
+        guard !presses.isEmpty else { return done(["error": "no key or text"]) }
+        for (i, press) in presses.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.03) {
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
+                                                characters: press.1, charactersIgnoringModifiers: press.1, isARepeat: false, keyCode: press.0) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(presses.count) * 0.03 + 0.3) {
+            done(["value": ["window": w.windowNumber, "responder": w.firstResponder.map { String(describing: type(of: $0)) } ?? ""] as [String: Any]])
+        }
     }
 
     private static func hitTest(_ req: [String: Any], _ done: @escaping ([String: Any]) -> Void) {

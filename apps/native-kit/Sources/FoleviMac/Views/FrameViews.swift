@@ -531,13 +531,18 @@ public final class ContentViewController: NSViewController {
         }
     }
 
+    /// Centring a toast never resizes the window. At `.defaultHigh` it outranked the window's own size: with the card's
+    /// left edge past the window's middle (Columns in a narrow window) AppKit made the window wider, up to 1116 pt, to
+    /// keep even an empty toast region centred.
+    public static let toastCentrePriority = NSLayoutConstraint.Priority.dragThatCannotResizeWindow
+
     /// Toasts sit at the bottom centre of the window, as the web's fixed toast region (not of the content card).
     public override func viewDidAppear() {
         super.viewDidAppear()
         guard let toasts, let cv = view.window?.contentView, toasts.isDescendant(of: cv) else { return }
         toastCentre?.isActive = false
         toastCentre = toasts.centerXAnchor.constraint(equalTo: cv.centerXAnchor)
-        toastCentre?.priority = .defaultHigh
+        toastCentre?.priority = Self.toastCentrePriority
         toastCentre?.isActive = true
     }
 

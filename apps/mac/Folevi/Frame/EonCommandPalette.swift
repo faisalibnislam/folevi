@@ -4,7 +4,7 @@
 // - 100% Instrument Sans + Spectral typography.
 // - Split-pane architecture: keyboard-navigable results (Recent notes, Documents, By meaning semantic hits,
 //   Folders, Ask Foli AI, and Quick Actions) on the left + rich Live Note/Folder/Action Preview pane on the right.
-// - Keyboard hints footer: ↑↓ Navigate, ↵ Open, ⌘↵ New Tab, ⎋ Close. Click outside or ⎋ closes cleanly and
+// - Keyboard hints footer: ↑↓ Navigate, ↵ Open, ⌘↵ New tab (not in Columns, which has no tabs), esc Close. Click outside or ⎋ closes cleanly and
 //   restores keyboard focus to the note/window.
 import AppKit
 import SwiftUI
@@ -240,6 +240,12 @@ final class EonCommandPalette: NSObject, NSWindowDelegate {
             }
             // Return / Enter (Cmd+Return opens in background/new tab)
             if e.keyCode == 36 || e.keyCode == 76 {
+                // (Typed faster than the search answers: the first result opens once it's here, not whatever the list
+                // still shows; CommandPalette.tsx pendingEnter.)
+                if !state.settled {
+                    state.openWhenSettled { [weak self] item in self?.execute(item, inBackground: cmd) }
+                    return nil
+                }
                 if let current = state.selectedItem {
                     self.execute(current, inBackground: cmd)
                     return nil
@@ -330,6 +336,9 @@ enum EonPaletteItem: Identifiable {
 @Observable
 final class EonPaletteSelection {
     var index = 0
+    /// Counts the keyboard's moves: the list scrolls to the row for those, never for the pointer's (a row that slid
+    /// under a still pointer would choose itself, and so on down the list).
+    var moves = 0
 }
 
 /// Lightweight debounced search state reading `frame.session`, `frame.home`, and `frame.folders` directly
@@ -340,14 +349,14 @@ final class EonPaletteSearch {
     private let frame: FrameModel
 
     var text = "" { didSet { if text != oldValue { schedule() } } }
-    var folderId: String? { didSet { if folderId != oldValue { schedule(now: true) } } }
-    var tagId: String? { didSet { if tagId != oldValue { schedule(now: true) } } }
-    var updated: SearchUpdated? { didSet { if updated != oldValue { schedule(now: true) } } }
+    var folderId: String? { didSet { if folderId != oldValue { filtersChanged() } } }
+    var tagId: String? { didSet { if tagId != oldValue { filtersChanged() } } }
+    var updated: SearchUpdated? { didSet { if updated != oldValue { filtersChanged() } } }
 
     /// Who made it (a workspace's member id); Personal has nobody else to choose.
-    var creatorId: String? { didSet { if creatorId != oldValue { schedule(now: true) } } }
+    var creatorId: String? { didSet { if creatorId != oldValue { filtersChanged() } } }
     /// All places: Personal and every workspace at once. The filters belong to one place, so they wait meanwhile.
-    var everywhere = false { didSet { if everywhere != oldValue { schedule(now: true) } } }
+    var everywhere = false { didSet { if everywhere != oldValue { filtersChanged() } } }
     /// The open workspace's members, for Created by.
     private(set) var members: ValueStore<MembersValue>?
 
@@ -356,6 +365,8 @@ final class EonPaletteSearch {
     private(set) var searching = false
 
     @ObservationIgnored private var pending: Task<Void, Never>?
+    /// A folder or tag chosen with nothing typed: its notes, newest first.
+    private var browsing: ListStore<NoteRow>?
 
     init(frame: FrameModel, text: String = "") {
         self.frame = frame
@@ -388,10 +399,40 @@ final class EonPaletteSearch {
     var tagName: String? { tagId.flatMap { id in tags.first { $0.id == id }?.name } }
 
     var spaceName: String {
+        // (A library kept on this Mac has no Personal: the sidebar calls it this too.)
+        if frame.session.value?.mode == .local { return "On this Mac" }
         if let s = frame.session.value, let sp = s.spaces.first(where: { $0.id == s.space }) {
             return sp.name
         }
         return frame.home.value?.spaceName ?? "Personal"
+    }
+
+    /// Nothing typed, but a folder, a tag or a date chosen: the notes they leave, newest first (a filter that changed
+    /// nothing until a word was typed looked broken). Nil without filters; who made a note is only for a search.
+    var browsed: [NoteRow]? {
+        guard trimmed.isEmpty, let browsing else { return nil }
+        return Self.filter(browsing.rows, tagId: tagId, updatedAfterMs: updated.map { (ScreenClock.now().timeIntervalSince1970 - Double($0.days) * 86_400) * 1000 })
+    }
+    var isBrowsing: Bool { trimmed.isEmpty && browsing != nil }
+    var browseLoading: Bool { isBrowsing && browsing?.rows.isEmpty == true && browsing?.status == .loading }
+
+    static func filter(_ rows: [NoteRow], tagId: String?, updatedAfterMs: Double?) -> [NoteRow] {
+        rows.filter { row in
+            (tagId == nil || row.tags.contains { $0.id == tagId }) && (updatedAfterMs == nil || row.updatedAt >= updatedAfterMs!)
+        }
+    }
+
+    private func filtersChanged() {
+        browsing?.cancel()
+        browsing = nil
+        if !everywhere, folderId != nil || tagId != nil || updated != nil {
+            let view: NotesListView = folderId != nil ? .folder : tagId != nil ? .tag : .all
+            browsing = frame.client.watchList(
+                .notesList(view: view, folderId: folderId, tagId: folderId == nil ? tagId : nil, sort: .updated),
+                window: ListWindow(start: 0, count: 60)
+            )
+        }
+        schedule(now: true)
     }
 
     func clearFilters() {
@@ -406,6 +447,8 @@ final class EonPaletteSearch {
         pending = nil
         searching = false
         members?.cancel()
+        browsing?.cancel()
+        browsing = nil
     }
 
     private func schedule(now: Bool = false) {
@@ -444,6 +487,8 @@ final class EonPaletteState {
     let search: EonPaletteSearch
     let recent: ValueStore<RecentViewedValue>
     let selection = EonPaletteSelection()
+    /// The first lines of notes Home doesn't have, for the preview.
+    let rows = EonTabRowsCache()
     var filterTab: EonPaletteFilterTab = .all
 
     var activeIndex: Int {
@@ -458,12 +503,47 @@ final class EonPaletteState {
     }
 
     func cancel() {
+        waiting?.cancel()
         search.cancel()
         recent.cancel()
+        rows.stop()
     }
 
     var typed: String { search.text.trimmingCharacters(in: .whitespacesAndNewlines) }
     var answered: Bool { search.answeredText == typed && search.result != nil }
+    /// The list is about what's typed now, not what was typed a moment ago.
+    var settled: Bool { typed.isEmpty || (search.answeredText == typed && !search.searching) }
+    /// The search is over and found no note.
+    var foundNothing: Bool {
+        guard filterTab != .actions else { return false }
+        if search.isBrowsing { return !search.browseLoading && search.browsed?.isEmpty == true }
+        return !typed.isEmpty && settled && search.result?.hits.isEmpty != false
+    }
+    var hasTabs: Bool { !EonColumnsPreferences.isEnabled() }
+
+    @ObservationIgnored private var waiting: Observer?
+
+    /// Return pressed before the search answered: opens the first result when it has.
+    func openWhenSettled(_ open: @escaping @MainActor (EonPaletteItem) -> Void) {
+        waiting?.cancel()
+        waiting = Observer { [weak self] in
+            guard let self, self.settled else { return }
+            let first = self.items.first
+            Task { @MainActor [weak self] in
+                guard let self, let waiting = self.waiting else { return }
+                waiting.cancel()
+                self.waiting = nil
+                if let first { open(first) }
+            }
+        }
+    }
+
+    /// Recent notes whose first lines aren't in Home: read once.
+    func loadRows() {
+        let ids = Set((recent.value?.rows ?? []).map(\.id) + (search.result?.hits ?? []).map(\.id))
+        guard !ids.isEmpty else { return }
+        rows.ensureLoaded(for: ids, existing: Set(noteRowLookup().keys), client: frame.client)
+    }
 
     private var isDark: Bool {
         NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -477,20 +557,20 @@ final class EonPaletteState {
 
     /// Builds an O(1) lookup dictionary of cached Home/Starred note rows once per render pass.
     private func noteRowLookup() -> [String: NoteRow] {
-        guard let home = frame.home.value else { return [:] }
-        var map: [String: NoteRow] = [:]
-        map.reserveCapacity(home.recents.count + home.starred.rows.count)
+        var map = rows.rowsById
+        guard let home = frame.home.value else { return map }
         for row in home.starred.rows { map[row.id] = row }
         for row in home.recents { map[row.id] = row }
         return map
     }
 
-    /// Rich metadata lookup using a pre-built dictionary (O(1)) or fallback cache.
+    /// Rich metadata lookup using a pre-built dictionary (O(1)) or fallback cache. The excerpt is nil when the note's
+    /// words aren't known here, and empty when it has none.
     func richPreview(for noteId: String, lookup: [String: NoteRow]? = nil) -> (excerpt: String?, folderName: String?, folderColor: String?, tags: [String], starred: Bool) {
         let map = lookup ?? noteRowLookup()
         if let row = map[noteId] {
             return (
-                row.excerpt.isEmpty ? nil : row.excerpt,
+                row.excerpt,
                 row.folder?.name,
                 row.folder?.color,
                 row.tags.map { $0.name },
@@ -506,37 +586,37 @@ final class EonPaletteState {
     private var allActions: [EonPaletteItem] {
         let dark = isDark
         var list: [EonPaletteItem] = [
-            .action(id: "new", title: "New document", subtitle: "Create a blank note in a fresh tab", shortcut: "⌘N", icon: .plus, ai: false) { [frame] in
+            .action(id: "new", title: "New note", subtitle: "A blank note in Drafts", shortcut: "⌘N", icon: .plus, ai: false) { [frame] in
                 frame.newNote()
             },
-            .action(id: "tasks", title: "Go to Tasks · Today", subtitle: "View tasks due today and your inbox", shortcut: nil, icon: .squareCheckBig, ai: false) { [frame] in
+            .action(id: "tasks", title: "Go to Tasks · Today", subtitle: "What is due today", shortcut: "⌥⌘T", icon: .squareCheckBig, ai: false) { [frame] in
                 frame.open(.tasks(.today))
             },
-            .action(id: "calendar", title: "Go to Calendar", subtitle: "See your schedule and dated notes", shortcut: nil, icon: .calendarDays, ai: false) { [frame] in
+            .action(id: "calendar", title: "Go to Calendar", subtitle: "Your days, with their notes and tasks", shortcut: "⌥⌘C", icon: .calendarDays, ai: false) { [frame] in
                 frame.open(.calendar(nil))
             },
-            .action(id: "review", title: "Go to Reviews", subtitle: "Practice spaced-repetition flashcards", shortcut: nil, icon: .layers, ai: false) { [frame] in
+            .action(id: "review", title: "Go to Reviews", subtitle: "Study the cards in your notes", shortcut: nil, icon: .layers, ai: false) { [frame] in
                 frame.open(.web("/review"))
             },
-            .action(id: "changes", title: "Go to Changes", subtitle: "Recent edits across your workspace", shortcut: nil, icon: .fileDiff, ai: false) { [frame] in
+            .action(id: "changes", title: "Go to Changes", subtitle: "What changed in your notes", shortcut: nil, icon: .fileDiff, ai: false) { [frame] in
                 frame.open(.changes)
             },
-            .action(id: "graph", title: "Go to Foli DNA", subtitle: "Explore linked notes in your knowledge graph", shortcut: nil, icon: .waypoints, ai: false) { [frame] in
+            .action(id: "graph", title: "Go to Foli DNA", subtitle: "How your notes connect", shortcut: nil, icon: .waypoints, ai: false) { [frame] in
                 frame.open(.web("/graph"))
             },
-            .action(id: "home", title: "Go to Home", subtitle: "Return to your Home overview", shortcut: nil, icon: .house, ai: false) { [frame] in
+            .action(id: "home", title: "Go to Home", subtitle: "Recent notes, folders and today", shortcut: nil, icon: .house, ai: false) { [frame] in
                 frame.open(.home)
             },
-            .action(id: "focus", title: frame.focusMode ? "Exit Focus Mode" : "Enter Focus Mode", subtitle: "Hide window chrome for calm writing", shortcut: "⇧⌘F", icon: .maximize2, ai: false) { [frame] in
+            .action(id: "focus", title: frame.focusMode ? "Exit Focus Mode" : "Enter Focus Mode", subtitle: "Only the note, nothing round it", shortcut: "⌥⌘\\", icon: .maximize2, ai: false) { [frame] in
                 frame.editor(.focusToggle)
             },
-            .action(id: "settings", title: "Open Settings", subtitle: "Configure appearance, sync, AI, and library", shortcut: "⌘,", icon: .settings, ai: false) { [frame] in
+            .action(id: "settings", title: "Open Settings", subtitle: "Appearance, Foli AI and your library", shortcut: "⌘,", icon: .settings, ai: false) { [frame] in
                 frame.host?.frameOpenSettings(section: nil)
             },
-            .action(id: "theme", title: dark ? "Switch to Light Appearance" : "Switch to Dark Appearance", subtitle: "Toggle Folevi’s light and dark theme", shortcut: nil, icon: dark ? .sun : .moon, ai: false) { [frame, dark] in
+            .action(id: "theme", title: dark ? "Switch to light appearance" : "Switch to dark appearance", subtitle: "For Folevi only, not the whole Mac", shortcut: nil, icon: dark ? .sun : .moon, ai: false) { [frame, dark] in
                 Task { _ = try? await frame.client.command(.settingsUpdate(appearance: dark ? .light : .dark)) }
             },
-            .action(id: "trash", title: "Open Trash", subtitle: "Review or restore deleted notes", shortcut: nil, icon: .trash, ai: false) { [frame] in
+            .action(id: "trash", title: "Open Trash", subtitle: "Notes you deleted, to restore or remove", shortcut: nil, icon: .trash, ai: false) { [frame] in
                 frame.open(.notes(.trash))
             },
         ]
@@ -558,7 +638,11 @@ final class EonPaletteState {
         var out: [EonPaletteItem] = []
 
         if filterTab != .actions {
-            if typed.isEmpty {
+            if let browsed = search.browsed {
+                out += browsed.prefix(40).map { r in
+                    .note(id: r.id, title: r.title, snippet: r.excerpt, folderName: r.folder?.name, folderColor: r.folder?.color, updatedAt: r.updatedAt, tags: r.tags.map(\.name), starred: r.starred, meaning: false)
+                }
+            } else if typed.isEmpty {
                 let viewed = recent.value?.rows ?? []
                 if !viewed.isEmpty {
                     out += viewed.map { r in
@@ -568,10 +652,11 @@ final class EonPaletteState {
                 } else {
                     let fallback: [NoteRow] = frame.home.value?.recents ?? []
                     out += fallback.prefix(6).map { r -> EonPaletteItem in
-                        .note(id: r.id, title: r.title, snippet: r.excerpt.isEmpty ? nil : r.excerpt, folderName: r.folder?.name, folderColor: r.folder?.color, updatedAt: r.updatedAt, tags: r.tags.map(\.name), starred: r.starred, meaning: false)
+                        .note(id: r.id, title: r.title, snippet: r.excerpt, folderName: r.folder?.name, folderColor: r.folder?.color, updatedAt: r.updatedAt, tags: r.tags.map(\.name), starred: r.starred, meaning: false)
                     }
                 }
-            } else if answered, let hits = search.result?.hits {
+            } else if let hits = search.result?.hits {
+                // (While a new answer is on its way the last one stays, so the list doesn't blink with every letter.)
                 let plain = hits.filter { $0.matchIn != "meaning" }
                 let seen = Set(plain.map(\.id))
                 out += plain.map { h in
@@ -596,7 +681,7 @@ final class EonPaletteState {
             if frame.session.value?.capabilities.ai ?? false {
                 let qText = typed
                 let label = qText.isEmpty ? "Ask Foli AI about your notes" : "Ask Foli AI: “\(qText)”"
-                out.append(.action(id: "ask-ai", title: label, subtitle: "Open Foli AI to answer from your library", shortcut: "⌘J", icon: nil, ai: true) { [frame, qText] in
+                out.append(.action(id: "ask-ai", title: label, subtitle: "An answer from your notes, with links to them", shortcut: "⌘J", icon: nil, ai: true) { [frame, qText] in
                     if qText.isEmpty {
                         frame.askAI()
                     } else {
@@ -605,7 +690,7 @@ final class EonPaletteState {
                 })
             }
             let matching = q.isEmpty
-                ? Array(allActions.prefix(5))
+                ? (filterTab == .actions ? allActions : Array(allActions.prefix(5)))
                 : allActions.filter {
                     if case .action(_, let t, let sub, _, _, _, _) = $0 {
                         return t.lowercased().contains(q) || sub.lowercased().contains(q)
@@ -635,6 +720,7 @@ final class EonPaletteState {
         if next != activeIndex {
             activeIndex = next
         }
+        selection.moves += 1
     }
 
     func run(_ item: EonPaletteItem, inBackground: Bool) {
@@ -716,6 +802,11 @@ private struct EonCommandPaletteView: View {
         }
         .onChange(of: state.search.text) { _, _ in state.selection.index = 0 }
         .onChange(of: state.filterTab) { _, _ in state.selection.index = 0 }
+        .onChange(of: [state.search.folderId, state.search.tagId, state.search.creatorId, state.search.updated?.rawValue, state.search.everywhere ? "all" : nil]) { _, _ in
+            state.selection.index = 0
+        }
+        .onChange(of: state.recent.value?.rows.count ?? 0, initial: true) { _, _ in state.loadRows() }
+        .onChange(of: state.search.answeredText) { _, _ in state.loadRows() }
     }
 
     private var hairline: some View {
@@ -737,22 +828,23 @@ private struct EonCommandPaletteView: View {
         HStack(spacing: 14) {
             keyHint("↑↓", "Navigate")
             keyHint("↵", "Open")
-            keyHint("⌘↵", "New Tab")
+            if state.hasTabs { keyHint("⌘↵", "New tab") }
             Spacer(minLength: 0)
-            keyHint("⎋", "Close")
+            // (In letters: the key's own sign, ⎋, reads as a circular arrow at this size.)
+            keyHint("esc", "Close")
         }
         .padding(.horizontal, 16)
-        .frame(height: 32)
+        .frame(height: 34)
     }
 
     private func keyHint(_ key: String, _ label: String) -> some View {
         HStack(spacing: 5) {
             Text(key)
-                .font(EonFonts.sans(size: 10, weight: 600))
+                .font(EonFonts.smallMedium)
                 .foregroundStyle(MacLook.Colors.secondary)
                 .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(MacLook.Colors.hover.opacity(0.8)))
+                .frame(minWidth: 18, minHeight: 18)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(PanelLook.track))
             Text(label)
                 .font(EonFonts.small)
                 .foregroundStyle(MacLook.Colors.secondary)
@@ -769,8 +861,12 @@ private struct EonPalettePressStyle: ButtonStyle {
         let configuration: Configuration
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+        @State private var hovering = false
+
         var body: some View {
             configuration.label
+                .overlay { if hovering { Capsule().fill(MacLook.Colors.label.opacity(0.07)) } }
+                .onHover { hovering = $0 }
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(EonMotion.press(reduceMotion: reduceMotion), value: configuration.isPressed)
         }
@@ -794,7 +890,7 @@ private struct EonPaletteSearchHeader: View {
                     .frame(width: 16, height: 16)
             }
 
-            TextField("Search notes, folders, or type a command…", text: $search.text)
+            TextField("Search notes or type a command…", text: $search.text, prompt: Text("Search notes or type a command…").foregroundStyle(MacLook.Colors.secondary))
                 .textFieldStyle(.plain)
                 .font(EonFonts.sans(size: 16, weight: 400))
                 .foregroundStyle(MacLook.Colors.label)
@@ -804,10 +900,12 @@ private struct EonPaletteSearchHeader: View {
                 Button {
                     search.text = ""
                 } label: {
-                    MacSymbol("xmark.circle.fill", size: 14)
-                        .foregroundStyle(MacLook.Colors.tertiary)
+                    WebIconView(.x, size: 14)
+                        .foregroundStyle(MacLook.Colors.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
                 .foleviTooltip("Clear search")
                 .accessibilityLabel("Clear search")
             }
@@ -817,26 +915,18 @@ private struct EonPaletteSearchHeader: View {
                     whereItem(search.spaceName, everywhere: false)
                     whereItem("All places", everywhere: true)
                 } label: {
-                    (Text(search.everywhere ? "All places" : search.spaceName).font(EonFonts.smallMedium)
-                        + Text(" ") + Text(Image(systemName: "chevron.down")).font(.system(size: 8.5, weight: .semibold)))
-                        .lineLimit(1)
-                        .foregroundStyle(search.everywhere ? MacLook.Colors.label : MacLook.Colors.secondary)
+                    EonPaletteChip(title: search.everywhere ? "All places" : search.spaceName, on: search.everywhere)
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(EonPaletteChipStyle(on: search.everywhere))
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(search.everywhere ? MacLook.Colors.selection : MacLook.Colors.hover.opacity(0.7)))
                 .accessibilityLabel("Where")
                 .accessibilityValue(search.everywhere ? "All places" : search.spaceName)
             } else {
                 Text(search.spaceName)
                     .font(EonFonts.smallMedium)
                     .foregroundStyle(MacLook.Colors.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(MacLook.Colors.hover.opacity(0.7)))
             }
         }
         .padding(.horizontal, 18)
@@ -845,9 +935,8 @@ private struct EonPaletteSearchHeader: View {
 
     @ViewBuilder
     private func whereItem(_ title: String, everywhere: Bool) -> some View {
-        Button { search.everywhere = everywhere } label: {
-            if search.everywhere == everywhere { Label(title, systemImage: "checkmark") } else { Text(title) }
-        }
+        // (A Toggle for its tick: macOS 27 hides a menu item's picture, so a drawn checkmark never shows.)
+        Toggle(title, isOn: Binding(get: { search.everywhere == everywhere }, set: { _ in search.everywhere = everywhere }))
     }
 }
 
@@ -858,7 +947,7 @@ private struct EonPaletteFilterStrip: View {
     var body: some View {
         let folders = state.search.folders
         HStack(spacing: 8) {
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 ForEach(EonPaletteFilterTab.allCases) { tab in
                     let on = state.filterTab == tab
                     Button {
@@ -867,31 +956,35 @@ private struct EonPaletteFilterStrip: View {
                         Text(tab.title)
                             .font(on ? EonFonts.smallStrong : EonFonts.small)
                             .foregroundStyle(on ? MacLook.Colors.label : MacLook.Colors.secondary)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 11)
                             .frame(height: 22)
-                            .background(Capsule().fill(on ? MacLook.Colors.raised : .clear))
+                            .background { if on { Capsule().fill(PanelLook.chosen).overlay(Capsule().strokeBorder(PanelLook.chosenEdge, lineWidth: 0.5)) } }
+                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule()), active: !on))
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
             .padding(2)
-            .background(Capsule().fill(MacLook.Colors.hover.opacity(0.65)))
+            .background(Capsule().fill(PanelLook.track))
 
             Spacer(minLength: 4)
 
             // (Folders, tags, people and dates belong to one place: with All places they're put away.)
             if state.filterTab != .actions, !state.search.everywhere {
                 filterMenu(
+                    "Folder",
                     label: state.search.folderName ?? "Folder",
                     active: state.search.folderId != nil,
                     options: [("", "Any folder")] + folders.map { f in
-                        let indent = f.depth > 0 ? String(repeating: "  ", count: f.depth) + "↳ " : ""
+                        let indent = String(repeating: "\u{2003}", count: f.depth)
                         return (f.id, indent + f.name)
                     },
                     selection: Binding(get: { state.search.folderId ?? "" }, set: { state.search.folderId = $0.isEmpty ? nil : $0 })
                 )
 
                 filterMenu(
+                    "Tag",
                     label: state.search.tagName.map { "#\($0)" } ?? "Tag",
                     active: state.search.tagId != nil,
                     options: [("", "Any tag")] + state.search.tags.map { ($0.id, "#\($0.name)") },
@@ -900,6 +993,7 @@ private struct EonPaletteFilterStrip: View {
 
                 if !state.search.people.isEmpty {
                     filterMenu(
+                        "Created by",
                         label: state.search.creatorName ?? "Created by",
                         active: state.search.creatorId != nil,
                         options: [("", "Anyone")] + state.search.people.map { ($0.id, $0.name) },
@@ -908,6 +1002,7 @@ private struct EonPaletteFilterStrip: View {
                 }
 
                 filterMenu(
+                    "Updated",
                     label: state.search.updated?.title ?? "Updated",
                     active: state.search.updated != nil,
                     options: [("", "Any time")] + SearchUpdated.allCases.map { ($0.rawValue, $0.title) },
@@ -915,12 +1010,15 @@ private struct EonPaletteFilterStrip: View {
                 )
 
                 if state.search.hasFilters {
-                    Button("Clear") {
-                        state.search.clearFilters()
+                    Button { state.search.clearFilters() } label: {
+                        WebIconView(.x, size: 13)
+                            .foregroundStyle(MacLook.Colors.secondary)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
-                    .font(EonFonts.smallMedium)
-                    .foregroundStyle(MacLook.Colors.secondary)
+                    .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
+                    .foleviTooltip("Clear filters")
+                    .accessibilityLabel("Clear filters")
                 }
             }
         }
@@ -928,34 +1026,59 @@ private struct EonPaletteFilterStrip: View {
         .frame(height: 38)
     }
 
-    private func filterMenu(label: String, active: Bool, options: [(String, String)], selection: Binding<String>) -> some View {
+    private func filterMenu(_ name: String, label: String, active: Bool, options: [(String, String)], selection: Binding<String>) -> some View {
         Menu {
             ForEach(options, id: \.0) { opt in
-                Button {
-                    selection.wrappedValue = opt.0
-                } label: {
-                    if selection.wrappedValue == opt.0 {
-                        Label(opt.1, systemImage: "checkmark")
-                    } else {
-                        Text(opt.1)
-                    }
-                }
+                Toggle(opt.1, isOn: Binding(get: { selection.wrappedValue == opt.0 }, set: { _ in selection.wrappedValue = opt.0 }))
             }
         } label: {
-            (Text(label)
-                .font(active ? EonFonts.smallStrong : EonFonts.small)
-             + Text(" ")
-             + Text(Image(systemName: "chevron.down"))
-                .font(.system(size: 8.5, weight: .semibold)))
-            .lineLimit(1)
-            .foregroundStyle(active ? MacLook.Colors.label : MacLook.Colors.secondary)
+            EonPaletteChip(title: label, on: active)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(EonPaletteChipStyle(on: active))
         .menuIndicator(.hidden)
         .fixedSize()
-        .padding(.horizontal, 9)
-        .frame(height: 24)
-        .background(Capsule().fill(active ? MacLook.Colors.selection : MacLook.Colors.hover.opacity(0.65)))
+        .accessibilityLabel(name)
+        .accessibilityValue(active ? label : options.first?.1 ?? "")
+    }
+}
+
+/// A filter's face: what it's set to and a chevron.
+private struct EonPaletteChip: View {
+    let title: String
+    let on: Bool
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title)
+                .font(on ? EonFonts.smallStrong : EonFonts.smallMedium)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 110)
+                .fixedSize(horizontal: true, vertical: false)
+            WebIconView(.chevronDown, size: 11)
+        }
+        .foregroundStyle(on ? MacLook.Colors.label : MacLook.Colors.secondary)
+        .padding(.leading, 10)
+        .padding(.trailing, 7)
+        .frame(height: 26)
+    }
+}
+
+private struct EonPaletteChipStyle: ButtonStyle {
+    let on: Bool
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, on: on) }
+
+    private struct Face: View {
+        let configuration: Configuration
+        let on: Bool
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .background(Capsule().fill(on || hovering || configuration.isPressed ? PanelLook.hover : PanelLook.fill))
+                .overlay { if on { Capsule().strokeBorder(PanelLook.ring.opacity(0.6), lineWidth: 1) } }
+                .contentShape(Capsule())
+                .onHover { hovering = $0 }
+        }
     }
 }
 
@@ -966,29 +1089,33 @@ private struct EonPaletteResultsColumn: View {
     let items: [EonPaletteItem]
     let onOpen: @MainActor (EonPaletteItem, Bool) -> Void
 
-    @State private var lastPointerLoc: NSPoint = .zero
+    /// Where the pointer was: a row under a pointer that hasn't moved (the palette opened there, the list scrolled)
+    /// isn't being pointed at.
+    @State private var lastPointerLoc: NSPoint = NSEvent.mouseLocation
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    if !state.typed.isEmpty && !state.answered && state.search.searching {
-                        Text("Searching…")
-                            .font(EonFonts.small)
+                    Color.clear.frame(height: 0).id(Self.top)
+                    if state.foundNothing || (items.isEmpty && state.settled && !state.search.browseLoading) {
+                        Text(emptyWords)
+                            .font(EonFonts.body)
                             .foregroundStyle(MacLook.Colors.secondary)
+                            .lineLimit(3)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                    } else if items.isEmpty {
-                        Text("No matches for “\(state.typed)”")
+                            .padding(.vertical, 10)
+                    } else if (!state.settled && state.search.result == nil) || state.search.browseLoading {
+                        Text("Searching…")
                             .font(EonFonts.body)
                             .foregroundStyle(MacLook.Colors.secondary)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 16)
+                            .padding(.vertical, 10)
                     }
 
                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                         sectionHeadingIfNeeded(at: idx, in: items)
-                        EonPaletteResultRow(item: item, idx: idx, selection: selection)
+                        EonPaletteResultRow(item: item, idx: idx, query: state.search.answeredText, selection: selection)
                             .id(item.id)
                             .onHover { inside in
                                 guard inside else { return }
@@ -1007,7 +1134,9 @@ private struct EonPaletteResultsColumn: View {
                                 if case .note(let noteId, _, _, _, _, _, _, _, _, _) = item {
                                     if state.frame.host?.frameCanFloatNotes == true {
                                         Button("Float This Note") {
-                                            state.frame.host?.frameFloatNote(noteId)
+                                            let frame = state.frame
+                                            EonCommandPalette.shared.close(restoreFocus: false)
+                                            frame.host?.frameFloatNote(noteId)
                                         }
                                     }
                                     if !EonColumnsPreferences.isEnabled() {
@@ -1024,14 +1153,21 @@ private struct EonPaletteResultsColumn: View {
             }
             .scrollIndicators(.automatic)
             .eonSoftTopScrollEdge()
-            .onChange(of: selection.index) { _, i in
-                if items.indices.contains(i) {
-                    withAnimation(.easeOut(duration: 0.1)) {
-                        proxy.scrollTo(items[i].id, anchor: .center)
-                    }
-                }
+            .onChange(of: selection.moves) { _, _ in
+                let i = selection.index
+                guard items.indices.contains(i) else { return }
+                // (The first row with its heading.)
+                withAnimation(.easeOut(duration: 0.1)) { proxy.scrollTo(i == 0 ? Self.top : items[i].id) }
             }
+            .onChange(of: state.typed) { _, _ in proxy.scrollTo(Self.top) }
         }
+    }
+
+    private static let top = "top"
+
+    private var emptyWords: String {
+        if !state.typed.isEmpty { return "No notes match “\(state.typed)”." }
+        return state.search.hasFilters ? "No notes match these filters." : "Notes you open show up here."
     }
 
     @ViewBuilder
@@ -1039,7 +1175,7 @@ private struct EonPaletteResultsColumn: View {
         let item = items[idx]
         let prev: EonPaletteItem? = idx > 0 ? items[idx - 1] : nil
         if item.isNote && !item.isMeaning && (prev == nil || !prev!.isNote) {
-            listHeading(state.typed.isEmpty ? "Recent" : "Documents")
+            listHeading(state.typed.isEmpty && !state.search.isBrowsing ? "Recent" : "Notes")
         } else if item.isMeaning && !(prev?.isMeaning ?? false) {
             listHeading("By meaning")
         } else if item.isFolder && !(prev?.isFolder ?? false) {
@@ -1053,9 +1189,10 @@ private struct EonPaletteResultsColumn: View {
         Text(title)
             .font(EonFonts.smallStrong)
             .foregroundStyle(MacLook.Colors.secondary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 3)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -1086,11 +1223,46 @@ private struct EonPaletteDragOut: ViewModifier {
     }
 }
 
+/// The typed words marked where they are in a result (the web palette's Highlight).
+enum EonPaletteMatch {
+    static func ranges(_ text: String, _ query: String) -> [Range<String.Index>] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return [] }
+        var out: [Range<String.Index>] = []
+        var from = text.startIndex
+        while from < text.endIndex, let r = text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex), !r.isEmpty {
+            out.append(r)
+            from = r.upperBound
+        }
+        return out
+    }
+
+    static func marked(_ text: String, _ query: String, strong: Font) -> AttributedString {
+        var out = AttributedString(text)
+        for r in ranges(text, query) {
+            guard let at = Range(r, in: out) else { continue }
+            out[at].font = strong
+            out[at].foregroundColor = MacLook.Colors.label
+            out[at].backgroundColor = MacLook.Colors.label.opacity(0.1)
+        }
+        return out
+    }
+}
+
 @MainActor
 private struct EonPaletteResultRow: View {
     let item: EonPaletteItem
     let idx: Int
+    let query: String
     @Bindable var selection: EonPaletteSelection
+
+    /// With a search, the words it found; else where the note is, or its first line.
+    private func detail(snippet: String?, folder: String?, updatedAt: Double?, found: EonPaletteFound) -> String? {
+        if let line = found.line(snippet: snippet) { return line }
+        let words = snippet.flatMap { $0.isEmpty ? nil : $0 }
+        let edited = updatedAt.map { "Edited \(AgeText.relative(Date(timeIntervalSince1970: $0 / 1000)))" }
+        return query.isEmpty ? folder ?? words ?? edited : words ?? folder ?? edited
+    }
 
     var body: some View {
         let selected = selection.index == idx
@@ -1101,28 +1273,24 @@ private struct EonPaletteResultRow: View {
                     .foregroundStyle(selected ? MacLook.Colors.label : MacLook.Colors.secondary)
                     .frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title.isEmpty ? "Untitled" : title)
-                        .font(selected ? EonFonts.bodyMedium : EonFonts.body)
+                    Text(EonPaletteMatch.marked(title.isEmpty ? "Untitled" : title, query, strong: EonFonts.headline))
+                        .font(EonFonts.bodyMedium)
                         .foregroundStyle(MacLook.Colors.label)
                         .lineLimit(1)
-                    if let sub = found.line(snippet: snippet) ?? folderName ?? snippet ?? updatedAt.map({ "Edited \(AgeText.relative(Date(timeIntervalSince1970: $0 / 1000)))" }) {
-                        Text(sub)
+                    if let sub = detail(snippet: snippet, folder: folderName, updatedAt: updatedAt, found: found) {
+                        Text(EonPaletteMatch.marked(sub, query, strong: EonFonts.smallStrong))
                             .font(EonFonts.small)
                             .foregroundStyle(MacLook.Colors.secondary)
                             .lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if selected {
-                    MacSymbol("return", size: 10, weight: .semibold)
-                        .foregroundStyle(MacLook.Colors.secondary)
-                }
 
             case .folder(_, let name, let color, let noteCount):
                 FolderGlyph(colorId: color, size: 15, kind: .notes)
                     .frame(width: 18)
                 Text(name)
-                    .font(selected ? EonFonts.bodyMedium : EonFonts.body)
+                    .font(EonFonts.bodyMedium)
                     .foregroundStyle(MacLook.Colors.label)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1143,7 +1311,7 @@ private struct EonPaletteResultRow: View {
                 }
                 .frame(width: 18)
                 Text(title)
-                    .font(selected ? EonFonts.bodyMedium : EonFonts.body)
+                    .font(EonFonts.bodyMedium)
                     .foregroundStyle(MacLook.Colors.label)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1156,12 +1324,11 @@ private struct EonPaletteResultRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(selected ? MacLook.Colors.selection : .clear)
-        )
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .background(PanelLook.shape.fill(selected ? PanelLook.hover : .clear))
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -1182,7 +1349,7 @@ private struct EonPalettePreviewPane: View {
             .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Capsule().fill(MacLook.Colors.hover.opacity(0.65)))
+            .background(Capsule().fill(PanelLook.fill))
     }
 
     var body: some View {
@@ -1201,7 +1368,7 @@ private struct EonPalettePreviewPane: View {
                                 }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(Capsule().fill(MacLook.Colors.hover.opacity(0.65)))
+                                .background(Capsule().fill(PanelLook.fill))
                             }
                             if let place = found.place { foundChip(place) }
                             if let file = found.file { foundChip(file) }
@@ -1211,12 +1378,13 @@ private struct EonPalettePreviewPane: View {
                                     .foregroundStyle(MacLook.Colors.secondary)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
-                                    .background(Capsule().fill(MacLook.Colors.hover.opacity(0.65)))
+                                    .background(Capsule().fill(PanelLook.fill))
                             }
                             Spacer(minLength: 0)
                             if starred {
-                                MacSymbol("bookmark", size: 12)
+                                WebIconView(.bookmark, size: 14)
                                     .foregroundStyle(MacLook.Colors.secondary)
+                                    .accessibilityLabel("Bookmarked")
                             }
                         }
 
@@ -1229,22 +1397,23 @@ private struct EonPalettePreviewPane: View {
                         if let updatedAt {
                             Text("Edited \(AgeText.relative(Date(timeIntervalSince1970: updatedAt / 1000)))")
                                 .font(EonFonts.small)
-                                .foregroundStyle(MacLook.Colors.tertiary)
+                                .foregroundStyle(MacLook.Colors.secondary)
                         }
 
                         if let snippet, !snippet.isEmpty {
-                            Text(snippet)
-                                .font(EonFonts.sans(size: 13.5, weight: 400))
+                            Text(EonPaletteMatch.marked(snippet, state.search.answeredText, strong: EonFonts.headline))
+                                .font(EonFonts.body)
                                 .lineSpacing(4)
-                                .foregroundStyle(MacLook.Colors.secondary)
+                                .foregroundStyle(MacLook.Colors.label.opacity(0.8))
                                 .lineLimit(9)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(.top, 2)
-                        } else {
-                            Text("Empty note")
-                                .font(EonFonts.sans(size: 13, weight: 400, italic: true))
-                                .foregroundStyle(MacLook.Colors.tertiary)
-                                .padding(.top, 4)
+                        } else if snippet != nil {
+                            // (Only when it's known to be empty: a note whose words aren't here yet says nothing.)
+                            Text("No text yet")
+                                .font(EonFonts.body)
+                                .foregroundStyle(MacLook.Colors.secondary)
+                                .padding(.top, 2)
                         }
 
                         if !tags.isEmpty {
@@ -1255,7 +1424,7 @@ private struct EonPalettePreviewPane: View {
                                         .foregroundStyle(MacLook.Colors.secondary)
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 2)
-                                        .background(Capsule().fill(MacLook.Colors.hover.opacity(0.55)))
+                                        .background(Capsule().fill(PanelLook.fill))
                                 }
                             }
                             .padding(.top, 4)
@@ -1276,7 +1445,7 @@ private struct EonPalettePreviewPane: View {
 
                     HStack(spacing: 8) {
                         previewAction("Open", shortcut: "↵", primary: true) { onOpen(item, false) }
-                        previewAction("New Tab", shortcut: "⌘↵", primary: false) { onOpen(item, true) }
+                        if state.hasTabs { previewAction("New tab", shortcut: "⌘↵", primary: false) { onOpen(item, true) } }
                         if state.frame.host?.frameCanFloatNotes == true {
                             previewAction("Float", shortcut: nil, primary: false) {
                                 onClose()
@@ -1300,20 +1469,20 @@ private struct EonPalettePreviewPane: View {
                         .font(EonFonts.body)
                         .foregroundStyle(MacLook.Colors.secondary)
                     HStack(spacing: 8) {
-                        previewAction("Open Folder", shortcut: "↵", primary: true) { onOpen(item, false) }
-                        previewAction("New Tab", shortcut: "⌘↵", primary: false) { onOpen(item, true) }
+                        previewAction("Open folder", shortcut: "↵", primary: true) { onOpen(item, false) }
+                        if state.hasTabs { previewAction("New tab", shortcut: "⌘↵", primary: false) { onOpen(item, true) } }
                     }
                     .padding(.top, 4)
                     Spacer()
                 }
                 .padding(24)
 
-            case .action(_, let title, let subtitle, let shortcut, let icon, let ai, _):
+            case .action(_, let title, let subtitle, _, let icon, let ai, _):
                 VStack(spacing: 12) {
                     Spacer()
                     ZStack {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(MacLook.Colors.hover.opacity(0.75))
+                            .fill(PanelLook.fill)
                             .frame(width: 52, height: 52)
                         if ai {
                             AiMarkGlyph(size: 26)
@@ -1330,7 +1499,7 @@ private struct EonPalettePreviewPane: View {
                         .font(EonFonts.body)
                         .foregroundStyle(MacLook.Colors.secondary)
                         .multilineTextAlignment(.center)
-                    previewAction("Run Command", shortcut: shortcut ?? "↵", primary: true) { onOpen(item, false) }
+                    previewAction("Run", shortcut: "↵", primary: true) { onOpen(item, false) }
                         .padding(.top, 4)
                     Spacer()
                 }
@@ -1338,8 +1507,8 @@ private struct EonPalettePreviewPane: View {
             }
         } else {
             VStack(spacing: 8) {
-                MacSymbol("magnifyingglass", size: 22).foregroundStyle(MacLook.Colors.tertiary)
-                Text("Select an item to preview")
+                WebIconView(.search, size: 22).foregroundStyle(MacLook.Colors.secondary)
+                Text("Nothing chosen")
                     .font(EonFonts.body)
                     .foregroundStyle(MacLook.Colors.secondary)
             }
@@ -1361,7 +1530,8 @@ private struct EonPalettePreviewPane: View {
             .foregroundStyle(primary ? MacLook.Colors.onAccent : MacLook.Colors.label)
             .padding(.horizontal, 12)
             .frame(height: 28)
-            .background(Capsule().fill(primary ? MacLook.Colors.accent : MacLook.Colors.hover))
+            .background(Capsule().fill(primary ? MacLook.Colors.accent : PanelLook.fill))
+            .contentShape(Capsule())
         }
         .buttonStyle(EonPalettePressStyle())
     }

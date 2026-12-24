@@ -143,12 +143,41 @@ public enum EonColumnsLogic {
         return min(cap, max(columnMinWidth, round(width)))
     }
 
+    /// The list a note opened on its own shows in (docs/NOTE_COLUMNS.md): Trash or Archive while it's there, a note
+    /// shared with you in Shared with me, else its folder, else Drafts.
     public static func listForNote(_ meta: NoteMeta) -> EonColumnsListKind {
+        if meta.space == nil { return .shared }
         if meta.inTrash { return .trash }
         if meta.archived { return .archive }
-        if meta.space == nil { return .shared }
         if let folderId = meta.folder?.id { return .folder(folderId) }
-        return .all
+        return .drafts
+    }
+
+    /// Whether a note is one of a list's, by its own details; nil when they can't say (tags).
+    public static func belongs(_ meta: NoteMeta, in kind: EonColumnsListKind) -> Bool? {
+        let kept = meta.space != nil && !meta.inTrash && !meta.archived
+        return switch kind {
+        case .all: kept
+        case .drafts: kept && meta.folder == nil
+        case .starred: kept && meta.starred
+        case .archive: meta.space != nil && meta.archived && !meta.inTrash
+        case .trash: meta.space != nil && meta.inTrash
+        case .folder(let id): kept && meta.folder?.id == id
+        case .folders: kept && meta.folder != nil
+        case .shared: meta.space == nil
+        case .tag: nil
+        }
+    }
+
+    /// The column to change to for a note opened from somewhere else (Search, Home, a link), or nil to keep the one
+    /// that's open. `shown`: the column has its row. `complete`: every row of the column is loaded, so a missing row
+    /// means a missing note. `current` nil: the open column was only a guess.
+    public static func columnToShow(_ meta: NoteMeta, in current: EonColumnsListKind?, shown: Bool, complete: Bool) -> EonColumnsListKind? {
+        guard meta.kind != "template" else { return nil }
+        guard let current else { return listForNote(meta) }
+        if shown || (belongs(meta, in: current) ?? !complete) { return nil }
+        let own = listForNote(meta)
+        return own == current ? nil : own
     }
 
     public static func dateGroup(
@@ -691,7 +720,16 @@ public final class EonNoteColumnModel {
         return picked
     }
 
-    /// The open note was trashed or archived out of this column (from its own menu, the inspector or another device):
+    /// The open note is in the column, or was until a moment ago.
+    public func hasOrHadNote(_ id: String) -> Bool { idsWithOpenNote.contains(id) || orderedIds.contains(id) }
+
+    /// Every row of the list is here, unfiltered.
+    public var isComplete: Bool {
+        guard filterQuery.isEmpty, !isLoading else { return false }
+        return notesModel.map { $0.loadedRows.count >= $0.total } ?? true
+    }
+
+    /// The open note was trashed, archived or moved out of this column (from its own menu, the inspector or another device):
     /// the column moves to its neighbour, or to the list's own page when it was the last one. A note that was never in
     /// the column, or is only outside its loaded rows, stays open.
     public func moveOnIfNoteLeft(currentNoteId: String?) {
@@ -701,7 +739,7 @@ public final class EonNoteColumnModel {
             idsWithOpenNote = ids
             return
         }
-        guard let meta = frame.noteMeta[currentNoteId], meta.inTrash || meta.archived,
+        guard let meta = frame.noteMeta[currentNoteId], meta.found, EonColumnsLogic.belongs(meta, in: kind) == false,
               idsWithOpenNote.contains(currentNoteId) else { return }
         let next = EonColumnsLogic.noteAfterLeaving(
             leavingId: currentNoteId,
@@ -783,21 +821,21 @@ public struct EonNoteColumnView: View {
     @Bindable var frame: FrameModel
 
     @State private var keyMonitor: Any?
-    @FocusState private var filterFocused: Bool
+    @State private var scrollDivider = EonScrollDividerState()
 
     private var currentNoteId: String? { frame.route.noteId }
 
-    /// Whether the open note is in Trash or Archive now (its details can arrive after the list's change).
+    /// Whether the open note isn't one of this list's now (its details can arrive after the list's change).
     private var openNoteLeft: Bool {
-        guard let id = frame.route.noteId, let meta = frame.noteMeta[id] else { return false }
-        return meta.inTrash || meta.archived
+        guard let id = frame.route.noteId, let meta = frame.noteMeta[id], meta.found else { return false }
+        return EonColumnsLogic.belongs(meta, in: column.kind) == false
     }
 
     public var body: some View {
         VStack(spacing: 0) {
             columnHeader
             filterAndSortBar
-            hairline
+            EonScrollHairline(state: scrollDivider)
             columnListBody
             // What others share with you from their Vaults (nothing shows without any).
             if column.kind == .shared {
@@ -851,118 +889,114 @@ public struct EonNoteColumnView: View {
         }
     }
 
-    private var hairline: some View {
-        Rectangle()
-            .fill(MacLook.Colors.separator.opacity(0.6))
-            .frame(height: 0.5)
-    }
+    /// The column's words all start here: the list's name, the group headings, the rows' titles. Its field's and rows'
+    /// fills start `edge` in.
+    fileprivate static let edge: CGFloat = 8
+    fileprivate static let words: CGFloat = 18
 
     private var columnHeader: some View {
-        HStack(spacing: 8) {
-            MacSymbol(column.kind.symbol, size: 14, weight: .medium)
-                .foregroundStyle(MacLook.Colors.secondary)
+        HStack(spacing: 7) {
+            listMark
             Text(column.title)
-                .font(EonFonts.title3)
+                .font(EonFonts.display(size: 17, weight: 600))
                 .foregroundStyle(MacLook.Colors.label)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text("\(column.totalCount)")
-                .font(EonFonts.small)
-                .monospacedDigit()
-                .foregroundStyle(MacLook.Colors.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Capsule().fill(MacLook.Colors.hover.opacity(0.85)))
+                .foleviTooltip(column.title)
+                .accessibilityAddTraits(.isHeader)
+            if !column.isLoading {
+                Text(column.totalCount.formatted())
+                    .font(EonFonts.body)
+                    .monospacedDigit()
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .accessibilityLabel(column.totalCount == 1 ? "1 note" : "\(column.totalCount) notes")
+            }
             Spacer(minLength: 4)
             if column.kind.isTrash, column.totalCount > 0, let list = column.notesModel {
                 Button {
                     list.confirmation = .emptyTrash(column.totalCount)
                 } label: {
-                    Text("Empty")
-                        .font(EonFonts.smallMedium)
-                        .foregroundStyle(Color.red)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
+                    Text("Empty Trash")
+                        .font(EonFonts.bodyMedium)
+                        .foregroundStyle(MacLook.Colors.red)
+                        .padding(.horizontal, 10)
+                        .frame(height: MacLook.iconButton)
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
-                .foleviTooltip("Empty Trash")
-                .accessibilityLabel("Empty Trash")
             } else if column.canCreateNote {
                 Button {
                     EonHaptics.tap()
                     column.createNoteInColumn()
                 } label: {
-                    MacSymbol("square.and.pencil", size: 13, weight: .medium)
+                    WebIconView(.squarePen, size: 16)
                         .foregroundStyle(MacLook.Colors.secondary)
-                        .frame(width: 26, height: 26)
-                        .contentShape(Rectangle())
+                        .frame(width: MacLook.iconButton, height: MacLook.iconButton)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                .foleviTooltip("New Note in \(column.title)")
-                .accessibilityLabel("New Note in \(column.title)")
+                .foleviTooltip(column.kind.folderId == nil ? "New note" : "New note in \(column.title)")
+                .accessibilityLabel(column.kind.folderId == nil ? "New note" : "New note in \(column.title)")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
+        .frame(height: MacLook.iconButton)
+        .padding(.leading, Self.words)
+        .padding(.trailing, Self.edge)
+        .padding(.top, 8)
         .padding(.bottom, 8)
     }
 
+    /// The list's mark: a folder in its own color, else the sidebar's icon for it.
+    @ViewBuilder
+    private var listMark: some View {
+        if let id = column.kind.folderId {
+            FolderGlyph(colorId: frame.folders.value?.folders.first { $0.id == id }?.color, size: 17)
+        } else {
+            MacSymbol(column.kind.symbol, size: 14, weight: .medium)
+                .foregroundStyle(MacLook.Colors.secondary)
+        }
+    }
+
     private var filterAndSortBar: some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 6) {
-                MacSymbol("magnifyingglass", size: 11.5, weight: .medium)
-                    .foregroundStyle(MacLook.Colors.tertiary)
-                TextField("Filter notes", text: column.filterBinding)
-                    .textFieldStyle(.plain)
-                    .font(EonFonts.body)
-                    .focused($filterFocused)
-                if !column.filterQuery.isEmpty {
-                    Button {
-                        column.filterBinding.wrappedValue = ""
-                    } label: {
-                        MacSymbol("xmark.circle.fill", size: 12)
-                            .foregroundStyle(MacLook.Colors.tertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear filter")
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(MacLook.Colors.hover.opacity(0.65))
-            )
+        HStack(spacing: 4) {
+            PanelField(text: column.filterBinding, placeholder: "Filter notes", icon: .funnel, clears: true, onSubmit: openFirstMatch, onDown: { stepFromFilter() })
 
             if let list = column.notesModel {
                 Menu {
                     ForEach(list.sortOptions, id: \.0.rawValue) { option, label in
-                        Button {
-                            list.sort = option
-                        } label: {
-                            HStack {
-                                Text(label)
-                                if list.sort == option {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
+                        Toggle(label, isOn: Binding(get: { list.sort == option }, set: { _ in list.sort = option }))
                     }
                 } label: {
-                    MacSymbol("arrow.up.arrow.down", size: 12, weight: .medium)
+                    WebIconView(.arrowDownUp, size: 15)
                         .foregroundStyle(MacLook.Colors.secondary)
-                        .frame(width: 26, height: 26)
-                        .contentShape(Rectangle())
+                        .frame(width: MacLook.iconButton, height: MacLook.iconButton)
+                        .contentShape(Circle())
                 }
-                .menuStyle(.borderlessButton)
+                // (A borderless menu draws words and system images only, so the sort icon never showed.)
+                .menuStyle(.button)
+                .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .foleviTooltip("Sort notes")
+                .foleviTooltip("Sort: \(list.sortOptions.first { $0.0 == list.sort }?.1 ?? "Last edited")")
                 .accessibilityLabel("Sort notes")
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, Self.edge)
+        .padding(.bottom, 8)
+    }
+
+    /// Return in the filter opens the first note it found.
+    private func openFirstMatch() {
+        guard !column.filterQuery.isEmpty, let first = column.orderedIds.first else { return }
+        column.openNote(first)
+    }
+
+    /// The down arrow in the filter goes on into the list.
+    private func stepFromFilter() {
+        let ids = column.orderedIds
+        let next = currentNoteId.flatMap { ids.contains($0) ? EonColumnsLogic.stepNote(currentId: $0, orderedIds: ids, delta: 1) : nil } ?? ids.first
+        (frame.host as? FrameController)?.window?.makeFirstResponder(nil)
+        if let next { column.openNote(next) }
     }
 
     @ViewBuilder
@@ -971,8 +1005,8 @@ public struct EonNoteColumnView: View {
         let folders = column.sharedFolders
         if let list = column.notesModel, list.loadFailed {
             VStack(spacing: 8) {
-                MacSymbol("icloud.slash", size: 22, weight: .regular)
-                    .foregroundStyle(MacLook.Colors.tertiary)
+                WebIconView(.cloudOff, size: 22)
+                    .foregroundStyle(MacLook.Colors.secondary)
                 Text(list.loadFailedTitle)
                     .font(EonFonts.headline)
                     .foregroundStyle(MacLook.Colors.label)
@@ -981,9 +1015,8 @@ public struct EonNoteColumnView: View {
                     .font(EonFonts.small)
                     .foregroundStyle(MacLook.Colors.secondary)
                     .multilineTextAlignment(.center)
-                Button("Try Again") { list.retry() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                Button("Try again") { list.retry() }
+                    .buttonStyle(EonCapsuleButtonStyle())
                     .padding(.top, 4)
             }
             .padding(20)
@@ -998,33 +1031,29 @@ public struct EonNoteColumnView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if groups.isEmpty && folders.isEmpty {
-            let empty = column.emptyCopy
             VStack(spacing: 8) {
-                MacSymbol(empty.symbol, size: 22, weight: .regular)
-                    .foregroundStyle(MacLook.Colors.tertiary)
-                Text(empty.title)
-                    .font(EonFonts.headline)
-                    .foregroundStyle(MacLook.Colors.label)
-                    .multilineTextAlignment(.center)
-                Text(empty.message)
-                    .font(EonFonts.small)
-                    .foregroundStyle(MacLook.Colors.secondary)
-                    .multilineTextAlignment(.center)
-                if !column.filterQuery.isEmpty {
-                    Button("Clear Filter") {
-                        column.filterBinding.wrappedValue = ""
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .padding(.top, 4)
+                if column.filterQuery.isEmpty {
+                    // (What the list is for is said in the note's place beside it: EonColumnEmptyNotePlaceholder.)
+                    Text("No notes")
+                        .font(EonFonts.body)
+                        .foregroundStyle(MacLook.Colors.secondary)
+                } else {
+                    Text("No notes match “\(column.filterQuery)”")
+                        .font(EonFonts.body)
+                        .foregroundStyle(MacLook.Colors.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                    Button("Clear filter") { column.filterBinding.wrappedValue = "" }
+                        .buttonStyle(EonCapsuleButtonStyle())
                 }
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, Self.words)
+            .padding(.top, 28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 2, pinnedViews: []) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         if !folders.isEmpty {
                             groupTitle("Folders")
                             ForEach(folders, id: \.id) { folder in
@@ -1038,14 +1067,17 @@ public struct EonNoteColumnView: View {
                             } else {
                                 groupTitle(group.title)
                             }
-                            ForEach(group.items) { item in
+                            ForEach(Array(group.items.enumerated()), id: \.element.id) { at, item in
                                 let isCurrent = currentNoteId == item.id
                                 let isSelected = column.notesModel?.selection.contains(item.id) ?? false
+                                let above = at > 0 ? group.items[at - 1].id : nil
                                 EonColumnNoteRow(
                                     item: item,
                                     isCurrent: isCurrent,
                                     isSelected: isSelected,
-                                    showFolderBadge: column.kind.folderId == nil && !item.isTemplate,
+                                    showFolder: column.kind.folderId == nil && !item.isTemplate,
+                                    // (A hairline between two rows, none beside a filled one.)
+                                    ruled: above != nil && !isCurrent && !isSelected && above != currentNoteId && column.notesModel?.selection.contains(above ?? "") != true,
                                     dragItem: dragItem(for: item),
                                     onTap: { column.handleRowClick(item) },
                                     menuContent: { rowContextMenu(for: item) }
@@ -1060,25 +1092,26 @@ public struct EonNoteColumnView: View {
                     .padding(.bottom, (column.notesModel?.selection.isEmpty == false) ? 96 : 14)
                 }
                 .scrollIndicators(.automatic)
-                .onChange(of: currentNoteId) { _, id in
-                    if let id {
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            proxy.scrollTo(id, anchor: .center)
-                        }
-                    }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 4 } action: { _, scrolled in
+                    scrollDivider.update(scrolled)
                 }
+                // Only as far as it takes to show the open note's row: a click on a row in sight leaves the list still.
+                .onChange(of: currentNoteId) { _, id in
+                    if let id { withAnimation(.easeOut(duration: 0.16)) { proxy.scrollTo(id) } }
+                }
+                .onAppear { if let currentNoteId { proxy.scrollTo(currentNoteId) } }
             }
         }
     }
 
     private func groupTitle(_ title: String) -> some View {
-        Text(title.uppercased())
+        Text(title)
             .font(EonFonts.smallStrong)
-            .tracking(0.6)
             .foregroundStyle(MacLook.Colors.secondary)
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
+            .padding(.horizontal, Self.words)
+            .padding(.top, 14)
+            .padding(.bottom, 5)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func dragItem(for item: EonColumnRowItem) -> NoteDragItem {
@@ -1196,8 +1229,14 @@ public struct EonNoteColumnView: View {
                 column.selectAll()
                 return nil
             case .clear:
-                guard column.notesModel?.selection.isEmpty == false else { return event }
-                column.notesModel?.selection.removeAll()
+                // (The selection first, then the filter.)
+                if column.notesModel?.selection.isEmpty == false {
+                    column.notesModel?.selection.removeAll()
+                } else if !column.filterQuery.isEmpty {
+                    column.filterBinding.wrappedValue = ""
+                } else {
+                    return event
+                }
                 return nil
             }
         }
@@ -1293,19 +1332,19 @@ private struct EonColumnSharedFolderRow: View {
                 FolderGlyph(colorId: folder.color, size: 15, kind: .notes).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(folder.name.isEmpty ? "Untitled" : folder.name)
-                        .font(EonFonts.sans(size: 13.5, weight: 500))
+                        .font(EonFonts.display(size: 14, weight: 600))
                         .foregroundStyle(MacLook.Colors.label)
                         .lineLimit(1)
                     Text("Shared by \(folder.sharedBy) · \(folder.noteCount == 1 ? "1 note" : "\(folder.noteCount) notes")")
                         .font(EonFonts.small)
-                        .foregroundStyle(MacLook.Colors.tertiary)
+                        .foregroundStyle(MacLook.Colors.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hovered ? MacLook.Colors.hover.opacity(0.6) : .clear))
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hovered ? PanelLook.fill : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1321,74 +1360,83 @@ private struct EonColumnNoteRow<MenuContent: View>: View {
     let item: EonColumnRowItem
     let isCurrent: Bool
     let isSelected: Bool
-    let showFolderBadge: Bool
+    let showFolder: Bool
+    let ruled: Bool
     let dragItem: NoteDragItem
     let onTap: () -> Void
     @ViewBuilder let menuContent: () -> MenuContent
 
     @State private var hovered = false
 
+    private static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 9, style: .continuous) }
+
+    /// As the web's row: the note's name in the serif, then its time and first line, then its folder.
     var body: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    if let emoji = item.icon, !emoji.isEmpty {
-                        Text(emoji)
-                            .font(.system(size: 13))
-                    }
                     Text(item.title)
-                        .font(EonFonts.sans(size: 13.5, weight: isCurrent ? 600 : 500))
+                        .font(EonFonts.display(size: 14, weight: 600))
                         .foregroundStyle(MacLook.Colors.label)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 0)
                     if item.encrypted {
-                        MacSymbol("lock.fill", size: 10, weight: .medium)
+                        WebIconView(.lock, size: 12)
                             .foregroundStyle(MacLook.Colors.secondary)
-                    }
-                    if item.starred {
-                        MacSymbol("bookmark.fill", size: 10, weight: .medium)
-                            .foregroundStyle(MacLook.Colors.accent)
+                            .accessibilityLabel("Encrypted")
                     }
                 }
 
-                if !item.excerpt.isEmpty {
-                    Text(item.excerpt)
-                        .font(EonFonts.small)
-                        .foregroundStyle(MacLook.Colors.secondary)
-                        .lineLimit(2)
+                HStack(spacing: 7) {
+                    Text(EonColumnTime.text(item)).fixedSize()
+                    Text(item.excerpt.isEmpty ? "No additional text" : item.excerpt)
                         .truncationMode(.tail)
                 }
+                .font(EonFonts.small)
+                .foregroundStyle(MacLook.Colors.secondary)
+                .lineLimit(1)
+                .padding(.top, 2)
 
-                HStack(spacing: 6) {
-                    if item.waiting {
-                        HStack(spacing: 4) {
-                            Circle().fill(MacLook.Colors.secondary).frame(width: 5, height: 5)
-                            Text("Waiting to sync")
-                        }
+                if let sharedBy = item.sharedBy {
+                    Text("Shared by \(sharedBy)")
                         .font(EonFonts.small)
                         .foregroundStyle(MacLook.Colors.secondary)
-                        .fixedSize()
-                    }
-                    Text(EonColumnTime.text(item))
-                        .font(EonFonts.small)
-                        .foregroundStyle(MacLook.Colors.tertiary)
                         .lineLimit(1)
-                    if let sharedBy = item.sharedBy {
-                        Text("Shared by \(sharedBy)")
-                            .font(EonFonts.small)
-                            .foregroundStyle(MacLook.Colors.tertiary)
-                            .lineLimit(1)
-                    } else if showFolderBadge {
-                        WebFolderBadge(name: item.folderChip?.name, colorId: item.folderChip?.color)
+                        .padding(.top, 4)
+                } else if showFolder, let folder = item.folderChip {
+                    HStack(spacing: 5) {
+                        FolderGlyph(colorId: folder.color, size: 13)
+                        Text(folder.name).lineLimit(1)
                     }
+                    .font(EonFonts.smallMedium)
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .padding(.horizontal, 7)
+                    .frame(height: 20)
+                    .background(PanelLook.fill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .padding(.top, 5)
+                    .accessibilityLabel("In folder \(folder.name)")
+                }
+
+                if item.waiting {
+                    HStack(spacing: 5) {
+                        Circle().fill(MacLook.Colors.secondary).frame(width: 5, height: 5)
+                        Text("Waiting to sync")
+                    }
+                    .font(EonFonts.small)
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .padding(.top, 5)
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(rowBackground)
-            .overlay(selectionBorder)
+            .background { background }
+            .overlay(alignment: .top) {
+                if ruled, !hovered {
+                    Rectangle().fill(MacLook.Colors.separator.opacity(0.7)).frame(height: 0.5).padding(.horizontal, 10)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1400,26 +1448,21 @@ private struct EonColumnNoteRow<MenuContent: View>: View {
         .contextMenu {
             menuContent()
         }
-    }
-
-    private var rowBackground: some View {
-        let fill: Color = if isSelected {
-            MacLook.Colors.accent.opacity(0.14)
-        } else if isCurrent {
-            MacLook.Colors.selection
-        } else if hovered {
-            MacLook.Colors.hover.opacity(0.6)
-        } else {
-            .clear
-        }
-        return RoundedRectangle(cornerRadius: 9, style: .continuous).fill(fill)
+        .accessibilityAddTraits(isCurrent || isSelected ? .isSelected : [])
     }
 
     @ViewBuilder
-    private var selectionBorder: some View {
+    private var background: some View {
         if isSelected {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(MacLook.Colors.accent.opacity(0.6), lineWidth: 1.5)
+            Self.shape.fill(PanelLook.hover)
+                .overlay(Self.shape.strokeBorder(PanelLook.ring.opacity(0.75), lineWidth: 1.25))
+        } else if isCurrent {
+            // (The open note's row comes forward, as the open tab does.)
+            Self.shape.fill(PanelLook.chosen)
+                .overlay(Self.shape.strokeBorder(PanelLook.chosenEdge, lineWidth: 0.5))
+                .nativeShadow(.raised)
+        } else if hovered {
+            Self.shape.fill(PanelLook.fill)
         }
     }
 }
@@ -1483,9 +1526,10 @@ private struct EonColumnSelectionBar: View {
             HStack(spacing: 2) {
                 ForEach(column.bulkActions) { action in
                     Button { column.runBulk(action) } label: {
-                        MacSymbol(symbol(for: action), size: 12.5, weight: .medium)
-                            .foregroundStyle(action.destructive ? Color.red : MacLook.Colors.label)
-                            .frame(maxWidth: 30, minHeight: 26)
+                        WebIconView(icon(for: action), size: 15)
+                            .foregroundStyle(action.destructive ? MacLook.Colors.red : MacLook.Colors.label)
+                            .frame(maxWidth: 32, minHeight: 28)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
                     .foleviTooltip(action.title)
@@ -1499,19 +1543,18 @@ private struct EonColumnSelectionBar: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func symbol(for action: BulkAction) -> String {
+    private func icon(for action: BulkAction) -> WebIcon {
         switch action {
-        case .move: "folder"
-        case .copy: "square.on.square"
-        case .star: "bookmark"
-        case .unstar: "bookmark.slash"
-        case .tags: "number"
-        case .color: "paintpalette"
-        case .archive: "archivebox"
-        case .unarchive: "tray.and.arrow.up"
-        case .trash, .deleteForever, .deleteFolders: "trash"
-        case .restore: "arrow.uturn.backward"
-        case .openTabs: "plus.rectangle.on.rectangle"
+        case .move: .folderInput
+        case .copy: .copy
+        case .star: .bookmark
+        case .unstar: .bookmarkOff
+        case .tags: .hash
+        case .color: .palette
+        case .archive: .archive
+        case .unarchive, .restore: .archiveRestore
+        case .trash, .deleteForever, .deleteFolders: .trash
+        case .openTabs: .plus
         }
     }
 }
@@ -1530,36 +1573,37 @@ private struct EonColumnSheetsModifier: ViewModifier {
     }
 }
 
-/// Right-pane empty state shown when Columns mode is active on an empty list.
+/// The note's place beside a list with nothing in it: what the list is for, and a first note where one can be made.
 @MainActor
-public struct EonColumnEmptyNotePlaceholder: View {
-    public let kind: EonColumnsListKind
-    public let canCreate: Bool
-    public let onCreate: @MainActor () -> Void
+struct EonColumnEmptyNotePlaceholder: View {
+    let column: EonNoteColumnModel
 
-    public var body: some View {
-        VStack(spacing: 10) {
-            MacSymbol(kind.symbol, size: 28, weight: .regular)
-                .foregroundStyle(MacLook.Colors.tertiary)
-            Text("No note selected")
-                .font(EonFonts.title3)
+    var body: some View {
+        let empty = column.emptyCopy
+        VStack(spacing: 6) {
+            MacSymbol(empty.symbol, size: 24, weight: .regular)
+                .foregroundStyle(MacLook.Colors.secondary)
+                .padding(.bottom, 6)
+            Text(empty.title)
+                .font(EonFonts.display(size: 18, weight: 600))
                 .foregroundStyle(MacLook.Colors.label)
-            Text("Pick a note from the list or start a new one.")
+            Text(empty.message)
                 .font(EonFonts.body)
                 .foregroundStyle(MacLook.Colors.secondary)
-            if canCreate {
-                Button {
+                .fixedSize(horizontal: false, vertical: true)
+            if column.canCreateNote {
+                Button("New note") {
                     EonHaptics.tap()
-                    onCreate()
-                } label: {
-                    Label("New Note", systemImage: "plus")
-                        .font(EonFonts.bodyMedium)
+                    column.createNoteInColumn()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(MacLook.Colors.accent)
-                .padding(.top, 4)
+                .buttonStyle(EonCapsuleButtonStyle(prominent: true))
+                .padding(.top, 10)
             }
         }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 360)
+        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(MacLook.Colors.container)
     }
 }

@@ -22,6 +22,8 @@ public final class EonTabPreviewController {
     public private(set) var shown: (id: String, frame: CGRect)?
 
     @ObservationIgnored private var previewing = false
+    /// The strip is moving under the pointer until then (the sidebar or the inspector opened or closed).
+    @ObservationIgnored private var quietUntil = ContinuousClock.now
     @ObservationIgnored private var pendingTask: Task<Void, Never>?
     @ObservationIgnored private var pendingID: String?
 
@@ -31,7 +33,7 @@ public final class EonTabPreviewController {
         pendingTask?.cancel()
         pendingTask = nil
         pendingID = nil
-        if active {
+        if active || ContinuousClock.now < quietUntil {
             shown = nil
             return
         }
@@ -55,6 +57,13 @@ public final class EonTabPreviewController {
         pendingTask?.cancel()
         pendingTask = nil
         pendingID = nil
+    }
+
+    /// The strip is about to slide: no preview for a tab that only came to rest under a still pointer, and none left
+    /// behind over a tab that slid away.
+    public func quiet(for time: Duration = .milliseconds(450)) {
+        hide()
+        quietUntil = ContinuousClock.now + time
     }
 
     public func hide() {
@@ -214,6 +223,12 @@ public enum EonTabOverviewLogic {
         return entries.filter { $0.label.lowercased().contains(q) }
     }
 
+    /// The overview's own keys. With words in the search, ← and → move in them; a key held with ⌘, ⌥ or ⌃ is the field's.
+    public static func isStep(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, searching: Bool) -> Bool {
+        guard modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+        return searching ? keyCode == 125 || keyCode == 126 : (123...126).contains(keyCode)
+    }
+
     public static func nextSelection(
         current: Int,
         keyCode: UInt16,
@@ -366,40 +381,13 @@ public struct EonTabPreviewIndex {
         )
     }
 
+    /// A line under a screen's picture, where its name leaves something to say.
     private static func routeSubtitle(_ route: FrameRoute, folders: FoldersTreeValue?) -> String? {
         switch route {
-        case .tag(let id):
-            if let tag = folders?.tags.first(where: { $0.id == id }) {
-                return "Tagged #\(tag.name)"
-            }
-            return "Tag view"
-        case .notes(let view):
-            switch view {
-            case .all: return "All workspace notes"
-            case .unsorted: return "Quick drafts"
-            case .starred: return "Bookmarked notes"
-            case .archive: return "Archived notes"
-            case .trash: return "Recently deleted"
-            case .templates: return "Reusable templates"
-            case .folder, .tag: return nil
-            }
-        case .tasks(let view):
-            return "Tasks: \(view.rawValue.capitalized)"
-        case .calendar:
-            return "Daily notes & schedule"
-        case .catchUp:
-            return "AI brief & highlights"
-        case .shared:
-            return "Shared with you"
-        case .changes:
-            return "Recent edits"
-        case .web(let path):
-            if path.hasPrefix("/ai") { return "Foli AI workspace" }
-            if path.hasPrefix("/graph") { return "Foli DNA graph" }
-            if path.hasPrefix("/vault") { return "Encrypted vault" }
-            return nil
-        default:
-            return nil
+        case .notes(.all): "Every note"
+        case .notes(.unsorted): "Notes without a folder"
+        case .tag: "Notes with this tag"
+        default: nil
         }
     }
 }
@@ -411,6 +399,19 @@ public struct EonTabPreviewIndex {
 private final class EonTabOverviewSelection {
     var selectedIndex: Int = 0
     var hoveredId: String?
+    /// Counts the keyboard's moves: only those scroll the grid (scrolling to a card under the pointer slid the next one
+    /// under it, and so on).
+    var moves = 0
+    @ObservationIgnored private var pointer = NSEvent.mouseLocation
+
+    /// The pointer went over a card. One that scrolled under a still pointer isn't chosen.
+    func enter(_ id: String, at index: Int) {
+        hoveredId = id
+        let now = NSEvent.mouseLocation
+        guard abs(now.x - pointer.x) > 1 || abs(now.y - pointer.y) > 1 else { return }
+        pointer = now
+        if selectedIndex != index { selectedIndex = index }
+    }
 }
 
 @MainActor
@@ -431,7 +432,6 @@ struct EonTabOverviewView: View {
     @State private var columns = 4
     @State private var shownIn = false
     @State private var keyMonitor: Any?
-    @FocusState private var searchFocused: Bool
 
     private var entries: [EonTabOverviewEntry] {
         let activeId = model.tabs.activeID
@@ -481,34 +481,29 @@ struct EonTabOverviewView: View {
             header(totalCount: allEntries.count)
 
             GeometryReader { geo in
-                let cols = max(1, Int((geo.size.width - 56 + 20) / (248 + 20)))
+                let cols = max(1, Int((geo.size.width - MacLook.contentInset * 2 + 20) / (248 + 20)))
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
+                        if filtered.isEmpty {
+                            PanelEmpty(icon: .search, title: "No tabs match “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”", message: "Tabs are found by their name.")
+                                .padding(.top, 24)
+                        }
                         LazyVGrid(
                             columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: cols),
                             alignment: .leading,
                             spacing: 20
                         ) {
-                            if filtered.isEmpty {
-                                Text("No tabs match “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
-                                    .font(EonFonts.body)
-                                    .foregroundStyle(MacLook.Colors.secondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 48)
-                                    .gridCellColumns(cols)
-                            } else {
-                                ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, entry in
-                                    EonTabOverviewCard(
-                                        entry: entry,
-                                        index: idx,
-                                        snapshot: index.snapshot(for: entry.tab, label: entry.label, paneTitles: paneTitles),
-                                        selection: selection,
-                                        reduceMotion: reduceMotion,
-                                        onOpen: { open(entry) },
-                                        onClose: entry.isClosable ? { model.closeTab(entry.id) } : nil
-                                    )
-                                    .id(entry.id)
-                                }
+                            ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, entry in
+                                EonTabOverviewCard(
+                                    entry: entry,
+                                    index: idx,
+                                    snapshot: index.snapshot(for: entry.tab, label: entry.label, paneTitles: paneTitles),
+                                    selection: selection,
+                                    reduceMotion: reduceMotion,
+                                    onOpen: { open(entry) },
+                                    onClose: entry.isClosable ? { model.closeTab(entry.id) } : nil
+                                )
+                                .id(entry.id)
                             }
 
                             if hasNewCard {
@@ -520,19 +515,24 @@ struct EonTabOverviewView: View {
                                 .id("__eon_new_note__")
                             }
                         }
-                        .padding(.horizontal, 28)
-                        .padding(.top, 12)
+                        .padding(.horizontal, MacLook.contentInset)
+                        .padding(.top, MacLook.contentTop)
                         .padding(.bottom, 32)
                         .scaleEffect(shownIn || reduceMotion ? 1 : 0.98)
                     }
                     .scrollIndicators(.automatic)
-                    .onChange(of: selection.selectedIndex) { _, nextIdx in
-                        if filtered.indices.contains(nextIdx) {
-                            proxy.scrollTo(filtered[nextIdx].id, anchor: .center)
-                        } else if hasNewCard, nextIdx == filtered.count {
-                            proxy.scrollTo("__eon_new_note__", anchor: .center)
+                    .onChange(of: selection.moves) { _, _ in
+                        let nextIdx = selection.selectedIndex
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                            if filtered.indices.contains(nextIdx) {
+                                proxy.scrollTo(filtered[nextIdx].id)
+                            } else if hasNewCard, nextIdx == filtered.count {
+                                proxy.scrollTo("__eon_new_note__")
+                            }
                         }
                     }
+                    // (Opens with the tab you're on in sight.)
+                    .onAppear { if let here = filtered.first(where: \.isActive) { proxy.scrollTo(here.id) } }
                 }
                 .onAppear { columns = cols }
                 .onChange(of: cols) { _, next in columns = next }
@@ -550,7 +550,6 @@ struct EonTabOverviewView: View {
         .opacity(shownIn || reduceMotion ? 1 : 0)
         .onAppear {
             selection.selectedIndex = max(0, allEntries.firstIndex(where: \.isActive) ?? 0)
-            searchFocused = true
             if reduceMotion {
                 shownIn = true
             } else {
@@ -568,56 +567,31 @@ struct EonTabOverviewView: View {
     }
 
     private func header(totalCount: Int) -> some View {
-        HStack(spacing: 12) {
-            Text("\(totalCount) \(totalCount == 1 ? "tab" : "tabs")")
-                .font(EonFonts.sans(size: 15, weight: 600))
-                .foregroundStyle(MacLook.Colors.label)
+        HStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Tabs")
+                    .font(MacLook.Text.pageTitle)
+                    .foregroundStyle(MacLook.Colors.label)
+                    .accessibilityAddTraits(.isHeader)
+                Text(totalCount.formatted())
+                    .font(EonFonts.body)
+                    .monospacedDigit()
+                    .foregroundStyle(MacLook.Colors.secondary)
+                    .accessibilityLabel(totalCount == 1 ? "1 tab" : "\(totalCount) tabs")
+            }
 
             Spacer(minLength: 0)
 
-            HStack(spacing: 8) {
-                WebIconView(.search, size: 13)
-                    .foregroundStyle(MacLook.Colors.tertiary)
-                TextField("Search tabs", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(EonFonts.body)
-                    .focused($searchFocused)
-                    .accessibilityLabel("Search tabs")
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        WebIconView(.x, size: 11)
-                            .foregroundStyle(MacLook.Colors.tertiary)
-                            .frame(width: 20, height: 20)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
-                    .accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, 12)
-            .frame(width: 268, height: 32)
-            .background(MacLook.Colors.container, in: Capsule())
-            .overlay(
-                Capsule().strokeBorder(
-                    searchFocused ? MacLook.Colors.accent.opacity(0.65) : MacLook.Colors.separator,
-                    lineWidth: searchFocused ? 1.5 : 0.75
-                )
-            )
+            PanelField(text: $query, placeholder: "Search tabs", icon: .search, clears: true, startsFocused: true)
+                .frame(minWidth: 140, maxWidth: 260)
 
-            Button { onDismiss() } label: {
-                Text("Done")
-                    .font(EonFonts.sans(size: 13, weight: 600))
-                    .foregroundStyle(MacLook.Colors.label)
-                    .padding(.horizontal, 14)
-                    .frame(height: 32)
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(QuietHoverStyle(shape: AnyShape(Capsule())))
-            .background(MacLook.Colors.track, in: Capsule())
+            Button("Done") { onDismiss() }
+                .buttonStyle(EonCapsuleButtonStyle())
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 18)
-        .padding(.bottom, 10)
+        .frame(height: MacLook.barControlHeight)
+        .padding(.horizontal, MacLook.contentInset)
+        .padding(.top, MacLook.barPaddingTop)
+        .padding(.bottom, MacLook.barPaddingBottom)
     }
 
     private func open(_ entry: EonTabOverviewEntry) {
@@ -633,6 +607,8 @@ struct EonTabOverviewView: View {
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // (Its own window's keys only: Settings, a floating note or the search palette in front keep theirs.)
+            guard let window = (model.host as? FrameController)?.window, event.window === window, window.attachedSheet == nil else { return event }
             let list = EonTabOverviewLogic.filterEntries(entries, query: query)
             let hasNewCard = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let cmd = event.modifierFlags.contains(.command)
@@ -649,7 +625,8 @@ struct EonTabOverviewView: View {
                 }
                 return nil
             }
-            if let moved = EonTabOverviewLogic.nextSelection(
+            if EonTabOverviewLogic.isStep(keyCode: event.keyCode, modifiers: event.modifierFlags, searching: !query.isEmpty),
+               let moved = EonTabOverviewLogic.nextSelection(
                 current: selection.selectedIndex,
                 keyCode: event.keyCode,
                 columns: columns,
@@ -657,6 +634,7 @@ struct EonTabOverviewView: View {
                 hasNewCard: hasNewCard
             ) {
                 selection.selectedIndex = moved
+                selection.moves += 1
                 return nil
             }
             if event.keyCode == 36 || event.keyCode == 76 {
@@ -704,42 +682,42 @@ private struct EonTabOverviewCard: View {
             HStack(spacing: 7) {
                 if let onClose {
                     Button(action: onClose) {
-                        MacSymbol("xmark", size: 10, weight: .semibold)
+                        WebIconView(.x, size: 13)
                             .foregroundStyle(MacLook.Colors.secondary)
-                            .frame(width: 20, height: 20)
-                            .background(hovered ? MacLook.Colors.hover : .clear, in: Circle())
+                            .frame(width: 22, height: 22)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(QuietHoverStyle(shape: AnyShape(Circle())))
+                    .foleviTooltip("Close tab (⌘W)")
                     .accessibilityLabel("Close \(entry.label)")
                 } else {
                     Group {
                         if entry.isPinned {
-                            WebIconView(.pin, size: 11)
-                                .foregroundStyle(MacLook.Colors.tertiary)
+                            WebIconView(.pin, size: 12)
+                                .foregroundStyle(MacLook.Colors.secondary)
                                 .accessibilityLabel("Pinned")
                         }
                     }
-                    .frame(width: 20, height: 20)
+                    .frame(width: 22, height: 22)
                 }
 
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     if entry.isAI {
-                        AiMarkGlyph(size: 13)
+                        AiMarkGlyph(size: 14)
                     } else {
-                        WebIconView(entry.icon, size: 13)
+                        WebIconView(entry.icon, size: 14)
                             .foregroundStyle(entry.isActive ? MacLook.Colors.label : MacLook.Colors.secondary)
                     }
                     Text(entry.label)
-                        .font(entry.isActive ? EonFonts.sans(size: 12.5, weight: 600) : EonFonts.sans(size: 12.5, weight: 500))
+                        .font(entry.isActive ? EonFonts.headline : EonFonts.bodyMedium)
                         .foregroundStyle(entry.isActive ? MacLook.Colors.label : MacLook.Colors.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.trailing, 20)
+                .padding(.trailing, 22)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .frame(height: 36)
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpen)
@@ -775,8 +753,7 @@ private struct EonTabOverviewCard: View {
         .animation(EonMotion.subtle(reduceMotion: reduceMotion), value: hovered)
         .onHover { inside in
             if inside {
-                selection.hoveredId = entry.id
-                if selection.selectedIndex != index { selection.selectedIndex = index }
+                selection.enter(entry.id, at: index)
             } else if selection.hoveredId == entry.id {
                 selection.hoveredId = nil
             }
@@ -800,9 +777,9 @@ private struct EonNewTabOverviewCard: View {
         Button(action: onNewNote) {
             VStack(spacing: 0) {
                 HStack(spacing: 5) {
-                    MacSymbol("plus", size: 11, weight: .semibold)
+                    WebIconView(.plus, size: 14)
                     Text("New note")
-                        .font(EonFonts.sans(size: 12.5, weight: 500))
+                        .font(EonFonts.bodyMedium)
                 }
                 .foregroundStyle(MacLook.Colors.secondary)
                 .frame(height: 36)
@@ -811,8 +788,8 @@ private struct EonNewTabOverviewCard: View {
 
                 ZStack {
                     MacLook.Colors.track.opacity(hovered ? 0.9 : 0.55)
-                    WebIconView(.plus, size: 32, strokeWidth: 1.5)
-                        .foregroundStyle(selected || hovered ? MacLook.Colors.label : MacLook.Colors.tertiary)
+                    WebIconView(.plus, size: 30)
+                        .foregroundStyle(selected || hovered ? MacLook.Colors.label : MacLook.Colors.secondary)
                 }
                 .aspectRatio(16 / 10, contentMode: .fit)
             }
@@ -833,8 +810,7 @@ private struct EonNewTabOverviewCard: View {
         .accessibilityLabel("New note")
         .onHover { inside in
             if inside {
-                selection.hoveredId = "__new_note__"
-                if selection.selectedIndex != index { selection.selectedIndex = index }
+                selection.enter("__new_note__", at: index)
             } else if selection.hoveredId == "__new_note__" {
                 selection.hoveredId = nil
             }
@@ -1138,7 +1114,8 @@ private struct EonTabThumbnailView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .clipped()
     }
@@ -1158,17 +1135,12 @@ private struct EonTabThumbnailView: View {
                 .frame(width: 42, height: 42)
                 .background(MacLook.Colors.track, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
-                VStack(spacing: 2) {
-                    Text(title)
-                        .font(EonFonts.sans(size: 12.5, weight: 600))
-                        .foregroundStyle(MacLook.Colors.label)
+                // (Its name is on the card already.)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(EonFonts.small)
+                        .foregroundStyle(MacLook.Colors.secondary)
                         .lineLimit(1)
-                    if let subtitle, !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(EonFonts.sans(size: 10.5, weight: 400))
-                            .foregroundStyle(MacLook.Colors.secondary)
-                            .lineLimit(1)
-                    }
                 }
             }
             .padding(12)

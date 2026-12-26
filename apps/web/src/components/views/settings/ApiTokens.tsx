@@ -25,6 +25,8 @@ const MAX_TOKENS = 20;
 export const SCOPE_LABELS: { scope: string; label: string }[] = [
   { scope: "notes:read", label: "Search and read notes" },
   { scope: "notes:write", label: "Create notes and add to them" },
+  { scope: "notes:edit", label: "Edit, organize and delete notes, and add files" },
+  { scope: "notes:share", label: "Publish notes and invite people (each one waits for you)" },
   { scope: "tasks:read", label: "See tasks" },
   { scope: "tasks:write", label: "Add, change and complete tasks" },
 ];
@@ -38,7 +40,8 @@ const EXPIRY: { value: string; label: string }[] = [
 
 function describeScopes(scopes: string[]): string {
   const has = (s: string) => scopes.includes(s);
-  const notes = has("notes:read") ? (has("notes:write") ? "reads and adds to notes" : "reads notes") : has("notes:write") ? "adds notes" : null;
+  const doesNotes = [has("notes:read") ? "reads" : null, has("notes:edit") ? "edits" : null, has("notes:write") ? (has("notes:read") || has("notes:edit") ? "adds to" : "adds") : null, has("notes:share") ? "shares" : null].filter((x) => x !== null);
+  const notes = doesNotes.length ? `${doesNotes.length > 1 ? `${doesNotes.slice(0, -1).join(", ")} and ${doesNotes[doesNotes.length - 1]}` : doesNotes[0]} notes` : null;
   const tasks = has("tasks:read") ? (has("tasks:write") ? "reads and changes tasks" : "reads tasks") : has("tasks:write") ? "adds and changes tasks" : null;
   const text = [notes, tasks].filter(Boolean).join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -191,6 +194,7 @@ function NewTokenDialog({ onClose }: { onClose: () => void }) {
   const [scopes, setScopes] = useState<Set<string>>(new Set(["notes:read"]));
   const [personal, setPersonal] = useState(true);
   const [workspaceIds, setWorkspaceIds] = useState<string[]>([]);
+  const [includeShared, setIncludeShared] = useState(false);
   const [expiry, setExpiry] = useState("90");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,7 +204,7 @@ function NewTokenDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const r = await create({ name, scopes: [...scopes], personal, workspaceIds, expiresInDays: expiry === "never" ? null : Number(expiry) });
+      const r = await create({ name, scopes: [...scopes], personal, workspaceIds, includeShared, expiresInDays: expiry === "never" ? null : Number(expiry) });
       setToken(r.token);
     } catch (e) {
       setError(errorMessage(e));
@@ -282,6 +286,9 @@ function NewTokenDialog({ onClose }: { onClose: () => void }) {
               <span className="text-body text-ink">{w.name}</span>
             </Checkbox>
           ))}
+          <Checkbox checked={includeShared} onChange={setIncludeShared}>
+            <span className="text-body text-ink">Pages other people shared with you</span>
+          </Checkbox>
         </div>
       </fieldset>
       <label id="token-expiry-label" className="ui-caps mt-5 mb-1.5 block">
@@ -316,6 +323,7 @@ function IphoneNewToken() {
   const [scopes, setScopes] = useState<Set<string>>(new Set(["notes:read"]));
   const [personal, setPersonal] = useState(true);
   const [workspaceIds, setWorkspaceIds] = useState<string[]>([]);
+  const [includeShared, setIncludeShared] = useState(false);
   const [expiry, setExpiry] = useState("90");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -329,6 +337,7 @@ function IphoneNewToken() {
       setScopes(new Set(["notes:read"]));
       setPersonal(true);
       setWorkspaceIds([]);
+      setIncludeShared(false);
       setExpiry("90");
       setError(null);
       setToken(null);
@@ -340,7 +349,7 @@ function IphoneNewToken() {
     setBusy(true);
     setError(null);
     try {
-      const r = await create({ name, scopes: [...scopes], personal, workspaceIds, expiresInDays: expiry === "never" ? null : Number(expiry) });
+      const r = await create({ name, scopes: [...scopes], personal, workspaceIds, includeShared, expiresInDays: expiry === "never" ? null : Number(expiry) });
       setToken(r.token);
     } catch (e) {
       setError(errorMessage(e));
@@ -395,6 +404,7 @@ function IphoneNewToken() {
             {workspaces.map((w) => (
               <IosRow key={w.id} label={w.name} checked={workspaceIds.includes(w.id)} onClick={() => setWorkspaceIds(workspaceIds.includes(w.id) ? workspaceIds.filter((x) => x !== w.id) : [...workspaceIds, w.id])} />
             ))}
+            <IosRow label="Pages other people shared with you" checked={includeShared} onClick={() => setIncludeShared(!includeShared)} />
           </IosSection>
           <IosSection>
             <ChoiceRow screen="tokens.new.expiry" label="Expires" value={expiry} choices={EXPIRY} onChange={setExpiry} />

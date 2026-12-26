@@ -422,6 +422,7 @@ function CommentRow({
       <div className="min-w-0 flex-1">
         <p className={`flex items-baseline gap-1 text-subheadline ${reactable ? "pr-14" : "pr-7"}`}>
           <span className="truncate font-semibold text-heading">{c.authorName}</span>
+              {c.via ? <span className="flex-none text-footnote text-muted">via {c.via}</span> : null}
           <span className="flex-none text-faint">
             · {failed ? "Not sent" : isPending(c) ? (online ? "Sending…" : "Waiting to send") : formatRelative(c.createdAt)}
             {c.editedAt && !c.deleted ? " · edited" : ""}

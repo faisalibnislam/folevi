@@ -118,7 +118,7 @@ export const threads = query({
           authorName: author.name,
           authorAvatarUrl: author.avatarUrl,
           /** The connected app or token that wrote it as them, by name. */
-          via: c.via ?? null,
+          ...(c.via ? { via: c.via } : {}),
           body: c.deletedAt ? [] : (c.body as InlineNode[]),
           // End-to-end encrypted: the body is sealed with the note key; the router opens it (docs/E2EE_DESIGN.md §5.7).
           ...(c.sealedBody && !c.deletedAt ? { sealedBody: { c: c.sealedBody.c, k: c.sealedBody.k } } : {}),

@@ -144,6 +144,7 @@ export const list = query({
         const w = await ctx.db.get(id);
         if (w && w.status !== "deleting") places.push(w.name);
       }
+      if (t.includeShared && !t.device) places.push("pages shared with you");
       out.push({
         id: t._id as string,
         name: t.name,

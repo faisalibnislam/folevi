@@ -14,9 +14,11 @@ import { Button } from "@/components/ui/Button";
 import { errorMessage } from "@/components/ui/Toast";
 
 /** What each scope lets an app do, in the order they're shown. */
-const SCOPES: { scope: string; label: string; required?: boolean }[] = [
+const SCOPES: { scope: string; label: string; hint?: string; required?: boolean; /** About what's already there: not with "Only add new things". */ existing?: boolean; /** Never chosen for the person. */ ask?: boolean }[] = [
   { scope: "notes:read", label: "Search and read your notes", required: true },
   { scope: "notes:write", label: "Create notes and add to them" },
+  { scope: "notes:edit", label: "Edit, organize and delete notes", hint: "Also folders, comments, pictures and files. Deleted notes go to Trash.", existing: true },
+  { scope: "notes:share", label: "Publish notes and invite people", hint: "Each one waits in Changes until you accept it.", existing: true, ask: true },
   { scope: "tasks:read", label: "See your tasks" },
   { scope: "tasks:write", label: "Add tasks, check them off and change their dates" },
 ];
@@ -56,7 +58,10 @@ export function OauthConsent() {
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const chosenScopes = scopes ?? new Set(offered.map((s) => s.scope));
+  // What it asks for is ticked, but for sharing: that's never on unless the person turns it on.
+  const picked = scopes ?? new Set(offered.filter((s) => !s.ask).map((s) => s.scope));
+  const addsOnly = createOnly || writeOnly;
+  const chosenScopes = addsOnly ? new Set([...picked].filter((x) => !SCOPES.find((s) => s.scope === x)?.existing)) : picked;
   const chosenPlaces = places ?? { personal: info?.current?.personal ?? true, workspaceIds: info?.current?.workspaceIds ?? [] };
   // Where this request goes back to (the query is signed, so it's the address Better Auth will use). Only this one:
   // an app can register many, and naming the others would hide where the code goes.
@@ -140,15 +145,16 @@ export function OauthConsent() {
               key={s.scope}
               className="text-body"
               checked={chosenScopes.has(s.scope)}
-              disabled={s.required}
+              disabled={s.required || (addsOnly && s.existing)}
               onChange={(on) => {
-                const next = new Set(chosenScopes);
+                const next = new Set(picked);
                 if (on) next.add(s.scope);
                 else next.delete(s.scope);
                 setScopes(next);
               }}
             >
               <span className="text-ink">{s.label}</span>
+              {s.hint ? <span className="block text-footnote text-muted">{s.hint}</span> : null}
             </Checkbox>
           ))}
         </div>
@@ -174,7 +180,7 @@ export function OauthConsent() {
             <span className="min-w-0">
               <span className="block text-body text-ink">Pages shared with you</span>
               <span id="consent-shared-hint" className="block text-footnote text-muted">
-                Read pages other people shared with you from elsewhere.
+                {chosenScopes.has("notes:edit") ? "Read pages other people shared with you from elsewhere, and change the ones you can edit." : "Read pages other people shared with you from elsewhere."}
               </span>
             </span>
             <Switch checked={includeShared} onChange={setIncludeShared} label="Pages shared with you" describedBy="consent-shared-hint" />
@@ -185,7 +191,7 @@ export function OauthConsent() {
             <span className="min-w-0">
               <span className="block text-body text-ink">Only add new things</span>
               <span id="consent-add-only-hint" className="block text-footnote text-muted">
-                {writeOnly ? "It asked only to add, so it can’t read your notes or change what’s already there." : "It can create notes and tasks and add to notes, but never change what’s already there."}
+                {writeOnly ? "It asked only to add, so it can’t read your notes or change what’s already there." : "It can create notes and tasks and add to notes, but never change, move or delete what’s already there."}
               </span>
             </span>
             <Switch checked={createOnly || writeOnly} onChange={setCreateOnly} disabled={writeOnly} label="Only add new things" describedBy="consent-add-only-hint" />
@@ -194,7 +200,7 @@ export function OauthConsent() {
       </div>
 
       <p className="mt-5 text-subheadline leading-relaxed text-muted">
-        {writeOnly ? `${info.name} can’t read your notes.` : `Notes can hold text other people wrote, and ${info.name} may act on what it reads.`} Every change it makes is saved in the note’s version history. You can disconnect it any time in Settings → Connected apps.
+        {writeOnly ? `${info.name} can’t read your notes.` : `Notes can hold text other people wrote, and ${info.name} may act on what it reads.`} Every change it makes to a note’s text is saved in its version history. You can disconnect it any time in Settings → Connected apps.
       </p>
 
       {error ? (

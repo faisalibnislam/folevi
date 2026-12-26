@@ -1018,9 +1018,12 @@ export const listGrants = query({
         createOnly: g.createOnly,
         canRead: g.scopes.some((s) => s.endsWith(":read")),
         canWrite: g.scopes.some((s) => s.endsWith(":write")),
+        canEdit: g.scopes.includes("notes:edit"),
+        canShare: g.scopes.includes("notes:share"),
         connectedAt: g.createdAt,
         lastUsedAt: g.lastUsedAt ?? null,
-        recent: events.map((e) => ({ tool: e.tool, outcome: e.outcome, at: e.at })),
+        // (A file from the web says which site: convex/appFiles.ts keeps its name beside the note.)
+        recent: events.map((e) => ({ tool: e.tool, outcome: e.outcome, at: e.at, from: e.tool === "add_file" ? (e.targets[1] ?? null) : null })),
       });
     }
     return out.sort((a, b) => (b.lastUsedAt ?? b.connectedAt) - (a.lastUsedAt ?? a.connectedAt));

@@ -11,7 +11,7 @@ export function GET() {
     {
       resource: `${origin}/mcp`,
       authorization_servers: [`${origin}/api/auth`],
-      scopes_supported: ["notes:read", "notes:write", "tasks:read", "tasks:write"],
+      scopes_supported: ["notes:read", "notes:write", "notes:edit", "notes:share", "tasks:read", "tasks:write"],
       bearer_methods_supported: ["header"],
       resource_name: "Folevi",
       resource_documentation: "https://folevi.com/help-center/connected-apps",

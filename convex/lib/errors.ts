@@ -22,7 +22,9 @@ export type ErrorCode =
   | "device_limit"
   | "out_of_credits"
   /** Folevi Server: a guest tried to make something of their own (lib/serverGuest.ts). */
-  | "guest_read_only";
+  | "guest_read_only"
+  /** REST API: the same Idempotency-Key with a different request. */
+  | "idempotency_key_reused";
 
 /** Refuses, saying why. Convex reports what is thrown to Sentry, so the message never holds a title, a name or an address. */
 export function fail(code: ErrorCode, message?: string, extra?: Record<string, string | number | boolean>): never {

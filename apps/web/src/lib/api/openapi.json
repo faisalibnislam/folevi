@@ -1202,7 +1202,7 @@
         "tags": ["Notes"],
         "operationId": "notesRewrite",
         "summary": "Rewrite a note",
-        "description": "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the note first and send its version. Refused when it would lose something Markdown can't hold, like a database, or change more than 400 lines at once. A version is saved first. Needs `notes:edit`.",
+        "description": "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the whole note first and send its version. Refused when only part of the note was read, or it would lose something Markdown can't hold, like a database, or it would change more than 400 lines at once. A version is saved first. Needs `notes:edit`.",
         "parameters": [
           {
             "name": "noteId",
@@ -1908,7 +1908,7 @@
         "tags": ["Versions"],
         "operationId": "versionsList",
         "summary": "List a note's versions",
-        "description": "Earlier versions of a note, newest first: when each was saved and why. One is saved before every change an app makes. Needs `notes:edit`.",
+        "description": "Earlier versions of a note, newest first: when each was saved and why. One is saved before every change an app makes. Needs `notes:edit` and `notes:read`.",
         "parameters": [
           {
             "name": "noteId",
@@ -1972,7 +1972,7 @@
         "tags": ["Versions"],
         "operationId": "versionsGet",
         "summary": "Read a version",
-        "description": "One earlier version of a note, as Markdown. Needs `notes:edit`.",
+        "description": "One earlier version of a note, as Markdown. Needs `notes:edit` and `notes:read`.",
         "parameters": [
           {
             "name": "noteId",
@@ -2132,7 +2132,7 @@
         "tags": ["Comments"],
         "operationId": "commentsList",
         "summary": "List comments",
-        "description": "The comment threads on a note, with who wrote what and the line each is on. Open ones, unless resolved is true. Needs `notes:edit`.",
+        "description": "The comment threads on a note, with who wrote what and the line each is on. Open ones, unless resolved is true. Needs `notes:edit` and `notes:read`.",
         "parameters": [
           {
             "name": "noteId",

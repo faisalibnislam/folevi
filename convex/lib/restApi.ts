@@ -2,7 +2,7 @@
 // (a schema in the same subset connected-app tools use, checked by lib/mcp/tools.ts checkArgs), and how
 // errors look: always { "error": { "code", "message" } } with a matching HTTP status.
 import { ConvexError } from "convex/values";
-import { checkArgs, TOOL_BY_NAME, type ToolDef } from "./mcp/tools";
+import { checkArgs, missingScope, TOOL_BY_NAME, type ToolDef } from "./mcp/tools";
 import type { McpScope } from "./mcp/config";
 
 type OwnRoute = "places" | "notes.list" | "notes.get" | "notes.create" | "notes.append" | "tasks.list" | "tasks.create" | "tasks.update";
@@ -123,6 +123,14 @@ export function routeScopes(name: RouteName): McpScope[] | null {
   return [tool.scope, ...(tool.alsoWith ?? [])];
 }
 
+/** What a token with `scopes` lacks for a route (null: it may use it). */
+export function routeLacks(name: RouteName, scopes: readonly string[]): McpScope | null {
+  const r = toolRoute(name);
+  if (r) return missingScope(TOOL_BY_NAME.get(r.tool)!, scopes);
+  const own = OWN_SCOPE[name as OwnRoute];
+  return own && !scopes.includes(own) ? own : null;
+}
+
 export const isWrite = (name: RouteName) => {
   const r = toolRoute(name);
   return r ? r.method !== "GET" : name === "notes.create" || name === "notes.append" || name === "tasks.create" || name === "tasks.update";
@@ -212,6 +220,8 @@ export function errorFor(e: unknown): { status: number; code: string; message: s
         return { status: 404, code: "not_found", message };
       case "conflict":
         return { status: 409, code: "conflict", message };
+      case "idempotency_key_reused":
+        return { status: 422, code: data.code, message };
       case "invalid_argument":
       case "invalid_block":
       case "limit_exceeded":

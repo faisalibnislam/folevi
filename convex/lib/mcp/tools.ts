@@ -21,6 +21,8 @@ export interface ToolDef {
   scope: McpScope;
   /** Other scopes that also allow it (list_places: any connection may see where it can work). */
   alsoWith?: McpScope[];
+  /** Shows a note's words, so the connection must be allowed to read notes as well as `scope`. */
+  readsNotes?: boolean;
   /** Changes nothing (reads), or changes notes/tasks. */
   kind: "read" | "write";
   /** Writes that change what's already there (not allowed when the person chose "Only add new things"). */
@@ -102,7 +104,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "get_note",
     title: "Read a note",
-    description: `Returns one note as Markdown, with its title, folder, tags, link and version. Long notes are cut at maxChars. Its pictures and files show as ${FILE_REF}ID. Set lines to true to get each line with its id, for edit_note.`,
+    description: `Returns one note as Markdown, with its title, folder, tags, link and version. Long notes are cut at maxChars (then change them with edit_note, not rewrite_note). Its pictures and files show as ${FILE_REF}ID. Set lines to true to get each line with its id, for edit_note.`,
     scope: "notes:read",
     kind: "read",
     inputSchema: object({ noteId: NOTE_ID, maxChars: { type: "integer", description: `Characters of Markdown to return (default and maximum ${MAX_NOTE_CHARS}).`, minimum: 200, maximum: MAX_NOTE_CHARS }, lines: { type: "boolean", description: "Return lines with their ids instead of Markdown (default false)." }, fromLine: { type: "integer", description: "With lines: start at this line number (a long note says where to read on).", minimum: 1, maximum: 100_000 } }, ["noteId"]),
@@ -207,7 +209,7 @@ export const TOOLS: ToolDef[] = [
     name: "rewrite_note",
     title: "Rewrite a note",
     description:
-      "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the note first and send its version. Refused when it would lose something Markdown can't hold, like a database, or change more than 400 lines at once. A version is saved first." +
+      "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the whole note first and send its version. Refused when only part of the note was read, or it would lose something Markdown can't hold, like a database, or it would change more than 400 lines at once. A version is saved first." +
       REVIEW_HINT,
     scope: "notes:edit",
     kind: "write",
@@ -321,6 +323,7 @@ export const TOOLS: ToolDef[] = [
     title: "List a note's versions",
     description: "Earlier versions of a note, newest first: when each was saved and why. One is saved before every change an app makes.",
     scope: "notes:edit",
+    readsNotes: true,
     kind: "read",
     inputSchema: object({ noteId: NOTE_ID, limit: { type: "integer", description: "1 to 100 (default 20).", minimum: 1, maximum: 100 } }, ["noteId"]),
   },
@@ -329,6 +332,7 @@ export const TOOLS: ToolDef[] = [
     title: "Read a version",
     description: "One earlier version of a note, as Markdown.",
     scope: "notes:edit",
+    readsNotes: true,
     kind: "read",
     inputSchema: object({ noteId: NOTE_ID, versionId: { type: "string", description: "From list_versions.", maxLength: 64 } }, ["noteId", "versionId"]),
   },
@@ -347,6 +351,7 @@ export const TOOLS: ToolDef[] = [
     title: "List comments",
     description: "The comment threads on a note, with who wrote what and the line each is on. Open ones, unless resolved is true.",
     scope: "notes:edit",
+    readsNotes: true,
     kind: "read",
     inputSchema: object({ noteId: NOTE_ID, resolved: { type: "boolean", description: "Include resolved threads (default false)." } }, ["noteId"]),
   },
@@ -499,8 +504,14 @@ export const TOOLS: ToolDef[] = [
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
 /** Whether a connection with these scopes may list and call the tool. */
+/** The scope a tool needs that isn't there (null: it can be used). */
+export function missingScope(t: Pick<ToolDef, "scope" | "alsoWith" | "readsNotes">, scopes: readonly string[]): McpScope | null {
+  if (!scopes.includes(t.scope) && !(t.alsoWith ?? []).some((s) => scopes.includes(s))) return t.scope;
+  return t.readsNotes && !scopes.includes("notes:read") ? "notes:read" : null;
+}
+
 export function toolAllowed(t: ToolDef, scopes: readonly string[]): boolean {
-  return scopes.includes(t.scope) || (t.alsoWith ?? []).some((s) => scopes.includes(s));
+  return missingScope(t, scopes) === null;
 }
 
 /** A tool as tools/list describes it (annotations tell clients which ones change things). */

@@ -32,7 +32,7 @@ type Args = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** Last used: at most once a minute, so a busy script doesn't rewrite the token on every call. */
-async function touch(ctx: MutationCtx, token: Doc<"apiTokens">) {
+export async function touch(ctx: MutationCtx, token: Doc<"apiTokens">) {
   const now = Date.now();
   if (!token.lastUsedAt || now - token.lastUsedAt > 60_000) await ctx.db.patch(token._id, { lastUsedAt: now });
 }
@@ -263,36 +263,52 @@ export const read = internalQuery({
 /** A write's answer (the HTTP layer sends it as is). */
 type Answer = { status: number; body: Record<string, unknown>; replayed?: boolean };
 
-/** The key a write goes by, and the answer the same Idempotency-Key already got today. */
-async function keyed(ctx: MutationCtx, tokenId: Doc<"apiTokens">["_id"], idempotencyKey: string | undefined, requestHash: string): Promise<{ requestKey: string; answer: Answer | null }> {
-  if (idempotencyKey === undefined) return { requestKey: ulid(), answer: null };
-  const requestKey = await sha256Base64url(`${tokenId}|${idempotencyKey}`);
-  const earlier = await ctx.db
+/** A request's Idempotency-Key as it's kept, and what the request was. */
+export interface Kept {
+  key: string;
+  requestHash: string;
+}
+
+/** The request an Idempotency-Key was used for today, or nothing. */
+export async function keptRequest(ctx: MutationCtx, kept: Kept): Promise<Doc<"apiRequests"> | null> {
+  const rows = await ctx.db
     .query("apiRequests")
-    .withIndex("by_key", (q) => q.eq("key", requestKey))
-    .unique();
-  if (earlier && earlier.createdAt > Date.now() - DAY) {
-    if (earlier.requestHash !== requestHash) return { requestKey, answer: { status: 422, body: { error: { code: "idempotency_key_reused", message: "This Idempotency-Key was already used for a different request." } } } };
-    return { requestKey, answer: { status: earlier.status, body: JSON.parse(earlier.body) as Record<string, unknown>, replayed: true } };
-  }
-  if (earlier) await ctx.db.delete(earlier._id);
-  return { requestKey, answer: null };
+    .withIndex("by_key", (q) => q.eq("key", kept.key))
+    .take(5);
+  const row = rows.find((r) => r.createdAt > Date.now() - DAY);
+  if (row && row.requestHash !== kept.requestHash) fail("idempotency_key_reused", "This Idempotency-Key was already used for a different request.");
+  return row ?? null;
+}
+
+/**
+ * The answer the same Idempotency-Key already got today, or what a new change is made under (`requestKey`: its
+ * operation ids and proposal). That's always new for a new change: the sync engine remembers operation ids for
+ * weeks, so a key used again after its day would otherwise change nothing and say it did.
+ */
+async function keyed(ctx: MutationCtx, tokenId: Doc<"apiTokens">["_id"], idempotencyKey: string | undefined, requestHash: string): Promise<{ requestKey: string; kept?: Kept; known?: boolean; answer: Answer | null }> {
+  if (idempotencyKey === undefined) return { requestKey: ulid(), answer: null };
+  const kept = { key: await sha256Base64url(`${tokenId}|${idempotencyKey}`), requestHash };
+  const earlier = await keptRequest(ctx, kept);
+  if (!earlier) return { requestKey: ulid(), kept, answer: null };
+  if (earlier.requestKey !== undefined) return { requestKey: earlier.requestKey, kept, known: true, answer: null };
+  return { requestKey: earlier.key, kept, answer: { status: earlier.status, body: JSON.parse(earlier.body) as Record<string, unknown>, replayed: true } };
+}
+
+/** Keeps a request's answer for a day (or, for one with something shown only once, just what it was made under). */
+export async function keepRequest(ctx: MutationCtx, token: Doc<"apiTokens">, kept: Kept, was: { answer: Answer } | { requestKey: string }): Promise<void> {
+  await ctx.db.insert("apiRequests", {
+    tokenId: token._id,
+    profileId: token.profileId,
+    ...kept,
+    ...("answer" in was ? { status: was.answer.status, body: JSON.stringify(was.answer.body) } : { status: 0, body: "", requestKey: was.requestKey }),
+    createdAt: Date.now(),
+  });
 }
 
 /** For a write that takes several steps (files): what the key already got, before the first. */
 export const replay = internalMutation({
   args: { tokenId: v.id("apiTokens"), idempotencyKey: v.optional(v.string()), requestHash: v.string() },
   handler: async (ctx, args) => await keyed(ctx, (await tokenContext(ctx, args.tokenId)).token._id, args.idempotencyKey, args.requestHash),
-});
-
-/** And after the last: its answer kept for a day, when it came with a key. */
-export const keep = internalMutation({
-  args: { tokenId: v.id("apiTokens"), requestKey: v.string(), keyed: v.boolean(), requestHash: v.string(), status: v.number(), body: v.any() },
-  handler: async (ctx, args) => {
-    const { token, profile } = await tokenContext(ctx, args.tokenId);
-    if (args.keyed) await ctx.db.insert("apiRequests", { tokenId: token._id, profileId: profile._id, key: args.requestKey, requestHash: args.requestHash, status: args.status, body: JSON.stringify(args.body), createdAt: Date.now() });
-    await touch(ctx, token);
-  },
 });
 
 /**
@@ -303,13 +319,14 @@ export const write = internalMutation({
   args: { tokenId: v.id("apiTokens"), route: v.string(), id: v.optional(v.string()), ids: v.optional(v.record(v.string(), v.string())), body: v.any(), idempotencyKey: v.optional(v.string()), requestHash: v.string() },
   handler: async (ctx, args): Promise<Answer> => {
     const { token, profile } = await tokenContext(ctx, args.tokenId);
-    const { requestKey, answer: earlier } = await keyed(ctx, token._id, args.idempotencyKey, args.requestHash);
+    const { requestKey, kept, known, answer: earlier } = await keyed(ctx, token._id, args.idempotencyKey, args.requestHash);
     if (earlier) return earlier;
     const route = toolRoute(args.route as RouteName);
     await consume(ctx, "apiWrite", token._id);
     await consume(ctx, "apiWriteDaily", token._id);
     if (route?.tool === "start_upload") {
       const body = await startUpload(ctx, { tokenId: token._id }, { ...(args.body as Args), ...args.ids }, requestKey);
+      if (kept && !known) await keepRequest(ctx, token, kept, { requestKey });
       await touch(ctx, token);
       return { status: 201, body };
     }
@@ -381,9 +398,7 @@ export const write = internalMutation({
       }
     }
     // (An answer with something shown only once isn't kept: a retry with the key gets a new one for the same change.)
-    if (args.idempotencyKey !== undefined && !(route && TOOL_BY_NAME.get(route.tool)?.secretAnswer)) {
-      await ctx.db.insert("apiRequests", { tokenId: token._id, profileId: profile._id, key: requestKey, requestHash: args.requestHash, status: answer.status, body: JSON.stringify(answer.body), createdAt: Date.now() });
-    }
+    if (kept && !known) await keepRequest(ctx, token, kept, route && TOOL_BY_NAME.get(route.tool)?.secretAnswer ? { requestKey } : { answer });
     await touch(ctx, token);
     return answer;
   },

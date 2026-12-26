@@ -1799,7 +1799,8 @@ server when the change is queued and by the device again before it's made. Moves
 key and happen at once. With "Ask me before changes are made to existing notes" on, a change to a sealed note's words is
 stored with `held: true`: `waiting` leaves it out, a proposal without any words names it (`change.inboxId`), the person's
 device opens it to show it in Changes (`previewItem`), and only accepting lets a device make it. Files, versions,
-comments and sharing of sealed notes answer `e2ee_unavailable`. Off: purge purpose `apps`; webhooks, MCP,
+comments and sharing of sealed notes answer `e2ee_unavailable`, and so does any change to an encrypted page of someone
+else's: none of the person's own devices could make it (`canApply`, `e2ee/inbox.ts`). Off: purge purpose `apps`; webhooks, MCP,
 REST and calendar feeds no longer see the space's sealed notes (their places in Settings > Connected apps show
 "Paused: this space is end-to-end encrypted").
 
@@ -2467,7 +2468,7 @@ publishCopy: mutation({ documentId, linkId?, copy: PlainCopyInput }); unpublish:
   (`email-` + a hash of the address row and Resend's email id). Inbound mail can't bounce, so with the switch off the
   person gets the bell notice once a day ("this Folevi space is end-to-end encrypted and doesn't accept email").
   MCP and REST writes to an encrypted place answer `{ status: "queued", id, message, noteId? | taskId? }` (REST: 202);
-  ids come from the request key, so a retried request finds its item.
+  a retried request gets the first answer again (MCP for 10 minutes, REST for a day with an Idempotency-Key).
 - Notifications. `notify` takes `preview?: { title, excerpt? }` (WP3's mentions and WP4's comments pass the device's
   preview); for a sealed note it writes the generic text of §7.7 unless the space has previews on and the note isn't
   locked, sets `sealedDocument`, and emails name "an encrypted note". Access-change texts say "a note".

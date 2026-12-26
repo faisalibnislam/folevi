@@ -93,7 +93,7 @@ function generated(): Record<string, Json> {
       tags: [TAG[name.split(".")[0]!]],
       operationId: name.replace(/\.(\w)/, (_, c: string) => c.toUpperCase()),
       summary: WORDS[name as keyof typeof WORDS]?.summary ?? tool.title,
-      description: `${WORDS[name as keyof typeof WORDS]?.description ?? said(tool.description)} Needs ${scopes.map((s) => `\`${s}\``).join(" or ")}.`,
+      description: `${WORDS[name as keyof typeof WORDS]?.description ?? said(tool.description)} Needs ${scopes.map((s) => `\`${s}\``).join(" or ")}${tool.readsNotes ? " and `notes:read`" : ""}.`,
       parameters: [
         ...[...route.path.matchAll(/:(\w+)/g)].map((m) => ({ name: m[1], in: "path", required: true, ...(typeof args[m[1]!]?.description === "string" ? { description: said(String(args[m[1]!]!.description)) } : {}), schema: { type: "string" } })),
         ...Object.entries(("query" in route ? route.query : {}) as Record<string, { arg: string; as?: string }>).map(([key, q]) => {

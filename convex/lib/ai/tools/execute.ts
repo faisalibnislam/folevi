@@ -6,7 +6,7 @@
 // needs is recorded on the operation. Anything that doesn't fit fails that operation with a plain reason.
 import type { Doc } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
-import { blocksFileIds, editLines, flattenTree, LIMITS, markdownToBlocks, normalizeForSearch, rankBetween, rankSequence, SCHEMA_VERSION, ulid, type SyncOp, type WireBlock } from "@folevi/editor-schema";
+import { blocksFileIds, editLines, flattenTree, LIMITS, markdownToBlocks, NoteEditError, normalizeForSearch, rankBetween, rankSequence, SCHEMA_VERSION, ulid, type SyncOp, type WireBlock } from "@folevi/editor-schema";
 import { accessAtLeast, documentAccess, documentAccessInfo, getDocumentByPublicId } from "../../auth";
 import { fail } from "../../errors";
 import { liveBlocks, toWireBlock } from "../../documents";
@@ -237,7 +237,13 @@ export async function executeOp(ctx: MutationCtx, env: ExecEnv, op: AgentOp, ops
         if (!row || row.contentRev !== e.baseRev) fail("conflict", CHANGED);
       }
       await beforeChange(ctx, env, doc, notes);
-      const changes = editLines(rows.map(toWireBlock), op.edits ?? [], (markdown) => markdownToBlocks(markdown, { titleFromHeading: false, remoteImages: "link" }).blocks);
+      let changes: ReturnType<typeof editLines>;
+      try {
+        changes = editLines(rows.map(toWireBlock), op.edits ?? [], (markdown) => markdownToBlocks(markdown, { titleFromHeading: false, remoteImages: "link" }).blocks);
+      } catch (e) {
+        if (e instanceof NoteEditError) fail("conflict", e.message);
+        throw e;
+      }
       let n = 0;
       const id = () => `${op.id}.${n++}`;
       const syncOps = changes.writes.map((w): SyncOp => ({ opId: id(), kind: "block.upsert", documentId: doc.publicId, block: w.block, baseRevision: w.base, fields: w.fields }));

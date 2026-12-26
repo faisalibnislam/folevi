@@ -673,7 +673,7 @@ export const forNote = query({
 });
 
 /** Everyone holding a folder grant on `folderId` or a folder above it. */
-async function folderAudience(ctx: Ctx, folderId: Id<"folders"> | undefined, row: Doc<"documents">): Promise<Map<string, ShareRole>> {
+async function folderAudience(ctx: Ctx, folderId: Id<"folders"> | undefined, row: Doc<"documents"> | Doc<"folders">): Promise<Map<string, ShareRole>> {
   const out = new Map<string, ShareRole>();
   if (!folderId) return out;
   for (const f of await folderChain(ctx, folderId, scopeOfRow(row))) {
@@ -688,28 +688,46 @@ async function folderAudience(ctx: Ctx, folderId: Id<"folders"> | undefined, row
   return out;
 }
 
-/** People (besides `profile`) who would see `doc` in `target` (null: Drafts) and can't through its folder now, and the other way round. */
-export async function audienceChange(ctx: Ctx, profile: Doc<"profiles">, doc: Doc<"documents">, target: Doc<"folders"> | null): Promise<{ gains: string[]; loses: string[] }> {
-  if (!folderGrantsReach(doc)) return { gains: [], loses: [] };
+/** Addresses invited to `folderId` or a folder above it who haven't answered yet. */
+async function folderInvited(ctx: Ctx, folderId: Id<"folders"> | undefined, row: Doc<"documents"> | Doc<"folders">): Promise<Map<string, ShareRole>> {
+  const out = new Map<string, ShareRole>();
+  if (!folderId) return out;
+  for (const f of await folderChain(ctx, folderId, scopeOfRow(row))) {
+    for (const i of await ctx.db
+      .query("folderInvites")
+      .withIndex("by_folder", (q) => q.eq("folderId", f._id))
+      .take(MAX_FOLDER_GRANTS)) {
+      if (i.status === "pending" && i.expiresAt > Date.now()) out.set(i.email, i.role);
+    }
+  }
+  return out;
+}
+
+/** Whether someone in `after` isn't in `before`, or can do more there (view to edit). */
+const opensUp = (before: Map<string, ShareRole>, after: Map<string, ShareRole>, me: string) =>
+  [...after].some(([who, role]) => who !== me && (!before.has(who) || accessRank(roleToAccess(role)) > accessRank(roleToAccess(before.get(who)!))));
+
+/**
+ * People (besides `profile`) who would see `doc` in `target` (null: Drafts) and can't through its folder now, and the
+ * other way round. `opens`: anyone would get more than they have, people invited who haven't answered included.
+ */
+export async function audienceChange(ctx: Ctx, profile: Doc<"profiles">, doc: Doc<"documents">, target: Doc<"folders"> | null): Promise<{ gains: string[]; loses: string[]; opens: boolean }> {
+  if (!folderGrantsReach(doc)) return { gains: [], loses: [], opens: false };
   const home = await homeFolderOf(ctx, doc);
-  if (home.restricted) return { gains: [], loses: [] };
+  if (home.restricted) return { gains: [], loses: [], opens: false };
   const before = await folderAudience(ctx, home.folderId, doc);
   const after = await folderAudience(ctx, target?._id, doc);
   const others = (a: Map<string, ShareRole>, b: Map<string, ShareRole>) => [...a.keys()].filter((p) => !b.has(p) && p !== (profile._id as string));
-  return { gains: others(after, before), loses: others(before, after) };
+  const opens = opensUp(before, after, profile._id) || opensUp(await folderInvited(ctx, home.folderId, doc), await folderInvited(ctx, target?._id, doc), "");
+  return { gains: others(after, before), loses: others(before, after), opens };
 }
 
-/** People who would see what's in `folder` once it's inside `target`, and can't through its folders now. */
-export async function folderAudienceGains(ctx: Ctx, folder: Doc<"folders">, target: Doc<"folders">): Promise<number> {
-  const reach = async (id: Id<"folders">) => {
-    const out = new Set<string>();
-    for (const f of await folderChain(ctx, id, scopeOfRow(folder))) {
-      for (const g of await ctx.db.query("folderPermissions").withIndex("by_folder", (q) => q.eq("folderId", f._id)).take(MAX_FOLDER_GRANTS)) out.add(g.profileId);
-    }
-    return out;
-  };
-  const now = await reach(folder._id);
-  return [...(await reach(target._id))].filter((p) => !now.has(p)).length;
+/** Whether moving `folder` into `target` gives anyone (or anyone invited) more than they have in it now. */
+export async function folderMoveOpens(ctx: Ctx, folder: Doc<"folders">, target: Doc<"folders">): Promise<boolean> {
+  return (
+    opensUp(await folderAudience(ctx, folder._id, folder), await folderAudience(ctx, target._id, folder), "") ||
+    opensUp(await folderInvited(ctx, folder._id, folder), await folderInvited(ctx, target._id, folder), "")
+  );
 }
 
 /**

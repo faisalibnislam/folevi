@@ -223,7 +223,7 @@ async function callTool(ctx: Parameters<Parameters<typeof httpAction>[0]>[0], in
   if (!toolAllowed(tool, auth.scopes)) {
     log({ tool: name, outcome: "insufficient_scope" });
     await ctx.runMutation(internal.mcp.record, { grantId, tool: name, outcome: "denied" });
-    return json(403, rpcError(id, ERR.invalidRequest, `This connection isn't allowed to use ${name}. Connect again and allow it.`), origin, { "www-authenticate": challenge("insufficient_scope", tool.scope) });
+    return json(403, rpcError(id, ERR.invalidRequest, `This connection isn't allowed to use ${name}. Connect again and allow it.`), origin, { "www-authenticate": challenge("insufficient_scope", tool.readsNotes ? `notes:read ${tool.scope}` : tool.scope) });
   }
   const args = params.arguments ?? {};
   const problem = checkArgs(tool, args);
@@ -234,7 +234,11 @@ async function callTool(ctx: Parameters<Parameters<typeof httpAction>[0]>[0], in
     if (FILE_TOOLS.has(name)) {
       const requestKey = await hashToken(`${grantId}|${JSON.stringify(id)}|${name}|${canonical(args)}`);
       const given = args as Record<string, unknown>;
-      result = name === "start_upload" ? await ctx.runMutation(internal.appFiles.start, { caller: { grantId }, args, requestKey }) : await addFile(ctx, { grantId }, name as "add_file" | "finish_upload", given, requestKey);
+      if (name === "start_upload") result = await ctx.runMutation(internal.appFiles.start, { caller: { grantId }, args, requestKey });
+      else {
+        const added = await addFile(ctx, { grantId }, name as "add_file" | "finish_upload", given, requestKey);
+        result = added.repeated ? { ...added.answer, repeated: true } : added.answer;
+      }
     } else if (tool.kind === "read") {
       result = await ctx.runQuery(internal.mcp.read, { grantId, tool: name, args });
     } else {

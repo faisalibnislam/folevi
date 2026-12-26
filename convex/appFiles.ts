@@ -7,19 +7,22 @@
 // Either way the bytes go through what the app itself uses (files.ts): the real type, size limits, picture metadata
 // taken out, the storage plan. Finding the note and placing the file run as the person, through the same checks as
 // every other app write; with "Ask me before changes are made to existing notes" the file waits in Changes.
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { ulid, SCHEMA_VERSION, rankBetween, type WireBlock } from "@folevi/editor-schema";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "./_generated/server";
 import { internalMutation } from "./lib/functions";
 import { finalizeFor, generateUploadUrlAs } from "./files";
-import { assertWritable } from "./lib/auth";
+import { assertWritable, getDocumentByPublicId } from "./lib/auth";
 import { makeChanges } from "./lib/apps/edit";
 import { download } from "./lib/apps/download";
 import { editable, str, type AppWrite } from "./lib/apps/types";
 import { vCaller, type Caller } from "./lib/apps/caller";
-import { applyAsApp, claimWrite, contextOf, keepWrite, link, opId } from "./mcp";
+import { dropUnusedFile } from "./lib/apps/unusedFiles";
+import { applyAsApp, claimWrite, contextOf, earlierWrite, keepWrite, link, opId } from "./mcp";
+import { keepRequest, keptRequest, touch, type Kept } from "./restApi";
+import { tokenContext } from "./apiTokens";
 import { failE2ee, isSealed } from "./lib/e2ee/state";
 import { fail } from "./lib/errors";
 import { MAX_FILE_BYTES, MAX_IMAGE_BYTES, safeFilename } from "./lib/images";
@@ -108,13 +111,21 @@ export async function startUpload(ctx: MutationCtx, caller: Caller, a: Args, req
   return answer;
 }
 
-/** The file into the note, as a line of its own or as its cover, and the request remembered. */
+/**
+ * The file into the note, as a line of its own or as its cover, and the request remembered. Bytes take a while to
+ * arrive, so the same request may have come again and finished meanwhile: then this file goes, and its answer stands.
+ */
 export const place = internalMutation({
-  args: { caller: vCaller, tool: v.string(), args: v.any(), requestKey: v.string(), fileId: v.string(), from: v.optional(v.string()) },
-  handler: async (ctx, { caller, tool, args, requestKey, fileId, from }): Promise<Answer> => {
+  args: { caller: vCaller, tool: v.string(), args: v.any(), requestKey: v.string(), kept: v.optional(v.object({ key: v.string(), requestHash: v.string() })), fileId: v.string(), from: v.optional(v.string()) },
+  handler: async (ctx, { caller, tool, args, requestKey, kept, fileId, from }): Promise<{ answer: Answer; repeated: boolean }> => {
     const a = args as Args;
     const w = await contextOf(ctx, caller);
     const doc = await noteFor({ ctx, ...w }, a);
+    const done = "tokenId" in caller ? await keptAnswer(ctx, kept) : (await earlierWrite(ctx, requestKey)).answer;
+    if (done) {
+      await dropUnusedFile(ctx, doc, fileId);
+      return { answer: done, repeated: true };
+    }
     const file = await ctx.db
       .query("files")
       .withIndex("by_public_id", (q) => q.eq("publicId", fileId))
@@ -133,7 +144,7 @@ export const place = internalMutation({
     } else {
       const rows = (await liveBlocks(ctx, doc._id)).map(toWireBlock);
       const after = typeof a.afterLineId === "string" ? rows.find((r) => r.id === a.afterLineId) : undefined;
-      if (a.afterLineId !== undefined && !after) fail("conflict", "The note changed while the file was on its way. Read it again and retry.");
+      if (a.afterLineId !== undefined && !after) fail("conflict", "The note changed while the file was on its way. Read it again and add the file again.");
       const siblings = rows.filter((r) => r.parentId === (after?.parentId ?? null)).sort((x, y) => (x.rank < y.rank ? -1 : 1));
       const prev = after ?? siblings[siblings.length - 1];
       const next = after ? siblings[siblings.indexOf(after) + 1] : undefined;
@@ -146,19 +157,38 @@ export const place = internalMutation({
         text: [],
         props: image ? { fileId, alt: str(a.alt).slice(0, 500), caption: str(a.caption).slice(0, 500), ...(file.width && file.height ? { naturalWidth: file.width, naturalHeight: file.height } : {}) } : { fileId, name: file.filename, size: file.size, mimeType: file.mimeType },
       };
-      const made = await makeChanges({ ctx, ...w, requestKey: key }, doc, rows, { writes: [{ block, base: null, fields: ["content", "position"] }], deletes: [] });
+      const made = await makeChanges({ ctx, ...w, requestKey: key }, doc, rows, { writes: [{ block, base: null, fields: ["content", "position"] }], deletes: [] }, fileId);
       result = { ...made, file: about, ...("proposed" in made ? {} : { lineId: block.id }) };
     }
     if (from) result = { ...result, from };
     await keepWrite(ctx, caller, { tool, requestKey, result, targets: [doc.publicId, ...(from ? [from] : [])] });
-    return result;
+    if ("tokenId" in caller) {
+      const { token } = await tokenContext(ctx, caller.tokenId);
+      if (kept) await keepRequest(ctx, token, kept, { answer: { status: result.proposed ? 202 : 201, body: result } });
+      await touch(ctx, token);
+    }
+    return { answer: result, repeated: false };
+  },
+});
+
+async function keptAnswer(ctx: MutationCtx, kept: Kept | undefined): Promise<Answer | null> {
+  const row = kept ? await keptRequest(ctx, kept) : null;
+  return row ? (JSON.parse(row.body) as Answer) : null;
+}
+
+/** A file that couldn't be placed: it goes, unless the note shows it after all. */
+export const discard = internalMutation({
+  args: { noteId: v.string(), fileId: v.string() },
+  handler: async (ctx, { noteId, fileId }) => {
+    const doc = await getDocumentByPublicId(ctx, noteId);
+    if (doc) await dropUnusedFile(ctx, doc, fileId);
   },
 });
 
 /** add_file and finish_upload: bytes from a link or already sent, checked, kept and placed. */
-export async function addFile(ctx: ActionCtx, caller: Caller, tool: "add_file" | "finish_upload", args: Args, requestKey: string): Promise<Answer> {
+export async function addFile(ctx: ActionCtx, caller: Caller, tool: "add_file" | "finish_upload", args: Args, requestKey: string, kept?: Kept): Promise<{ answer: Answer; repeated: boolean }> {
   const begun = await ctx.runMutation(internal.appFiles.begin, { caller, tool, args, requestKey });
-  if ("repeated" in begun) return { ...begun.repeated, repeated: true };
+  if ("repeated" in begun) return { answer: begun.repeated, repeated: true };
   let intentId = str(args.uploadId);
   let storageId = str(args.storageId) as Id<"_storage">;
   let from: string | undefined;
@@ -172,5 +202,11 @@ export async function addFile(ctx: ActionCtx, caller: Caller, tool: "add_file" |
   }
   const sha256 = typeof args.sha256 === "string" ? args.sha256 : undefined;
   const file = await finalizeFor(ctx, begun.profileId, { intentId, storageId, ...(sha256 ? { sha256 } : {}) });
-  return await ctx.runMutation(internal.appFiles.place, { caller, tool, args, requestKey, fileId: file.fileId, ...(from ? { from } : {}) });
+  try {
+    return await ctx.runMutation(internal.appFiles.place, { caller, tool, args, requestKey, ...(kept ? { kept } : {}), fileId: file.fileId, ...(from ? { from } : {}) });
+  } catch (e) {
+    // Refused, so nothing was placed (any other failure may have been after the file was).
+    if (e instanceof ConvexError) await ctx.runMutation(internal.appFiles.discard, { noteId: str(args.noteId), fileId: file.fileId });
+    throw e;
+  }
 }

@@ -110,10 +110,12 @@ export async function purgeDerivedPlaintext(ctx: MutationCtx, doc: Doc<"document
     deleted++;
   }
 
-  // Changes an app proposed for it (their blocks are plaintext): they expire.
+  // Changes an app proposed for it: the waiting ones expire, and none keeps the note's words, whatever became of it
+  // (its new lines, and the ones it changed as they were). What an app proposes once the note is encrypted holds no words.
   for (const p of await ctx.db.query("proposals").withIndex("by_document", (q) => q.eq("documentId", id)).take(PER_TABLE)) {
-    if (p.status !== "pending") continue;
-    await ctx.db.patch(p._id, { status: "expired", blocks: [], summary: "", decidedAt: Date.now() });
+    if ((p.change as { inboxId?: string } | undefined)?.inboxId !== undefined) continue;
+    const waiting = p.status === "pending";
+    if (waiting || p.summary || p.change !== undefined || (p.blocks as unknown[]).length) await ctx.db.patch(p._id, { blocks: [], change: undefined, summary: "", ...(waiting ? { status: "expired" as const, decidedAt: Date.now() } : {}) });
   }
 
   // Its notifications (everyone's bell): the generic text of their kind, no body (§5.5, §7.7).

@@ -6,10 +6,10 @@ import type { MutationCtx } from "../../_generated/server";
 import { folderPath, normalizeForSearch, ulid, type SyncOp } from "@folevi/editor-schema";
 import { descendantsOf, duplicateAs, restoreFromTrashAs, setStarredAs, setTrashState, snapshot, touchDoc } from "../../documents";
 import { applyAsApp, encryptedPlace, link, opId, queueWrite, scopeArgOf, writePlace } from "../../mcp";
-import { audienceChange, folderAudienceGains } from "../../folderSharing";
+import { audienceChange, folderMoveOpens } from "../../folderSharing";
 import { createFolderAs, deleteFolderAs, ensureTag, moveFolderAs, renameFolderAs, scopeFolders, setDocumentTagsAs, setFolderColorAs } from "../../organization";
 import { proposeFolderDelete, proposeTrash } from "../../proposals";
-import { documentAccessInfo } from "../auth";
+import { documentAccessInfo, PageReader } from "../auth";
 import { failE2ee, isSealed } from "../e2ee/state";
 import { fail } from "../errors";
 import { requireCreate } from "../ai/tools/propose";
@@ -63,7 +63,7 @@ export const updateNote: AppHandler = async (w) => {
   if (a.folderId !== undefined) {
     // Never a way round "Share and publish": a move that lets more people see the note is the person's to make.
     const target = a.folderId === null ? null : (await folderHere(ctx, w.places, str(a.folderId))).folder;
-    if ((await audienceChange(ctx, profile, doc, target)).gains.length) fail("forbidden", SHARES);
+    if ((await audienceChange(ctx, profile, doc, target)).opens) fail("forbidden", SHARES);
     if (doc.parentDocumentId !== undefined && doc.accessMode !== "restricted" && (await documentAccessInfo(ctx, profile, doc)).restricted) fail("forbidden", OPENS);
     patch.folderId = a.folderId === null ? null : str(a.folderId);
     // A page inside another page comes out of it: a folder holds notes, not pages within them.
@@ -120,6 +120,12 @@ export const deleteNote: AppHandler = async (w) => {
 
 export const restoreNote: AppHandler = async (w) => {
   const doc = await editable(w.ctx, w, str(w.a.noteId), { own: NOT_YOURS, trashed: true });
+  // With its page still in Trash it would come back on its own, at the top level. When that page is what keeps it
+  // restricted, more people would see it, and that's the person's to decide (even for someone who manages it).
+  if (doc.parentDocumentId !== undefined && doc.accessMode !== "restricted") {
+    const parent = await w.ctx.db.get(doc.parentDocumentId);
+    if ((!parent || parent.inTrash) && (await documentAccessInfo(w.ctx, w.profile, doc)).restricted) fail("forbidden", "This page was inside a restricted page that's in Trash. Restore that page first.");
+  }
   await restoreFromTrashAs(w.ctx, w.profile, { documentId: doc.publicId });
   return { result: { noteId: doc.publicId, ...(isSealed(doc) ? {} : { title: doc.title || "Untitled" }), inTrash: false, url: link(doc.publicId) }, targets: [doc.publicId] };
 };
@@ -156,7 +162,7 @@ export const updateFolder: AppHandler = async (w) => {
   if (a.name === undefined && a.parentFolderId === undefined && a.color === undefined && a.icon === undefined) fail("invalid_argument", "Say what to change: name, parentFolderId, color or icon.");
   if (typeof a.parentFolderId === "string") {
     const target = (await folderHere(ctx, w.places, a.parentFolderId)).folder;
-    if (await folderAudienceGains(ctx, folder, target)) fail("forbidden", SHARES);
+    if (await folderMoveOpens(ctx, folder, target)) fail("forbidden", SHARES);
   }
   if (a.parentFolderId !== undefined) await moveFolderAs(ctx, profile, { folderId, parentFolderId: a.parentFolderId === null ? null : str(a.parentFolderId) });
   if (a.color !== undefined) await setFolderColorAs(ctx, profile, { folderId, color: a.color === null ? null : str(a.color) });
@@ -175,7 +181,7 @@ const LISTED = 200;
 
 export const deleteFolder: AppHandler = async (w) => {
   const { ctx, profile, writer, requestKey } = w;
-  const { folder, place } = await folderHere(ctx, w.places, str(w.a.folderId));
+  const { folder, scope, place } = await folderHere(ctx, w.places, str(w.a.folderId));
   if (profile.reviewAppEdits === true) return { result: { folderId: folder.publicId, ...(folder.sealedName ? {} : { name: folder.name }), ...(await proposeFolderDelete(ctx, profile, folder, writer, requestKey)) }, targets: [folder.publicId] };
   const notes = await ctx.db
     .query("documents")
@@ -185,6 +191,8 @@ export const deleteFolder: AppHandler = async (w) => {
     .query("folders")
     .withIndex("by_parent", (q) => q.eq("parentFolderId", folder._id))
     .take(LISTED);
+  // (Only the notes the person can open: someone's restricted page isn't theirs to know about.)
+  const known = await (await PageReader.forScope(ctx, profile, scope)).filter(notes.slice(0, LISTED));
   await deleteFolderAs(ctx, profile, { folderId: folder.publicId });
   return {
     result: {
@@ -192,7 +200,7 @@ export const deleteFolder: AppHandler = async (w) => {
       ...(folder.sealedName ? {} : { name: folder.name }),
       deleted: true,
       place: place.name,
-      movedToDrafts: notes.slice(0, LISTED).map((d) => d.publicId),
+      movedToDrafts: known.map((d) => d.publicId),
       ...(notes.length > LISTED ? { more: `Only the first ${LISTED} notes are listed.` } : {}),
       movedUp: subfolders.filter((f) => !f.deletedAt).map((f) => f.publicId),
     },

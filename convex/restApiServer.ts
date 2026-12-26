@@ -11,10 +11,11 @@ import { ConvexError } from "convex/values";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { TokenAuth } from "./apiTokens";
+import type { Kept } from "./restApi";
 import { TOKEN_PREFIX } from "./apiTokens";
 import { sha256Base64url } from "./lib/crypto";
 import { checkArgs } from "./lib/mcp/tools";
-import { argsFromQuery, bodyOf, errorFor, idempotencyKeyProblem, isWrite, matchRoute, routeScopes, toolRoute } from "./lib/restApi";
+import { argsFromQuery, bodyOf, errorFor, idempotencyKeyProblem, isWrite, matchRoute, routeLacks, toolRoute } from "./lib/restApi";
 import { addFile } from "./appFiles";
 import type { ActionCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
@@ -52,12 +53,10 @@ function failure(e: unknown, log: (fields: Record<string, unknown>) => void): Re
   return apiError(err.status, err.code, err.message, err.retryAfterMs !== undefined ? { "retry-after": String(Math.max(1, Math.ceil(err.retryAfterMs / 1000))) } : {});
 }
 
-/** A file from a link, or one already sent, into a note; its answer kept for a retry. */
-async function addedFile(ctx: ActionCtx, tokenId: Id<"apiTokens">, tool: "add_file" | "finish_upload", args: Record<string, unknown>, by: { requestKey: string; idempotencyKey?: string; requestHash: string }): Promise<{ status: number; body: Record<string, unknown>; replayed?: boolean }> {
-  const body = await addFile(ctx, { tokenId }, tool, args, by.requestKey);
-  const status = body.proposed ? 202 : 201;
-  await ctx.runMutation(internal.restApi.keep, { tokenId, requestKey: by.requestKey, keyed: by.idempotencyKey !== undefined, requestHash: by.requestHash, status, body });
-  return { status, body };
+/** A file from a link, or one already sent, into a note; its answer is kept for a retry as the file is placed. */
+async function addedFile(ctx: ActionCtx, tokenId: Id<"apiTokens">, tool: "add_file" | "finish_upload", args: Record<string, unknown>, by: { requestKey: string; kept?: Kept }): Promise<{ status: number; body: Record<string, unknown>; replayed?: boolean }> {
+  const { answer: body, repeated } = await addFile(ctx, { tokenId }, tool, args, by.requestKey, by.kept);
+  return { status: body.proposed ? 202 : 201, body, replayed: repeated };
 }
 
 export const restApiHttp = httpAction(async (ctx, request) => {
@@ -86,9 +85,8 @@ export const restApiHttp = httpAction(async (ctx, request) => {
     const message = auth.reason === "expired" ? "This token has expired. Make a new one in Settings." : auth.reason === "account" ? "This Folevi account can't be used right now." : "This token isn't valid. It may have been revoked.";
     return apiError(401, "unauthorized", message, { "www-authenticate": `Bearer realm="Folevi", error="invalid_token"` });
   }
-  const allows = routeScopes(route.name);
-  const needed = allows?.[0];
-  if (allows && !allows.some((s) => auth.scopes.includes(s))) {
+  const needed = routeLacks(route.name, auth.scopes);
+  if (needed) {
     log({ status: 403, code: "insufficient_scope" });
     return apiError(403, "insufficient_scope", `This token can't do that: it needs the ${needed} scope.`, { "www-authenticate": `Bearer realm="Folevi", error="insufficient_scope", scope="${needed}"` });
   }
@@ -148,7 +146,7 @@ export const restApiHttp = httpAction(async (ctx, request) => {
     const file = toolRoute(route.name)?.tool;
     if (file === "add_file" || file === "finish_upload") {
       const begun = await ctx.runMutation(internal.restApi.replay, { tokenId: auth.tokenId, idempotencyKey, requestHash });
-      const done = begun.answer ?? (await addedFile(ctx, auth.tokenId, file, { ...(body as Record<string, unknown>), ...route.ids }, { requestKey: begun.requestKey, idempotencyKey, requestHash }));
+      const done = begun.answer ?? (await addedFile(ctx, auth.tokenId, file, { ...(body as Record<string, unknown>), ...route.ids }, begun));
       log({ status: done.status, replayed: done.replayed === true });
       return json(done.status, done.body, done.replayed ? { "idempotent-replayed": "true" } : {});
     }

@@ -1983,6 +1983,8 @@ export default defineSchema({
     requestHash: v.string(),
     status: v.number(),
     body: v.string(),
+    /** An answer with something shown only once isn't kept (`body` is empty): what the change was made under, so a retry finds it. */
+    requestKey: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_key", ["key"])
@@ -2958,6 +2960,7 @@ export default defineSchema({
     appliedBy: v.optional(v.id("profiles")),
   })
     .index("by_scope_status", ["scopeKey", "status", "receivedAt"])
+    .index("by_ready", ["scopeKey", "status", "held", "appliedBy", "receivedAt"])
     .index("by_public_id", ["publicId"])
     .index("by_expires", ["expiresAt"])
     .index("by_workspace", ["workspaceId"])

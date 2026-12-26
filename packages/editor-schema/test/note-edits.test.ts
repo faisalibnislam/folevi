@@ -70,6 +70,19 @@ describe("replaceText", () => {
     expect(problem(() => replaceText(rows, [{ find: "- [ ] Call Sam", replace: "# Call Sam" }])).message).toMatch(/what kind of line/);
   });
 
+  test("a line's mark is part of what's found, and changes with it", () => {
+    const rows = noteOf("# Plan\n\nPlanning notes for spring\n\n- [ ] Call Sam\n- [x] Call Ann\n\n## Plan");
+    const after = (find: string, replace: string) => md(apply(rows, replaceText(rows, [{ find, replace }])));
+    expect(after("- [ ] Call Sam", "- [x] Call Sam")).toContain("- [x] Call Sam");
+    expect(after("- [x] Call Ann", "- [ ] Phone Ann")).toContain("- [ ] Phone Ann");
+    expect(after("## Plan", "### Goal")).toMatch(/^# Plan\n[^]*### Goal$/);
+    // Only a heading, only this size, only from its start; a to-do only as it's ticked.
+    const plain = noteOf("Planning notes for spring\n\n- [x] Call Sam");
+    expect(problem(() => replaceText(plain, [{ find: "# Plan", replace: "# Goal" }])).problem).toBe("not_found");
+    expect(problem(() => replaceText(plain, [{ find: "- [ ] Call Sam", replace: "- [ ] Call Ann" }])).problem).toBe("not_found");
+    expect(problem(() => replaceText(noteOf("- my # Plan"), [{ find: "- # Plan", replace: "- x" }])).problem).toBe("not_found");
+  });
+
   test("tables, code and mentions", () => {
     const rows = noteOf("| A | B |\n| --- | --- |\n| 1 | two |\n\n```js\nlet a = 1;\n```");
     const c = replaceText(rows, [
@@ -108,7 +121,37 @@ describe("editLines", () => {
   });
 });
 
+describe("editLines, what a line holds", () => {
+  const parse = (m: string) => markdownToBlocks(m, { titleFromHeading: false }).blocks;
+  test("a replaced to-do keeps what its Markdown doesn't show", () => {
+    const rows = noteOf("- [ ] Call Sam");
+    Object.assign(rows[0]!.props, { priority: "high", assigneeId: "p1", reminderAt: 5, dueDate: "2027-01-02" });
+    const shown = md(rows);
+    const next = apply(rows, editLines(rows, [{ action: "replace", blockId: "b0", markdown: shown.replace("Call", "Phone") }], parse))[0]!;
+    expect(plainText(next.text)).toBe("Phone Sam");
+    expect(next.props).toMatchObject({ priority: "high", assigneeId: "p1", reminderAt: 5, dueDate: "2027-01-02", checked: false });
+    // Another kind of line starts over.
+    const heading = apply(rows, editLines(rows, [{ action: "replace", blockId: "b0", markdown: "# Sam" }], parse))[0]!;
+    expect(heading.type).toBe("heading");
+    expect(heading.props).not.toHaveProperty("priority");
+  });
+
+  test("nothing but columns goes beside a column", () => {
+    const rows = [...noteOf("one"), { ...noteOf("x")[0]!, id: "cols", type: "columns", text: [], rank: "z" }, { ...noteOf("x")[0]!, id: "col", type: "column", text: [], parentId: "cols" }] as WireBlock[];
+    expect(problem(() => editLines(rows, [{ action: "insert", afterBlockId: "col", markdown: "words" }], parse)).problem).toBe("invalid");
+    expect(problem(() => editLines(rows, [{ action: "replace", blockId: "col", markdown: "words" }], parse)).problem).toBe("invalid");
+  });
+});
+
 describe("rewriteNote", () => {
+  test("what's removed goes deepest first, so a long change can be made in steps", () => {
+    const rows = noteOf(`- top\n${Array.from({ length: 30 }, (_, i) => `  - sub ${i}\n    - under ${i}`).join("\n")}`);
+    const { deletes } = rewriteNote(rows, "intro");
+    const at = new Map(deletes.map((id, i) => [id, i]));
+    expect(deletes.length).toBeGreaterThan(59);
+    for (const r of rows) if (r.parentId && at.has(r.parentId)) expect(at.get(r.id)!).toBeLessThan(at.get(r.parentId)!);
+  });
+
   test("only what differs changes: same lines aren't touched, a reworded one keeps its id", () => {
     const rows = noteOf("# Trip\n\nLeave on Monday morning.\n\n- Pack light\n- Bring water\n\nThe end");
     const c = rewriteNote(rows, "# Trip\n\nLeave on Tuesday morning.\n\n- Pack light\n- Buy sunscreen\n- Bring water");

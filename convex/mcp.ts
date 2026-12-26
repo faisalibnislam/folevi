@@ -31,7 +31,8 @@ import { untrusted } from "./lib/ai/tools/untrusted";
 import { MAX_LINE_CHANGES, MAX_NOTE_CHARS, TOOL_BY_NAME, withoutTitleHeading } from "./lib/mcp/tools";
 import { EXISTING_SCOPES, MCP_SCOPES, type McpScope } from "./lib/mcp/config";
 import type { Caller } from "./lib/apps/caller";
-import { editNote, rewrite, versionOf } from "./lib/apps/edit";
+import { editNote, partOf, rewrite, versionOf } from "./lib/apps/edit";
+import { canApply } from "./e2ee/inbox";
 import { createFolder, deleteFolder, deleteNote, duplicateNote, restoreNote, updateFolder, updateNote } from "./lib/apps/organize";
 import { addComment, getVersion, listComments, listVersions, resolveComment, restore } from "./lib/apps/history";
 import { lineList, listNotes } from "./lib/apps/read";
@@ -146,7 +147,7 @@ export async function keepWrite(ctx: MutationCtx, caller: Caller, w: { tool: str
 }
 
 /** The answer a request got moments ago (a retry), or whether one like it was made long before. */
-async function earlierWrite(ctx: QueryCtx, requestKey: string): Promise<{ answer: Record<string, unknown> | null; before: boolean }> {
+export async function earlierWrite(ctx: QueryCtx, requestKey: string): Promise<{ answer: Record<string, unknown> | null; before: boolean }> {
   const earlier = await ctx.db
     .query("mcpEvents")
     .withIndex("by_request", (q) => q.eq("requestKey", requestKey))
@@ -293,6 +294,9 @@ export async function queueWrite(
       { switch: needed },
     );
   }
+  // Only the person's own devices make it, so it has to be somewhere they can: someone else's encrypted page, shared
+  // with them, isn't, and what waited there would never be made (and would take the other person's room).
+  if (!(await canApply(ctx, profile, scope))) failE2ee("e2ee_unavailable", "Encrypted pages other people shared with you can only be changed in Folevi.");
   if (input.doc && (await isLocked(ctx, input.doc))) failE2ee("e2ee_locked");
   const publicId = await stableInboxId(input.clip ? "clip-" : "app-", input.requestKey);
   const earlier = await inboxItem(ctx, publicId);
@@ -510,6 +514,13 @@ export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profile
       const max = int(a.maxChars, MAX_NOTE_CHARS);
       const version = await versionOf(ctx, doc);
       const title = isSealed(doc) ? (await appsCopy(ctx, doc)).title || "Untitled" : doc.title || "Untitled";
+      const shown: Record<string, unknown> =
+        a.lines === true
+          ? await lineList(ctx, profile, doc, title, int(a.fromLine, 1), max, wrap)
+          : {
+              ...(markdown.length > max ? { truncated: `Showing the first ${max} of ${markdown.length} characters. Read it all with lines: true, and change it with edit_note.` } : {}),
+              markdown: untrusted("note", { id: doc.publicId, title }, markdown.slice(0, max) || "(empty note)"),
+            };
       return {
         id: doc.publicId,
         title,
@@ -517,12 +528,10 @@ export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profile
         folder: folder?.name ?? null,
         tags,
         updated: new Date(doc.updatedAt).toISOString(),
-        version,
+        // Part of the note: a version good for edit_note, not for writing the whole note back.
+        version: "truncated" in shown || (a.lines === true && int(a.fromLine, 1) > 1) ? partOf(version) : version,
         url: link(doc.publicId),
-        ...(a.lines === true ? await lineList(ctx, profile, doc, title, int(a.fromLine, 1), max, wrap) : {
-        ...(markdown.length > max ? { truncated: `Showing the first ${max} of ${markdown.length} characters.` } : {}),
-        markdown: untrusted("note", { id: doc.publicId, title }, markdown.slice(0, max) || "(empty note)"),
-        }),
+        ...shown,
       };
     }
 

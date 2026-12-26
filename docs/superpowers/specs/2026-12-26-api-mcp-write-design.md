@@ -121,6 +121,9 @@ Older Mac and iPhone builds show the summary line, and the full view comes with 
 - A retried request is recognized by its connection, id and arguments, with no time limit today. Apps restart their ids,
   so a second "delete this" weeks later would be skipped. It will only count for 10 minutes.
 - Moving a note or folder to where more people would see it is refused: that is sharing, and the person does it.
+- A page kept restricted by the page above it isn't restored on its own while that page is in Trash.
+- A note read only in part can be edited, not rewritten.
+- Reading versions and comments needs `notes:read` as well as `notes:edit`.
 - One call changes at most 400 lines (Convex allows 4,096 database calls in one function).
 - Moving or trashing never opens up a restricted page: the access rules of the app's own buttons are used, not copies.
 

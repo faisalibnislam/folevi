@@ -141,6 +141,7 @@ import type * as lib_apps_organize from "../lib/apps/organize.js";
 import type * as lib_apps_read from "../lib/apps/read.js";
 import type * as lib_apps_share from "../lib/apps/share.js";
 import type * as lib_apps_types from "../lib/apps/types.js";
+import type * as lib_apps_unusedFiles from "../lib/apps/unusedFiles.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_authStore from "../lib/authStore.js";
@@ -432,6 +433,7 @@ declare const fullApi: ApiFromModules<{
   "lib/apps/read": typeof lib_apps_read;
   "lib/apps/share": typeof lib_apps_share;
   "lib/apps/types": typeof lib_apps_types;
+  "lib/apps/unusedFiles": typeof lib_apps_unusedFiles;
   "lib/audit": typeof lib_audit;
   "lib/auth": typeof lib_auth;
   "lib/authStore": typeof lib_authStore;

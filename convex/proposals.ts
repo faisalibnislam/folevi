@@ -28,6 +28,7 @@ import { latestBlockSeq, restoreVersion, seenMark, setTrashState, snapshot } fro
 import { deleteFolderAs } from "./organization";
 import { grantAs, publishPrepared, type PreparedLink } from "./sharing";
 import { decideHeld, inboxStatus } from "./e2ee/inbox";
+import { dropProposedFile } from "./lib/apps/unusedFiles";
 import type { Writer } from "./mcp";
 import type { ShareRole } from "./lib/auth";
 import { failE2ee, isSealed } from "./lib/e2ee/state";
@@ -67,6 +68,8 @@ export interface EditChange {
   deletes: { id: string; revision: number }[];
   /** The lines before (WireBlock[]), to show what goes. */
   before: WireBlock[];
+  /** A file added for this change alone: deleted if it's never made (lib/apps/unusedFiles.ts). */
+  addedFile?: string;
 }
 
 type Waiting = { proposed: true; status: "pending"; proposalId: string; expiresAt: string; message: string };
@@ -76,7 +79,7 @@ const MAX_PROPOSAL = 700_000;
 
 /**
  * Stores a change for its person to review, and tells them in the bell. A retried request (the same `requestKey`)
- * finds the proposal it made instead of making another.
+ * finds the proposal it made, while that still waits, instead of making another.
  */
 export async function propose(
   ctx: MutationCtx,
@@ -86,11 +89,13 @@ export async function propose(
   requestKey: string,
 ): Promise<Waiting> {
   const waiting = (p: { publicId: string; expiresAt: number }): Waiting => ({ proposed: true, status: "pending", proposalId: p.publicId, expiresAt: new Date(p.expiresAt).toISOString(), message: PROPOSED_MESSAGE });
-  const earlier = await ctx.db
-    .query("proposals")
-    .withIndex("by_request", (q) => q.eq("requestKey", requestKey))
-    .first();
-  if (earlier && earlier.profileId === profile._id) return waiting(earlier);
+  const earlier = (
+    await ctx.db
+      .query("proposals")
+      .withIndex("by_request", (q) => q.eq("requestKey", requestKey))
+      .take(10)
+  ).find((p) => p.profileId === profile._id && p.kind === what.kind && p.documentId === what.doc?._id && p.folderId === what.folder?._id && p.status === "pending" && p.expiresAt > Date.now());
+  if (earlier) return waiting(earlier);
   if (JSON.stringify([what.blocks, what.change]).length > MAX_PROPOSAL) fail("limit_exceeded", "That's too much to review at once. Make smaller changes.");
   const now = Date.now();
   const publicId = ulid();
@@ -145,7 +150,7 @@ const sourceOf = (writer: Writer): ProposalSource => ({ source: "app", ...writer
 const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
 /** Lines of `doc` changed, added and removed, for its person to review. */
-export async function proposeEdit(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, rows: WireBlock[], changes: NoteChanges, writer: Writer, requestKey: string): Promise<Waiting> {
+export async function proposeEdit(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, rows: WireBlock[], changes: NoteChanges, writer: Writer, requestKey: string, addedFile?: string): Promise<Waiting> {
   if (isSealed(doc)) failE2ee("e2ee_device_only");
   const byId = new Map(rows.map((r) => [r.id, r]));
   const reworded = changes.writes.filter((w) => w.base !== null && w.fields.includes("content"));
@@ -155,6 +160,7 @@ export async function proposeEdit(ctx: MutationCtx, profile: Doc<"profiles">, do
     writes: changes.writes.map(({ base, fields }) => ({ base, fields })),
     deletes: changes.deletes.map((id) => ({ id, revision: byId.get(id)?.revision ?? 0 })),
     before: [...reworded.map((w) => byId.get(w.block.id)!), ...changes.deletes.map((id) => byId.get(id)!)].filter(Boolean),
+    ...(addedFile ? { addedFile } : {}),
   };
   const parts = [reworded.length ? `change ${lines(reworded.length)}` : "", added.length ? `add ${lines(added.length)}` : "", changes.deletes.length ? `remove ${lines(changes.deletes.length)}` : "", moved.length ? `move ${lines(moved.length)}` : ""].filter(Boolean);
   const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]!;
@@ -208,8 +214,8 @@ export async function proposeTrash(ctx: MutationCtx, profile: Doc<"profiles">, d
 
 /** A folder deleted (its notes go to Drafts), for the person to review. */
 export async function proposeFolderDelete(ctx: MutationCtx, profile: Doc<"profiles">, folder: Doc<"folders">, writer: Writer, requestKey: string): Promise<Waiting> {
-  const name = folder.sealedName ? "an encrypted folder" : `the folder “${folder.name}”`;
-  return await propose(ctx, profile, { folder, kind: "folder_delete", summary: "Delete this folder. Its notes go to Drafts.", title: `${sourceName(writer.app)} wants to delete ${name}. Review it in Changes.` }, sourceOf(writer), requestKey);
+  // (Changes shows which one. Its name stays out of the bell, where it would outlive the folder being encrypted.)
+  return await propose(ctx, profile, { folder, kind: "folder_delete", summary: "Delete this folder. Its notes go to Drafts.", title: `${sourceName(writer.app)} wants to delete one of your folders. Review it in Changes.` }, sourceOf(writer), requestKey);
 }
 
 /** The caller's own proposal (anyone else's is "not found"). */
@@ -417,6 +423,7 @@ export const reject = mutation({
     if (row.status === "pending") {
       const inboxId = inboxIdOf(row);
       if (inboxId) await decideHeld(ctx, inboxId, false);
+      await dropProposedFile(ctx, row);
       await ctx.db.patch(row._id, { status: "rejected", decidedAt: Date.now() });
     }
     return null;
@@ -435,6 +442,7 @@ export const sweep = internalMutation({
     for (const r of due) {
       const inboxId = inboxIdOf(r);
       if (inboxId) await decideHeld(ctx, inboxId, false);
+      await dropProposedFile(ctx, r);
       await ctx.db.patch(r._id, { status: "expired", decidedAt: now });
     }
     let removed = 0;

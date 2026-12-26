@@ -52,18 +52,30 @@ async function scopeArgFor(ctx: QueryCtx, profile: Doc<"profiles">, scope: Scope
   await resolveScope(ctx, profile, { kind: "workspace", workspaceId: ws.publicId }, "edit");
 }
 
+/** Whether something waiting in a scope can be applied by the person's own devices. */
+export async function canApply(ctx: QueryCtx, profile: Doc<"profiles">, scope: Scope): Promise<boolean> {
+  try {
+    await scopeArgFor(ctx, profile, scope);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What's waiting in a space for the caller, oldest first (no bytes: `open` fetches them one by one). */
 export const waiting = query({
   args: { scope: vScopeArg },
   handler: async (ctx, args) => {
     const profile = await requireProfile(ctx);
     const { scope } = await resolveScope(ctx, profile, args.scope, "edit");
-    const rows = await ctx.db
-      .query("e2eeInbox")
-      .withIndex("by_scope_status", (q) => q.eq("scopeKey", scopeKey(scope)).eq("status", "waiting"))
-      .take(WAITING_PAGE * 4);
-    return rows
-      .filter((r) => !r.held && (r.appliedBy === undefined || r.appliedBy === profile._id))
+    // Only what's theirs (or anyone's) and not held for review, so other people's items never push it off the page.
+    const of = async (appliedBy: Doc<"profiles">["_id"] | undefined) =>
+      await ctx.db
+        .query("e2eeInbox")
+        .withIndex("by_ready", (q) => q.eq("scopeKey", scopeKey(scope)).eq("status", "waiting").eq("held", undefined).eq("appliedBy", appliedBy))
+        .take(WAITING_PAGE);
+    return [...(await of(undefined)), ...(await of(profile._id))]
+      .sort((a, b) => a.receivedAt - b.receivedAt)
       .slice(0, WAITING_PAGE)
       .map((r) => ({
         id: r.publicId,

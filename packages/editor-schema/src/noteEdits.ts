@@ -77,6 +77,9 @@ export function editLines(rows: readonly WireBlock[], edits: readonly LineEdit[]
   };
   for (const e of edits) {
     if (e.action === "insert" ? e.afterBlockId && !byId.has(e.afterBlockId) : !byId.has(e.blockId ?? "")) missing(e.action === "insert" ? e.afterBlockId : e.blockId);
+    // Columns hold only columns, and tabs only tabs: words go inside one of them.
+    const at = byId.get((e.action === "insert" ? e.afterBlockId : e.blockId) ?? "")?.type;
+    if (e.action !== "delete" && (at === "column" || at === "tab")) throw new NoteEditError("invalid", `That line is a ${at}, which only holds other lines. Use the id of a line inside it.`);
   }
   const writes: BlockWrite[] = [];
   const deletes: string[] = [];
@@ -117,7 +120,9 @@ export function editLines(rows: readonly WireBlock[], edits: readonly LineEdit[]
         x.parentId = parentId;
         x.rank = pool.shift()!;
       }
-      writes.push({ block: { ...first, id: anchor!.id, parentId: anchor!.parentId, rank: anchor!.rank }, base: anchor!.revision ?? null, fields: ["content"] });
+      // The same kind of line keeps what Markdown doesn't show (a to-do's priority, who it's for, its reminder).
+      const kept = first.type === anchor!.type && !(first.type in HELD) ? changedLine(anchor!, first) : first;
+      writes.push({ block: { ...withoutRevision(kept), id: anchor!.id, parentId: anchor!.parentId, rank: anchor!.rank }, base: anchor!.revision ?? null, fields: ["content"] });
       for (const x of fresh) if (x !== first) add(x);
     } else {
       for (const x of top) {
@@ -220,6 +225,10 @@ function fieldsOf(block: WireBlock): Field[] {
 
 const copyBlock = (b: WireBlock): WireBlock => JSON.parse(JSON.stringify(b)) as WireBlock;
 
+/** What a line's own Markdown mark says besides its kind: ticked or not, how big a heading, when it's due. */
+const MARKED = ["checked", "level", "dueDate", "dueTime"] as const;
+const markOf = (b: WireBlock, key: (typeof MARKED)[number]) => (b.props as Record<string, unknown>)[key] ?? (key === "checked" ? false : undefined);
+
 /** One line of Markdown as the block it makes (null when it's none, or several). */
 function oneLine(markdown: string): WireBlock | null {
   const { blocks } = markdownToBlocks(markdown, { titleFromHeading: false, frontMatter: false });
@@ -239,9 +248,17 @@ export function replaceText(rows: readonly WireBlock[], edits: readonly TextEdit
     const quoted = `"${e.find.trim().replace(/\s+/g, " ").slice(0, 80)}"`;
     let find = e.find;
     let by: InlineNode[] = parseInlineMarkdown(e.replace);
+    // Looking for a line with its mark ("- [ ] Call Sam"): only the start of a line of that kind, marked that way.
+    let mark: WireBlock | null = null;
+    let newMark: WireBlock | null = null;
     const found = () => {
       const out: { id: string; field: number; at: number }[] = [];
       for (const id of order) fieldsOf(copyBlock(now.get(id)!)).forEach((f, field) => {
+        if (mark) {
+          const b = now.get(id)!;
+          if (field === 0 && b.type === mark.type && f.text.startsWith(find) && f.whole(0, find.length) && MARKED.every((k) => markOf(mark!, k) === (k in mark!.props || k === "checked" ? markOf(b, k) : undefined))) out.push({ id, field, at: 0 });
+          return;
+        }
         for (const at of matches(f.text, find)) if (f.whole(at, find.length)) out.push({ id, field, at });
       });
       return out;
@@ -258,7 +275,11 @@ export function replaceText(rows: readonly WireBlock[], edits: readonly TextEdit
           throw new NoteEditError("invalid", `Replacing ${quoted} would change what kind of line it is. Replace the line by its id instead.`);
         }
         find = words;
-        if (marked) by = to?.text ?? [];
+        if (marked) {
+          by = to?.text ?? [];
+          mark = line;
+          newMark = to;
+        }
         hits = found();
       }
     }
@@ -273,6 +294,16 @@ export function replaceText(rows: readonly WireBlock[], edits: readonly TextEdit
     for (const h of [...hits].reverse()) {
       const block = changed.has(h.id) ? now.get(h.id)! : copyBlock(now.get(h.id)!);
       fieldsOf(block)[h.field]!.replace(h.at, find.length, e, by);
+      // "- [ ]" to "- [x]", "#" to "##", another due date: the mark changes with the words.
+      if (mark && newMark) {
+        const props = block.props as Record<string, unknown>;
+        for (const k of MARKED) {
+          const next = markOf(newMark, k);
+          if (next === markOf(mark, k)) continue;
+          if (next === undefined) delete props[k];
+          else props[k] = next;
+        }
+      }
       now.set(h.id, block);
       changed.add(h.id);
     }
@@ -576,7 +607,8 @@ export function rewriteNote(rows: readonly WireBlock[], markdown: string, opts: 
   // Parents before what's under them.
   for (const r of result) if (placed.has(r.block.id)) writes.push(placed.get(r.block.id)!);
   for (const [id, w] of placed) if (!result.some((r) => r.block.id === id)) writes.push(w);
-  return { writes, deletes: [...removed] };
+  // Deepest first: a line is only removed once nothing is left under it (a long change goes in several steps).
+  return { writes, deletes: [...removed].reverse() };
 }
 
 /** The places whose ranks can stay as they are: the longest run of them already going up. */

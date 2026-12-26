@@ -2,15 +2,69 @@
 // (a schema in the same subset connected-app tools use, checked by lib/mcp/tools.ts checkArgs), and how
 // errors look: always { "error": { "code", "message" } } with a matching HTTP status.
 import { ConvexError } from "convex/values";
-import { TOOL_BY_NAME, type ToolDef } from "./mcp/tools";
+import { checkArgs, missingScope, TOOL_BY_NAME, type ToolDef } from "./mcp/tools";
 import type { McpScope } from "./mcp/config";
 
-export type RouteName = "places" | "notes.list" | "notes.get" | "notes.create" | "notes.append" | "tasks.list" | "tasks.create" | "tasks.update";
+type OwnRoute = "places" | "notes.list" | "notes.get" | "notes.create" | "notes.append" | "tasks.list" | "tasks.create" | "tasks.update";
+
+/**
+ * Routes that are a connected-app tool under another name: the path's ids and the body (or the query) are the tool's
+ * arguments, and its answer is the response. One tool, one set of rules, whichever way it's asked.
+ */
+interface ToolRoute {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Segments after /api/v1; ":name" is an argument of the tool. */
+  path: string;
+  tool: string;
+  /** The status when it's done at once (202 when it waits for the person or a device). */
+  status?: 201;
+  /** GET: query parameters and the arguments they are. */
+  query?: Record<string, { arg: string; as?: "integer" | "boolean" }>;
+}
+
+const LIMIT = { arg: "limit", as: "integer" } as const;
+const PLACE_Q = { place: { arg: "place" } };
+
+export const TOOL_ROUTES = {
+  "notes.lines": { method: "GET", path: "notes/:noteId/lines", tool: "get_note", query: { from: { arg: "fromLine", as: "integer" } } },
+  "notes.edit": { method: "POST", path: "notes/:noteId/edit", tool: "edit_note" },
+  "notes.rewrite": { method: "PUT", path: "notes/:noteId/content", tool: "rewrite_note" },
+  "notes.update": { method: "PATCH", path: "notes/:noteId", tool: "update_note" },
+  "notes.duplicate": { method: "POST", path: "notes/:noteId/duplicate", tool: "duplicate_note", status: 201 },
+  "notes.delete": { method: "DELETE", path: "notes/:noteId", tool: "delete_note" },
+  "notes.restore": { method: "POST", path: "notes/:noteId/restore", tool: "restore_note" },
+  "folders.list": { method: "GET", path: "folders", tool: "list_folders", query: PLACE_Q },
+  "folders.create": { method: "POST", path: "folders", tool: "create_folder", status: 201 },
+  "folders.update": { method: "PATCH", path: "folders/:folderId", tool: "update_folder" },
+  "folders.delete": { method: "DELETE", path: "folders/:folderId", tool: "delete_folder" },
+  "tags.list": { method: "GET", path: "tags", tool: "list_tags", query: PLACE_Q },
+  "versions.list": { method: "GET", path: "notes/:noteId/versions", tool: "list_versions", query: { limit: LIMIT } },
+  "versions.get": { method: "GET", path: "notes/:noteId/versions/:versionId", tool: "get_version" },
+  "versions.restore": { method: "POST", path: "notes/:noteId/versions/:versionId/restore", tool: "restore_version" },
+  "comments.list": { method: "GET", path: "notes/:noteId/comments", tool: "list_comments", query: { resolved: { arg: "resolved", as: "boolean" } } },
+  "comments.create": { method: "POST", path: "notes/:noteId/comments", tool: "add_comment", status: 201 },
+  "comments.resolve": { method: "PATCH", path: "notes/:noteId/comments/:threadId", tool: "resolve_comment" },
+  "files.create": { method: "POST", path: "notes/:noteId/files", tool: "add_file", status: 201 },
+  "uploads.start": { method: "POST", path: "notes/:noteId/uploads", tool: "start_upload", status: 201 },
+  "uploads.finish": { method: "POST", path: "notes/:noteId/uploads/:uploadId/finish", tool: "finish_upload", status: 201 },
+  "sharing.get": { method: "GET", path: "notes/:noteId/sharing", tool: "get_sharing" },
+  "sharing.publish": { method: "POST", path: "notes/:noteId/publish", tool: "publish_note" },
+  "sharing.invite": { method: "POST", path: "notes/:noteId/invite", tool: "invite_to_note" },
+  "sharing.stop": { method: "POST", path: "notes/:noteId/stop-sharing", tool: "stop_sharing" },
+  "changes.get": { method: "GET", path: "changes/:changeId", tool: "get_change" },
+} as const satisfies Record<string, ToolRoute>;
+
+type ToolRouteName = keyof typeof TOOL_ROUTES;
+export type RouteName = OwnRoute | ToolRouteName;
+
+export const toolRoute = (name: RouteName): ToolRoute | null => (Object.hasOwn(TOOL_ROUTES, name) ? TOOL_ROUTES[name as ToolRouteName] : null);
 
 export interface Matched {
   name: RouteName;
   /** The id in the path (a note or a task). */
   id?: string;
+  /** A tool route's ids, by the tool's argument. */
+  ids?: Record<string, string>;
 }
 
 const ID = /^[0-9A-Za-z_-]{1,64}$/;
@@ -20,6 +74,23 @@ const ID = /^[0-9A-Za-z_-]{1,64}$/;
  * 405 with Allow when the method is wrong; null when the path isn't one at all.
  */
 export function matchRoute(method: string, path: string): { route: Matched } | { allowed: string[] } | null {
+  const own = ownRoute(method, path);
+  if (own && "route" in own) return own;
+  const parts = path.split("/").filter(Boolean);
+  const m = method.toUpperCase();
+  const allowed = new Set(own?.allowed ?? []);
+  for (const [name, r] of Object.entries(TOOL_ROUTES)) {
+    const want = r.path.split("/");
+    if (want.length !== parts.length) continue;
+    const ids: Record<string, string> = {};
+    if (!want.every((w, i) => (w.startsWith(":") ? ID.test(parts[i]!) && ((ids[w.slice(1)] = parts[i]!), true) : w === parts[i]))) continue;
+    if (r.method === m) return { route: { name: name as ToolRouteName, ids } };
+    allowed.add(r.method);
+  }
+  return allowed.size ? { allowed: [...allowed] } : null;
+}
+
+function ownRoute(method: string, path: string): { route: Matched } | { allowed: string[] } | null {
   const parts = path.split("/").filter(Boolean);
   const m = method.toUpperCase();
   const pick = (table: Record<string, RouteName>, id?: string) => (table[m] ? { route: { name: table[m]!, ...(id ? { id } : {}) } } : { allowed: Object.keys(table) });
@@ -33,7 +104,7 @@ export function matchRoute(method: string, path: string): { route: Matched } | {
 }
 
 /** The scope each route needs (listing places works with any). */
-export const ROUTE_SCOPE: Record<RouteName, McpScope | null> = {
+const OWN_SCOPE: Record<OwnRoute, McpScope | null> = {
   places: null,
   "notes.list": "notes:read",
   "notes.get": "notes:read",
@@ -44,7 +115,26 @@ export const ROUTE_SCOPE: Record<RouteName, McpScope | null> = {
   "tasks.update": "tasks:write",
 };
 
-export const isWrite = (name: RouteName) => name === "notes.create" || name === "notes.append" || name === "tasks.create" || name === "tasks.update";
+/** The scopes that allow a route: any one of them (null: any token). */
+export function routeScopes(name: RouteName): McpScope[] | null {
+  const r = toolRoute(name);
+  if (!r) return OWN_SCOPE[name as OwnRoute] ? [OWN_SCOPE[name as OwnRoute]!] : null;
+  const tool = TOOL_BY_NAME.get(r.tool)!;
+  return [tool.scope, ...(tool.alsoWith ?? [])];
+}
+
+/** What a token with `scopes` lacks for a route (null: it may use it). */
+export function routeLacks(name: RouteName, scopes: readonly string[]): McpScope | null {
+  const r = toolRoute(name);
+  if (r) return missingScope(TOOL_BY_NAME.get(r.tool)!, scopes);
+  const own = OWN_SCOPE[name as OwnRoute];
+  return own && !scopes.includes(own) ? own : null;
+}
+
+export const isWrite = (name: RouteName) => {
+  const r = toolRoute(name);
+  return r ? r.method !== "GET" : name === "notes.create" || name === "notes.append" || name === "tasks.create" || name === "tasks.update";
+};
 
 type Schema = Record<string, unknown>;
 const props = (tool: string) => (TOOL_BY_NAME.get(tool)!.inputSchema as { properties: Record<string, Schema> }).properties;
@@ -59,8 +149,37 @@ const body = (name: string, properties: Record<string, Schema>, required: string
 
 const PRIORITY = { type: "string", enum: ["none", "low", "medium", "high"] };
 
+/** A tool route's body: the tool's arguments, but for the ids in the path. */
+export function bodyOf(name: RouteName): ToolDef {
+  const r = toolRoute(name);
+  if (!r) return BODIES[name]!;
+  const tool = TOOL_BY_NAME.get(r.tool)!;
+  const schema = tool.inputSchema as { properties: Record<string, Schema>; required: string[] };
+  const inPath = new Set(r.path.split("/").flatMap((p) => (p.startsWith(":") ? [p.slice(1)] : [])));
+  return body(name, Object.fromEntries(Object.entries(schema.properties).filter(([k]) => !inPath.has(k))), schema.required.filter((k) => !inPath.has(k)), tool.scope);
+}
+
+/** A GET tool route's arguments, from its query (a problem is a message for a 400). */
+export function argsFromQuery(name: RouteName, ids: Record<string, string>, get: (key: string) => string | null): { args: Record<string, unknown> } | { problem: string } {
+  const r = toolRoute(name)!;
+  const args: Record<string, unknown> = { ...ids, ...(name === "notes.lines" ? { lines: true } : {}) };
+  for (const [key, spec] of Object.entries(r.query ?? {})) {
+    const value = get(key);
+    if (value === null) continue;
+    if (spec.as === "integer") {
+      if (!/^\d{1,6}$/.test(value)) return { problem: `${key} must be a whole number.` };
+      args[spec.arg] = Number(value);
+    } else if (spec.as === "boolean") {
+      if (value !== "true" && value !== "false") return { problem: `${key} must be true or false.` };
+      args[spec.arg] = value === "true";
+    } else args[spec.arg] = value.slice(0, 500);
+  }
+  const problem = checkArgs(TOOL_BY_NAME.get(r.tool)!, args);
+  return problem ? { problem } : { args };
+}
+
 /** Request bodies, checked before anything runs (a problem is a 422 naming the field). */
-export const BODIES: Partial<Record<RouteName, ToolDef>> = {
+const BODIES: Partial<Record<RouteName, ToolDef>> = {
   "notes.create": body("notes.create", props("create_note"), ["title", "markdown"], "notes:write"),
   "notes.append": body("notes.append", { markdown: props("append_to_note").markdown! }, ["markdown"], "notes:write"),
   "tasks.create": body("tasks.create", { ...props("add_task"), priority: PRIORITY, assigneeId: { type: "string", description: "A member of the workspace (or you).", maxLength: 64 } }, ["text"], "tasks:write"),
@@ -101,6 +220,8 @@ export function errorFor(e: unknown): { status: number; code: string; message: s
         return { status: 404, code: "not_found", message };
       case "conflict":
         return { status: 409, code: "conflict", message };
+      case "idempotency_key_reused":
+        return { status: 422, code: data.code, message };
       case "invalid_argument":
       case "invalid_block":
       case "limit_exceeded":

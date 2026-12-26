@@ -98,7 +98,7 @@ describe("a write-only grant", () => {
     const bearer = await connect(t, a);
     const listed = await rpc(t, bearer, "tools/list");
     expect(listed.headers.get("access-control-allow-origin")).toBe(`chrome-extension://${EXTENSION_ID}`);
-    expect(listed.result!.tools!.map((x) => x.name)).toEqual(["list_places", "create_note", "append_to_note"]);
+    expect(listed.result!.tools!.map((x) => x.name)).toEqual(["list_places", "create_note", "append_to_note", "get_change"]);
     expect((await call(t, bearer, "list_places", {})).structuredContent).toEqual({ places: [{ id: "personal", name: "Personal" }], includesSharedPages: false });
     const search = await rpc(t, bearer, "tools/call", { name: "search_notes", arguments: { query: "x" } });
     expect(search.status).toBe(403);

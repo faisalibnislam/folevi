@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- Connected apps and the REST API (2026-12-26, `convex/lib/apps/`, `docs/superpowers/specs/2026-12-26-api-mcp-write-design.md`): with `notes:edit` they edit, organize and delete notes and folders and add files, versions and comments; with `notes:share` they ask to publish or invite, which always waits in Changes. Encrypted notes are changed by the person's device. Guarded by `tests/convex/app-*.test.ts` and `apps/web/e2e/mcp-edit.spec.ts`.
 - Moving between Personal and workspaces (2026-12-21, `convex/moves.ts`, `convex/lib/moveScope.ts`): a note keeps its ID, comments, versions and sub-pages; sharing ends. A folder moves or copies (`copies:copyFolder`) in batches that go on in the background. Refused: encrypted notes and places, notes over 80 pages or about 3,000 rows (Convex allows 4,096 database calls in one function; `callsToMove` was counted on a real local deployment). Sub-pages in Trash stay. Block numbers are renumbered above both places' heads, so open devices notice later edits.
 - Sign-in: Better Auth 1.7.31 with `@convex-dev/better-auth` 0.13.1 (2026-12-23, `convex/auth.ts`). Connected apps share one `oauthResource` row, the `/mcp` address.
 - Production is `fastidious-clownfish-123` (never `--prod`; `handoff/guide.md` section 8). A merge to `main` deploys it with the website.

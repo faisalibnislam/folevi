@@ -111,6 +111,8 @@ export interface Readable {
   tasks?: MirrorTask[];
   folderPath?: string;
   tags?: string[];
+  /** A sealed note's copy: the hash its device gave what it was made from (tells one version from the next). */
+  contentHash?: string;
 }
 
 /**
@@ -128,7 +130,7 @@ export async function readableFor(ctx: QueryCtx, doc: Doc<"documents">, purpose:
     .withIndex("by_document_purpose", (q) => q.eq("documentId", doc._id).eq("purpose", purpose))
     .unique();
   if (!mirror) return null;
-  const out: Readable = { title: mirror.title, text: mirror.text };
+  const out: Readable = { title: mirror.title, text: mirror.text, contentHash: mirror.contentHash };
   if (mirror.tasks) out.tasks = mirror.tasks;
   if (mirror.folderPath !== undefined) out.folderPath = mirror.folderPath;
   if (mirror.tags) out.tags = mirror.tags;

@@ -22,6 +22,7 @@ enum ConnectWords {
 
     static let scopes: [SettingsSelect.Option] = [
         .init(value: "notes:read", label: "Search and read notes"), .init(value: "notes:write", label: "Create notes and add to them"),
+        .init(value: "notes:edit", label: "Edit, organize and delete notes, and add files"), .init(value: "notes:share", label: "Publish notes and invite people (each one waits for you)"),
         .init(value: "tasks:read", label: "See tasks"), .init(value: "tasks:write", label: "Add, change and complete tasks"),
     ]
     static let expiries: [SettingsSelect.Option] = [.init(value: "30", label: "In 30 days"), .init(value: "90", label: "In 90 days"), .init(value: "365", label: "In a year"), .init(value: "never", label: "Never")]
@@ -36,35 +37,43 @@ enum ConnectWords {
     private static let tools = [
         "list_places": "Listed places", "search_notes": "Searched notes", "get_note": "Read a note", "resources/read": "Read a note", "list_recent_notes": "Listed recent notes",
         "list_folders": "Listed folders", "list_tags": "Listed tags", "list_tasks": "Listed tasks", "create_note": "Created a note", "append_to_note": "Added to a note",
-        "add_task": "Added a task", "complete_task": "Checked off a task", "update_task": "Changed a task",
+        "edit_note": "Edited a note", "rewrite_note": "Rewrote a note", "update_note": "Organized a note", "duplicate_note": "Duplicated a note",
+        "delete_note": "Moved a note to Trash", "restore_note": "Restored a note", "create_folder": "Created a folder", "update_folder": "Changed a folder", "delete_folder": "Deleted a folder",
+        "add_file": "Added a file from the web", "start_upload": "Started an upload", "finish_upload": "Added a file",
+        "list_versions": "Looked at a note's versions", "get_version": "Read a note's version", "restore_version": "Went back to a version",
+        "list_comments": "Read comments", "add_comment": "Commented", "resolve_comment": "Resolved a comment",
+        "get_sharing": "Looked at who a note is shared with", "publish_note": "Asked to publish a note", "invite_to_note": "Asked to share a note", "stop_sharing": "Stopped sharing a note",
+        "get_change": "Checked on a change", "add_task": "Added a task", "complete_task": "Checked off a task", "update_task": "Changed a task",
     ]
 
     /// "Searched notes (failed) · 2 hours ago".
     static func activity(_ e: J, now: Date = Date()) -> String {
         let tool = e["tool"].string ?? ""
         let how = switch e["outcome"].string { case "denied": " (not allowed)"; case "ok", nil: ""; default: " (failed)" }
-        return "\(tools[tool] ?? tool)\(how) · \(SettingsWords.relative(e["at"].number ?? 0, now: now))"
+        let site = e["from"].string.map { " (\($0))" } ?? ""
+        return "\(tools[tool] ?? tool)\(site)\(how) · \(SettingsWords.relative(e["at"].number ?? 0, now: now))"
     }
 
-    /// "Reads and makes changes in Personal, Studio, plus pages shared with you".
+    /// "Reads, edits and deletes notes in Personal, Studio, plus pages shared with you".
     static func grant(_ g: J) -> String {
-        let write = g["canWrite"].bool == true
-        let does = g["canRead"].bool != true ? "Only adds new things" : write && g["createOnly"].bool == true ? "Reads and adds new things" : write ? "Reads and makes changes" : "Reads only"
+        let edits = g["canShare"].bool == true ? "Reads, edits and deletes notes, and asks to share them," : "Reads, edits and deletes notes"
+        let does = g["canRead"].bool != true ? "Only adds new things" : g["canEdit"].bool == true ? edits : g["canWrite"].bool == true ? "Reads and adds new things" : "Reads only"
         return "\(does) in \(SettingsWords.places(g))\(g["includeShared"].bool == true ? ", plus pages shared with you" : "")"
     }
 
-    /// "Reads and adds to notes, adds and changes tasks".
+    /// "Reads, edits and adds to notes, adds and changes tasks".
     static func scopes(_ list: [String]) -> String {
-        func part(_ kind: String, both: String, read: String, write: String) -> String? {
-            switch (list.contains("\(kind):read"), list.contains("\(kind):write")) {
-            case (true, true): both
-            case (true, false): read
-            case (false, true): write
-            default: nil
-            }
+        let has = { (scope: String) in list.contains(scope) }
+        let known = has("notes:read") || has("notes:edit")
+        let does = [has("notes:read") ? "reads" : nil, has("notes:edit") ? "edits" : nil, has("notes:write") ? (known ? "adds to" : "adds") : nil, has("notes:share") ? "shares" : nil].compactMap { $0 }
+        let notes = does.isEmpty ? nil : (does.count > 1 ? "\(does.dropLast().joined(separator: ", ")) and \(does[does.count - 1])" : does[0]) + " notes"
+        let tasks: String? = switch (has("tasks:read"), has("tasks:write")) {
+        case (true, true): "reads and changes tasks"
+        case (true, false): "reads tasks"
+        case (false, true): "adds and changes tasks"
+        default: nil
         }
-        let parts = [part("notes", both: "reads and adds to notes", read: "reads notes", write: "adds notes"), part("tasks", both: "reads and changes tasks", read: "reads tasks", write: "adds and changes tasks")]
-        return SettingsWords.capitalized(parts.compactMap { $0 }.joined(separator: ", "))
+        return SettingsWords.capitalized([notes, tasks].compactMap { $0 }.joined(separator: ", "))
     }
 
     static func tokenDoes(_ t: J) -> String {
@@ -112,10 +121,10 @@ extension MacSettingsModel {
     var workspacesToChoose: [SpaceInfo] { (session?.spaces ?? []).filter { $0.kind == .workspace } }
 
     /// Makes a token and returns it: this is the only time the server sends it. `days` nil: it never expires.
-    func createToken(name: String, scopes: [String], personal: Bool, workspaceIds: [String], days: Double?) async -> String? {
+    func createToken(name: String, scopes: [String], personal: Bool, workspaceIds: [String], includeShared: Bool = false, days: Double?) async -> String? {
         J(await mutate("apiTokens.create", [
             "name": .string(name), "scopes": .array(scopes.map(JSONValue.string)), "personal": .bool(personal),
-            "workspaceIds": .array(workspaceIds.map(JSONValue.string)), "expiresInDays": days.map(JSONValue.number) ?? .null,
+            "workspaceIds": .array(workspaceIds.map(JSONValue.string)), "includeShared": .bool(includeShared), "expiresInDays": days.map(JSONValue.number) ?? .null,
         ]))["token"].string
     }
 
@@ -192,7 +201,7 @@ struct ConnectedAppsSettings: View {
         SettingsCard("Review changes") {
             SettingsSwitchRow(
                 label: "Ask me before changes are made to existing notes",
-                hint: "When an app or a token adds to a note you already have, it waits in Changes for you to accept or reject, and the app is told so. New notes and tasks, and checking off or rescheduling a task, still happen at once. A change you don't answer expires after 14 days.",
+                hint: "When an app or a token changes the text of a note you already have, or deletes a note or folder, it waits in Changes for you to accept or reject. New notes, names, folders, tags and tasks still happen at once. Publishing and inviting always wait. A change you don't answer expires after 14 days.",
                 isOn: model.general.value?.reviewAppEdits ?? false, disabled: model.general.value == nil
             ) { on in
                 await model.perform(.settingsUpdate(reviewAppEdits: on), done: on ? "Apps will ask before changing your notes" : "Apps will change your notes directly") != nil
@@ -314,12 +323,15 @@ private struct PlacesPicker: View {
     let model: MacSettingsModel
     @Binding var personal: Bool
     @Binding var chosen: Set<String>
+    /// Pages other people shared with the person (tokens only).
+    var shared: Binding<Bool>?
 
     var body: some View {
         SettingsLabelled(label: "Where") {
             VStack(alignment: .leading, spacing: 6) {
                 SCheckbox("Personal", isOn: $personal)
                 ForEach(model.workspacesToChoose, id: \.id) { w in SCheckbox(w.name, isOn: $chosen.has(w.id)) }
+                if let shared { SCheckbox("Pages other people shared with you", isOn: shared) }
             }
         }
     }
@@ -338,6 +350,7 @@ struct NewTokenDialog: View {
     @State private var scopes: Set<String> = ["notes:read"]
     @State private var personal = true
     @State private var workspaces: Set<String> = []
+    @State private var includeShared = false
     @State private var expires = "90"
     @State private var busy = false
     @State var token: String?
@@ -358,7 +371,7 @@ struct NewTokenDialog: View {
                     SettingsLabelled(label: "What it can do") {
                         VStack(alignment: .leading, spacing: 6) { ForEach(ConnectWords.scopes, id: \.value) { s in SCheckbox(s.label, isOn: $scopes.has(s.value)) } }
                     }
-                    PlacesPicker(model: model, personal: $personal, chosen: $workspaces)
+                    PlacesPicker(model: model, personal: $personal, chosen: $workspaces, shared: $includeShared)
                     SettingsLabelled(label: "Expires") { SettingsSelect(options: ConnectWords.expiries, value: expires, width: 176) { expires = $0 } }
                 }
             } footer: {
@@ -371,7 +384,7 @@ struct NewTokenDialog: View {
     private func create() {
         busy = true
         Task {
-            token = await model.createToken(name: name.trimmingCharacters(in: .whitespaces), scopes: ConnectWords.scopes.map(\.value).filter(scopes.contains), personal: personal, workspaceIds: workspaces.sorted(), days: Double(expires))
+            token = await model.createToken(name: name.trimmingCharacters(in: .whitespaces), scopes: ConnectWords.scopes.map(\.value).filter(scopes.contains), personal: personal, workspaceIds: workspaces.sorted(), includeShared: includeShared, days: Double(expires))
             busy = false
         }
     }

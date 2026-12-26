@@ -51,6 +51,7 @@ export * from "./slides";
 // Pure logic shared by the server and the local backend (docs/LOCAL_MODE_PLAN.md, WP7-pre).
 export * from "./derive";
 export * from "./content";
+export * from "./noteEdits";
 export * from "./seed";
 export * from "./templates";
 export * from "./study";

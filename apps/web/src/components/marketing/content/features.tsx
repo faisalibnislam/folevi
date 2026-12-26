@@ -1328,7 +1328,7 @@ export const FEATURES: Feature[] = [
       {
         id: "mcp",
         title: "MCP server",
-        body: <p>Connect an AI app that supports MCP, and approve what it may do on the consent screen.</p>,
+        body: <p>Connect an AI app that supports MCP, and approve what it may do on the consent screen. It can write, edit and organize notes, and add pictures and files.</p>,
       },
       {
         id: "api",
@@ -1345,7 +1345,7 @@ export const FEATURES: Feature[] = [
         body: <p>Turn on review and an app’s changes to your notes wait in Changes until you approve them.</p>,
       },
     ],
-    faq: [{ q: "Can a connected app change my notes without asking?", a: "Not if you turn on review. Its edits then wait in Changes until you approve them." }],
+    faq: [{ q: "Can a connected app change my notes without asking?", a: "Not if you turn on review. Its edits and deletions then wait in Changes until you accept them. Publishing a note or inviting someone always waits." }],
     related: ["email-and-web-clipper", "live-collaboration", "ai-notes"],
   },
   {

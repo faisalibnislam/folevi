@@ -166,7 +166,11 @@ struct SettingsWorkspaceTests {
 
     @Test func whatAppsTokensAndWebhooksDo() {
         let g = Self.j(SettingsFixtures.grants).array[0]
-        #expect(ConnectWords.grant(g) == "Reads and makes changes in Personal, Airly Studio, plus pages shared with you")
+        #expect(ConnectWords.grant(g) == "Reads and adds new things in Personal, Airly Studio, plus pages shared with you")
+        let edits = Self.j(#"{"canRead":true,"canWrite":true,"canEdit":true,"canShare":false,"createOnly":false,"places":["Personal"],"includeShared":false}"#)
+        #expect(ConnectWords.grant(edits) == "Reads, edits and deletes notes in Personal")
+        #expect(ConnectWords.scopes(["notes:read", "notes:write", "notes:edit", "tasks:read"]) == "Reads, edits and adds to notes, reads tasks")
+        #expect(ConnectWords.activity(Self.j(#"{"tool":"add_file","outcome":"ok","from":"example.com","at":1799900000000}"#), now: Self.now).hasPrefix("Added a file from the web (example.com) · "))
         #expect(ConnectWords.activity(g["recent"].array[1], now: Self.now) == "Added to a note (not allowed) · 2 days ago")
         let t = Self.j(SettingsFixtures.tokens).array
         #expect(ConnectWords.tokenDoes(t[0]) == "Reads and adds to notes, reads tasks in Personal")

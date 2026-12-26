@@ -29,6 +29,29 @@ const TOOL_LABELS: Record<string, string> = {
   list_tasks: "Listed tasks",
   create_note: "Created a note",
   append_to_note: "Added to a note",
+  edit_note: "Edited a note",
+  rewrite_note: "Rewrote a note",
+  update_note: "Organized a note",
+  duplicate_note: "Duplicated a note",
+  delete_note: "Moved a note to Trash",
+  restore_note: "Restored a note",
+  create_folder: "Created a folder",
+  update_folder: "Changed a folder",
+  delete_folder: "Deleted a folder",
+  add_file: "Added a file from the web",
+  start_upload: "Started an upload",
+  finish_upload: "Added a file",
+  list_versions: "Looked at a note's versions",
+  get_version: "Read a note's version",
+  restore_version: "Went back to a version",
+  list_comments: "Read comments",
+  add_comment: "Commented",
+  resolve_comment: "Resolved a comment",
+  get_sharing: "Looked at who a note is shared with",
+  publish_note: "Asked to publish a note",
+  invite_to_note: "Asked to share a note",
+  stop_sharing: "Stopped sharing a note",
+  get_change: "Checked on a change",
   add_task: "Added a task",
   complete_task: "Checked off a task",
   update_task: "Changed a task",
@@ -42,6 +65,16 @@ const HOW: { app: string; steps: string }[] = [
   { app: "Claude Code", steps: "Run: claude mcp add --transport http folevi <address>, then /mcp to sign in." },
   { app: "Cursor and VS Code", steps: "Add an HTTP MCP server with the address; they open Folevi to sign in." },
 ];
+
+/** What an app was allowed, in a few words. */
+function whatItDoes(g: { canRead: boolean; canWrite: boolean; canEdit: boolean; canShare: boolean; createOnly: boolean }): string {
+  if (!g.canRead) return "Only adds new things";
+  if (g.canEdit) return g.canShare ? "Reads, edits and deletes notes, and asks to share them," : "Reads, edits and deletes notes";
+  return g.canWrite ? "Reads and adds new things" : "Reads only";
+}
+
+/** "Edited a note", and the site a downloaded file came from. */
+const activity = (e: { tool: string; from: string | null }) => `${TOOL_LABELS[e.tool] ?? e.tool}${e.from ? ` (${e.from})` : ""}`;
 
 /**
  * Settings → Connected apps: what Folevi's MCP server is, its address, and every app connected to this
@@ -66,12 +99,12 @@ export function ConnectedAppsSection() {
     );
   if (iphone) {
     const does = (g: NonNullable<typeof grants>[number]) =>
-      `${!g.canRead ? "Only adds new things" : g.canWrite ? (g.createOnly ? "Reads and adds new things" : "Reads and makes changes") : "Reads only"} in ${g.places.join(", ") || "no places"}${g.includeShared ? ", plus pages shared with you" : ""}`;
+      `${whatItDoes(g)} in ${g.places.join(", ") || "no places"}${g.includeShared ? ", plus pages shared with you" : ""}`;
     return (
       <>
         <IosSection
           header="Use Folevi from other apps"
-          footer="AI apps like Claude, ChatGPT and Cursor can search and read your notes, add new ones and manage tasks through Folevi's MCP server. You choose what each one may do and where when you connect it. It uses the app's own AI, so no Folevi AI credits are spent."
+          footer="AI apps like Claude, ChatGPT and Cursor can search, write, edit and organize your notes and manage tasks through Folevi's MCP server. You choose what each one may do and where when you connect it. It uses the app's own AI, so no Folevi AI credits are spent."
         >
           <IosRow label="Server address" description={<span className="font-mono">{address}</span>} />
           <ActionRow label="Copy address" onClick={copy} />
@@ -84,7 +117,7 @@ export function ConnectedAppsSection() {
             ))}
           </IosSection>
         </Subscreen>
-        <IosSection header="Connected apps" footer="Disconnecting stops an app at once; it has to ask again to come back. Everything an app changes is in the note's version history.">
+        <IosSection header="Connected apps" footer="Disconnecting stops an app at once; it has to ask again to come back. A version is saved before an app changes a note's text, and notes it deletes go to Trash.">
           {grants === undefined ? <IosText muted>Loading…</IosText> : null}
           {grants?.length === 0 ? <IosText muted>No apps are connected</IosText> : null}
           {grants?.map((g) => (
@@ -101,7 +134,7 @@ export function ConnectedAppsSection() {
             {g.recent.length ? (
               <IosSection header="Recently">
                 {g.recent.slice(0, 5).map((e, i) => (
-                  <IosRow key={i} label={`${TOOL_LABELS[e.tool] ?? e.tool}${e.outcome === "ok" ? "" : e.outcome === "denied" ? " (not allowed)" : " (failed)"}`} value={formatRelative(e.at)} />
+                  <IosRow key={i} label={`${activity(e)}${e.outcome === "ok" ? "" : e.outcome === "denied" ? " (not allowed)" : " (failed)"}`} value={formatRelative(e.at)} />
                 ))}
               </IosSection>
             ) : null}
@@ -129,7 +162,7 @@ export function ConnectedAppsSection() {
     <div className="space-y-5">
       <Card
         title="Use Folevi from other apps"
-        description="AI apps like Claude, ChatGPT and Cursor can search and read your notes, add new ones and manage tasks through Folevi’s MCP server. You choose what each one may do and where when you connect it. It uses the app’s own AI, so no Folevi AI credits are spent."
+        description="AI apps like Claude, ChatGPT and Cursor can search, write, edit and organize your notes and manage tasks through Folevi’s MCP server. You choose what each one may do and where when you connect it. It uses the app’s own AI, so no Folevi AI credits are spent."
       >
         <div className="flex max-w-xl items-center gap-2">
           <input readOnly value={address} aria-label="MCP server address" onFocus={(e) => e.target.select()} className="h-9 min-w-0 flex-1 ui-well rounded-chip px-3 font-mono text-subheadline" />
@@ -147,7 +180,7 @@ export function ConnectedAppsSection() {
         </dl>
       </Card>
 
-      <Card title="Connected apps" description="Disconnecting stops an app at once; it has to ask again to come back. Everything an app changes is in the note’s version history.">
+      <Card title="Connected apps" description="Disconnecting stops an app at once; it has to ask again to come back. A version is saved before an app changes a note’s text, and notes it deletes go to Trash.">
         {grants === undefined ? (
           <p className="text-subheadline text-muted">Loading…</p>
         ) : grants.length === 0 ? (
@@ -164,14 +197,14 @@ export function ConnectedAppsSection() {
                       {g.lastUsedAt ? ` · last used ${formatRelative(g.lastUsedAt)}` : " · not used yet"}
                     </p>
                     <p className="mt-1.5 text-subheadline text-ink">
-                      {!g.canRead ? "Only adds new things" : g.canWrite ? (g.createOnly ? "Reads and adds new things" : "Reads and makes changes") : "Reads only"} in {g.places.join(", ") || "no places"}
+                      {whatItDoes(g)} in {g.places.join(", ") || "no places"}
                       {g.includeShared ? ", plus pages shared with you" : ""}
                     </p>
                     {g.recent.length ? (
                       <ul className="mt-2 space-y-0.5 text-subheadline text-muted">
                         {g.recent.slice(0, 5).map((e, i) => (
                           <li key={i}>
-                            {TOOL_LABELS[e.tool] ?? e.tool}
+                            {activity(e)}
                             {e.outcome === "ok" ? "" : e.outcome === "denied" ? " (not allowed)" : " (failed)"} · {formatRelative(e.at)}
                           </li>
                         ))}
@@ -211,9 +244,9 @@ export function ConnectedAppsSection() {
 }
 
 /**
- * "Ask me before changes are made to existing notes": an app's addition to a note you already have waits in
- * Changes until you accept or reject it (convex/proposals.ts). New notes and tasks, and a task's own changes,
- * are still made at once.
+ * "Ask me before changes are made to existing notes": what an app changes in a note's text, and notes and folders
+ * it deletes, wait in Changes until you accept or reject them (convex/proposals.ts). New notes, names, moves and
+ * tasks are still made at once. Publishing and inviting always wait.
  */
 function ReviewChangesCard() {
   const { profile } = useAppState();
@@ -231,7 +264,7 @@ function ReviewChangesCard() {
     return (
       <IosSection
         header="Review changes"
-        footer="When an app or a token adds to a note you already have, it waits in Changes for you to accept or reject, and the app is told so. New notes and tasks, and checking off or rescheduling a task, still happen at once. A change you don't answer expires after 14 days."
+        footer="When an app or a token changes the text of a note you already have, or deletes a note or folder, it waits in Changes for you to accept or reject. New notes, names, folders, tags and tasks still happen at once. Publishing and inviting always wait. A change you don't answer expires after 14 days."
       >
         <SwitchRow label="Ask before changing notes" checked={on} onChange={turn} />
       </IosSection>
@@ -242,7 +275,7 @@ function ReviewChangesCard() {
         <div className="min-w-0 max-w-prose">
           <p className="text-subheadline font-medium text-heading">Ask me before changes are made to existing notes</p>
           <p id={descId} className="mt-0.5 text-subheadline text-muted">
-            When an app or a token adds to a note you already have, it waits in Changes for you to accept or reject, and the app is told so. New notes and tasks, and checking off or rescheduling a task, still happen at once. A change you don’t answer expires after 14 days.
+            When an app or a token changes the text of a note you already have, or deletes a note or folder, it waits in Changes for you to accept or reject. New notes, names, folders, tags and tasks still happen at once. Publishing and inviting always wait. A change you don’t answer expires after 14 days.
           </p>
         </div>
         <span className="mt-0.5 flex-none">

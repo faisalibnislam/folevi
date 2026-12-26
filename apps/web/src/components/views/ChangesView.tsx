@@ -3,8 +3,8 @@
 import { useMutation } from "convex/react";
 import { useQuery, useQueryState } from "@/lib/convex/queries";
 import type { FunctionReturnType } from "convex/server";
-import { useMemo, useState } from "react";
-import { blocksFileIds } from "@folevi/editor-schema";
+import { useEffect, useMemo, useState } from "react";
+import { blocksFileIds, rankSequence } from "@folevi/editor-schema";
 import { Check, ExternalLink, RotateCcw, X, FileDiff } from "lucide-react";
 import { api } from "@/lib/convex/api";
 import { AppLink, useAppRouter } from "@/lib/app/router";
@@ -12,6 +12,7 @@ import { ViewChrome } from "@/components/app/Shell";
 import { formatRelative } from "@/lib/format";
 import { useMinute } from "@/lib/hooks/useMinute";
 import { diffVersions, type BlockChange } from "@/lib/history/diff";
+import type { previewHeldChange } from "@/lib/e2ee/features";
 import { changeCounts, whoChanged } from "@/lib/history/changeWords";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -61,7 +62,7 @@ export function ChangesView() {
             <h2 id="changes-proposed" className="text-headline font-semibold text-heading">
               Proposed
             </h2>
-            <p className="mt-1 max-w-xl text-subheadline text-muted">Changes connected apps want to make to your notes. Nothing changes until you accept.</p>
+            <p className="mt-1 max-w-xl text-subheadline text-muted">What connected apps want to change or share. Nothing happens until you accept.</p>
             <ul className="mt-4 space-y-4" aria-label="Proposed changes">
               {waiting.map((p) => (
                 <li key={p.id}>
@@ -105,6 +106,35 @@ export function ChangesView() {
   );
 }
 
+/** What accepting each kind says, before and after. */
+const PROPOSAL_WORDS: Record<Proposal["kind"], { accept: string; done: (title: string) => string }> = {
+  append: { accept: "Accept", done: (t) => `Added to “${t}”` },
+  edit: { accept: "Accept", done: (t) => `Changed “${t}”` },
+  restore: { accept: "Go back", done: (t) => `“${t}” is back as it was` },
+  trash: { accept: "Move to Trash", done: (t) => `Moved “${t}” to Trash` },
+  folder_delete: { accept: "Delete folder", done: (t) => `Deleted “${t}”` },
+  publish: { accept: "Publish", done: (t) => `Published “${t}”` },
+  invite: { accept: "Share", done: (t) => `Shared “${t}”` },
+};
+
+/** An encrypted note's held change, opened on this device: undefined while it opens, null when it can't be. */
+function useHeldChange(proposal: Proposal) {
+  const [opened, setOpened] = useState<Awaited<ReturnType<typeof previewHeldChange>> | undefined>(undefined);
+  const { inboxId, documentId } = proposal;
+  useEffect(() => {
+    if (!inboxId || !documentId) return;
+    let live = true;
+    void import("@/lib/e2ee/features").then((m) => m.previewHeldChange(inboxId, documentId)).then(
+      (r) => live && setOpened(r),
+      () => live && setOpened(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [inboxId, documentId]);
+  return inboxId ? opened : null;
+}
+
 /**
  * A change an app proposed: the note, who proposed what and when, and the lines it would add, marked as added
  * (like version history). Accept makes it (as the app, with a version saved first); Reject leaves the note
@@ -116,18 +146,36 @@ function ProposalCard({ proposal }: { proposal: Proposal }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const shown = problem ?? proposal.problem;
-  const title = proposal.title;
+  const words = PROPOSAL_WORDS[proposal.kind];
   const headingId = `proposal-${proposal.id}`;
   const people: People = useMemo(() => ({ app: { name: proposal.sourceName, color: "accent", avatarUrl: null } }), [proposal.sourceName]);
-  const changes = useMemo(() => new Map<string, BlockChange>(proposal.blocks.map((b) => [b.id, { kind: "added", author: "app", at: proposal.createdAt }])), [proposal]);
+  // An encrypted note's change: its words are opened on this device (nothing else can read them).
+  const held = useHeldChange(proposal);
+  const title = held?.title ?? proposal.title;
+  const { shownBlocks, changes } = useMemo(() => {
+    const after = held?.blocks ?? proposal.blocks;
+    const before = held?.before ?? proposal.before;
+    const by = { author: "app", at: proposal.createdAt };
+    const next = new Set(after.map((b) => b.id));
+    const was = new Set(before.map((b) => b.id));
+    const marks = new Map<string, BlockChange>();
+    // A changed line shows as it was, then as it would be; ids stay apart, and nothing is nested out of sight.
+    const gone = before.map((b) => ({ ...b, id: `was-${b.id}`, parentId: null }));
+    for (const b of gone) marks.set(b.id, { kind: "removed", ...by });
+    for (const b of after) marks.set(b.id, { kind: "added", ...by });
+    const flat = after.map((b) => ({ ...b, parentId: b.parentId !== null && next.has(b.parentId) && !was.has(b.id) ? b.parentId : null }));
+    const all = [...gone, ...flat];
+    const ranks = rankSequence(all.length);
+    return { shownBlocks: all.map((b, i) => ({ ...b, rank: ranks[i]! })), changes: marks };
+  }, [proposal, held]);
 
+  const shown = problem ?? proposal.problem ?? held?.problem ?? null;
   const run = async (action: "accept" | "reject") => {
     setBusy(true);
     try {
       if (action === "accept") {
         await accept({ proposalId: proposal.id });
-        toast.show(`Added to “${title}”`, { tone: "success" });
+        toast.show(proposal.inboxId ? `“${title}” will change in a moment` : words.done(title), { tone: "success" });
       } else {
         await reject({ proposalId: proposal.id });
         toast.show("Proposal rejected");
@@ -161,7 +209,7 @@ function ProposalCard({ proposal }: { proposal: Proposal }) {
         <div className="flex flex-wrap items-center gap-1.5">
           {!shown ? (
             <Button variant="primary" disabled={busy} onClick={() => void run("accept")}>
-              <Check size={14} aria-hidden /> Accept
+              <Check size={14} aria-hidden /> {words.accept}
             </Button>
           ) : null}
           <Button variant="ghost" disabled={busy} onClick={() => void run("reject")}>
@@ -174,15 +222,19 @@ function ProposalCard({ proposal }: { proposal: Proposal }) {
           {shown}
         </p>
       ) : null}
-      <div className="border-t border-line bg-[var(--color-surface-sunken)] px-4 py-3">
-        {proposal.blocks.length ? (
-          <div className="fb-page max-h-80 overflow-y-auto text-body [&>.fb-editor]:!pb-0" aria-label={`What ${proposal.sourceName} would add to ${title}`} role="group">
-            <ReadOnlyBlocks blocks={proposal.blocks} fileUrls={NO_FILES} changes={changes} people={people} />
-          </div>
-        ) : (
-          <p className="text-subheadline text-muted">You can’t open this note, so its proposal isn’t shown.</p>
-        )}
-      </div>
+      {proposal.kind === "append" || proposal.kind === "edit" ? (
+        <div className="border-t border-line bg-[var(--color-surface-sunken)] px-4 py-3">
+          {shownBlocks.length ? (
+            <div className="fb-page max-h-80 overflow-y-auto !p-0 text-body [&>.fb-editor]:!pb-0" aria-label={`What ${proposal.sourceName} would ${proposal.kind === "append" ? "add to" : "change in"} ${title}`} role="group">
+              <ReadOnlyBlocks blocks={shownBlocks} fileUrls={NO_FILES} changes={changes} people={people} />
+            </div>
+          ) : proposal.inboxId ? (
+            <p className="text-subheadline text-muted">{held === undefined ? "Opening the change…" : "Unlock your encrypted notes on this device to see the change."}</p>
+          ) : (
+            <p className="text-subheadline text-muted">{proposal.documentId ? "This only moves lines." : "You can’t open this note, so its proposal isn’t shown."}</p>
+          )}
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -278,7 +330,7 @@ function ChangeCard({ note, people }: { note: NoteChanges; people: People }) {
         {!diff ? (
           <div className="h-10 animate-pulse rounded-tiny bg-sunken motion-reduce:animate-none" aria-busy aria-label="Loading what changed" />
         ) : diff.blocks.length ? (
-          <div className="fb-page max-h-80 overflow-y-auto text-body [&>.fb-editor]:!pb-0" aria-label={`What changed in ${title}`} role="group">
+          <div className="fb-page max-h-80 overflow-y-auto !p-0 text-body [&>.fb-editor]:!pb-0" aria-label={`What changed in ${title}`} role="group">
             <ReadOnlyBlocks blocks={diff.blocks} fileUrls={fileUrls} changes={diff.changes} people={everyone} />
           </div>
         ) : (

@@ -1556,6 +1556,8 @@ export default defineSchema({
     documentId: v.id("documents"),
     authorId: v.id("profiles"),
     body: v.any(),
+    /** Written by a connected app or API token as this person: its name then. */
+    via: v.optional(v.string()),
     createdAt: v.number(),
     editedAt: v.optional(v.number()),
     deletedAt: v.optional(v.number()),
@@ -1724,7 +1726,7 @@ export default defineSchema({
     includeShared: v.boolean(),
     /** Only create notes and add to them, never change what's already written. */
     createOnly: v.boolean(),
-    /** OAuth scopes accepted at consent (notes:read, notes:write, tasks:read, tasks:write). */
+    /** OAuth scopes accepted at consent (lib/mcp/config.ts MCP_SCOPES). */
     scopes: v.array(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -1947,11 +1949,13 @@ export default defineSchema({
     tokenHash: v.string(),
     /** The token's first characters, to tell tokens apart in Settings ("fvpat_Ab12…"). */
     hint: v.string(),
-    /** notes:read, notes:write, tasks:read, tasks:write. */
+    /** lib/mcp/config.ts MCP_SCOPES. */
     scopes: v.array(v.string()),
     /** Places it may use: your Personal, and these workspaces. */
     personal: v.boolean(),
     workspaceIds: v.array(v.id("workspaces")),
+    /** Pages other people shared with the person, outside those places (unset: no). */
+    includeShared: v.optional(v.boolean()),
     createdAt: v.number(),
     /** Unset: it doesn't expire. */
     expiresAt: v.optional(v.number()),
@@ -1979,6 +1983,8 @@ export default defineSchema({
     requestHash: v.string(),
     status: v.number(),
     body: v.string(),
+    /** An answer with something shown only once isn't kept (`body` is empty): what the change was made under, so a retry finds it. */
+    requestKey: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_key", ["key"])
@@ -2093,7 +2099,9 @@ export default defineSchema({
     publicId: v.string(),
     /** Whose app proposed it: the only person who may accept or reject it. */
     profileId: v.id("profiles"),
-    documentId: v.id("documents"),
+    /** The note it changes; for a folder being deleted, `folderId` instead. */
+    documentId: v.optional(v.id("documents")),
+    folderId: v.optional(v.id("folders")),
     source: v.union(v.literal("app"), v.literal("ai")),
     /** The app's name as it was then (the client's or the token's), or "Foli AI". */
     sourceName: v.string(),
@@ -2102,10 +2110,15 @@ export default defineSchema({
     /** The sync device its change is made as, and the version reason, on accept (mcp:<client>, api:<token>). */
     device: v.string(),
     reason: v.union(v.literal("mcp"), v.literal("api"), v.literal("ai_run")),
-    /** What it does: append (blocks added at the end of the note). */
-    kind: v.literal("append"),
-    /** The blocks it adds (WireBlock[]), ids chosen when proposed; placed at the note's end when accepted. */
+    /**
+     * What it does: append (blocks added at the end of the note), edit (lines changed, added and removed), restore (an
+     * earlier version put back), trash (the note to Trash), folder_delete, publish (a public link) or invite.
+     */
+    kind: v.union(v.literal("append"), v.literal("edit"), v.literal("restore"), v.literal("trash"), v.literal("folder_delete"), v.literal("publish"), v.literal("invite")),
+    /** The blocks it adds or changes (WireBlock[]), ids chosen when proposed; an append is placed at the note's end when accepted. */
     blocks: v.any(),
+    /** What its kind needs besides (convex/proposals.ts ProposalChange). Never a link's token or password, only their hashes. */
+    change: v.optional(v.any()),
     summary: v.string(),
     /** The request that made it, so a retried request finds it instead of proposing twice. */
     requestKey: v.string(),
@@ -2285,6 +2298,8 @@ export default defineSchema({
     createdAt: v.number(),
     expiresAt: v.number(),
     consumedAt: v.optional(v.number()),
+    /** The connected app or API token it was made for (its sync device): only that one may finish it. */
+    app: v.optional(v.string()),
     /** An upload for a sealed note's published copy (e2ee.links.generateFileUploadUrl): finalized as a plain `publishedCopy` file. */
     forPublish: v.optional(v.boolean()),
   })
@@ -2937,12 +2952,15 @@ export default defineSchema({
     size: v.number(),
     /** The id the new note will have, or the note an app appends to. */
     targetDocumentId: v.optional(v.string()),
+    /** A connected app's change its person asked to see first: no device applies it until they accept (convex/proposals.ts). */
+    held: v.optional(v.boolean()),
     status: vInboxStatus,
     receivedAt: v.number(),
     expiresAt: v.number(),
     appliedBy: v.optional(v.id("profiles")),
   })
     .index("by_scope_status", ["scopeKey", "status", "receivedAt"])
+    .index("by_ready", ["scopeKey", "status", "held", "appliedBy", "receivedAt"])
     .index("by_public_id", ["publicId"])
     .index("by_expires", ["expiresAt"])
     .index("by_workspace", ["workspaceId"])

@@ -36,6 +36,23 @@ const FRESH_LINK_MS = 10 * 60_000;
  * When the caller's session began (ms), or null with no session. Read from the cookie, or from a bearer token
  * (the apps send one; the bearer plugin turns it into a cookie only after hooks like ours have run).
  */
+/**
+ * An app is kept with the scopes there were when it registered itself, and asking for one that came later would be
+ * refused before the person sees anything: every app connected before "Edit" and "Share" would fail to reconnect.
+ * Registering is open to anyone and gives nothing (the person chooses on the consent screen, which saveGrant and
+ * the token are limited to), so what Folevi knows and the app asks for is added to its registration here.
+ */
+async function allowNewScopes(hookCtx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0]): Promise<void> {
+  const query = (hookCtx.query ?? {}) as { client_id?: unknown; scope?: unknown };
+  if (typeof query.client_id !== "string" || typeof query.scope !== "string") return;
+  const where = [{ field: "clientId", value: query.client_id }];
+  const client = (await hookCtx.context.adapter.findOne({ model: "oauthClient", where })) as { scopes?: string[] | null; disabled?: boolean | null } | null;
+  if (!client || client.disabled || !Array.isArray(client.scopes)) return;
+  const known = new Set<string>(OAUTH_SCOPES);
+  const missing = [...new Set(query.scope.split(" "))].filter((s) => known.has(s) && !client.scopes!.includes(s));
+  if (missing.length) await hookCtx.context.adapter.update({ model: "oauthClient", where, update: { scopes: [...client.scopes, ...missing] } });
+}
+
 async function sessionStart(hookCtx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0]): Promise<number | null> {
   const fromCookie = await getSessionFromCtx(hookCtx);
   if (fromCookie) return new Date(fromCookie.session.createdAt).getTime();
@@ -439,6 +456,7 @@ export function createAuthOptions(ctx: GenericCtx<DataModel>) {
     hooks: {
       before: createAuthMiddleware(async (hookCtx) => {
         if (isServerEdition()) await serverSignInRules(ctx, hookCtx.path ?? "");
+        if (hookCtx.path === "/oauth2/authorize") await allowNewScopes(hookCtx);
         // Linking a Google or Apple account needs a sign-in in the last 10 minutes: a stolen session can't link
         // the attacker's own account to come back later (docs/SECURITY_PLAN.md P0.5).
         if (hookCtx.path === "/link-social") {

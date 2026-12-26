@@ -6,7 +6,7 @@
 // needs is recorded on the operation. Anything that doesn't fit fails that operation with a plain reason.
 import type { Doc } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
-import { blocksFileIds, flattenTree, LIMITS, markdownToBlocks, normalizeForSearch, rankBetween, rankSequence, SCHEMA_VERSION, ulid, type SyncOp, type WireBlock } from "@folevi/editor-schema";
+import { blocksFileIds, editLines, flattenTree, LIMITS, markdownToBlocks, NoteEditError, normalizeForSearch, rankBetween, rankSequence, SCHEMA_VERSION, ulid, type SyncOp, type WireBlock } from "@folevi/editor-schema";
 import { accessAtLeast, documentAccess, documentAccessInfo, getDocumentByPublicId } from "../../auth";
 import { fail } from "../../errors";
 import { liveBlocks, toWireBlock } from "../../documents";
@@ -51,15 +51,7 @@ const upsert = (opId: string, documentId: string, block: WireBlock, baseRevision
   fields: baseRevision === null ? ["content", "position"] : ["content"],
 });
 
-/** The rank of the block after `row` among its siblings (null: it's the last). */
-function nextSiblingRank(rows: Doc<"blocks">[], row: Pick<Doc<"blocks">, "parentId" | "rank">): string | null {
-  let next: string | null = null;
-  for (const r of rows) if (r.parentId === row.parentId && r.rank > row.rank && (next === null || r.rank < next)) next = r.rank;
-  return next;
-}
-
 const lastRootRank = (rows: Doc<"blocks">[]) => rows.filter((r) => r.parentId === null).reduce<string | null>((m, r) => (m === null || r.rank > m ? r.rank : m), null);
-const firstRootRank = (rows: Doc<"blocks">[]) => rows.filter((r) => r.parentId === null).reduce<string | null>((m, r) => (m === null || r.rank < m ? r.rank : m), null);
 
 /** Blocks added to the end of a note. */
 async function appendBlocks(ctx: MutationCtx, env: ExecEnv, op: AgentOp, doc: Doc<"documents">, blocks: WireBlock[]): Promise<void> {
@@ -245,56 +237,17 @@ export async function executeOp(ctx: MutationCtx, env: ExecEnv, op: AgentOp, ops
         if (!row || row.contentRev !== e.baseRev) fail("conflict", CHANGED);
       }
       await beforeChange(ctx, env, doc, notes);
-      const syncOps: SyncOp[] = [];
-      const deletes: SyncOp[] = [];
-      // New blocks after each anchor (a replaced block's extra blocks, inserts after it, or at the top) are
-      // counted first and spread evenly over the gap to the next block in one go: one after the other, each
-      // between the last and the next, ranks would grow a character every few blocks (long, then refused).
-      const anchorOf = (e: (typeof edits)[number]) => (e.action === "replace" ? byId.get(e.blockId!)! : e.afterBlockId ? byId.get(e.afterBlockId)! : null);
-      const edits = (op.edits ?? []).filter((e) => e.action !== "delete");
-      const parsed = new Map(edits.map((e) => [e, markdownToBlocks(e.markdown ?? "", { titleFromHeading: false, remoteImages: "link" }).blocks]));
-      const counts = new Map<string, number>();
-      for (const e of edits) {
-        const top = parsed.get(e)!.filter((x) => x.parentId === null).length;
-        const key = anchorOf(e)?.blockId ?? "";
-        counts.set(key, (counts.get(key) ?? 0) + Math.max(0, e.action === "replace" ? top - 1 : top));
-      }
-      const pools = new Map<string, string[]>();
-      for (const [key, count] of counts) {
-        const anchor = key ? byId.get(key)! : null;
-        pools.set(key, rankSequence(count, anchor?.rank ?? null, anchor ? nextSiblingRank(rows, anchor) : firstRootRank(rows)));
+      let changes: ReturnType<typeof editLines>;
+      try {
+        changes = editLines(rows.map(toWireBlock), op.edits ?? [], (markdown) => markdownToBlocks(markdown, { titleFromHeading: false, remoteImages: "link" }).blocks);
+      } catch (e) {
+        if (e instanceof NoteEditError) fail("conflict", e.message);
+        throw e;
       }
       let n = 0;
       const id = () => `${op.id}.${n++}`;
-      for (const e of op.edits ?? []) {
-        if (e.action === "delete") {
-          deletes.push({ opId: id(), kind: "block.delete", documentId: doc.publicId, blockId: e.blockId!, baseRevision: null });
-          continue;
-        }
-        const anchor = anchorOf(e);
-        const parentId = anchor?.parentId ?? null;
-        const pool = pools.get(anchor?.blockId ?? "")!;
-        const fresh = parsed.get(e)!;
-        const top = fresh.filter((x) => x.parentId === null);
-        if (e.action === "replace") {
-          // The first new block takes the old one's place (and id); the rest follow it.
-          const first = top[0];
-          if (!first) continue;
-          for (const x of fresh) if (x.parentId === first.id) x.parentId = anchor!.blockId;
-          for (const x of top.slice(1)) {
-            x.parentId = parentId;
-            x.rank = pool.shift()!;
-          }
-          syncOps.push(upsert(id(), doc.publicId, { ...first, id: anchor!.blockId, parentId: anchor!.parentId, rank: anchor!.rank }, anchor!.revision));
-          for (const x of fresh) if (x !== first) syncOps.push(upsert(id(), doc.publicId, x));
-        } else {
-          for (const x of top) {
-            x.parentId = parentId;
-            x.rank = pool.shift()!;
-          }
-          for (const x of fresh) syncOps.push(upsert(id(), doc.publicId, x));
-        }
-      }
+      const syncOps = changes.writes.map((w): SyncOp => ({ opId: id(), kind: "block.upsert", documentId: doc.publicId, block: w.block, baseRevision: w.base, fields: w.fields }));
+      const deletes = changes.deletes.map((blockId): SyncOp => ({ opId: id(), kind: "block.delete", documentId: doc.publicId, blockId, baseRevision: null }));
       if (rows.length + syncOps.length > LIMITS.maxBlocksPerDocument) fail("limit_exceeded", "This note would have too many blocks.");
       await sync(ctx, env, [...syncOps, ...deletes]);
       await afterChange(ctx, doc, notes);

@@ -2,16 +2,61 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Folevi REST API",
-    "version": "1.0.0",
-    "description": "Read and add notes and tasks in Folevi from scripts and automation tools. Authenticate with a personal access token from Settings > Connected apps, sent as `Authorization: Bearer fvpat_...`. Every request runs as you, limited to the places and scopes you gave the token. Errors are always `{ \"error\": { \"code\", \"message\" } }`.",
-    "contact": { "name": "Folevi support", "email": "support@folevi.com", "url": "https://folevi.com/help-center/rest-api" }
+    "version": "1.1.0",
+    "description": "Read, write and organize notes and tasks in Folevi from scripts and automation tools. Authenticate with a personal access token from Settings > Connected apps, sent as `Authorization: Bearer fvpat_...`. Every request runs as you, limited to the places and scopes you gave the token: `notes:read`, `notes:write` (create notes and add to them), `notes:edit` (change, organize and delete notes, folders and comments, and add files), `notes:share` (ask to publish or invite), `tasks:read` and `tasks:write`. A token can make 120 changes a minute and 5,000 a day. Notes are never deleted for good: they go to Trash for 30 days. Errors are always `{ \"error\": { \"code\", \"message\" } }`.",
+    "contact": {
+      "name": "Folevi support",
+      "email": "support@folevi.com",
+      "url": "https://folevi.com/help-center/rest-api"
+    }
   },
-  "servers": [{ "url": "https://app.folevi.com/api/v1" }],
-  "security": [{ "personalAccessToken": [] }],
+  "servers": [
+    {
+      "url": "https://app.folevi.com/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "personalAccessToken": []
+    }
+  ],
   "tags": [
-    { "name": "Places", "description": "Your Personal and the workspaces the token may use." },
-    { "name": "Notes", "description": "Search, read, create and add to notes." },
-    { "name": "Tasks", "description": "To-dos in your notes." }
+    {
+      "name": "Places",
+      "description": "Your Personal and the workspaces the token may use."
+    },
+    {
+      "name": "Notes",
+      "description": "Search, read, create and add to notes."
+    },
+    {
+      "name": "Tasks",
+      "description": "To-dos in your notes."
+    },
+    {
+      "name": "Folders",
+      "description": "Folders and tags."
+    },
+    {
+      "name": "Versions",
+      "description": "A note's earlier versions."
+    },
+    {
+      "name": "Comments",
+      "description": "Comment threads on notes."
+    },
+    {
+      "name": "Files",
+      "description": "Pictures and files in notes."
+    },
+    {
+      "name": "Sharing",
+      "description": "Public links and people. Each publish or invitation waits for you."
+    },
+    {
+      "name": "Changes",
+      "description": "What became of a change that had to wait."
+    }
   ],
   "paths": {
     "/places": {
@@ -23,10 +68,29 @@
         "responses": {
           "200": {
             "description": "The places.",
-            "content": { "application/json": { "schema": { "type": "object", "required": ["data"], "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Place" } } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Place"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
         }
       }
     },
@@ -37,11 +101,63 @@
         "summary": "Search notes, or list the most recently edited",
         "description": "With `q`, the best matches for the words (at most 20, no further pages). With `starred=true`, your bookmarked notes. Without either, notes newest first, a page at a time: pass `nextCursor` back as `cursor` for the next page. Needs `notes:read`.",
         "parameters": [
-          { "$ref": "#/components/parameters/Place" },
-          { "name": "q", "in": "query", "description": "Words to search for.", "schema": { "type": "string", "maxLength": 200 } },
-          { "name": "limit", "in": "query", "description": "At most this many (search: 1 to 20, default 10; recent: 1 to 50, default 20).", "schema": { "type": "integer", "minimum": 1, "maximum": 50 } },
-          { "name": "cursor", "in": "query", "description": "`nextCursor` from the previous page.", "schema": { "type": "string" } },
-          { "name": "starred", "in": "query", "description": "`true`: only the notes you bookmarked, most recently bookmarked first (one page, no `q`).", "schema": { "type": "string", "enum": ["true"] } }
+          {
+            "$ref": "#/components/parameters/Place"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to search for.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (search: 1 to 20, default 10; recent: 1 to 50, default 20).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` from the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "starred",
+            "in": "query",
+            "description": "`true`: only the notes you bookmarked, most recently bookmarked first (one page, no `q`).",
+            "schema": {
+              "type": "string",
+              "enum": ["true"]
+            }
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "Only notes in this folder (an id from GET /folders), or `none` for notes in no folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "in",
+            "in": "query",
+            "description": "Where to look: your notes, the archive or Trash.",
+            "schema": {
+              "type": "string",
+              "enum": ["notes", "archive", "trash"],
+              "default": "notes"
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -51,16 +167,36 @@
                 "schema": {
                   "type": "object",
                   "required": ["data", "nextCursor"],
-                  "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/NoteSummary" } }, "nextCursor": { "type": ["string", "null"] } }
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NoteSummary"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": ["string", "null"]
+                    }
+                  }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "422": { "$ref": "#/components/responses/ValidationFailed" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
         }
       },
       "post": {
@@ -68,7 +204,11 @@
         "operationId": "createNote",
         "summary": "Create a note from Markdown",
         "description": "Creates a note in a place (Personal when left out and allowed), optionally in a folder or under your Inbox page. Needs `notes:write`. Send an `Idempotency-Key` so a retry doesn't create it twice.",
-        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -78,25 +218,67 @@
                 "required": ["title", "markdown"],
                 "additionalProperties": false,
                 "properties": {
-                  "title": { "type": "string", "minLength": 1, "maxLength": 200 },
-                  "markdown": { "type": "string", "maxLength": 100000, "description": "Headings, lists, to-dos (- [ ]), tables and code." },
-                  "place": { "type": "string", "description": "\"personal\" or a workspace id from /places." },
-                  "folderId": { "type": "string", "description": "A folder in that place." },
-                  "inInbox": { "type": "boolean", "description": "Put it under your Inbox page in that place (not with folderId)." }
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "markdown": {
+                    "type": "string",
+                    "maxLength": 100000,
+                    "description": "Headings, lists, to-dos (- [ ]), tables and code."
+                  },
+                  "place": {
+                    "type": "string",
+                    "description": "\"personal\" or a workspace id from /places."
+                  },
+                  "folderId": {
+                    "type": "string",
+                    "description": "A folder in that place."
+                  },
+                  "inInbox": {
+                    "type": "boolean",
+                    "description": "Put it under your Inbox page in that place (not with folderId)."
+                  }
                 }
               },
-              "example": { "title": "Meeting notes", "markdown": "## Decisions\n\n- Ship on Friday\n- [ ] Send the summary", "inInbox": true }
+              "example": {
+                "title": "Meeting notes",
+                "markdown": "## Decisions\n\n- Ship on Friday\n- [ ] Send the summary",
+                "inInbox": true
+              }
             }
           }
         },
         "responses": {
-          "201": { "description": "Created.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreatedNote" } } } },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "422": { "$ref": "#/components/responses/ValidationFailed" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedNote"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
         }
       }
     },
@@ -106,13 +288,260 @@
         "operationId": "getNote",
         "summary": "Read a note as Markdown",
         "description": "Needs `notes:read`. A note outside the token's places, or one you can't open, is a 404.",
-        "parameters": [{ "$ref": "#/components/parameters/NoteId" }],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NoteId"
+          }
+        ],
         "responses": {
-          "200": { "description": "The note.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Note" } } } },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "200": {
+            "description": "The note.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Notes"],
+        "operationId": "notesUpdate",
+        "summary": "Rename, file and tag a note",
+        "description": "Changes what a note is called and where it's kept: its title, folder, tags, star, archive, icon and cover. Its text stays as it is (see POST /notes/{noteId}/edit). Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "description": "The new title.",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "folderId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The folder to move it to (same place), or null for no folder."
+                  },
+                  "addTags": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "description": "Tags to add by name (made if they don't exist)."
+                  },
+                  "removeTags": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "description": "Tags to take off, by name."
+                  },
+                  "starred": {
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean",
+                    "description": "true puts it in the archive, false takes it out."
+                  },
+                  "icon": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 16
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "An emoji, or null for none."
+                  },
+                  "coverFileId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A picture already in the note (its folevi-file: id), or null to remove the cover."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "updated": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Notes"],
+        "operationId": "notesDelete",
+        "summary": "Move a note to Trash",
+        "description": "Moves a note and the pages inside it to Trash, where it can be restored for 30 days (POST /notes/{noteId}/restore). Nothing is deleted for good. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "inTrash": {
+                      "type": "boolean"
+                    },
+                    "pagesInside": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
         }
       }
     },
@@ -122,15 +551,59 @@
         "operationId": "appendToNote",
         "summary": "Add Markdown to the end of a note",
         "description": "What's already in the note stays as it is; a version is saved first, so the change can be undone from version history. If the token's person asked to review changes to existing notes (Settings > Connected apps), nothing changes yet: the answer is 202, and the addition waits in Folevi's Changes page until they accept or reject it (it expires after 14 days). Needs `notes:write`.",
-        "parameters": [{ "$ref": "#/components/parameters/NoteId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NoteId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["markdown"], "additionalProperties": false, "properties": { "markdown": { "type": "string", "minLength": 1, "maxLength": 20000 } } } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["markdown"],
+                "additionalProperties": false,
+                "properties": {
+                  "markdown": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000
+                  }
+                }
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "Added.",
-            "content": { "application/json": { "schema": { "type": "object", "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "added": { "type": "integer", "description": "Blocks added." }, "url": { "type": "string", "format": "uri" } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "added": {
+                      "type": "integer",
+                      "description": "Blocks added."
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
           },
           "202": {
             "description": "Proposed for review: nothing in the note changed yet. The person sees it in Changes and accepts or rejects it.",
@@ -139,26 +612,61 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "id": { "type": "string" },
-                    "title": { "type": "string" },
-                    "proposed": { "type": "boolean", "const": true },
-                    "status": { "type": "string", "enum": ["pending"] },
-                    "proposalId": { "type": "string" },
-                    "expiresAt": { "type": "string", "format": "date-time" },
-                    "message": { "type": "string", "description": "A sentence to pass on to the person." },
-                    "url": { "type": "string", "format": "uri" }
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "proposed": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["pending"]
+                    },
+                    "proposalId": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "A sentence to pass on to the person."
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
                   }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "409": { "$ref": "#/components/responses/Conflict" },
-          "422": { "$ref": "#/components/responses/ValidationFailed" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
         }
       }
     },
@@ -169,25 +677,76 @@
         "summary": "List tasks",
         "description": "To-dos from your notes, by due date. Needs `tasks:read`.",
         "parameters": [
-          { "$ref": "#/components/parameters/Place" },
-          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["open", "done", "all"], "default": "open" } },
-          { "name": "due_before", "in": "query", "description": "Only tasks due on or before this date (YYYY-MM-DD). Tasks without a date are left out.", "schema": { "type": "string", "format": "date" } },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 100 } }
+          {
+            "$ref": "#/components/parameters/Place"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["open", "done", "all"],
+              "default": "open"
+            }
+          },
+          {
+            "name": "due_before",
+            "in": "query",
+            "description": "Only tasks due on or before this date (YYYY-MM-DD). Tasks without a date are left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "Tasks.",
             "content": {
               "application/json": {
-                "schema": { "type": "object", "required": ["data", "nextCursor"], "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Task" } }, "nextCursor": { "type": "null" } } }
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "nextCursor"],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Task"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "422": { "$ref": "#/components/responses/ValidationFailed" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
         }
       },
       "post": {
@@ -195,7 +754,11 @@
         "operationId": "createTask",
         "summary": "Add a task",
         "description": "Adds a to-do to the end of a note, or to your Inbox page in the place when no note is given. Needs `tasks:write`.",
-        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -205,17 +768,43 @@
                 "required": ["text"],
                 "additionalProperties": false,
                 "properties": {
-                  "text": { "type": "string", "minLength": 1, "maxLength": 500 },
-                  "noteId": { "type": "string" },
-                  "place": { "type": "string" },
-                  "dueDate": { "type": "string", "format": "date" },
-                  "dueTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "description": "HH:MM, only with dueDate." },
-                  "priority": { "$ref": "#/components/schemas/Priority" },
-                  "assigneeId": { "type": "string", "description": "You, or a member of the note's workspace." },
-                  "repeat": { "$ref": "#/components/schemas/Repeat" }
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "noteId": {
+                    "type": "string"
+                  },
+                  "place": {
+                    "type": "string"
+                  },
+                  "dueDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "dueTime": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                    "description": "HH:MM, only with dueDate."
+                  },
+                  "priority": {
+                    "$ref": "#/components/schemas/Priority"
+                  },
+                  "assigneeId": {
+                    "type": "string",
+                    "description": "You, or a member of the note's workspace."
+                  },
+                  "repeat": {
+                    "$ref": "#/components/schemas/Repeat"
+                  }
                 }
               },
-              "example": { "text": "Call the venue", "dueDate": "2026-10-20", "priority": "high" }
+              "example": {
+                "text": "Call the venue",
+                "dueDate": "2026-10-20",
+                "priority": "high"
+              }
             }
           }
         },
@@ -226,17 +815,52 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": { "id": { "type": "string" }, "note": { "type": "object", "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "url": { "type": "string", "format": "uri" } } }, "url": { "type": "string", "format": "uri" } }
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      }
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "422": { "$ref": "#/components/responses/ValidationFailed" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
         }
       }
     },
@@ -246,7 +870,19 @@
         "operationId": "updateTask",
         "summary": "Complete or change a task",
         "description": "Checks a task off (or on again) and changes its date, time, priority, repeat or reminder. The task's text isn't changed. Needs `tasks:write`.",
-        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -256,15 +892,34 @@
                 "minProperties": 1,
                 "additionalProperties": false,
                 "properties": {
-                  "completed": { "type": "boolean" },
-                  "dueDate": { "type": ["string", "null"], "format": "date", "description": "null clears it." },
-                  "dueTime": { "type": ["string", "null"], "description": "HH:MM, or null." },
-                  "priority": { "$ref": "#/components/schemas/Priority" },
-                  "repeat": { "$ref": "#/components/schemas/Repeat" },
-                  "remindAt": { "type": ["string", "null"], "format": "date-time", "description": "When the reminder rings (ISO 8601), or null for none. A new time rings again even if the reminder already went off." }
+                  "completed": {
+                    "type": "boolean"
+                  },
+                  "dueDate": {
+                    "type": ["string", "null"],
+                    "format": "date",
+                    "description": "null clears it."
+                  },
+                  "dueTime": {
+                    "type": ["string", "null"],
+                    "description": "HH:MM, or null."
+                  },
+                  "priority": {
+                    "$ref": "#/components/schemas/Priority"
+                  },
+                  "repeat": {
+                    "$ref": "#/components/schemas/Repeat"
+                  },
+                  "remindAt": {
+                    "type": ["string", "null"],
+                    "format": "date-time",
+                    "description": "When the reminder rings (ISO 8601), or null for none. A new time rings again even if the reminder already went off."
+                  }
                 }
               },
-              "example": { "completed": true }
+              "example": {
+                "completed": true
+              }
             }
           }
         },
@@ -275,105 +930,2558 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": { "id": { "type": "string" }, "completed": { "type": "boolean" }, "dueDate": { "type": ["string", "null"] }, "dueTime": { "type": ["string", "null"] }, "priority": { "$ref": "#/components/schemas/Priority" }, "remindAt": { "type": ["string", "null"], "format": "date-time" } }
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "completed": {
+                      "type": "boolean"
+                    },
+                    "dueDate": {
+                      "type": ["string", "null"]
+                    },
+                    "dueTime": {
+                      "type": ["string", "null"]
+                    },
+                    "priority": {
+                      "$ref": "#/components/schemas/Priority"
+                    },
+                    "remindAt": {
+                      "type": ["string", "null"],
+                      "format": "date-time"
+                    }
+                  }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "409": { "$ref": "#/components/responses/Conflict" },
-          "422": { "$ref": "#/components/responses/ValidationFailed" },
-          "429": { "$ref": "#/components/responses/RateLimited" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/lines": {
+      "get": {
+        "tags": ["Notes"],
+        "operationId": "notesLines",
+        "summary": "Read a note's lines",
+        "description": "A note as lines, each with its id in brackets and indented as it's nested, for editing by line. A long note says where to read on (`from`). Needs `notes:read`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "With lines: start at this line number (a long note says where to read on).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "lineCount": {
+                      "type": "integer"
+                    },
+                    "lines": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/edit": {
+      "post": {
+        "tags": ["Notes"],
+        "operationId": "notesEdit",
+        "summary": "Edit a note",
+        "description": "Changes parts of a note and leaves the rest alone. Prefer this over PUT /notes/{noteId}/content. Up to 50 edits in one call, made together or not at all. replace_text swaps exact text inside one line (it must be there once, or set all). replace_line, insert_lines and delete_line work with line ids from GET /notes/{noteId}/lines; deleting a line deletes what's nested under it. A version is saved first. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "edits": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "action": {
+                          "type": "string",
+                          "enum": ["replace_text", "replace_line", "insert_lines", "delete_line"]
+                        },
+                        "find": {
+                          "type": "string",
+                          "description": "replace_text: the text to change, exactly as it is in the note.",
+                          "maxLength": 5000
+                        },
+                        "replace": {
+                          "type": "string",
+                          "description": "replace_text: what it becomes (inline Markdown; empty removes it).",
+                          "maxLength": 10000
+                        },
+                        "all": {
+                          "type": "boolean",
+                          "description": "replace_text: change every match (default false)."
+                        },
+                        "lineId": {
+                          "type": "string",
+                          "description": "replace_line, delete_line: the line's id.",
+                          "maxLength": 64
+                        },
+                        "afterLineId": {
+                          "type": "string",
+                          "description": "insert_lines: the line to add after. Leave out to add at the top.",
+                          "maxLength": 64
+                        },
+                        "markdown": {
+                          "type": "string",
+                          "description": "replace_line, insert_lines: the new content in Markdown (it may be several lines).",
+                          "maxLength": 20000
+                        }
+                      },
+                      "required": ["action"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The version GET /notes/{id} returned. The change is refused if the note changed since.",
+                    "maxLength": 128
+                  }
+                },
+                "required": ["edits"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "added": {
+                      "type": "integer"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/content": {
+      "put": {
+        "tags": ["Notes"],
+        "operationId": "notesRewrite",
+        "summary": "Rewrite a note",
+        "description": "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the whole note first and send its version. Refused when only part of the note was read, or it would lose something Markdown can't hold, like a database, or it would change more than 400 lines at once. A version is saved first. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "markdown": {
+                    "type": "string",
+                    "description": "The whole note in Markdown, without its title.",
+                    "maxLength": 100000
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The version GET /notes/{id} returned. The change is refused if the note changed since.",
+                    "maxLength": 128
+                  }
+                },
+                "required": ["markdown", "version"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "added": {
+                      "type": "integer"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/duplicate": {
+      "post": {
+        "tags": ["Notes"],
+        "operationId": "notesDuplicate",
+        "summary": "Duplicate a note",
+        "description": "Makes a copy of a note beside it, with its pictures and files. Returns the copy. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "copyOf": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/restore": {
+      "post": {
+        "tags": ["Notes"],
+        "operationId": "notesRestore",
+        "summary": "Restore a note",
+        "description": "Takes a note out of Trash. Find it with GET /notes?in=trash. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "inTrash": {
+                      "type": "boolean"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/folders": {
+      "get": {
+        "tags": ["Folders"],
+        "operationId": "foldersList",
+        "summary": "List folders",
+        "description": "Folders in a place, with ids to file new notes into. Folders can nest: each one has its path, like \"Work / Clients\". Needs `notes:read`.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "query",
+            "description": "Where to look or write: \"personal\", or a workspace id from GET /places. Leave out for all places (reads) or your Personal (writes).",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Folders"],
+        "operationId": "foldersCreate",
+        "summary": "Create a folder",
+        "description": "Creates a folder, or a subfolder with parentFolderId. Look with GET /folders first, so there aren't two of the same. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "place": {
+                    "type": "string",
+                    "description": "Where to look or write: \"personal\", or a workspace id from GET /places. Leave out for all places (reads) or your Personal (writes).",
+                    "maxLength": 64
+                  },
+                  "parentFolderId": {
+                    "type": "string",
+                    "description": "Make it inside this folder (same place).",
+                    "maxLength": 64
+                  },
+                  "color": {
+                    "type": "string",
+                    "enum": [
+                      "red",
+                      "coral",
+                      "orange",
+                      "amber",
+                      "yellow",
+                      "olive",
+                      "lime",
+                      "green",
+                      "emerald",
+                      "teal",
+                      "cyan",
+                      "sky",
+                      "blue",
+                      "indigo",
+                      "violet",
+                      "purple",
+                      "plum",
+                      "magenta",
+                      "pink",
+                      "rose",
+                      "sand",
+                      "clay",
+                      "stone",
+                      "sage",
+                      "slate"
+                    ]
+                  },
+                  "icon": {
+                    "type": "string",
+                    "description": "An emoji.",
+                    "maxLength": 16
+                  }
+                },
+                "required": ["name"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "folderId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "parentFolderId": {
+                      "type": ["string", "null"]
+                    },
+                    "color": {
+                      "type": ["string", "null"]
+                    },
+                    "place": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/folders/{folderId}": {
+      "patch": {
+        "tags": ["Folders"],
+        "operationId": "foldersUpdate",
+        "summary": "Change a folder",
+        "description": "Renames a folder, moves it into another one (or to the top with null), or changes its color or icon. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "A folder id from GET /folders.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "parentFolderId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The folder to move it into, or null for the top level."
+                  },
+                  "color": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "red",
+                          "coral",
+                          "orange",
+                          "amber",
+                          "yellow",
+                          "olive",
+                          "lime",
+                          "green",
+                          "emerald",
+                          "teal",
+                          "cyan",
+                          "sky",
+                          "blue",
+                          "indigo",
+                          "violet",
+                          "purple",
+                          "plum",
+                          "magenta",
+                          "pink",
+                          "rose",
+                          "sand",
+                          "clay",
+                          "stone",
+                          "sage",
+                          "slate"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "icon": {
+                    "type": "string",
+                    "description": "An emoji (empty for none).",
+                    "maxLength": 16
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "folderId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "parentFolderId": {
+                      "type": ["string", "null"]
+                    },
+                    "color": {
+                      "type": ["string", "null"]
+                    },
+                    "place": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Folders"],
+        "operationId": "foldersDelete",
+        "summary": "Delete a folder",
+        "description": "Deletes a folder, not its notes: they go to Drafts, and its subfolders move up a level. A folder can't be restored, so the answer lists what was in it. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "description": "A folder id from GET /folders.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "folderId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "type": "boolean"
+                    },
+                    "movedToDrafts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "movedUp": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/tags": {
+      "get": {
+        "tags": ["Folders"],
+        "operationId": "tagsList",
+        "summary": "List tags",
+        "description": "Tags in a place. Needs `notes:read`.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "query",
+            "description": "Where to look or write: \"personal\", or a workspace id from GET /places. Leave out for all places (reads) or your Personal (writes).",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/versions": {
+      "get": {
+        "tags": ["Versions"],
+        "operationId": "versionsList",
+        "summary": "List a note's versions",
+        "description": "Earlier versions of a note, newest first: when each was saved and why. One is saved before every change an app makes. Needs `notes:edit` and `notes:read`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 100 (default 20).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/versions/{versionId}": {
+      "get": {
+        "tags": ["Versions"],
+        "operationId": "versionsGet",
+        "summary": "Read a version",
+        "description": "One earlier version of a note, as Markdown. Needs `notes:edit` and `notes:read`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "description": "From GET /notes/{noteId}/versions.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "versionId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "savedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "markdown": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/versions/{versionId}/restore": {
+      "post": {
+        "tags": ["Versions"],
+        "operationId": "versionsRestore",
+        "summary": "Go back to a version",
+        "description": "Puts a note back as an earlier version had it. The note as it is now is saved first, so this can be undone the same way (undoVersionId). Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "description": "From GET /notes/{noteId}/versions.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "restored": {
+                      "type": "string"
+                    },
+                    "undoVersionId": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/comments": {
+      "get": {
+        "tags": ["Comments"],
+        "operationId": "commentsList",
+        "summary": "List comments",
+        "description": "The comment threads on a note, with who wrote what and the line each is on. Open ones, unless resolved is true. Needs `notes:edit` and `notes:read`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resolved",
+            "in": "query",
+            "description": "Include resolved threads (default false).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Comments"],
+        "operationId": "commentsCreate",
+        "summary": "Comment on a note",
+        "description": "Adds a comment as the person, marked with this app's name: on the whole note, on one line, or as a reply in a thread. People in the thread are told. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "description": "The comment (inline Markdown).",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  },
+                  "lineId": {
+                    "type": "string",
+                    "description": "Start a thread on this line.",
+                    "maxLength": 64
+                  },
+                  "threadId": {
+                    "type": "string",
+                    "description": "Reply in this thread (from GET /notes/{noteId}/comments).",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "threadId": {
+                      "type": "string"
+                    },
+                    "commentId": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/comments/{threadId}": {
+      "patch": {
+        "tags": ["Comments"],
+        "operationId": "commentsResolve",
+        "summary": "Resolve a comment",
+        "description": "Marks a comment thread as resolved, or opens it again with resolved: false. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "description": "From GET /notes/{noteId}/comments.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resolved": {
+                    "type": "boolean",
+                    "description": "Default true."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "threadId": {
+                      "type": "string"
+                    },
+                    "resolved": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/files": {
+      "post": {
+        "tags": ["Files"],
+        "operationId": "filesCreate",
+        "summary": "Add a picture or file from a link",
+        "description": "Downloads a picture or file from a public https link and adds Folevi's own copy to a note: at the end, after a line, or as the note's cover. To send a file itself use POST /notes/{noteId}/uploads. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "A public https link to the file itself.",
+                    "minLength": 9,
+                    "maxLength": 2000
+                  },
+                  "filename": {
+                    "type": "string",
+                    "description": "What to call it (default: from the link).",
+                    "maxLength": 200
+                  },
+                  "afterLineId": {
+                    "type": "string",
+                    "description": "Add it after this line. Leave out to add it at the end.",
+                    "maxLength": 64
+                  },
+                  "asCover": {
+                    "type": "boolean",
+                    "description": "Make it the note's cover instead (pictures only)."
+                  },
+                  "alt": {
+                    "type": "string",
+                    "description": "What the picture shows, for people who can't see it.",
+                    "maxLength": 500
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": ["url"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "object"
+                    },
+                    "lineId": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/uploads": {
+      "post": {
+        "tags": ["Files"],
+        "operationId": "uploadsStart",
+        "summary": "Upload a file: start",
+        "description": "Gives a one-time address to send a file's bytes to (for example: curl -X POST -H 'Content-Type: image/png' --data-binary @photo.png UPLOAD_URL). Then call POST /notes/{noteId}/uploads/{uploadId}/finish. The address works for 10 minutes. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filename": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "size": {
+                    "type": "integer",
+                    "description": "The file's exact size in bytes.",
+                    "minimum": 1
+                  },
+                  "mimeType": {
+                    "type": "string",
+                    "description": "Its type, like image/png or application/pdf.",
+                    "maxLength": 100
+                  }
+                },
+                "required": ["filename", "size"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uploadId": {
+                      "type": "string"
+                    },
+                    "uploadUrl": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "headers": {
+                      "type": "object"
+                    },
+                    "expiresInSeconds": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/uploads/{uploadId}/finish": {
+      "post": {
+        "tags": ["Files"],
+        "operationId": "uploadsFinish",
+        "summary": "Upload a file: finish",
+        "description": "Checks an uploaded file and adds it to the note: at the end, after a line, or as the note's cover. Needs `notes:edit`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "in": "path",
+            "required": true,
+            "description": "From POST /notes/{noteId}/uploads.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storageId": {
+                    "type": "string",
+                    "description": "What the upload address answered.",
+                    "maxLength": 64
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "description": "The file's SHA-256 in hex, to check nothing was damaged.",
+                    "pattern": "^[0-9a-fA-F]{64}$"
+                  },
+                  "afterLineId": {
+                    "type": "string",
+                    "description": "Add it after this line. Leave out to add it at the end.",
+                    "maxLength": 64
+                  },
+                  "asCover": {
+                    "type": "boolean",
+                    "description": "Make it the note's cover instead (pictures only)."
+                  },
+                  "alt": {
+                    "type": "string",
+                    "description": "What the picture shows, for people who can't see it.",
+                    "maxLength": 500
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": ["storageId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "object"
+                    },
+                    "lineId": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/sharing": {
+      "get": {
+        "tags": ["Sharing"],
+        "operationId": "sharingGet",
+        "summary": "See who a note is shared with",
+        "description": "A note's public links, the people it's shared with and open invitations. Needs `notes:share`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "restricted": {
+                      "type": "boolean"
+                    },
+                    "canPublish": {
+                      "type": "boolean"
+                    },
+                    "canInvite": {
+                      "type": "boolean"
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "invitations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/publish": {
+      "post": {
+        "tags": ["Sharing"],
+        "operationId": "sharingPublish",
+        "summary": "Publish a note to the web",
+        "description": "Asks to make a public link to a note. It never happens at once: the person accepts it in Folevi's Changes page first, and until then the link opens nothing. Needs `notes:share`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expiresAt": {
+                    "type": "string",
+                    "description": "When the link stops working, as ISO 8601 (default: never).",
+                    "maxLength": 40
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "A password readers need (5 characters or more).",
+                    "minLength": 5,
+                    "maxLength": 200
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/invite": {
+      "post": {
+        "tags": ["Sharing"],
+        "operationId": "sharingInvite",
+        "summary": "Share a note with someone",
+        "description": "Asks to share a note with a person by email. It never happens at once: the person accepts it in Folevi's Changes page first, and no email is sent before that. Needs `notes:share`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": ["view", "comment", "edit"]
+                  }
+                },
+                "required": ["email", "role"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Waiting"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/notes/{noteId}/stop-sharing": {
+      "post": {
+        "tags": ["Sharing"],
+        "operationId": "sharingStop",
+        "summary": "Stop sharing a note",
+        "description": "Turns off a public link, takes a person off a note, or cancels an invitation, at once. Give one of the ids from GET /notes/{noteId}/sharing. Needs `notes:share`.",
+        "parameters": [
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "description": "A note id from search_notes, list_recent_notes or a link to the note (app.folevi.com/d/<id> or folevi://d/<id>).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "linkId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "personId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "invitationId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "noteId": {
+                      "type": "string"
+                    },
+                    "stopped": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/changes/{changeId}": {
+      "get": {
+        "tags": ["Changes"],
+        "operationId": "changesGet",
+        "summary": "Check a change",
+        "description": "What became of a change that had to wait: accepted, rejected, expired, still pending, or (in an encrypted place) applied or failed. Use the proposalId or id the change's answer gave. Needs `notes:write` or `notes:edit` or `notes:share` or `tasks:write`.",
+        "parameters": [
+          {
+            "name": "changeId",
+            "in": "path",
+            "required": true,
+            "description": "The proposalId, or the id of a queued change.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "what": {
+                      "type": "string"
+                    },
+                    "noteId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
         }
       }
     }
   },
   "components": {
     "securitySchemes": {
-      "personalAccessToken": { "type": "http", "scheme": "bearer", "description": "A personal access token (fvpat_...) from Settings > Connected apps." }
+      "personalAccessToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A personal access token (fvpat_...) from Settings > Connected apps."
+      }
     },
     "parameters": {
-      "Place": { "name": "place", "in": "query", "description": "\"personal\" or a workspace id from /places. Left out: every place the token can use.", "schema": { "type": "string" } },
-      "NoteId": { "name": "id", "in": "path", "required": true, "description": "A note id (the last part of its link, app.folevi.com/d/<id>).", "schema": { "type": "string" } },
+      "Place": {
+        "name": "place",
+        "in": "query",
+        "description": "\"personal\" or a workspace id from /places. Left out: every place the token can use.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "NoteId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "A note id (the last part of its link, app.folevi.com/d/<id>).",
+        "schema": {
+          "type": "string"
+        }
+      },
       "IdempotencyKey": {
         "name": "Idempotency-Key",
         "in": "header",
         "description": "Any unique string (a UUID). Sent again with the same request within 24 hours, it returns the first answer (with `Idempotent-Replayed: true`) instead of changing anything again. The same key with a different request is a 422.",
-        "schema": { "type": "string", "maxLength": 255 }
+        "schema": {
+          "type": "string",
+          "maxLength": 255
+        }
       }
     },
     "schemas": {
       "Error": {
         "type": "object",
         "required": ["error"],
-        "properties": { "error": { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } } } }
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
       },
-      "Place": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string", "description": "\"personal\" or a workspace id." }, "name": { "type": "string" } } },
-      "PlaceRef": { "type": "object", "properties": { "id": { "type": ["string", "null"] }, "name": { "type": "string" } } },
+      "Place": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "\"personal\" or a workspace id."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PlaceRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": ["string", "null"]
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "NoteSummary": {
         "type": "object",
         "required": ["id", "title", "place", "updatedAt", "url"],
         "properties": {
-          "id": { "type": "string" },
-          "title": { "type": "string" },
-          "place": { "$ref": "#/components/schemas/PlaceRef" },
-          "snippet": { "type": "string", "description": "Search results only: where the words appear." },
-          "updatedAt": { "type": "string", "format": "date-time" },
-          "url": { "type": "string", "format": "uri" }
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "place": {
+            "$ref": "#/components/schemas/PlaceRef"
+          },
+          "snippet": {
+            "type": "string",
+            "description": "Search results only: where the words appear."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
         }
       },
       "Note": {
         "type": "object",
-        "required": ["id", "title", "place", "folder", "tags", "url", "createdAt", "updatedAt", "markdown"],
+        "required": [
+          "id",
+          "title",
+          "place",
+          "folder",
+          "tags",
+          "url",
+          "createdAt",
+          "updatedAt",
+          "markdown"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "title": { "type": "string" },
-          "place": { "$ref": "#/components/schemas/PlaceRef" },
-          "folder": { "type": ["object", "null"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "path": { "type": "string", "description": "Nested folders joined with \" / \"." } } },
-          "tags": { "type": "array", "items": { "type": "string" } },
-          "url": { "type": "string", "format": "uri" },
-          "createdAt": { "type": "string", "format": "date-time" },
-          "updatedAt": { "type": "string", "format": "date-time" },
-          "markdown": { "type": "string" }
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "place": {
+            "$ref": "#/components/schemas/PlaceRef"
+          },
+          "folder": {
+            "type": ["object", "null"],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string",
+                "description": "Nested folders joined with \" / \"."
+              }
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "Send it back with an edit or a rewrite: the change is refused (409) if the note changed since."
+          }
         }
       },
       "CreatedNote": {
         "type": "object",
-        "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "place": { "oneOf": [{ "$ref": "#/components/schemas/PlaceRef" }, { "type": "null" }] }, "inInbox": { "type": "boolean" }, "url": { "type": "string", "format": "uri" } }
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "place": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaceRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inInbox": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
       },
       "Task": {
         "type": "object",
-        "required": ["id", "text", "status", "dueDate", "dueTime", "priority", "note", "place", "url"],
+        "required": [
+          "id",
+          "text",
+          "status",
+          "dueDate",
+          "dueTime",
+          "priority",
+          "note",
+          "place",
+          "url"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "text": { "type": "string" },
-          "status": { "type": "string", "enum": ["open", "done", "canceled"] },
-          "dueDate": { "type": ["string", "null"], "format": "date" },
-          "dueTime": { "type": ["string", "null"] },
-          "priority": { "$ref": "#/components/schemas/Priority" },
-          "assigneeId": { "type": ["string", "null"] },
-          "note": { "type": "object", "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "url": { "type": "string", "format": "uri" } } },
-          "place": { "$ref": "#/components/schemas/PlaceRef" },
-          "url": { "type": "string", "format": "uri" }
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "done", "canceled"]
+          },
+          "dueDate": {
+            "type": ["string", "null"],
+            "format": "date"
+          },
+          "dueTime": {
+            "type": ["string", "null"]
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "assigneeId": {
+            "type": ["string", "null"]
+          },
+          "note": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              }
+            }
+          },
+          "place": {
+            "$ref": "#/components/schemas/PlaceRef"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
         }
       },
-      "Priority": { "type": "string", "enum": ["none", "low", "medium", "high"] },
-      "Repeat": { "type": "string", "enum": ["none", "daily", "weekdays", "weekly", "monthly", "yearly"] }
+      "Priority": {
+        "type": "string",
+        "enum": ["none", "low", "medium", "high"]
+      },
+      "Repeat": {
+        "type": "string",
+        "enum": ["none", "daily", "weekdays", "weekly", "monthly", "yearly"]
+      }
     },
     "responses": {
-      "BadRequest": { "description": "Malformed request (not JSON, a bad parameter, a bad Idempotency-Key).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "Unauthorized": { "description": "No token, or one that's revoked or expired (`unauthorized`).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "Forbidden": { "description": "The token lacks the scope (`insufficient_scope`), can't use that place, or you can only read the note (`forbidden`).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "NotFound": { "description": "No such note or task that this token can reach (`not_found`).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "Conflict": { "description": "The note changed while this was being saved (`conflict`). Read it again and retry.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "ValidationFailed": { "description": "A field isn't valid (`validation_failed`), or an Idempotency-Key was reused for another request (`idempotency_key_reused`).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "BadRequest": {
+        "description": "Malformed request (not JSON, a bad parameter, a bad Idempotency-Key).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "No token, or one that's revoked or expired (`unauthorized`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The token lacks the scope (`insufficient_scope`), can't use that place, or you can only read the note (`forbidden`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such note or task that this token can reach (`not_found`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "The note changed while this was being saved (`conflict`). Read it again and retry.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ValidationFailed": {
+        "description": "A field isn't valid (`validation_failed`), or an Idempotency-Key was reused for another request (`idempotency_key_reused`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
       "RateLimited": {
         "description": "Too many requests for this token (`rate_limited`): 300 reads, 120 searches and 30 writes a minute, 500 writes a day.",
-        "headers": { "Retry-After": { "description": "Seconds to wait.", "schema": { "type": "integer" } } },
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Waiting": {
+        "description": "Not done yet: it waits for you in Folevi's Changes page (or, for an encrypted note, for one of your devices). `GET /changes/{changeId}` says what became of it, with `proposalId` or `id`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "noteId": {
+                  "type": "string"
+                },
+                "proposed": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["pending", "queued"]
+                },
+                "proposalId": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "publicUrl": {
+                  "type": "string",
+                  "description": "Publishing only: the link, shown this once. It opens nothing until you accept."
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

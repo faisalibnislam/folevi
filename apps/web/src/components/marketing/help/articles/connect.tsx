@@ -80,7 +80,7 @@ export const connectArticles: DocArticle[] = [
     section: "connect",
     title: "Connect Claude, ChatGPT and other AI apps (MCP)",
     nav: "Connected apps (MCP)",
-    description: "Let Claude, ChatGPT, Cursor or any MCP app search and read your Folevi notes, add to them and manage tasks, with your permission. Remove access at any time.",
+    description: "Let Claude, ChatGPT, Cursor or any MCP app read, write, edit and organize your Folevi notes and manage tasks, with your permission. Remove access at any time.",
     keywords: ["mcp", "claude", "chatgpt", "cursor", "connector", "model context protocol", "integration", "ai apps"],
     published: "2026-10-14",
     updated: HELP_REWRITE,
@@ -101,21 +101,35 @@ export const connectArticles: DocArticle[] = [
           head={["Permission", "What it allows"]}
           rows={[
             ["Read notes", "Search, read a note as Markdown, list notes, folders and tags."],
-            ["Write notes", "Create a note and add to the end of one. Never delete or rewrite."],
+            ["Create and add", "Create a note and add to the end of one. Nothing already there changes."],
+            ["Edit, organize and delete", "Change or rewrite a note, rename, move, tag and archive it, make folders, add pictures and files, comment, go back to a version, and move notes to Trash."],
+            ["Publish and invite", "Ask to make a public link or share a note with someone. Each one waits until you accept it."],
             ["Read tasks", "List your tasks."],
             ["Write tasks", "Add, complete or change a task."],
           ]}
         />
         <h2 id="review">Review changes first</h2>
         <p>
-          Turn on <strong>Ask me before changes are made to existing notes</strong> in Settings → Connected apps. Additions then wait in <HelpLink slug="sharing-and-permissions" hash="changes">Changes</HelpLink> until you accept or reject them.
+          Turn on <strong>Ask me before changes are made to existing notes</strong> in Settings → Connected apps. Changes to a note’s text, and notes and folders an app deletes, then wait in <HelpLink slug="sharing-and-permissions" hash="changes">Changes</HelpLink> until you accept or reject them. Publishing and inviting wait there even with this off.
         </p>
+        <h2 id="undo">Undo what an app did</h2>
+        <ul>
+          <li>Folevi saves a version before an app changes a note’s text. Go back to it from the note’s version history.</li>
+          <li>Deleted notes stay in Trash for 30 days. Apps can’t delete anything for good.</li>
+          <li>A deleted folder can’t be restored. Its notes move to Drafts.</li>
+        </ul>
+        <h2 id="reconnect">Give an app more access</h2>
+        <p>An app you connected before December 2026 can only read notes and add to them. Disconnect it in Settings → Connected apps, connect it again, and choose what it may do.</p>
+        <h2 id="encrypted">Encrypted notes</h2>
+        <p>With Apps and integrations on, apps can edit and organize encrypted notes. Text changes, names, tags and folders are made the next time one of your devices is online. Files, versions, comments and sharing are only in Folevi itself.</p>
+        <h2 id="careful">Choose what you allow</h2>
+        <p>An AI app may act on what it reads, and a note can hold text someone else wrote. Give an app only the places and permissions it needs.</p>
         <Fig caption="Settings → Connected apps.">
           <SettingsCard
             path="Settings → Connected apps"
             title="Connected apps"
             rows={[
-              { label: "Claude", hint: "Read and write notes · Personal", control: <Btn>Remove</Btn> },
+              { label: "Claude", hint: "Reads, edits and deletes notes · Personal", control: <Btn>Remove</Btn> },
               { label: "Ask me before changes are made to existing notes", control: <Switch on /> },
             ]}
           />
@@ -129,7 +143,7 @@ export const connectArticles: DocArticle[] = [
     section: "connect",
     title: "The Folevi REST API",
     nav: "REST API",
-    description: "Read and add Folevi notes and tasks from your own scripts or from Zapier, n8n and Make, with a personal access token. Endpoints, examples, retries and limits.",
+    description: "Read, write and organize Folevi notes and tasks from your own scripts or from Zapier, n8n and Make, with a personal access token. Endpoints, examples, retries and limits.",
     keywords: ["api", "rest", "token", "zapier", "n8n", "make", "automation", "openapi", "developer", "curl"],
     published: "2026-10-14",
     updated: HELP_REWRITE,
@@ -144,7 +158,9 @@ export const connectArticles: DocArticle[] = [
           <li>Name it, pick its scopes and places, and when it expires.</li>
           <li>Copy the token. It starts with <code>fvpat_</code> and is shown only once.</li>
         </ol>
-        <p>Scopes: <code>notes:read</code>, <code>notes:write</code>, <code>tasks:read</code>, <code>tasks:write</code>. You can have up to 20 tokens. Revoke one and it stops at once.</p>
+        <p>
+          Scopes: <code>notes:read</code>, <code>notes:write</code> (create notes and add to them), <code>notes:edit</code> (change, organize and delete), <code>notes:share</code> (ask to publish or invite), <code>tasks:read</code>, <code>tasks:write</code>. A token’s scopes never change, so make a new one to allow more. You can have up to 20 tokens. Revoke one and it stops at once.
+        </p>
         <h2 id="requests">Send requests</h2>
         <p>Put your token in a <code>FOLEVI_TOKEN</code> environment variable, then send requests with it:</p>
         <pre>
@@ -165,17 +181,43 @@ curl https://app.folevi.com/api/v1/tasks \\
             ["GET /notes/{id}", "One note as Markdown, with its folder, tags and link."],
             ["POST /notes", "Create a note from title and markdown."],
             ["POST /notes/{id}/append", "Add markdown to the end of a note."],
+            ["POST /notes/{id}/edit", "Replace exact text, or replace, insert and delete lines."],
+            ["PUT /notes/{id}/content", "Rewrite a whole note. Send the version you read."],
+            ["PATCH /notes/{id}", "Change its title, folder, tags, star, archive, icon or cover."],
+            ["DELETE /notes/{id}", "Move it to Trash. POST /notes/{id}/restore brings it back."],
+            ["GET, POST, PATCH, DELETE /folders", "List, make, change and delete folders and subfolders."],
+            ["POST /notes/{id}/files", "Add a picture or file from a public https link."],
+            ["POST /notes/{id}/uploads", "Get an address to upload a file to, then finish it."],
+            ["GET /notes/{id}/versions", "Earlier versions. Read one, or go back to it."],
+            ["GET, POST /notes/{id}/comments", "Read, add and resolve comments."],
+            ["POST /notes/{id}/publish", "Ask for a public link. It waits for you in Changes."],
+            ["GET /changes/{id}", "What became of a change that had to wait."],
             ["GET /tasks", "Tasks, by place, status and due_before."],
             ["POST /tasks", "Add a task."],
             ["PATCH /tasks/{id}", "Complete a task or change its date, priority or repeat."],
           ]}
         />
+        <p>The OpenAPI description lists every endpoint and field.</p>
+        <h2 id="editing">Edit a note</h2>
+        <p>Read the note, then send its <code>version</code> back with the change. If someone changed the note in between, the answer is a 409 and nothing is lost.</p>
+        <pre>
+          <code>{`curl https://app.folevi.com/api/v1/notes/$NOTE_ID/edit \\
+  -H "Authorization: Bearer $FOLEVI_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{"version": "1042", "edits": [{"action": "replace_text", "find": "Monday", "replace": "Tuesday"}]}'`}</code>
+        </pre>
+        <h2 id="uploading">Upload a file</h2>
+        <ol>
+          <li>Send its name and size to <code>POST /notes/{`{id}`}/uploads</code>. The answer has an <code>uploadId</code> and an <code>uploadUrl</code>.</li>
+          <li>Send the file’s bytes to <code>uploadUrl</code> with POST. The answer has a <code>storageId</code>.</li>
+          <li>Send the <code>storageId</code> to <code>POST /notes/{`{id}`}/uploads/{`{uploadId}`}/finish</code>.</li>
+        </ol>
         <h2 id="safety">Retries and limits</h2>
         <ul>
           <li>Send an <code>Idempotency-Key</code> header with writes. A repeat within 24 hours gets the first answer.</li>
-          <li>Reads: 300 a minute. Searches: 120 a minute. Writes: 30 a minute and 500 a day, per token.</li>
+          <li>Reads: 300 a minute. Searches: 120 a minute. Writes: 120 a minute and 5,000 a day, per token. Files: 600 an hour.</li>
           <li>Errors look like <code>{`{"error": {"code": "…", "message": "…"}}`}</code>. A 429 comes with <code>Retry-After</code>.</li>
-          <li>If the owner reviews changes first, an append answers <code>202</code> with <code>proposed: true</code>.</li>
+          <li>If you review changes first, a change to a note’s text or a deletion answers <code>202</code> with <code>proposed: true</code>. Publishing and inviting always do.</li>
         </ul>
         <p>To hear about changes as they happen, use <HelpLink slug="webhooks">webhooks</HelpLink>.</p>
       </>

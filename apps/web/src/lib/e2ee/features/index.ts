@@ -9,7 +9,7 @@ import { send } from "../compose/capture";
 import { activeRouter, onActiveRouter } from "../router/active";
 import type { E2eeRouterClient } from "../router/client";
 import { scopeKeyOf, type E2eeSpace } from "../router/deps";
-import { applyInbox } from "./inbox";
+import { applyInbox, previewItem } from "./inbox";
 import { completeGrants } from "./grants";
 import { forgetLocks, lockIndexFor } from "./locks";
 import { mirrorOn, syncMirrors, type MirrorPurpose } from "./mirror";
@@ -20,6 +20,17 @@ import { aiRoute, resetConsent } from "./ai";
 export { aiRoute, useAiConsent, askConsent, sealedChat, type ConsentRequest } from "./ai";
 export { useRotationProgress } from "./grants";
 export { fillNotificationTitles, previewsOn } from "./notifyPreview";
+
+/** A connected app's held change to an encrypted note, opened on this device (Changes shows it before it's accepted). */
+export async function previewHeldChange(inboxId: string, documentId: string) {
+  const router = activeRouter();
+  if (!router || router.env.session.state() !== "unlocked") return null;
+  const scope = router.spaces.document(documentId)?.scope;
+  const space = scope ? router.spaces.get(scope) : null;
+  const store = space ? (router.replicas.hostedStore?.(space.scope) ?? null) : null;
+  if (!space || !store) return null;
+  return await previewItem({ server: router.env.inner, keyring: router.env.keyring, space, store }, inboxId);
+}
 
 const DEBOUNCE_MS = 3_000;
 const PERIOD_MS = 60_000;
@@ -113,6 +124,7 @@ class SpaceWorker {
           profileId,
           timeZone: timeZone(),
           done: this.applied,
+          call: (ref, args) => this.router.mutation(ref as never, args as never),
           send: async (ops: SyncOp[], after, created) => {
             await send({ before: [], ops, after: after as never, createdDocuments: created }, space, env);
             // What comes next (registering the Inbox, marking the item applied) needs the new notes on the server.

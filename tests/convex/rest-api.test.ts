@@ -444,3 +444,110 @@ describe("the iPhone and iPad app's device token", () => {
     expect(starred.json).toEqual({ data: [expect.objectContaining({ id: one, title: "One" }), expect.objectContaining({ id: two, title: "Two" })], nextCursor: null });
   });
 });
+
+describe("editing, organizing and the rest, through the same tools connected apps use", () => {
+  const ALL = ["notes:read", "notes:write", "notes:edit", "notes:share", "tasks:read", "tasks:write"];
+  const start = async (email: string) => {
+    const t = setup();
+    const a = await person(t, email);
+    return { t, a, key: await token(a, { scopes: ALL }), id: await note(a, "Plan", ["one", "two"]) };
+  };
+
+  test("a token made before can't use any of it, and says which permission is missing", async () => {
+    const t = setup();
+    const a = await person(t, "rest-old@example.com");
+    const old = await token(a);
+    const id = await note(a, "Plan", ["one"]);
+    for (const [method, path, scope] of [["PATCH", `/notes/${id}`, "notes:edit"], ["DELETE", `/notes/${id}`, "notes:edit"], ["POST", `/notes/${id}/edit`, "notes:edit"], ["PUT", `/notes/${id}/content`, "notes:edit"], ["POST", "/folders", "notes:edit"], ["GET", `/notes/${id}/versions`, "notes:edit"], ["POST", `/notes/${id}/files`, "notes:edit"], ["POST", `/notes/${id}/publish`, "notes:share"]] as const) {
+      const r = await call(t, old, method, path, method === "GET" ? undefined : {});
+      expect(r.status, path).toBe(403);
+      expect(r.json.error).toMatchObject({ code: "insufficient_scope", message: expect.stringContaining(scope) });
+    }
+  });
+
+  test("read with a version, edit, rewrite, a stale version is a 409, a field that isn't right a 422", async () => {
+    const { t, key, id } = await start("rest-edit@example.com");
+    const read = (await call(t, key, "GET", `/notes/${id}`)).json;
+    const edited = await call(t, key, "POST", `/notes/${id}/edit`, { version: read.version, edits: [{ action: "replace_text", find: "one", replace: "**1**" }] });
+    expect(edited).toMatchObject({ status: 200, json: { changed: 1 } });
+    expect((await call(t, key, "PUT", `/notes/${id}/content`, { version: read.version, markdown: "x" })).status).toBe(409);
+    expect((await call(t, key, "PUT", `/notes/${id}/content`, { version: edited.json.version, markdown: "**1**\n\nthree" })).status).toBe(200);
+    // A script gets the text as it is, without the wrapper apps' models get.
+    expect((await call(t, key, "GET", `/notes/${id}`)).json.markdown.trim()).toBe("**1**\n\nthree");
+    const lines = (await call(t, key, "GET", `/notes/${id}/lines`)).json;
+    expect(lines.lines.split("\n")).toHaveLength(2);
+    expect(lines.lines).toMatch(/^\[\w+\] \*\*1\*\*/);
+    expect((await call(t, key, "POST", `/notes/${id}/edit`, { edits: [{ action: "nope" }] })).status).toBe(422);
+    expect((await call(t, key, "GET", `/notes/${id}/lines?from=x`)).status).toBe(400);
+    expect((await call(t, key, "POST", `/notes/${id}/lines`, {})).status).toBe(405);
+  });
+
+  test("folders, filing, Trash and back; writes without a body need no content type", async () => {
+    const { t, key, id } = await start("rest-organize@example.com");
+    const folder = await call(t, key, "POST", "/folders", { name: "Work" });
+    expect(folder.status).toBe(201);
+    const sub = await call(t, key, "POST", "/folders", { name: "Clients", parentFolderId: folder.json.folderId });
+    expect((await call(t, key, "GET", "/folders")).json.data.map((f: { path: string }) => f.path)).toContain("Work / Clients");
+    expect((await call(t, key, "PATCH", `/notes/${id}`, { folderId: sub.json.folderId, addTags: ["q4"], title: "Q4" })).json).toMatchObject({ title: "Q4" });
+    expect((await call(t, key, "GET", `/notes?folder=${sub.json.folderId}`)).json.data).toMatchObject([{ id, title: "Q4", place: { id: "personal" } }]);
+    expect((await call(t, key, "GET", "/tags")).json.data.map((x: { name: string }) => x.name)).toContain("q4");
+    expect((await call(t, key, "DELETE", `/notes/${id}`)).json).toMatchObject({ inTrash: true });
+    expect((await call(t, key, "GET", "/notes?in=trash")).json.data).toMatchObject([{ id }]);
+    expect((await call(t, key, "GET", `/notes/${id}`)).status).toBe(404);
+    expect((await call(t, key, "POST", `/notes/${id}/restore`)).json).toMatchObject({ inTrash: false });
+    expect((await call(t, key, "POST", `/notes/${id}/duplicate`)).status).toBe(201);
+    expect((await call(t, key, "DELETE", `/folders/${sub.json.folderId}`)).json).toMatchObject({ deleted: true });
+    expect((await call(t, key, "GET", "/notes?in=nowhere")).status).toBe(422);
+  });
+
+  test("versions, comments, sharing and what became of a change", async () => {
+    const { t, a, key, id } = await start("rest-more@example.com");
+    await call(t, key, "POST", `/notes/${id}/append`, { markdown: "three" });
+    const [v] = (await call(t, key, "GET", `/notes/${id}/versions`)).json.data;
+    expect((await call(t, key, "GET", `/notes/${id}/versions/${v.versionId}`)).json.markdown.trim()).toBe("one\n\ntwo");
+    expect((await call(t, key, "POST", `/notes/${id}/versions/${v.versionId}/restore`)).status).toBe(200);
+    const c = await call(t, key, "POST", `/notes/${id}/comments`, { text: "Hi" });
+    expect(c.status).toBe(201);
+    expect((await call(t, key, "GET", `/notes/${id}/comments`)).json.data[0].comments[0]).toMatchObject({ text: "Hi", via: "Script" });
+    expect((await call(t, key, "PATCH", `/notes/${id}/comments/${c.json.threadId}`, { resolved: true })).json).toMatchObject({ resolved: true });
+
+    const headers = { "idempotency-key": "publish-1" };
+    const asked = await call(t, key, "POST", `/notes/${id}/publish`, {}, headers);
+    expect(asked).toMatchObject({ status: 202, json: { proposed: true } });
+    const again = await call(t, key, "POST", `/notes/${id}/publish`, {}, headers);
+    expect(again.json.proposalId).toBe(asked.json.proposalId);
+    expect(again.json.publicUrl).not.toBe(asked.json.publicUrl);
+    expect(JSON.stringify(await t.run(async (ctx) => await ctx.db.query("apiRequests").collect()))).not.toContain("/s/");
+    expect((await call(t, key, "GET", `/changes/${asked.json.proposalId}`)).json).toMatchObject({ status: "pending", what: "publish" });
+    await a.as.mutation(api.proposals.accept, { proposalId: asked.json.proposalId });
+    expect((await call(t, key, "GET", `/changes/${asked.json.proposalId}`)).json).toMatchObject({ status: "accepted" });
+    const [l] = (await call(t, key, "GET", `/notes/${id}/sharing`)).json.links;
+    expect((await call(t, key, "POST", `/notes/${id}/stop-sharing`, { linkId: l.linkId })).json).toMatchObject({ stopped: true });
+    // Another token can't look at this one's change.
+    expect((await call(t, await token(a, { scopes: ALL, name: "Other" }), "GET", `/changes/${asked.json.proposalId}`)).status).toBe(404);
+  });
+
+  test("uploads: started, finished, repeated with the key; another token can't finish it", async () => {
+    const { t, a, key, id } = await start("rest-upload@example.com");
+    const begun = await call(t, key, "POST", `/notes/${id}/uploads`, { filename: "a.txt", size: 5, mimeType: "text/plain" });
+    expect(begun.status).toBe(201);
+    const storageId = await t.run(async (ctx) => (await ctx.storage.store(new Blob(["hello"]))) as string);
+    const finish = `/notes/${id}/uploads/${begun.json.uploadId}/finish`;
+    expect((await call(t, await token(a, { scopes: ALL, name: "Other" }), "POST", finish, { storageId })).status).toBe(404);
+    const headers = { "idempotency-key": "finish-1" };
+    const done = await call(t, key, "POST", finish, { storageId }, headers);
+    expect(done).toMatchObject({ status: 201, json: { file: { name: "a.txt" } } });
+    const again = await call(t, key, "POST", finish, { storageId }, headers);
+    expect(again.headers.get("idempotent-replayed")).toBe("true");
+    expect(again.json.lineId).toBe(done.json.lineId);
+    expect(await t.run(async (ctx) => (await ctx.db.query("files").collect()).length)).toBe(1);
+  });
+
+  test("changes and uploads count toward the token's limits", async () => {
+    const { t, key, id } = await start("rest-limit@example.com");
+    let last = 0;
+    for (let i = 0; i < 121; i++) last = (await call(t, key, "POST", `/notes/${id}/uploads`, { filename: "a.txt", size: 5 })).status;
+    expect(last).toBe(429);
+    expect((await call(t, key, "PATCH", `/notes/${id}`, { starred: true })).status).toBe(429);
+  });
+});

@@ -18,7 +18,7 @@ import type { LocalProfile } from "@/lib/local/functions/shared";
 import { LockIndex } from "@/lib/e2ee/features/locks";
 import { syncMirrors } from "@/lib/e2ee/features/mirror";
 import { syncReminders } from "@/lib/e2ee/features/reminders";
-import { applyInbox, ensureInbox } from "@/lib/e2ee/features/inbox";
+import { applyInbox, ensureInbox, previewItem } from "@/lib/e2ee/features/inbox";
 import { aiRoute, answerConsent, pendingConsent } from "@/lib/e2ee/features/ai";
 import { createEncryptedLinkWith, openShare, publishPlainCopyWith } from "@/lib/e2ee/links";
 import { carryStudy, restoreStudy } from "@/lib/e2ee/features/study";
@@ -87,6 +87,10 @@ async function world(t: T, email: string, switches: Partial<Switches>, seed: (p:
         const title = await sealer.sealTitle(d.id, d.title ?? "");
         const appearance = await sealer.sealAppearance(d.id, { icon: d.icon ?? null });
         wire.push({ ...op, document: { ...d, title: "", icon: null, sealed: { title: title.c, titleMac: title.mac, appearance, noteKey: { v: 1, spaceVersion: nk.spaceVersion, wrapped: nk.wrapped.buffer.slice(0) } } } as never });
+      } else if (op.kind === "document.update" && op.patch.title !== undefined) {
+        const { title, ...patch } = op.patch;
+        const sealed = await sealer.sealTitle(op.documentId, title);
+        wire.push({ ...op, patch: { ...patch, sealedTitle: { c: sealed.c, mac: sealed.mac } } as never });
       } else wire.push(op);
     }
     const results = (await p.as.mutation(api.sync.push, { scope: PERSONAL, deviceId: "device-wp8-feat-01", ops: wire as never })) as { status: string; error?: { code: string } }[];
@@ -417,5 +421,129 @@ describe("startFeatureWorkers", () => {
     stop();
     expect(set).toEqual([aiRoute, null]);
     setActiveRouter(null);
+  });
+});
+
+describe("connected apps changing encrypted notes", () => {
+  /** An app connected to this Personal, and its tools as the server runs them. */
+  async function connected(review: boolean) {
+    const t = setup();
+    const w = await world(t, `apps-edit-${review}@example.com`, { apps: true }, async (p) => ({
+      note: await plainNote(p, "ZQXJ-Trip", [{ ...para(ulid(), "ZQXJ leave on Monday"), rank: "P" }, { ...para(ulid(), "ZQXJ pack light"), rank: "Q" }, { ...para(ulid(), "ZQXJ call Sam"), rank: "R" }]),
+    }));
+    if (review) await w.p.as.mutation(api.users.updateProfile, { reviewAppEdits: true });
+    const grantId = await t.run(
+      async (ctx) =>
+        await ctx.db.insert("mcpGrants", { profileId: w.profileId as Id<"profiles">, clientId: "c", clientName: "Claude", redirectHost: "claude.ai", personal: true, workspaceIds: [], includeShared: false, createOnly: false, scopes: ["notes:read", "notes:write", "notes:edit"], createdAt: 1, updatedAt: 1 }),
+    );
+    const space = await w.spaceRow();
+    const locks = new LockIndex(w.server as never, () => space);
+    const copies = async () => await syncMirrors({ server: w.server, space, store: w.store, locks, isSealed: () => true }, "apps");
+    await copies();
+    const tool = async (name: string, args: Record<string, unknown>) => (await t.mutation(internal.mcp.write, { grantId, tool: name, args, requestKey: ulid() })) as Record<string, unknown>;
+    const read = async (name: string, args: Record<string, unknown>) => (await t.query(internal.mcp.read, { grantId, tool: name, args })) as Record<string, unknown>;
+    const called: [string, Record<string, unknown>][] = [];
+    const deps = {
+      server: w.server,
+      keyring: w.keyring,
+      space,
+      store: w.store,
+      profileId: w.profileId,
+      send: (ops: SyncOp[]) => w.send(ops),
+      call: async (ref: unknown, args: Record<string, unknown>) => {
+        const { getFunctionName } = await import("convex/server");
+        called.push([getFunctionName(ref as never), args]);
+        return { id: "tag1" };
+      },
+    };
+    const lines = async () => ((await w.store.list("blocks", w.ids.note!)) as { id: string; deletedAt: number | null; rank: string; text: { text?: string }[] }[]).filter((b) => b.deletedAt === null).sort((x, y) => (x.rank < y.rank ? -1 : 1));
+    const words = async () => (await lines()).map((b) => b.text.map((n) => n.text).join(""));
+    return { t, w, tool, read, deps, lines, words, called, copies };
+  }
+
+  test("exact text and a rewrite are made on the device; unchanged lines keep their ids; nothing readable is stored", async () => {
+    const { t, w, tool, read, deps, lines, words, copies } = await connected(false);
+    const noteId = w.ids.note!;
+    const before = await lines();
+    const queued = await tool("edit_note", { noteId, edits: [{ action: "replace_text", find: "Monday", replace: "ZQXJDAY" }] });
+    expect(queued).toMatchObject({ status: "queued", noteId });
+    const waiting = await t.run(async (ctx) => await ctx.db.query("e2eeInbox").collect());
+    expect(new TextDecoder().decode(waiting[0]!.sealed)).not.toContain("ZQXJDAY");
+    expect(await applyInbox(deps)).toBe(1);
+    expect(await words()).toEqual(["ZQXJ leave on ZQXJDAY", "ZQXJ pack light", "ZQXJ call Sam"]);
+    expect(await read("get_change", { changeId: queued.id })).toMatchObject({ status: "applied" });
+
+    // A rewrite needs the version of the copy it read; an older one is refused at once.
+    const old = (await read("get_note", { noteId })).version;
+    await copies();
+    const now = await read("get_note", { noteId });
+    expect(now.version).not.toBe(old);
+    await expect(tool("rewrite_note", { noteId, version: old, markdown: "x" })).rejects.toThrow(/changed since you read it/);
+    await tool("rewrite_note", { noteId, version: now.version, markdown: "ZQXJ leave on ZQXJDAY\n\nZQXJ call Sam today\n\nZQXJ new line" });
+    expect(await applyInbox(deps)).toBe(1);
+    expect(await words()).toEqual(["ZQXJ leave on ZQXJDAY", "ZQXJ call Sam today", "ZQXJ new line"]);
+    expect((await lines()).slice(0, 2).map((b) => b.id)).toEqual([before[0]!.id, before[2]!.id]);
+    const rows = await t.run(async (ctx) => await ctx.db.query("blocks").collect());
+    expect(JSON.stringify(rows.filter((r) => r.sealed))).not.toContain("ZQXJ");
+  });
+
+  test("a change the note has moved on from isn't made, and the app can find that out", async () => {
+    const { w, tool, read, deps, words } = await connected(false);
+    const noteId = w.ids.note!;
+    const { version } = await read("get_note", { noteId });
+    const rewrite = await tool("rewrite_note", { noteId, version, markdown: "gone" });
+    const first = await tool("edit_note", { noteId, edits: [{ action: "replace_text", find: "Monday", replace: "Friday" }] });
+    // The edit gets there first (applied on another device, say).
+    const items = (await w.server.query(api.e2ee.inbox.waiting, { scope: PERSONAL })) as { id: string }[];
+    await applyInbox({ ...deps, done: new Set([rewrite.id as string]) });
+    expect(items).toHaveLength(2);
+    await applyInbox(deps);
+    expect((await words())[0]).toBe("ZQXJ leave on Friday");
+    expect(await read("get_change", { changeId: first.id })).toMatchObject({ status: "applied" });
+    expect(await read("get_change", { changeId: rewrite.id })).toMatchObject({ status: "failed" });
+  });
+
+  test("moves, the archive and Trash need no device; names, tags and folders go through one", async () => {
+    const { t, w, tool, deps, called } = await connected(false);
+    const noteId = w.ids.note!;
+    expect(await tool("update_note", { noteId, archived: true })).not.toHaveProperty("status");
+    expect(await tool("update_note", { noteId, archived: false, title: "ZQXJ-New", addTags: ["ZQXJ-tag"] })).toMatchObject({ status: "queued" });
+    const folder = await tool("create_folder", { name: "ZQXJ-Folder", color: "sage" });
+    expect(folder).toMatchObject({ status: "queued" });
+    await applyInbox(deps);
+    expect((await w.store.get("documents", noteId))!.title).toBe("ZQXJ-New");
+    expect(called.map(([n]) => n).sort()).toEqual(["organization:createFolder", "organization:createTag", "organization:setDocumentTags", "organization:setFolderColor"]);
+    expect(called.find(([n]) => n.endsWith("createFolder"))![1]).toMatchObject({ id: folder.folderId, name: "ZQXJ-Folder" });
+    expect(await tool("delete_note", { noteId })).toMatchObject({ inTrash: true });
+    expect(await tool("restore_note", { noteId })).toMatchObject({ inTrash: false });
+    const rows = JSON.stringify(await t.run(async (ctx) => [await ctx.db.query("mcpEvents").collect(), await ctx.db.query("documents").collect(), await ctx.db.query("notifications").collect()]));
+    expect(rows).not.toContain("ZQXJ");
+  });
+
+  test("with review on, it waits: the device shows it, nothing is applied until accepted, a rejected one is gone", async () => {
+    const { t, w, tool, read, deps, words } = await connected(true);
+    const noteId = w.ids.note!;
+    const edit = (find: string, replace: string) => tool("edit_note", { noteId, edits: [{ action: "replace_text", find, replace }] });
+    const yes = await edit("Monday", "ZQXJDAY");
+    const no = await edit("light", "ZQXJHEAVY");
+    expect(yes).toMatchObject({ proposed: true, noteId });
+    expect(await applyInbox(deps)).toBe(0);
+    const list = await w.p.as.query(api.proposals.list, { now: Date.now() });
+    expect(list).toHaveLength(2);
+    expect(JSON.stringify(list)).not.toContain("ZQXJ");
+    const mine = list.find((p) => p.id === yes.proposalId)!;
+    expect(mine).toMatchObject({ title: "An encrypted note", problem: null, documentId: noteId });
+    const shown = await previewItem(deps, mine.inboxId!);
+    expect(shown.title).toBe("ZQXJ-Trip");
+    expect([shown.before, shown.blocks].map((x) => x.map((b) => (b.text as { text?: string }[]).map((n) => n.text).join("")))).toEqual([["ZQXJ leave on Monday"], ["ZQXJ leave on ZQXJDAY"]]);
+    await w.p.as.mutation(api.proposals.reject, { proposalId: no.proposalId as string });
+    await w.p.as.mutation(api.proposals.accept, { proposalId: yes.proposalId as string });
+    expect(await read("get_change", { changeId: yes.proposalId })).toMatchObject({ status: "accepted_waiting_for_device" });
+    expect(await applyInbox(deps)).toBe(1);
+    expect(await words()).toEqual(["ZQXJ leave on ZQXJDAY", "ZQXJ pack light", "ZQXJ call Sam"]);
+    expect(await read("get_change", { changeId: yes.proposalId })).toMatchObject({ status: "applied" });
+    expect(await read("get_change", { changeId: no.proposalId })).toMatchObject({ status: "rejected" });
+    const left = await t.run(async (ctx) => await ctx.db.query("e2eeInbox").collect());
+    expect(left.map((x) => x.sealed.byteLength)).toEqual([0, 0]);
   });
 });

@@ -10,6 +10,7 @@
 import { ConvexError } from "convex/values";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { addFile } from "./appFiles";
 import type { Id } from "./_generated/dataModel";
 import { ACCESS_TOKEN_PREFIX, MCP_SCOPES, mcpResourceUrl } from "./lib/mcp/config";
 import {
@@ -199,6 +200,9 @@ export const mcpHttp = httpAction(async (ctx, request) => {
   }
 });
 
+/** Tools that move bytes: downloaded, kept and placed in steps of their own (convex/appFiles.ts). */
+const FILE_TOOLS = new Set(["add_file", "start_upload", "finish_upload"]);
+
 interface CallInput {
   id: RpcId;
   era: Era;
@@ -219,7 +223,7 @@ async function callTool(ctx: Parameters<Parameters<typeof httpAction>[0]>[0], in
   if (!toolAllowed(tool, auth.scopes)) {
     log({ tool: name, outcome: "insufficient_scope" });
     await ctx.runMutation(internal.mcp.record, { grantId, tool: name, outcome: "denied" });
-    return json(403, rpcError(id, ERR.invalidRequest, `This connection isn't allowed to use ${name}. Connect again and allow it.`), origin, { "www-authenticate": challenge("insufficient_scope", tool.scope) });
+    return json(403, rpcError(id, ERR.invalidRequest, `This connection isn't allowed to use ${name}. Connect again and allow it.`), origin, { "www-authenticate": challenge("insufficient_scope", tool.readsNotes ? `notes:read ${tool.scope}` : tool.scope) });
   }
   const args = params.arguments ?? {};
   const problem = checkArgs(tool, args);
@@ -227,7 +231,15 @@ async function callTool(ctx: Parameters<Parameters<typeof httpAction>[0]>[0], in
   try {
     await ctx.runMutation(internal.mcp.limit, { grantId, kind: name === "search_notes" ? "search" : "read" });
     let result: Record<string, unknown>;
-    if (tool.kind === "read") {
+    if (FILE_TOOLS.has(name)) {
+      const requestKey = await hashToken(`${grantId}|${JSON.stringify(id)}|${name}|${canonical(args)}`);
+      const given = args as Record<string, unknown>;
+      if (name === "start_upload") result = await ctx.runMutation(internal.appFiles.start, { caller: { grantId }, args, requestKey });
+      else {
+        const added = await addFile(ctx, { grantId }, name as "add_file" | "finish_upload", given, requestKey);
+        result = added.repeated ? { ...added.answer, repeated: true } : added.answer;
+      }
+    } else if (tool.kind === "read") {
       result = await ctx.runQuery(internal.mcp.read, { grantId, tool: name, args });
     } else {
       const requestKey = await hashToken(`${grantId}|${JSON.stringify(id)}|${name}|${canonical(args)}`);

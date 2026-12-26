@@ -16,6 +16,8 @@
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { DEFAULT_COVER, DEFAULT_DOCUMENT_STYLE } from "@folevi/editor-schema";
+import { internal } from "../../_generated/api";
+import { clearProposalWords } from "../proposalWords";
 import type { Scope } from "../scope";
 
 /** Rows deleted per table per call; a note with more is finished by the next call (the caller loops). */
@@ -110,11 +112,8 @@ export async function purgeDerivedPlaintext(ctx: MutationCtx, doc: Doc<"document
     deleted++;
   }
 
-  // Changes an app proposed for it (their blocks are plaintext): they expire.
-  for (const p of await ctx.db.query("proposals").withIndex("by_document", (q) => q.eq("documentId", id)).take(PER_TABLE)) {
-    if (p.status !== "pending") continue;
-    await ctx.db.patch(p._id, { status: "expired", blocks: [], summary: "", decidedAt: Date.now() });
-  }
+  // Changes an app proposed for it: the waiting ones expire, and none keeps the note's words, whatever became of it.
+  if (await clearProposalWords(ctx, id)) await ctx.scheduler.runAfter(0, internal.proposals.forgetWords, { documentId: id });
 
   // Its notifications (everyone's bell): the generic text of their kind, no body (§5.5, §7.7).
   const actors = new Map<Id<"profiles">, string | null>();

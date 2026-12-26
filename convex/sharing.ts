@@ -289,99 +289,102 @@ const personName = async (ctx: QueryCtx, id: Id<"profiles"> | undefined) => {
  * Public links and the access mode are for the page's managers; pending email invitations for the people
  * who may see them (managers: all; members who share: their own).
  */
-export const get = query({
-  args: { documentId: v.string() },
-  handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    const { doc, info, manage, share } = await sharingTarget(ctx, profile, args.documentId);
-    const access = info.access;
-    const scope = scopeOfRow(doc);
-    const ownerName = await personName(ctx, scope.kind === "personal" ? scope.profileId : doc.createdBy);
-    const people = [];
-    let sharedBy: string | null = null;
-    if (info.inScope) {
-      const grants = await ctx.db
-        .query("documentPermissions")
-        .withIndex("by_document", (q) => q.eq("documentId", doc._id))
-        .collect();
-      for (const g of grants) {
-        const p = await ctx.db.get(g.profileId);
-        if (!p || p.status === "deleted") continue;
-        const guest = scope.kind === "personal" || !(await membership(ctx, p._id, scope.workspaceId));
-        people.push({
-          profileId: p._id as string,
-          displayName: p.displayName,
-          email: manage ? p.email : null,
-          role: g.role,
-          /** Not a member of the page's workspace (everyone in a Personal page's list is a guest). */
-          guest,
-          isYou: p._id === profile._id,
-          /** Whether you may change or remove this grant (managers: any; members: the ones they made). */
-          canChange: manage || (share && g.grantedBy === profile._id),
-        });
-      }
-    } else {
-      // A guest: only their own grant here, and who gave it.
-      const own = await nearestGrant(ctx, profile, doc);
-      if (own) sharedBy = await personName(ctx, own.grantedBy);
-      if (own && own.documentId === doc._id) {
-        people.push({ profileId: profile._id as string, displayName: profile.displayName, email: null, role: own.role, guest: true, isYou: true, canChange: false });
-      }
+export async function sharingOf(ctx: QueryCtx, profile: Doc<"profiles">, args: { documentId: string }) {
+  const { doc, info, manage, share } = await sharingTarget(ctx, profile, args.documentId);
+  const access = info.access;
+  const scope = scopeOfRow(doc);
+  const ownerName = await personName(ctx, scope.kind === "personal" ? scope.profileId : doc.createdBy);
+  const people = [];
+  let sharedBy: string | null = null;
+  if (info.inScope) {
+    const grants = await ctx.db
+      .query("documentPermissions")
+      .withIndex("by_document", (q) => q.eq("documentId", doc._id))
+      .collect();
+    for (const g of grants) {
+      const p = await ctx.db.get(g.profileId);
+      if (!p || p.status === "deleted") continue;
+      const guest = scope.kind === "personal" || !(await membership(ctx, p._id, scope.workspaceId));
+      people.push({
+        profileId: p._id as string,
+        displayName: p.displayName,
+        email: manage ? p.email : null,
+        role: g.role,
+        /** Not a member of the page's workspace (everyone in a Personal page's list is a guest). */
+        guest,
+        isYou: p._id === profile._id,
+        /** Whether you may change or remove this grant (managers: any; members: the ones they made). */
+        canChange: manage || (share && g.grantedBy === profile._id),
+      });
     }
-    const pendingInvites =
-      manage || share
-        ? (
-            await ctx.db
-              .query("pageInvites")
-              .withIndex("by_document", (q) => q.eq("documentId", doc._id))
-              .collect()
-          )
-            .filter((i) => i.status === "pending" && (manage || i.invitedBy === profile._id))
-            .map((i) => ({ id: i.publicId, email: i.email, role: i.role, expiresAt: i.expiresAt, expired: i.expiresAt < Date.now() }))
-        : [];
-    const links = accessAtLeast(access, "manage")
+  } else {
+    // A guest: only their own grant here, and who gave it.
+    const own = await nearestGrant(ctx, profile, doc);
+    if (own) sharedBy = await personName(ctx, own.grantedBy);
+    if (own && own.documentId === doc._id) {
+      people.push({ profileId: profile._id as string, displayName: profile.displayName, email: null, role: own.role, guest: true, isYou: true, canChange: false });
+    }
+  }
+  const pendingInvites =
+    manage || share
       ? (
           await ctx.db
-            .query("publicLinks")
+            .query("pageInvites")
             .withIndex("by_document", (q) => q.eq("documentId", doc._id))
             .collect()
         )
-          .filter((l) => !l.revokedAt)
-          .map((l) => ({
-            id: l.publicId,
-            tokenHint: l.tokenHint,
-            expiresAt: l.expiresAt ?? null,
-            expired: l.expiresAt !== undefined && l.expiresAt < Date.now(),
-            hasPassword: Boolean(l.passwordHash),
-            allowIndexing: l.allowIndexing,
-            theme: l.theme ?? ("note" as const),
-            showDna: l.showDna === true,
-            viewCount: l.viewCount,
-            createdAt: l.createdAt,
-            // An encrypted link (the key is in the link) or a published readable copy (docs/E2EE_DESIGN.md §9).
-            ...(l.e2ee ? { encrypted: true as const } : {}),
-            ...(l.plainCopy ? { plainCopy: true as const } : {}),
-          }))
+          .filter((i) => i.status === "pending" && (manage || i.invitedBy === profile._id))
+          .map((i) => ({ id: i.publicId, email: i.email, role: i.role, expiresAt: i.expiresAt, expired: i.expiresAt < Date.now() }))
       : [];
-    return {
-      accessMode: doc.accessMode,
-      yourAccess: access,
-      /** Access mode, public links and anyone's grants. */
-      canManage: manage,
-      /** Adding people (up to `maxRole`) and changing the grants and invitations you made. */
-      canShare: share,
-      maxRole: share ? maxShareRoleFor(access) : null,
-      /** You're a guest here: the list shows only you. */
-      youAreGuest: !info.inScope,
-      /** Whose page it is: the Personal's owner, or the page's creator in a workspace. */
-      ownerName,
-      /** For a guest: who shared it with them. */
-      sharedBy,
-      people,
-      pendingInvites,
-      links,
-      publicLinksAvailable: await isFeatureEnabled(ctx, "public_links"),
-    };
+  const links = accessAtLeast(access, "manage")
+    ? (
+        await ctx.db
+          .query("publicLinks")
+          .withIndex("by_document", (q) => q.eq("documentId", doc._id))
+          .collect()
+      )
+        .filter((l) => !l.revokedAt)
+        .map((l) => ({
+          id: l.publicId,
+          tokenHint: l.tokenHint,
+          expiresAt: l.expiresAt ?? null,
+          expired: l.expiresAt !== undefined && l.expiresAt < Date.now(),
+          hasPassword: Boolean(l.passwordHash),
+          allowIndexing: l.allowIndexing,
+          theme: l.theme ?? ("note" as const),
+          showDna: l.showDna === true,
+          viewCount: l.viewCount,
+          createdAt: l.createdAt,
+          // An encrypted link (the key is in the link) or a published readable copy (docs/E2EE_DESIGN.md §9).
+          ...(l.e2ee ? { encrypted: true as const } : {}),
+          ...(l.plainCopy ? { plainCopy: true as const } : {}),
+        }))
+    : [];
+  return {
+    accessMode: doc.accessMode,
+    yourAccess: access,
+    /** Access mode, public links and anyone's grants. */
+    canManage: manage,
+    /** Adding people (up to `maxRole`) and changing the grants and invitations you made. */
+    canShare: share,
+    maxRole: share ? maxShareRoleFor(access) : null,
+    /** You're a guest here: the list shows only you. */
+    youAreGuest: !info.inScope,
+    /** Whose page it is: the Personal's owner, or the page's creator in a workspace. */
+    ownerName,
+    /** For a guest: who shared it with them. */
+    sharedBy,
+    people,
+    pendingInvites,
+    links,
+    publicLinksAvailable: await isFeatureEnabled(ctx, "public_links"),
+  };
+}
+
+export const get = query({
+  args: { documentId: v.string() },
+  handler: async (ctx, args) => {
+    return await sharingOf(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -404,6 +407,17 @@ export const PAGE_INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_PENDING_PAGE_INVITES = 50;
 const EMAIL_RE = /^[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[a-z]{2,}$/i;
 
+/** Whether `profile` may share `doc` with `email` at `role` now, or why not; the address as it's kept. */
+export async function inviteCheck(ctx: QueryCtx, profile: Doc<"profiles">, args: { documentId: string; email: string; role: ShareRole }): Promise<string> {
+  const { info, manage, share } = await sharingTarget(ctx, profile, args.documentId);
+  if (!share) fail("forbidden", SHARE_FORBIDDEN);
+  assertRoleAllowed(info, manage, args.role);
+  const email = args.email.trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 254) fail("invalid_argument", "Enter a valid email address.");
+  if (email === profile.email) fail("invalid_argument", "That's you. You already have access.");
+  return email;
+}
+
 /** Refuses a role above what the caller may give (a member gives at most their own access). */
 function assertRoleAllowed(info: DocumentAccessInfo, manage: boolean, role: ShareRole) {
   if (manage) return;
@@ -420,58 +434,61 @@ function assertRoleAllowed(info: DocumentAccessInfo, manage: boolean, role: Shar
  * Who may share: the page's managers (any role), and workspace members who can edit a page that isn't
  * restricted (up to Can edit; they can't change grants others made). Guests can't share.
  */
+export async function grantAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { documentId: string; email: string; role: ShareRole }): Promise<{ status: "shared" | "invited" }> {
+  await assertWritable(ctx, profile);
+  const { doc, info, manage, share } = await sharingTarget(ctx, profile, args.documentId);
+  if (!share) fail("forbidden", SHARE_FORBIDDEN);
+  assertRoleAllowed(info, manage, args.role);
+  await consume(ctx, "invite", profile._id);
+  const email = args.email.trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 254) fail("invalid_argument", "Enter a valid email address.");
+  if (email === profile.email) fail("invalid_argument", "That's you. You already have access.");
+  const target = await ctx.db
+    .query("profiles")
+    .withIndex("by_email", (q) => q.eq("email", email))
+    .unique();
+  if (!target || target.status !== "active" || !target.emailVerified) {
+    await invitePageByEmail(ctx, profile, doc, email, args.role);
+    return { status: "invited" };
+  }
+  const existing = await ctx.db
+    .query("documentPermissions")
+    .withIndex("by_document_profile", (q) => q.eq("documentId", doc._id).eq("profileId", target._id))
+    .unique();
+  if (existing && !manage && existing.grantedBy !== profile._id) fail("forbidden", "Someone else already shared this page with them. A workspace admin can change their access.");
+  // End-to-end encrypted (docs/E2EE_DESIGN.md §8.4): someone with keys gets the note key from the sharer's
+  // device first (e2ee.grants.grantNote); someone without keys gets the page now and the key once they set
+  // encryption up (a pending page grant any manager's device completes).
+  const sealed = isSealed(doc);
+  if (sealed && !existing) {
+    if (await hasAccountKeys(ctx, target._id)) {
+      if (!(await hasNoteGrant(ctx, doc._id, target._id))) failE2ee("e2ee_not_set_up", "Share the note's key with them first.");
+    } else await addPendingGrant(ctx, scopeOfRow(doc), target._id, "page", doc._id);
+  }
+  if (existing) await ctx.db.patch(existing._id, { role: args.role });
+  else await insertScoped(ctx, "documentPermissions", scopeOfRow(doc), { documentId: doc._id, profileId: target._id, role: args.role, grantedBy: profile._id, createdAt: Date.now() });
+  if (existing) {
+    if (existing.role !== args.role) {
+      await notifyAccessChange(ctx, { recipientId: target._id, actor: profile, change: { type: "document_role", doc, role: args.role } });
+    }
+  } else {
+    await notify(ctx, {
+      recipientId: target._id,
+      actor: profile,
+      kind: "share",
+      doc,
+      // A sealed note's title stays on the device (docs/E2EE_DESIGN.md §7.7, §9.2).
+      title: sealed ? `${profile.displayName} shared a note with you` : `${profile.displayName} shared ${doc.title || "Untitled"} with you`,
+      email: { key: "share_notification", role: args.role },
+    });
+  }
+  return { status: "shared" };
+}
+
 export const grant = mutation({
   args: { documentId: v.string(), email: v.string(), role: vShareRole },
   handler: async (ctx, args): Promise<{ status: "shared" | "invited" }> => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    const { doc, info, manage, share } = await sharingTarget(ctx, profile, args.documentId);
-    if (!share) fail("forbidden", SHARE_FORBIDDEN);
-    assertRoleAllowed(info, manage, args.role);
-    await consume(ctx, "invite", profile._id);
-    const email = args.email.trim().toLowerCase();
-    if (!EMAIL_RE.test(email) || email.length > 254) fail("invalid_argument", "Enter a valid email address.");
-    if (email === profile.email) fail("invalid_argument", "That's you. You already have access.");
-    const target = await ctx.db
-      .query("profiles")
-      .withIndex("by_email", (q) => q.eq("email", email))
-      .unique();
-    if (!target || target.status !== "active" || !target.emailVerified) {
-      await invitePageByEmail(ctx, profile, doc, email, args.role);
-      return { status: "invited" };
-    }
-    const existing = await ctx.db
-      .query("documentPermissions")
-      .withIndex("by_document_profile", (q) => q.eq("documentId", doc._id).eq("profileId", target._id))
-      .unique();
-    if (existing && !manage && existing.grantedBy !== profile._id) fail("forbidden", "Someone else already shared this page with them. A workspace admin can change their access.");
-    // End-to-end encrypted (docs/E2EE_DESIGN.md §8.4): someone with keys gets the note key from the sharer's
-    // device first (e2ee.grants.grantNote); someone without keys gets the page now and the key once they set
-    // encryption up (a pending page grant any manager's device completes).
-    const sealed = isSealed(doc);
-    if (sealed && !existing) {
-      if (await hasAccountKeys(ctx, target._id)) {
-        if (!(await hasNoteGrant(ctx, doc._id, target._id))) failE2ee("e2ee_not_set_up", "Share the note's key with them first.");
-      } else await addPendingGrant(ctx, scopeOfRow(doc), target._id, "page", doc._id);
-    }
-    if (existing) await ctx.db.patch(existing._id, { role: args.role });
-    else await insertScoped(ctx, "documentPermissions", scopeOfRow(doc), { documentId: doc._id, profileId: target._id, role: args.role, grantedBy: profile._id, createdAt: Date.now() });
-    if (existing) {
-      if (existing.role !== args.role) {
-        await notifyAccessChange(ctx, { recipientId: target._id, actor: profile, change: { type: "document_role", doc, role: args.role } });
-      }
-    } else {
-      await notify(ctx, {
-        recipientId: target._id,
-        actor: profile,
-        kind: "share",
-        doc,
-        // A sealed note's title stays on the device (docs/E2EE_DESIGN.md §7.7, §9.2).
-        title: sealed ? `${profile.displayName} shared a note with you` : `${profile.displayName} shared ${doc.title || "Untitled"} with you`,
-        email: { key: "share_notification", role: args.role },
-      });
-    }
-    return { status: "shared" };
+    return await grantAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -518,28 +535,31 @@ async function invitePageByEmail(ctx: MutationCtx, actor: Doc<"profiles">, doc: 
 }
 
 /** Removes someone's grant on a page (managers: anyone's; members who share: the grants they made). */
+export async function revokeGrantAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { documentId: string; profileId: string }) {
+  await assertWritable(ctx, profile);
+  const { doc, manage, share } = await sharingTarget(ctx, profile, args.documentId);
+  if (!share) fail("forbidden", SHARE_FORBIDDEN);
+  const pid = ctx.db.normalizeId("profiles", args.profileId);
+  const row = pid
+    ? await ctx.db
+        .query("documentPermissions")
+        .withIndex("by_document_profile", (q) => q.eq("documentId", doc._id).eq("profileId", pid))
+        .unique()
+    : null;
+  if (row) {
+    if (!manage && row.grantedBy !== profile._id) fail("forbidden", "Only a workspace admin can remove access someone else gave.");
+    await ctx.db.delete(row._id);
+    // The note key sealed to them goes too (the sharer's device rotates the note key next, §8.4).
+    if (isSealed(doc)) await dropNoteGrant(ctx, doc._id, row.profileId);
+    await notifyAccessChange(ctx, { recipientId: row.profileId, actor: profile, change: { type: "document_revoked", doc } });
+  }
+  return null;
+}
+
 export const revoke = mutation({
   args: { documentId: v.string(), profileId: v.string() },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    const { doc, manage, share } = await sharingTarget(ctx, profile, args.documentId);
-    if (!share) fail("forbidden", SHARE_FORBIDDEN);
-    const pid = ctx.db.normalizeId("profiles", args.profileId);
-    const row = pid
-      ? await ctx.db
-          .query("documentPermissions")
-          .withIndex("by_document_profile", (q) => q.eq("documentId", doc._id).eq("profileId", pid))
-          .unique()
-      : null;
-    if (row) {
-      if (!manage && row.grantedBy !== profile._id) fail("forbidden", "Only a workspace admin can remove access someone else gave.");
-      await ctx.db.delete(row._id);
-      // The note key sealed to them goes too (the sharer's device rotates the note key next, §8.4).
-      if (isSealed(doc)) await dropNoteGrant(ctx, doc._id, row.profileId);
-      await notifyAccessChange(ctx, { recipientId: row.profileId, actor: profile, change: { type: "document_revoked", doc } });
-    }
-    return null;
+    return await revokeGrantAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -562,19 +582,22 @@ async function pageInviteBy(ctx: QueryCtx, args: { token?: string; inviteId?: st
 }
 
 /** Revokes a pending page invitation (managers: any; members: the ones they sent). */
+export async function revokePageInviteAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { inviteId: string }) {
+  await assertWritable(ctx, profile);
+  const invite = await pageInviteBy(ctx, { inviteId: args.inviteId });
+  if (!invite) fail("not_found", "Invitation not found.");
+  const doc = await ctx.db.get(invite.documentId);
+  if (!doc) fail("not_found", "Invitation not found.");
+  const { manage, share } = await sharingTarget(ctx, profile, doc.publicId);
+  if (!manage && !(share && invite.invitedBy === profile._id)) fail("forbidden", "Only a workspace admin can revoke an invitation someone else sent.");
+  if (invite.status === "pending") await ctx.db.patch(invite._id, { status: "revoked" });
+  return null;
+}
+
 export const revokePageInvite = mutation({
   args: { inviteId: v.string() },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    const invite = await pageInviteBy(ctx, { inviteId: args.inviteId });
-    if (!invite) fail("not_found", "Invitation not found.");
-    const doc = await ctx.db.get(invite.documentId);
-    if (!doc) fail("not_found", "Invitation not found.");
-    const { manage, share } = await sharingTarget(ctx, profile, doc.publicId);
-    if (!manage && !(share && invite.invitedBy === profile._id)) fail("forbidden", "Only a workspace admin can revoke an invitation someone else sent.");
-    if (invite.status === "pending") await ctx.db.patch(invite._id, { status: "revoked" });
-    return null;
+    return await revokePageInviteAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -711,6 +734,49 @@ export const sharedWithMe = query({
 
 // ---------------------------------------------------------------- public links
 
+/** What's kept of a link's token: its hash, and its first characters to tell links apart. */
+const linkKey = async (token: string) => ({ tokenHash: await sha256Hex(token), tokenHint: token.slice(0, 4) });
+
+/** A link password as it's kept (5 to 200 characters; account passwords need 8, wrong guesses are rate limited). */
+async function linkPassword(password: string): Promise<{ passwordHash: string; passwordSalt: string }> {
+  if (password.length < 5) fail("invalid_argument", "Use a password of at least 5 characters.");
+  if (password.length > 200) fail("invalid_argument", "Use a password of up to 200 characters.");
+  const h = await hashSharePassword(password);
+  return { passwordHash: h.hash, passwordSalt: h.salt };
+}
+
+/** A public link a connected app asked for, ready for its person to accept: nothing in it opens the page yet. */
+export interface PreparedLink {
+  tokenHash: string;
+  tokenHint: string;
+  expiresAt?: number;
+  passwordHash?: string;
+  passwordSalt?: string;
+}
+
+/** A page `profile` manages that can have a plain public link, or why not. */
+async function publishable(ctx: QueryCtx, profile: Doc<"profiles">, documentId: string): Promise<Doc<"documents">> {
+  const { doc } = await requireDocument(ctx, profile, documentId, "manage");
+  if (!(await isFeatureEnabled(ctx, "public_links"))) fail("forbidden", "Public links are turned off for Folevi right now.");
+  if (isSealed(doc)) failE2ee("e2ee_unavailable", "Encrypted notes can only be shared in Folevi.");
+  return doc;
+}
+
+/** The link's address for the app that asked (shown once), and what's kept until the person accepts. */
+export async function preparePublicLink(ctx: QueryCtx, profile: Doc<"profiles">, args: { documentId: string; expiresAt?: number; password?: string }): Promise<{ token: string; prepared: PreparedLink }> {
+  await publishable(ctx, profile, args.documentId);
+  if (args.expiresAt !== undefined && !(args.expiresAt > Date.now())) fail("invalid_argument", "Choose an expiry in the future.");
+  const token = randomToken(32);
+  return { token, prepared: { ...(await linkKey(token)), ...(args.expiresAt !== undefined ? { expiresAt: args.expiresAt } : {}), ...(args.password ? await linkPassword(args.password) : {}) } };
+}
+
+/** The person accepted it: the link opens the page from now on. Never offered to search engines. */
+export async function publishPrepared(ctx: MutationCtx, profile: Doc<"profiles">, documentId: string, link: PreparedLink): Promise<void> {
+  const doc = await publishable(ctx, profile, documentId);
+  if (link.expiresAt !== undefined && link.expiresAt <= Date.now()) fail("conflict", "The link's end date has passed, so it can't be published. Ask the app again.");
+  await insertScoped(ctx, "publicLinks", scopeOfRow(doc), { publicId: ulid(), documentId: doc._id, ...link, allowIndexing: false, createdBy: profile._id, createdAt: Date.now(), viewCount: 0 });
+}
+
 /** Creates an unguessable public link. The raw token is returned exactly once; only its hash is stored. */
 export const createPublicLink = mutation({
   args: {
@@ -761,20 +827,14 @@ export const createPublicLink = mutation({
     let passwordHash: string | undefined;
     let passwordSalt: string | undefined;
     if (args.password) {
-      // A page link's password: 5 characters at least (account passwords need 8); wrong guesses are rate limited.
-      if (args.password.length < 5) fail("invalid_argument", "Use a password of at least 5 characters.");
-      if (args.password.length > 200) fail("invalid_argument", "Use a password of up to 200 characters.");
-      const h = await hashSharePassword(args.password);
-      passwordHash = h.hash;
-      passwordSalt = h.salt;
+      ({ passwordHash, passwordSalt } = await linkPassword(args.password));
     }
     const token = randomToken(32);
     const publicId = args.linkId ?? ulid();
     const linkId = await insertScoped(ctx, "publicLinks", scopeOfRow(doc), {
       publicId,
       documentId: doc._id,
-      tokenHash: await sha256Hex(token),
-      tokenHint: token.slice(0, 4),
+      ...(await linkKey(token)),
       expiresAt: args.expiresAt,
       passwordHash,
       passwordSalt,
@@ -844,28 +904,31 @@ export const setPublicLinkDna = mutation({
   },
 });
 
+export async function revokePublicLinkAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { linkId: string }) {
+  const link = await ctx.db
+    .query("publicLinks")
+    .withIndex("by_public_id", (q) => q.eq("publicId", args.linkId))
+    .unique();
+  if (!link) fail("not_found", "Link not found.");
+  const doc = (await ctx.db.get(link.documentId))!;
+  await requireDocument(ctx, profile, doc.publicId, "manage");
+  if (!link.revokedAt) await ctx.db.patch(link._id, { revokedAt: Date.now() });
+  // An encrypted link's note key wraps go with it; the device then rotates the note key (docs/E2EE_DESIGN.md §9.1).
+  if (link.e2ee) {
+    for (const k of await ctx.db
+      .query("e2eeNoteKeys")
+      .withIndex("by_link", (q) => q.eq("linkId", link._id))
+      .collect()) {
+      await ctx.db.delete(k._id);
+    }
+  }
+  return null;
+}
+
 export const revokePublicLink = mutation({
   args: { linkId: v.string() },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    const link = await ctx.db
-      .query("publicLinks")
-      .withIndex("by_public_id", (q) => q.eq("publicId", args.linkId))
-      .unique();
-    if (!link) fail("not_found", "Link not found.");
-    const doc = (await ctx.db.get(link.documentId))!;
-    await requireDocument(ctx, profile, doc.publicId, "manage");
-    if (!link.revokedAt) await ctx.db.patch(link._id, { revokedAt: Date.now() });
-    // An encrypted link's note key wraps go with it; the device then rotates the note key (docs/E2EE_DESIGN.md §9.1).
-    if (link.e2ee) {
-      for (const k of await ctx.db
-        .query("e2eeNoteKeys")
-        .withIndex("by_link", (q) => q.eq("linkId", link._id))
-        .collect()) {
-        await ctx.db.delete(k._id);
-      }
-    }
-    return null;
+    return await revokePublicLinkAs(ctx, await requireProfile(ctx), args);
   },
 });
 

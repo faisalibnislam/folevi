@@ -7,25 +7,32 @@
 // item's id, so a second device applying the same item writes the same rows instead of new ones.
 import { ConvexError } from "convex/values";
 import {
+  flattenTree,
   inboxDocumentId,
   localDate,
   markdownToBlocks,
+  NoteEditError,
+  normalizeForSearch,
   rankBetween,
   rankSequence,
   repeatProps,
+  replaceText,
+  rewriteNote,
   SCHEMA_VERSION,
   scopeIdKey,
   validateWireBlock,
+  type NoteChanges,
   type SyncOp,
   type WireBlock,
 } from "@folevi/editor-schema";
 import { ctx as aad, openSealed, sha256 } from "@folevi/local-store/e2ee";
 import { api } from "@/lib/convex/api";
-import type { LocalBlock, LocalDocument } from "@/lib/local/store";
+import type { LocalBlock, LocalDocument, LocalFolder } from "@/lib/local/store";
 import type { LocalReader } from "@/lib/local/registry";
 import type { E2eeSpace, KeyRingLike } from "../router/deps";
 import type { InnerClient } from "../router/types";
 import { codeOf } from "../migrate/env";
+import { contentHash, mirrorCopy } from "./mirror";
 
 /** What a device finds inside an item (convex/lib/e2ee/inboxSeal.ts InboxPayload). */
 export type InboxPayload =
@@ -43,6 +50,8 @@ export interface InboxDeps {
   timeZone?: string;
   /** Sends sync ops (sealed) and, once the notes they create are on the server, the calls after them. */
   send(ops: SyncOp[], after: { ref: unknown; args: Record<string, unknown> }[], created: string[]): Promise<void>;
+  /** A mutation as the app itself would make it, sealed by the router (a folder's or tag's name). */
+  call?(ref: unknown, args: Record<string, unknown>): Promise<unknown>;
   /** Items applied by this device in this session (a second listing before the server catches up). */
   done?: Set<string>;
 }
@@ -214,6 +223,79 @@ export async function opsFor(d: InboxDeps, itemId: string, p: InboxPayload): Pro
   }
 }
 
+const refused = (code: string, message: string) => new ConvexError({ code, message });
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** The router's own mutations, or (in a place that can't make them) the item waits for a device that can. */
+function calls(d: InboxDeps) {
+  if (!d.call) throw refused("e2ee_unavailable", "This device can't change folders and tags here.");
+  return d.call;
+}
+
+type AppItem = Extract<InboxPayload, { kind: "app" }>;
+
+/**
+ * What an app's edit or rewrite would change in the note as it is on this device: the blocks to write, the ones to
+ * remove, and the lines as they are now. Refused (for good) when the note changed since the app read it.
+ */
+async function changesOf(store: LocalReader, itemId: string, p: AppItem): Promise<{ changes: NoteChanges; before: WireBlock[] }> {
+  const a = p.args ?? {};
+  const doc = p.documentId ? ((await store.get("documents", p.documentId)) as LocalDocument | undefined) : undefined;
+  if (!doc || doc.deletedAt !== null || doc.inTrash) throw refused("not_found", "Note not found.");
+  if (a.version !== undefined && a.version !== contentHash(await mirrorCopy(store, doc, "apps"))) throw refused("invalid_argument", "The note changed since the app read it.");
+  const rows = ((await store.list("blocks", doc.id)) as LocalBlock[])
+    .filter((b) => b.deletedAt === null)
+    .map((b): WireBlock => ({ id: b.id, type: b.type, parentId: b.parentId, rank: b.rank, schemaVersion: b.schemaVersion, text: b.text, props: b.props, revision: b.revision }));
+  let n = 0;
+  try {
+    const changes =
+      p.tool === "rewrite_note"
+        ? rewriteNote(rows, str(a.markdown), { newId: () => stableId(itemId, n++) })
+        : replaceText(rows, ((a.edits ?? []) as { find?: unknown; replace?: unknown; all?: unknown }[]).map((e) => ({ find: str(e.find), replace: str(e.replace), all: e.all === true })));
+    const touched = new Set([...changes.writes.filter((w) => w.base !== null && w.fields.includes("content")).map((w) => w.block.id), ...changes.deletes]);
+    return { changes, before: flattenTree(rows).flatMap((e) => (touched.has(e.block.id) ? [e.block] : [])) };
+  } catch (e) {
+    if (e instanceof NoteEditError) throw refused("invalid_argument", e.message);
+    throw e;
+  }
+}
+
+function opsOf(documentId: string, changes: NoteChanges, itemId: string): SyncOp[] {
+  return [
+    ...changes.writes.map((w, i): SyncOp => ({ opId: stableId(itemId, `write-${i}`), kind: "block.upsert", documentId, block: w.block, baseRevision: w.base, fields: w.fields })),
+    ...changes.deletes.map((blockId, i): SyncOp => ({ opId: stableId(itemId, `delete-${i}`), kind: "block.delete", documentId, blockId, baseRevision: null })),
+  ];
+}
+
+async function changeTags(d: InboxDeps, itemId: string, doc: LocalDocument, add: string[], remove: string[]): Promise<void> {
+  if (!add.length && !remove.length) return;
+  const key = (name: string) => normalizeForSearch(name.replace(/^#/, "").trim());
+  const tags = (await d.store.list("tags")) as { id: string; name: string }[];
+  const off = new Set(remove.map(key));
+  const ids = new Set(doc.tagIds.filter((id) => !off.has(key(tags.find((t) => t.id === id)?.name ?? ""))));
+  for (const name of add) {
+    if (!key(name) || off.has(key(name))) continue;
+    const known = tags.find((t) => key(t.name) === key(name));
+    const made = known ?? ((await calls(d)(api.organization.createTag, { scope: d.space.scope, name })) as { id: string });
+    ids.add(made.id);
+  }
+  await calls(d)(api.organization.setDocumentTags, { documentId: doc.id, tagIds: [...ids].slice(0, 20) });
+}
+
+/** What a held change would do, opened on this device for Changes: the lines that go, and the ones that come. */
+export async function previewItem(d: Pick<InboxDeps, "server" | "keyring" | "space" | "store">, itemId: string): Promise<{ title: string; blocks: WireBlock[]; before: WireBlock[]; problem: string | null }> {
+  const { payload } = await openItem(d, itemId);
+  if (payload.kind !== "app" || !payload.documentId) throw refused("not_found", "This change can't be shown.");
+  const title = ((await d.store.get("documents", payload.documentId)) as LocalDocument | undefined)?.title || "Untitled";
+  if (payload.tool === "append_to_note") return { title, blocks: fromMarkdown(str(payload.args?.markdown), itemId), before: [], problem: null };
+  try {
+    const { changes, before } = await changesOf(d.store, itemId, payload);
+    return { title, blocks: changes.writes.filter((w) => w.fields.includes("content")).map((w) => w.block), before, problem: null };
+  } catch (e) {
+    return { title, blocks: [], before: [], problem: (e as { data?: { message?: string } }).data?.message ?? "This change can't be made anymore." };
+  }
+}
+
 async function appOps(d: InboxDeps, itemId: string, p: Extract<InboxPayload, { kind: "app" }>): Promise<{ ops: SyncOp[]; created: string | null }> {
   const a = p.args ?? {};
   switch (p.tool) {
@@ -229,6 +311,32 @@ async function appOps(d: InboxDeps, itemId: string, p: Extract<InboxPayload, { k
     case "append_to_note": {
       if (!p.documentId || !(await d.store.get("documents", p.documentId))) throw new ConvexError({ code: "not_found", message: "Note not found." });
       return { ops: placed(fromMarkdown(str(a.markdown), itemId), await lastRank(d.store, p.documentId)).map((b) => upsert(p.documentId!, b)), created: null };
+    }
+    case "edit_note":
+    case "rewrite_note": {
+      const { changes } = await changesOf(d.store, itemId, p);
+      return { ops: opsOf(p.documentId!, changes, itemId), created: null };
+    }
+    case "update_note": {
+      const doc = p.documentId ? ((await d.store.get("documents", p.documentId)) as LocalDocument | undefined) : undefined;
+      if (!doc || doc.deletedAt !== null) throw refused("not_found", "Note not found.");
+      await changeTags(d, itemId, doc, strings(a.addTags), strings(a.removeTags));
+      const patch = { ...(str(a.title).trim() ? { title: str(a.title).trim().slice(0, 200) } : {}), ...(str(a.icon).trim() ? { icon: str(a.icon).trim().slice(0, 16) } : {}) };
+      return { ops: Object.keys(patch).length ? [{ opId: stableId(itemId, "update"), kind: "document.update", documentId: doc.id, patch, baseRevision: null }] : [], created: null };
+    }
+    case "create_folder": {
+      const id = str(a.id);
+      if (id && (await d.store.get("folders", id)) === undefined) {
+        await calls(d)(api.organization.createFolder, { scope: d.space.scope, id, name: str(a.name), ...(str(a.parentFolderId) ? { parentFolderId: a.parentFolderId } : {}), ...(str(a.icon) ? { icon: a.icon } : {}) });
+        if (str(a.color)) await calls(d)(api.organization.setFolderColor, { folderId: id, color: a.color });
+      }
+      return { ops: [], created: null };
+    }
+    case "update_folder": {
+      const folder = (await d.store.get("folders", str(a.folderId))) as LocalFolder | undefined;
+      if (!folder || folder.deletedAt !== null) throw refused("not_found", "Folder not found.");
+      await calls(d)(api.organization.renameFolder, { folderId: folder.id, name: str(a.name) || folder.name, ...(typeof a.icon === "string" ? { icon: a.icon } : {}) });
+      return { ops: [], created: null };
     }
     case "add_task": {
       const documentId = p.documentId ?? (await ensureInbox(d));

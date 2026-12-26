@@ -24,6 +24,10 @@ export interface ToolDef {
   /** Writes that change what's already there (not allowed when the person chose "Only add new things"). */
   changesExisting?: boolean;
   idempotent?: boolean;
+  /** Takes something away or replaces it (clients ask before running these). */
+  destructive?: boolean;
+  /** Reaches the web (add_file downloads a link). */
+  openWorld?: boolean;
   inputSchema: Schema;
 }
 
@@ -205,9 +209,9 @@ export function describeTool(t: ToolDef): Record<string, unknown> {
     annotations: {
       title: t.title,
       readOnlyHint: t.kind === "read",
-      destructiveHint: false,
+      destructiveHint: t.destructive === true,
       idempotentHint: t.kind === "read" || t.idempotent === true,
-      openWorldHint: false,
+      openWorldHint: t.openWorld === true,
     },
   };
 }

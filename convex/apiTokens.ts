@@ -67,12 +67,12 @@ async function memberOf(ctx: QueryCtx, profileId: Id<"profiles">): Promise<Id<"w
 }
 
 /**
- * The token's reach, as connected apps have it: its places, no pages shared from elsewhere, and changes
- * allowed. A device token's places are Personal and every workspace the person is in at the time.
+ * The token's reach, as connected apps have it: its places, pages shared from elsewhere when the person allowed
+ * them, and changes allowed. A device token's places are Personal and every workspace the person is in at the time.
  */
 export async function reachOf(ctx: QueryCtx, token: Doc<"apiTokens">) {
   const workspaceIds = token.device ? await memberOf(ctx, token.profileId) : token.workspaceIds;
-  return { personal: token.device ? true : token.personal, workspaceIds, includeShared: false, createOnly: false };
+  return { personal: token.device ? true : token.personal, workspaceIds, includeShared: !token.device && token.includeShared === true, createOnly: false };
 }
 
 // ---------------------------------------------------------------- Settings → Connected apps
@@ -84,6 +84,8 @@ export const create = mutation({
     scopes: v.array(v.string()),
     personal: v.boolean(),
     workspaceIds: v.array(v.string()),
+    /** Pages other people shared with the person, outside those places. */
+    includeShared: v.optional(v.boolean()),
     /** 30, 90 or 365; null for a token that doesn't expire. */
     expiresInDays: v.union(v.number(), v.null()),
   },
@@ -113,6 +115,7 @@ export const create = mutation({
       scopes,
       personal: args.personal,
       workspaceIds,
+      ...(args.includeShared ? { includeShared: true } : {}),
       createdAt: now,
       ...(args.expiresInDays === null ? {} : { expiresAt: now + args.expiresInDays * DAY }),
     });
@@ -261,7 +264,7 @@ export const endAllAccess = internalMutation({
 
 /** Devices a person can have tokens on; signing in on one more replaces the one used longest ago. */
 export const MAX_DEVICES = 10;
-/** What a device token may do: read and add notes, read and change tasks. */
+/** What a device token may do (never edit or share: the app does that itself): read and add notes, read and change tasks. */
 export const DEVICE_SCOPES: McpScope[] = ["notes:read", "notes:write", "tasks:read", "tasks:write"];
 const DEVICE_ID = /^[A-Za-z0-9-]{8,64}$/;
 

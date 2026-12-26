@@ -5,9 +5,17 @@
 // stored as a SHA-256 hash and checked against the auth component's table on every request, so revoking
 // a connection takes effect at once.
 
-/** What a connected app can be allowed to do. Places (Personal, workspaces) are chosen at consent. */
-export const MCP_SCOPES = ["notes:read", "notes:write", "tasks:read", "tasks:write"] as const;
+/**
+ * What a connected app can be allowed to do. Places (Personal, workspaces) are chosen at consent.
+ * notes:write only creates notes and adds to them; notes:edit changes, organizes and deletes what's there and adds
+ * files; notes:share asks to publish or invite (each waits for the person). The last two came later, so a connection
+ * or token made before them has neither until the person allows it again.
+ */
+export const MCP_SCOPES = ["notes:read", "notes:write", "notes:edit", "notes:share", "tasks:read", "tasks:write"] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
+
+/** Scopes "Only add new things" rules out: they are about what's already there. */
+export const EXISTING_SCOPES: readonly McpScope[] = ["notes:edit", "notes:share"];
 
 /** Every scope the authorization server knows (refresh tokens come with offline_access). */
 export const OAUTH_SCOPES = [...MCP_SCOPES, "offline_access"] as const;

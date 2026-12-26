@@ -1724,7 +1724,7 @@ export default defineSchema({
     includeShared: v.boolean(),
     /** Only create notes and add to them, never change what's already written. */
     createOnly: v.boolean(),
-    /** OAuth scopes accepted at consent (notes:read, notes:write, tasks:read, tasks:write). */
+    /** OAuth scopes accepted at consent (lib/mcp/config.ts MCP_SCOPES). */
     scopes: v.array(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -1947,11 +1947,13 @@ export default defineSchema({
     tokenHash: v.string(),
     /** The token's first characters, to tell tokens apart in Settings ("fvpat_Ab12…"). */
     hint: v.string(),
-    /** notes:read, notes:write, tasks:read, tasks:write. */
+    /** lib/mcp/config.ts MCP_SCOPES. */
     scopes: v.array(v.string()),
     /** Places it may use: your Personal, and these workspaces. */
     personal: v.boolean(),
     workspaceIds: v.array(v.id("workspaces")),
+    /** Pages other people shared with the person, outside those places (unset: no). */
+    includeShared: v.optional(v.boolean()),
     createdAt: v.number(),
     /** Unset: it doesn't expire. */
     expiresAt: v.optional(v.number()),

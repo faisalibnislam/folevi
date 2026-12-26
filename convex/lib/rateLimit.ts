@@ -70,16 +70,18 @@ export const DEFAULT_RATE_RULES = {
   supportInbound: { limit: 20, windowMs: 60 * 60_000 },
   /** Notes made from email, per email-to-note address (beyond it, messages are dropped, not queued). */
   emailNote: { limit: 50, windowMs: 24 * 60 * 60_000 },
+  /** Files added by a connected app or an API token, per person (their storage plan applies too). */
+  appUpload: { limit: 600, windowMs: 60 * 60_000 },
   /** Connected apps (MCP), per connection: tool calls that read, searches (each runs a full-text query), writes. */
   mcpRead: { limit: 300, windowMs: 60_000 },
   mcpSearch: { limit: 120, windowMs: 60_000 },
-  mcpWrite: { limit: 30, windowMs: 60_000 },
-  mcpWriteDaily: { limit: 500, windowMs: 24 * 60 * 60_000 },
+  mcpWrite: { limit: 120, windowMs: 60_000 },
+  mcpWriteDaily: { limit: 5_000, windowMs: 24 * 60 * 60_000 },
   /** The REST API (/api/v1), per personal access token: the same budgets as a connected app. */
   apiRead: { limit: 300, windowMs: 60_000 },
   apiSearch: { limit: 120, windowMs: 60_000 },
-  apiWrite: { limit: 30, windowMs: 60_000 },
-  apiWriteDaily: { limit: 500, windowMs: 24 * 60 * 60_000 },
+  apiWrite: { limit: 120, windowMs: 60_000 },
+  apiWriteDaily: { limit: 5_000, windowMs: 24 * 60 * 60_000 },
   /** "Send test event" for a webhook, per person. */
   webhookTest: { limit: 20, windowMs: 60 * 60_000 },
   /** Subscribed calendars added or refreshed by hand, per person: each one makes the server fetch a link. */

@@ -16,6 +16,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { blocksToMarkdown, folderPath, hasTaskTitle, localDate, markdownToBlocks, rankBetween, rankSequence, repeatProps, taskViews, LIMITS, SCHEMA_VERSION, ulid, type RepeatRule, type SyncOp, type WireBlock } from "@folevi/editor-schema";
 import { accessAtLeast, assertWritable, documentAccess, getDocumentByPublicId, membership, PageReader, requireProfile, resolveScope } from "./lib/auth";
 import { fail } from "./lib/errors";
+import { sha256Base64url } from "./lib/crypto";
 import { liveBlocks, toWireBlock } from "./lib/documents";
 import { createDocument } from "./lib/create";
 import { inScope, personalScope, scopeOfRow, type Scope, type ScopeArg } from "./lib/scope";
@@ -28,7 +29,7 @@ import { scopeFolders, scopeTags } from "./lib/ai/tools/read";
 import { requireCreate } from "./lib/ai/tools/propose";
 import { untrusted } from "./lib/ai/tools/untrusted";
 import { MAX_NOTE_CHARS, TOOL_BY_NAME, withoutTitleHeading } from "./lib/mcp/tools";
-import { MCP_SCOPES, type McpScope } from "./lib/mcp/config";
+import { EXISTING_SCOPES, MCP_SCOPES, type McpScope } from "./lib/mcp/config";
 import { searchDocuments } from "./search";
 import { ensureInbox, listTasks, taskBlock, type TaskView } from "./tasks";
 import { snapshot } from "./documents";
@@ -492,6 +493,12 @@ async function sync(ctx: MutationCtx, profile: Doc<"profiles">, device: string, 
   if (bad) fail("conflict", bad.status === "conflict" ? "The note changed while this was being saved. Read it again and retry." : (bad.error?.message ?? "That couldn't be saved."));
 }
 
+/**
+ * How long a request counts as a repeat of the same one (a retry after a lost answer). Apps start their request
+ * ids over when they restart, so the same id and arguments much later are a new request.
+ */
+export const REPEAT_WINDOW_MS = 10 * 60_000;
+
 /** Op ids derived from the request key: a retried request repeats the same ids, which the engine skips. */
 const opId = (requestKey: string, i: number) => `mcp${requestKey.slice(0, 20)}${i.toString(36).padStart(4, "0")}`;
 
@@ -508,11 +515,16 @@ export const write = internalMutation({
     const earlier = await ctx.db
       .query("mcpEvents")
       .withIndex("by_request", (q) => q.eq("requestKey", requestKey))
+      .order("desc")
       .first();
-    if (earlier?.outcome === "ok" && earlier.result) return { ...(JSON.parse(earlier.result) as Record<string, unknown>), repeated: true };
+    const recent = earlier !== null && earlier.at > Date.now() - REPEAT_WINDOW_MS;
+    if (recent && earlier.outcome === "ok" && earlier.result) return { ...(JSON.parse(earlier.result) as Record<string, unknown>), repeated: true };
     await consume(ctx, "mcpWrite", grant._id);
     await consume(ctx, "mcpWriteDaily", grant._id);
-    const { result, targets } = await runWrite(ctx, grant, profile, tool, args, requestKey, { device: `mcp:${grant.clientId}`, reason: "mcp", app: { name: grant.clientName, grantId: grant._id } });
+    // Asked for again long after: a new change, so nothing made from the key (operation ids, a queued item, a
+    // proposal) may be taken for the earlier one's.
+    const key = earlier && !recent ? await sha256Base64url(`${requestKey}|${Date.now()}`) : requestKey;
+    const { result, targets } = await runWrite(ctx, grant, profile, tool, args, key, { device: `mcp:${grant.clientId}`, reason: "mcp", app: { name: grant.clientName, grantId: grant._id } });
     await ctx.db.insert("mcpEvents", { grantId: grant._id, profileId: profile._id, tool, targets, outcome: "ok", requestKey, result: JSON.stringify(result), at: Date.now() });
     return result;
   },
@@ -825,10 +837,13 @@ export const saveGrant = mutation({
     await assertWritable(ctx, profile);
     const client = await findOAuthClient(ctx, args.clientId);
     if (!client || client.disabled) fail("not_found", "This app isn't registered any more. Start connecting again from the app.");
-    const scopes = [...new Set(args.scopes.filter((s) => SCOPE_SET.has(s)))];
+    // An app that can't read, or may only add, never gets what is about existing notes.
+    const reads = args.scopes.some((s) => SCOPE_SET.has(s) && s.endsWith(":read"));
+    const addsOnly = args.createOnly || !reads;
+    const scopes = [...new Set(args.scopes.filter((s) => SCOPE_SET.has(s) && !(addsOnly && EXISTING_SCOPES.includes(s as McpScope))))];
     if (!scopes.length) fail("invalid_argument", "Allow at least one thing it can do.");
     // An app that can't read (Folevi Web Clipper asks only for notes:write) only ever adds new things.
-    const canRead = scopes.some((s) => s.endsWith(":read"));
+    const canRead = reads;
     const workspaceIds: Id<"workspaces">[] = [];
     for (const publicId of [...new Set(args.workspaceIds)].slice(0, 50)) {
       const { scope } = await resolveScope(ctx, profile, { kind: "workspace", workspaceId: publicId });
@@ -842,7 +857,7 @@ export const saveGrant = mutation({
       personal: args.personal,
       workspaceIds,
       includeShared: canRead && args.includeShared,
-      createOnly: args.createOnly || !canRead,
+      createOnly: addsOnly,
       scopes,
       updatedAt: now,
     };

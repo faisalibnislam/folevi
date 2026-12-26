@@ -37,5 +37,5 @@ the scope and the safeguards; `docs/superpowers/specs/2026-12-26-api-mcp-write-d
 
 ## Left
 
-- The Mac, iPhone and iPad apps show a proposal's summary with Accept and Reject; the lines it changes show on the web only. The Mac's new permission names come with its next build.
+- The Mac, iPhone and iPad apps show a proposal's summary with Accept and Reject; the lines it changes show on the web only. The Mac's new permission names are in 1.14.97.
 - Claude and ChatGPT themselves were not connected to it.

@@ -79,7 +79,7 @@ export function editLines(rows: readonly WireBlock[], edits: readonly LineEdit[]
     if (e.action === "insert" ? e.afterBlockId && !byId.has(e.afterBlockId) : !byId.has(e.blockId ?? "")) missing(e.action === "insert" ? e.afterBlockId : e.blockId);
     // Columns hold only columns, and tabs only tabs: words go inside one of them.
     const at = byId.get((e.action === "insert" ? e.afterBlockId : e.blockId) ?? "")?.type;
-    if (e.action !== "delete" && (at === "column" || at === "tab")) throw new NoteEditError("invalid", `That line is a ${at}, which only holds other lines. Use the id of a line inside it.`);
+    if ((e.action !== "delete" && (at === "column" || at === "tab")) || (e.action === "replace" && (at === "columns" || at === "tabs"))) throw new NoteEditError("invalid", `That line is ${at === "columns" || at === "tabs" ? at : `a ${at}`}, which only holds other lines. Use the id of a line inside it.`);
   }
   const writes: BlockWrite[] = [];
   const deletes: string[] = [];
@@ -457,6 +457,8 @@ function relink(old: readonly InlineNode[], next: readonly InlineNode[]): Inline
 /** A line the app changed: its new words and marks, with what Markdown doesn't carry (a task's priority, …) kept. */
 function changedLine(old: WireBlock, next: WireBlock): WireBlock {
   const was = old.props as Record<string, unknown>;
+  // Another picture or file: its size and name are its own.
+  if (was.fileId !== (next.props as Record<string, unknown>).fileId) return { ...next, id: old.id };
   const props: Record<string, unknown> = { ...was, ...(next.props as Record<string, unknown>) };
   if (old.type === "todo" && (next.props as Record<string, unknown>).dueDate === undefined) for (const key of ["dueDate", "dueTime"]) delete props[key];
   if (old.type === "toggle" && "collapsed" in was) props.collapsed = was.collapsed;

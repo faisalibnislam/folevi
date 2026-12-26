@@ -157,7 +157,7 @@ export const place = internalMutation({
         text: [],
         props: image ? { fileId, alt: str(a.alt).slice(0, 500), caption: str(a.caption).slice(0, 500), ...(file.width && file.height ? { naturalWidth: file.width, naturalHeight: file.height } : {}) } : { fileId, name: file.filename, size: file.size, mimeType: file.mimeType },
       };
-      const made = await makeChanges({ ctx, ...w, requestKey: key }, doc, rows, { writes: [{ block, base: null, fields: ["content", "position"] }], deletes: [] }, fileId);
+      const made = await makeChanges({ ctx, ...w, requestKey: key }, doc, rows, { writes: [{ block, base: null, fields: ["content", "position"] }], deletes: [] }, { addedFile: fileId });
       result = { ...made, file: about, ...("proposed" in made ? {} : { lineId: block.id }) };
     }
     if (from) result = { ...result, from };
@@ -176,12 +176,12 @@ async function keptAnswer(ctx: MutationCtx, kept: Kept | undefined): Promise<Ans
   return row ? (JSON.parse(row.body) as Answer) : null;
 }
 
-/** A file that couldn't be placed: it goes, unless the note shows it after all. */
+/** A file that wasn't placed, or whose change (`proposalId`) won't be made: it goes, unless the note could still show it. */
 export const discard = internalMutation({
-  args: { noteId: v.string(), fileId: v.string() },
-  handler: async (ctx, { noteId, fileId }) => {
+  args: { noteId: v.string(), fileId: v.string(), proposalId: v.optional(v.string()) },
+  handler: async (ctx, { noteId, fileId, proposalId }) => {
     const doc = await getDocumentByPublicId(ctx, noteId);
-    if (doc) await dropUnusedFile(ctx, doc, fileId);
+    if (doc) await dropUnusedFile(ctx, doc, fileId, proposalId);
   },
 });
 

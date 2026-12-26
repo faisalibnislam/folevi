@@ -139,7 +139,16 @@ describe("editLines, what a line holds", () => {
   test("nothing but columns goes beside a column", () => {
     const rows = [...noteOf("one"), { ...noteOf("x")[0]!, id: "cols", type: "columns", text: [], rank: "z" }, { ...noteOf("x")[0]!, id: "col", type: "column", text: [], parentId: "cols" }] as WireBlock[];
     expect(problem(() => editLines(rows, [{ action: "insert", afterBlockId: "col", markdown: "words" }], parse)).problem).toBe("invalid");
-    expect(problem(() => editLines(rows, [{ action: "replace", blockId: "col", markdown: "words" }], parse)).problem).toBe("invalid");
+    for (const id of ["col", "cols"]) expect(problem(() => editLines(rows, [{ action: "replace", blockId: id, markdown: "words" }], parse)).problem).toBe("invalid");
+  });
+
+  test("another picture in a line has its own size; the same one keeps what it had", () => {
+    const image = (fileId: string) => ({ ...noteOf("x")[0]!, id: "p", type: "image", text: [], props: { fileId, alt: "", caption: "", naturalWidth: 1600, naturalHeight: 200 } }) as WireBlock;
+    const from = (m: string) => markdownToBlocks(m, { titleFromHeading: false, resolveImage: (src) => ({ fileId: src }) }).blocks;
+    const swap = (to: string) => editLines([image("f1")], [{ action: "replace", blockId: "p", markdown: `![new](${to})` }], from).writes[0]!.block.props;
+    expect(swap("f2")).toMatchObject({ fileId: "f2" });
+    expect(swap("f2")).not.toHaveProperty("naturalWidth");
+    expect(swap("f1")).toMatchObject({ fileId: "f1", alt: "new", naturalWidth: 1600 });
   });
 });
 

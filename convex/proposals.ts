@@ -14,6 +14,7 @@
 //   statusOf:    what became of one, for the app that asked (get_change).
 //   sweep:       hourly, pending proposals past their 14 days expire; decided ones go after 30 days.
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { query } from "./_generated/server";
 import { internalMutation, mutation } from "./lib/functions";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -28,6 +29,7 @@ import { latestBlockSeq, restoreVersion, seenMark, setTrashState, snapshot } fro
 import { deleteFolderAs } from "./organization";
 import { grantAs, publishPrepared, type PreparedLink } from "./sharing";
 import { decideHeld, inboxStatus } from "./e2ee/inbox";
+import { clearProposalWords } from "./lib/proposalWords";
 import { dropProposedFile } from "./lib/apps/unusedFiles";
 import type { Writer } from "./mcp";
 import type { ShareRole } from "./lib/auth";
@@ -76,6 +78,19 @@ type Waiting = { proposed: true; status: "pending"; proposalId: string; expiresA
 
 /** Bytes one proposal may hold (a Convex document takes 1 MiB). */
 const MAX_PROPOSAL = 700_000;
+/** Characters of proposals read in one go (Convex reads 16 MiB in one function; the notes they're about need room too). */
+const MAX_READ = 6_000_000;
+
+/** Rows in order, up to `limit` or as many as fit in what one function may read. */
+async function within(rows: AsyncIterable<Doc<"proposals">>, limit: number, budget: { left: number }): Promise<{ rows: Doc<"proposals">[]; more: boolean }> {
+  const out: Doc<"proposals">[] = [];
+  for await (const r of rows) {
+    out.push(r);
+    budget.left -= JSON.stringify([r.blocks, r.change]).length;
+    if (out.length >= limit || budget.left <= 0) return { rows: out, more: true };
+  }
+  return { rows: out, more: false };
+}
 
 /**
  * Stores a change for its person to review, and tells them in the bell. A retried request (the same `requestKey`)
@@ -229,12 +244,11 @@ async function ownProposal(ctx: QueryCtx | MutationCtx, profile: Doc<"profiles">
 }
 
 async function pending(ctx: QueryCtx, profileId: Id<"profiles">, now: number, limit: number) {
-  const rows = await ctx.db
+  const waiting = ctx.db
     .query("proposals")
     .withIndex("by_profile_status", (q) => q.eq("profileId", profileId).eq("status", "pending"))
-    .order("desc")
-    .take(limit);
-  return rows.filter((r) => r.expiresAt > now);
+    .order("desc");
+  return (await within(waiting, limit, { left: MAX_READ })).rows.filter((r) => r.expiresAt > now);
 }
 
 /**
@@ -430,16 +444,25 @@ export const reject = mutation({
   },
 });
 
+/** The rest of an encrypted note's proposals (lib/proposalWords.ts), as many runs as it takes. */
+export const forgetWords = internalMutation({
+  args: { documentId: v.id("documents") },
+  handler: async (ctx, { documentId }) => {
+    const doc = await ctx.db.get(documentId);
+    if (!doc || !isSealed(doc)) return;
+    if (await clearProposalWords(ctx, documentId)) await ctx.scheduler.runAfter(0, internal.proposals.forgetWords, { documentId });
+  },
+});
+
 /** Pending proposals past their time expire; decided ones are deleted a while later (hourly). */
 export const sweep = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const due = await ctx.db
-      .query("proposals")
-      .withIndex("by_status_expires", (q) => q.eq("status", "pending").lte("expiresAt", now))
-      .take(200);
-    for (const r of due) {
+    const budget = { left: MAX_READ };
+    const due = await within(ctx.db.query("proposals").withIndex("by_status_expires", (q) => q.eq("status", "pending").lte("expiresAt", now)), 200, budget);
+    let more = due.more;
+    for (const r of due.rows) {
       const inboxId = inboxIdOf(r);
       if (inboxId) await decideHeld(ctx, inboxId, false);
       await dropProposedFile(ctx, r);
@@ -447,15 +470,16 @@ export const sweep = internalMutation({
     }
     let removed = 0;
     for (const status of ["accepted", "rejected", "expired"] as const) {
-      const old = await ctx.db
-        .query("proposals")
-        .withIndex("by_status_expires", (q) => q.eq("status", status).lte("expiresAt", now - KEEP_DECIDED))
-        .take(200);
-      for (const r of old) {
+      if (budget.left <= 0) break;
+      const old = await within(ctx.db.query("proposals").withIndex("by_status_expires", (q) => q.eq("status", status).lte("expiresAt", now - KEEP_DECIDED)), 200, budget);
+      more ||= old.more;
+      for (const r of old.rows) {
         await ctx.db.delete(r._id);
         removed++;
       }
     }
-    return { expired: due.length, removed };
+    // The rest in a run of its own.
+    if (more) await ctx.scheduler.runAfter(0, internal.proposals.sweep, {});
+    return { expired: due.rows.length, removed };
   },
 });

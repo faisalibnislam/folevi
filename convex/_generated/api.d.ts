@@ -211,6 +211,7 @@ import type * as lib_onboarding from "../lib/onboarding.js";
 import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_plans from "../lib/plans.js";
 import type * as lib_polar from "../lib/polar.js";
+import type * as lib_proposalWords from "../lib/proposalWords.js";
 import type * as lib_push from "../lib/push.js";
 import type * as lib_pushEndpoints from "../lib/pushEndpoints.js";
 import type * as lib_pushRelay from "../lib/pushRelay.js";
@@ -503,6 +504,7 @@ declare const fullApi: ApiFromModules<{
   "lib/permissions": typeof lib_permissions;
   "lib/plans": typeof lib_plans;
   "lib/polar": typeof lib_polar;
+  "lib/proposalWords": typeof lib_proposalWords;
   "lib/push": typeof lib_push;
   "lib/pushEndpoints": typeof lib_pushEndpoints;
   "lib/pushRelay": typeof lib_pushRelay;

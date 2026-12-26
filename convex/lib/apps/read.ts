@@ -24,14 +24,16 @@ export async function lineList(ctx: QueryCtx, profile: Doc<"profiles">, doc: Doc
   const out: string[] = [];
   let size = 0;
   let at = from - 1;
+  let cut = 0;
   for (; at < lines.length; at++) {
     if (out.length && size + lines[at]!.length > max) break;
+    if (lines[at]!.length > max) cut = at + 1;
     out.push(lines[at]!.slice(0, max));
     size += lines[at]!.length + 1;
   }
   return {
     lineCount: lines.length,
-    ...(at < lines.length ? { truncated: `Lines ${from} to ${at} of ${lines.length}. Read on with fromLine: ${at + 1}.` } : {}),
+    ...(at < lines.length ? { truncated: `Lines ${from} to ${at} of ${lines.length}. Read on with fromLine: ${at + 1}.` } : cut ? { truncated: `Line ${cut} is longer than ${max} characters, so its end isn't shown.` } : {}),
     lines: wrap("note", { id: doc.publicId, title }, out.join("\n") || "(empty note)"),
   };
 }

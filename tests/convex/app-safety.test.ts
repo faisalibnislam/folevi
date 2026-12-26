@@ -132,16 +132,27 @@ describe("no words are lost", () => {
     expect((await call(t, bearer, "rewrite_note", { noteId: id, version: whole.version, markdown: "short" })).isError).toBe(false);
   });
 
-  test("a note longer than an app can read at once isn't rewritten by one, whatever version it has; a script reads it all", async () => {
+  test("nor after an edit or a restore made without reading it all, or a line cut short; what was written whole can be", async () => {
     const { t, a, bearer } = await start("safe-long@example.com");
-    const id = await note(a, "Very long", Array.from({ length: 9 }, (_, i) => `line ${i} ${"words ".repeat(900)}`));
-    const { version } = (await call(t, bearer, "edit_note", { noteId: id, edits: [{ action: "replace_text", find: "line 0", replace: "LINE 0" }] })).data as { version: string };
-    expect((await call(t, bearer, "rewrite_note", { noteId: id, version, markdown: "short" })).text).toMatch(/too long to rewrite/);
+    const id = await note(a, "Long", [`one ${"words ".repeat(700)}`, "two"]);
+    const refused = async (version: unknown) => expect((await call(t, bearer, "rewrite_note", { noteId: id, version, markdown: "short" })).text).toMatch(/only part of this note/);
+    await refused((await call(t, bearer, "edit_note", { noteId: id, edits: [{ action: "replace_text", find: "two", replace: "2" }] })).data!.version);
+    const { versions } = (await call(t, bearer, "list_versions", { noteId: id })).data as { versions: { versionId: string }[] };
+    await refused((await call(t, bearer, "restore_version", { noteId: id, versionId: versions[0]!.versionId })).data!.version);
+    const cut = (await call(t, bearer, "get_note", { noteId: id, lines: true, maxChars: 1000 })).data as { version: string; truncated: string };
+    expect(cut.truncated).toBeTruthy();
+    await refused(cut.version);
+    const only = await note(a, "One line", [`one ${"words ".repeat(700)}`]);
+    const line = (await call(t, bearer, "get_note", { noteId: only, lines: true, maxChars: 1000 })).data as { version: string; truncated: string };
+    expect(line.truncated).toMatch(/longer than 1000/);
+    expect(line.version).toMatch(/\.part$/);
+    // Read whole, or by a script: fine, and again with the version that gave.
     const token = await script(a);
     const read = await rest(t, token, "GET", `/notes/${id}`);
-    expect(read.json.markdown).toContain("line 8");
-    const written = await rest(t, token, "PUT", `/notes/${id}/content`, { version: read.json.version, markdown: read.json.markdown.replace("line 8", "line eight") });
+    const written = await rest(t, token, "PUT", `/notes/${id}/content`, { version: read.json.version, markdown: read.json.markdown.replace("one", "first") });
     expect(written.json).toMatchObject({ changed: 1, removed: 0 });
+    const edited = await call(t, bearer, "edit_note", { noteId: id, version: written.json.version, edits: [{ action: "replace_text", find: "two", replace: "2" }] });
+    expect((await call(t, bearer, "rewrite_note", { noteId: id, version: edited.data!.version, markdown: "short" })).isError).toBe(false);
   });
 
   test("a to-do keeps its details when its line is replaced, and is ticked by its mark", async () => {
@@ -266,28 +277,94 @@ describe("the same request again", () => {
   });
 });
 
-test("a file that never makes it into the note goes: a cover that isn't a picture, a change turned down", async () => {
-  const { t, a, bearer, id } = await start("safe-files@example.com");
-  const stored = async () => await t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
-  web({ "https://x.example.com/a.pdf": pdf, "https://x.example.com/a.png": png });
-  expect((await call(t, bearer, "add_file", { noteId: id, url: "https://x.example.com/a.pdf", asCover: true })).text).toMatch(/has to be a picture/);
-  expect(await files(t)).toEqual([]);
-  expect(await stored()).toBe(0);
-  await a.as.mutation(api.users.updateProfile, { reviewAppEdits: true });
-  const add = async () => (await call(t, bearer, "add_file", { noteId: id, url: "https://x.example.com/a.png" })).data!.proposalId as string;
-  const [no, yes] = [await add(), await add()];
-  await a.as.mutation(api.proposals.reject, { proposalId: no });
-  await a.as.mutation(api.proposals.accept, { proposalId: yes });
-  const left = await files(t);
-  expect(left).toHaveLength(1);
-  // One another waiting change shows stays, until that's turned down too.
-  const file = await call(t, bearer, "add_file", { noteId: id, url: "https://x.example.com/a.png" });
-  const uses = await call(t, bearer, "append_to_note", { noteId: id, markdown: "see it above" });
-  await t.run(async (ctx) => {
-    const row = (await ctx.db.query("proposals").withIndex("by_public_id", (q) => q.eq("publicId", uses.data!.proposalId as string)).unique())!;
-    await ctx.db.patch(row._id, { blocks: [{ ...row.blocks[0], props: { fileId: (file.data!.file as { fileId: string }).fileId } }] });
+describe("a file that never makes it into the note", () => {
+  const settle = async (t: T) => {
+    await new Promise((r) => setTimeout(r, 5));
+    await t.finishInProgressScheduledFunctions();
+  };
+  const reviewed = async (email: string) => {
+    const s = await start(email);
+    web({ "https://x.example.com/a.pdf": pdf, "https://x.example.com/a.png": png });
+    await s.a.as.mutation(api.users.updateProfile, { reviewAppEdits: true });
+    const add = async () => {
+      const d = (await call(s.t, s.bearer, "add_file", { noteId: s.id, url: "https://x.example.com/a.png" })).data as { proposalId: string; file: { fileId: string; markdown: string } };
+      return { proposalId: d.proposalId, ...d.file };
+    };
+    const decide = async (what: "accept" | "reject", proposalId: unknown) => {
+      await s.a.as.mutation(api.proposals[what], { proposalId: proposalId as string });
+      await settle(s.t);
+    };
+    return { ...s, add, decide, left: async () => (await files(s.t)).map((f) => f.publicId) };
+  };
+
+  test("goes, bytes and all: a cover that isn't a picture, a change turned down", async () => {
+    const { t, a, bearer, id, add, decide, left } = await reviewed("safe-files@example.com");
+    await a.as.mutation(api.users.updateProfile, { reviewAppEdits: false });
+    expect((await call(t, bearer, "add_file", { noteId: id, url: "https://x.example.com/a.pdf", asCover: true })).text).toMatch(/has to be a picture/);
+    await a.as.mutation(api.users.updateProfile, { reviewAppEdits: true });
+    await decide("reject", (await add()).proposalId);
+    expect(await left()).toEqual([]);
+    expect(await t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length)).toBe(0);
+    const yes = await add();
+    await decide("accept", yes.proposalId);
+    expect(await left()).toEqual([yes.fileId]);
   });
-  await a.as.mutation(api.proposals.reject, { proposalId: file.data!.proposalId as string });
-  expect(await files(t)).toHaveLength(2);
-  expect((await textOfNote(t, bearer, id)).markdown).toContain(`folevi-file:${left[0]!.publicId}`);
+
+  test("stays while another change would show it, and once a version could", async () => {
+    const { t, bearer, id, add, decide, left } = await reviewed("safe-files-used@example.com");
+    const file = await add();
+    const uses = await call(t, bearer, "edit_note", { noteId: id, edits: [{ action: "insert_lines", markdown: file.markdown }] });
+    const second = await add();
+    await decide("accept", uses.data!.proposalId);
+    const line = (await linesOf(t, bearer, id)).find((l) => l[1].includes(file.fileId))![0];
+    await decide("accept", (await call(t, bearer, "edit_note", { noteId: id, edits: [{ action: "delete_line", lineId: line }] })).data!.proposalId);
+    await decide("reject", file.proposalId);
+    expect(await left()).toContain(file.fileId);
+    const third = await add();
+    await call(t, bearer, "edit_note", { noteId: id, edits: [{ action: "insert_lines", markdown: third.markdown }] });
+    await decide("reject", third.proposalId);
+    expect(await left()).toContain(third.fileId);
+    expect(second.fileId).toBeTruthy();
+  });
+
+  test("many of them expiring at once don't hold up everyone's", async () => {
+    const { t, a, bearer, id, add } = await reviewed("safe-files-many@example.com");
+    await add();
+    const other = (await call(t, bearer, "edit_note", { noteId: id, edits: [{ action: "replace_text", find: "one", replace: "1" }] })).data!.proposalId as string;
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.query("proposals").collect()).find((p) => p.change?.addedFile)!;
+      for (let i = 0; i < 60; i++) await ctx.db.insert("proposals", { ...row, publicId: `many-${i}`, requestKey: `many-${i}` });
+      for (const p of await ctx.db.query("proposals").collect()) await ctx.db.patch(p._id, { expiresAt: Date.now() - 1 });
+    });
+    expect(await t.mutation(internal.proposals.sweep, {})).toMatchObject({ expired: 62 });
+    // The sweep itself reads no lines: each file is looked at on its own.
+    const queued = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("discard")).length);
+    expect(queued).toBe(61);
+    await settle(t);
+    expect(await files(t)).toEqual([]);
+    expect((await call(t, bearer, "get_change", { changeId: other })).data).toMatchObject({ status: "expired" });
+    expect(await a.as.query(api.proposals.list, { now: Date.now() })).toEqual([]);
+  });
+
+  test("however large the waiting changes are, Changes opens, they expire, and the note can be encrypted", async () => {
+    const { t, a, bearer, id } = await reviewed("safe-large@example.com");
+    await call(t, bearer, "edit_note", { noteId: id, edits: [{ action: "replace_text", find: "one", replace: "1" }] });
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.query("proposals").first())!;
+      const text = [{ type: "text", text: "secret ".repeat(90_000) }];
+      for (let i = 0; i < 30; i++) await ctx.db.insert("proposals", { ...row, blocks: [{ ...row.blocks[0], text }], publicId: `large-${i}`, requestKey: `large-${i}` });
+    });
+    const shown = await a.as.query(api.proposals.list, { now: Date.now() });
+    expect(shown.length).toBeGreaterThan(5);
+    expect(shown.length).toBeLessThan(15);
+    // Encrypting takes out what fits in its step; the rest goes right after, in runs of its own.
+    await sealDoc(t, id);
+    const withWords = async () => await t.run(async (ctx) => (await ctx.db.query("proposals").collect()).filter((p) => p.blocks.length || p.summary).length);
+    await t.run(async (ctx) => {
+      expect((await purgeDerivedPlaintext(ctx as never, (await ctx.db.query("documents").withIndex("by_public_id", (q) => q.eq("publicId", id)).unique())!)).done).toBe(true);
+    });
+    expect(await withWords()).toBeGreaterThan(10);
+    for (let i = 0; i < 12 && (await withWords()); i++) await settle(t);
+    expect(JSON.stringify(await t.run(async (ctx) => await ctx.db.query("proposals").collect()))).not.toContain("secret");
+  });
 });

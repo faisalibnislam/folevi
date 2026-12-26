@@ -3,7 +3,7 @@
 // they go through the sync engine as the app. When the person asked to see changes first they wait in Changes.
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { blocksFromApp, blocksToMarkdown, editLines, FILE_REF, flattenTree, LIMITS, NoteEditError, replaceText, rewriteNote, type LineEdit, type NoteChanges, type SyncOp, type WireBlock } from "@folevi/editor-schema";
+import { blocksFromApp, editLines, flattenTree, LIMITS, NoteEditError, replaceText, rewriteNote, type LineEdit, type NoteChanges, type SyncOp, type WireBlock } from "@folevi/editor-schema";
 import { latestBlockSeq, snapshot } from "../../documents";
 import { applyAsApp, link, opId, queueWrite, tooManyLines, type Writer } from "../../mcp";
 import { proposeEdit } from "../../proposals";
@@ -11,7 +11,7 @@ import { liveBlocks, toWireBlock } from "../documents";
 import { isSealed, readableFor } from "../e2ee/state";
 import { fail } from "../errors";
 import { scopeOfRow } from "../scope";
-import { MAX_LINE_CHANGES, MAX_NOTE_CHARS, withoutTitleHeading } from "../mcp/tools";
+import { MAX_LINE_CHANGES, withoutTitleHeading } from "../mcp/tools";
 import { editable, fileFacts, filesOf, str, type AppHandler, type AppWrite } from "./types";
 
 const STALE = "The note changed since you read it. Read it again and retry.";
@@ -23,15 +23,15 @@ export async function versionOf(ctx: QueryCtx, doc: Doc<"documents">): Promise<s
 }
 
 /**
- * What a read that showed only part of a note gives as its version: enough to change what it showed (edit_note), not
- * to write the whole note back (rewrite_note), which would remove the part nobody read.
+ * The version given to someone who may not have seen the whole note (a read that showed part of it, a change made
+ * without reading it): enough to change lines (edit_note), not to write the whole note back (rewrite_note), which
+ * would remove what they never saw. Only a read of all of it, or having written all of it, gives the version itself.
  */
 const PART = ".part";
 export const partOf = (version: string) => version + PART;
 const wholeVersion = (version: string) => (version.endsWith(PART) ? version.slice(0, -PART.length) : version);
 
-const TOO_LONG = "This note is too long to rewrite: it can't be read in one go, so parts of it would be lost. Change its lines with edit_note.";
-const ONLY_PART = "You've read only part of this note, and a rewrite would remove the rest. Change its lines with edit_note.";
+const ONLY_PART = "That version is from reading or changing only part of this note, and a rewrite would remove the rest. Read the whole note first, or change its lines with edit_note.";
 
 interface EditArg {
   action: "replace_text" | "replace_line" | "insert_lines" | "delete_line";
@@ -105,20 +105,21 @@ function counts(changes: NoteChanges) {
   return { changed: changes.writes.length - added, added, removed: changes.deletes.length };
 }
 
-/** Makes `changes` in `doc` as the app, or puts them before the person first. */
-export async function makeChanges(w: Omit<AppWrite, "a">, doc: Doc<"documents">, rows: WireBlock[], changes: NoteChanges, addedFile?: string) {
+/** Makes `changes` in `doc` as the app, or puts them before the person first. `sawAll`: whoever asked has the whole note. */
+export async function makeChanges(w: Omit<AppWrite, "a">, doc: Doc<"documents">, rows: WireBlock[], changes: NoteChanges, opts: { sawAll?: boolean; addedFile?: string } = {}) {
   const { ctx, profile, writer, requestKey } = w;
   const title = doc.title || "Untitled";
   const { changed, added, removed } = counts(changes);
+  const version = async () => (opts.sawAll ? await versionOf(ctx, doc) : partOf(await versionOf(ctx, doc)));
   const base = { noteId: doc.publicId, title, url: link(doc.publicId) };
-  if (!changes.writes.length && !changes.deletes.length) return { ...base, changed: 0, added: 0, removed: 0, version: await versionOf(ctx, doc), message: "The note already says that." };
+  if (!changes.writes.length && !changes.deletes.length) return { ...base, changed: 0, added: 0, removed: 0, version: await version(), message: "The note already says that." };
   const size = changes.writes.length + changes.deletes.length;
   if (size > MAX_LINE_CHANGES) fail("limit_exceeded", tooManyLines(size));
   if (rows.length + added - removed > LIMITS.maxBlocksPerDocument) fail("limit_exceeded", "The note would have too many lines.");
-  if (profile.reviewAppEdits === true) return { ...base, ...(await proposeEdit(ctx, profile, doc, rows, changes, writer, requestKey, addedFile)) };
+  if (profile.reviewAppEdits === true) return { ...base, ...(await proposeEdit(ctx, profile, doc, rows, changes, writer, requestKey, opts.addedFile)) };
   await snapshot(ctx, doc, profile._id, writer.reason);
   await applyChanges(ctx, profile, writer, doc, rows, changes, (i) => opId(requestKey, i));
-  return { ...base, changed, added, removed, version: await versionOf(ctx, doc) };
+  return { ...base, changed, added, removed, version: await version() };
 }
 
 /** The changes through the sync engine, all or none. */
@@ -144,9 +145,7 @@ export const editNote: AppHandler = async (w) => {
   const file = fileFacts(await filesOf(ctx, doc._id));
   const rows = await wires(ctx, doc);
   const changes = asEdit(() => changesFor(rows, edits, (md) => blocksFromApp(md, { file })));
-  const result = await makeChanges(w, doc, rows, changes);
-  // (Having read a part of it, the app still has after its own change.)
-  return { result: read !== null && read !== wholeVersion(read) && "version" in result ? { ...result, version: partOf(result.version) } : result, targets: [doc.publicId] };
+  return { result: await makeChanges(w, doc, rows, changes, { sawAll: read !== null && read === wholeVersion(read) }), targets: [doc.publicId] };
 };
 
 export const rewrite: AppHandler = async (w) => {
@@ -156,13 +155,9 @@ export const rewrite: AppHandler = async (w) => {
   if (wholeVersion(read) !== (await versionOf(ctx, doc))) fail("conflict", STALE);
   if (read !== wholeVersion(read)) fail("invalid_argument", ONLY_PART);
   const sealed = isSealed(doc) ? await readableFor(ctx, doc, "apps") : null;
-  // An app's reads stop at so many characters, so it can't have seen all of a longer note (a script reads it whole).
-  const cut = w.writer.reason === "mcp";
-  if (cut && sealed && sealed.text.length > MAX_NOTE_CHARS) fail("invalid_argument", TOO_LONG);
   if (isSealed(doc)) return { result: await queueWrite(ctx, w.profile, scopeOfRow(doc), { tool: "rewrite_note", args: { ...a, markdown: withoutTitleHeading(str(a.markdown), sealed?.title ?? "") }, requestKey: w.requestKey, writer: w.writer, doc }), targets: [doc.publicId] };
   const file = fileFacts(await filesOf(ctx, doc._id));
   const rows = await wires(ctx, doc);
-  if (cut && blocksToMarkdown(rows, { resolveFile: (id) => FILE_REF + id }).length > MAX_NOTE_CHARS) fail("invalid_argument", TOO_LONG);
   const changes = asEdit(() => rewriteNote(rows, withoutTitleHeading(str(a.markdown), doc.title), { file }));
-  return { result: await makeChanges(w, doc, rows, changes), targets: [doc.publicId] };
+  return { result: await makeChanges(w, doc, rows, changes, { sawAll: true }), targets: [doc.publicId] };
 };

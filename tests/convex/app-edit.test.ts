@@ -34,7 +34,8 @@ describe("edit_note", () => {
     expect(r.data).toMatchObject({ noteId: id, changed: 1, added: 0, removed: 0 });
     const after = await textOfNote(t, bearer, id);
     expect(after.markdown).toBe("Leave on **Tuesday**.\n\nPack light.\n\nCall Sam.");
-    expect(after.version).toBe((r.data as { version: string }).version);
+    // (Not having read it all, the app gets a version that is good for more edits only.)
+    expect((r.data as { version: string }).version).toBe(`${after.version}.part`);
     expect((await linesOf(t, bearer, id)).map((l) => l[0])).toEqual(before.map((l) => l[0]));
     expect((await versions(t, id)).map((v) => v.reason)).toContain("mcp");
     const vias = await t.run(async (ctx) => (await ctx.db.query("blocks").collect()).flatMap((b) => (before.some((l) => l[0] === b.blockId) ? [b.updatedVia ?? null] : [])));

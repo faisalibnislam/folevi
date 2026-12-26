@@ -11,7 +11,7 @@ import { proposeRestore } from "../../proposals";
 import { failE2ee, isSealed } from "../e2ee/state";
 import { fail } from "../errors";
 import { ReaderLabels } from "../linkLabels";
-import { versionOf } from "./edit";
+import { partOf, versionOf } from "./edit";
 import { editable, str, type AppHandler, type Wrap } from "./types";
 
 type Reader = { reach: Reach; profile: Doc<"profiles">; places: Place[] };
@@ -83,7 +83,7 @@ export const restore: AppHandler = async (w) => {
   if (profile.reviewAppEdits === true) return { result: { ...base, ...(await proposeRestore(ctx, profile, doc, snap, writer, requestKey)) }, targets: [doc.publicId] };
   const { undoVersionId } = await restoreVersion(ctx, doc, snap, profile, "app");
   const now = (await ctx.db.get(doc._id))!;
-  return { result: { ...base, title: now.title || "Untitled", restored: snap.publicId, ...(undoVersionId ? { undoVersionId } : {}), version: await versionOf(ctx, now) }, targets: [doc.publicId] };
+  return { result: { ...base, title: now.title || "Untitled", restored: snap.publicId, ...(undoVersionId ? { undoVersionId } : {}), version: partOf(await versionOf(ctx, now)) }, targets: [doc.publicId] };
 };
 
 // ---------------------------------------------------------------------------------------------------

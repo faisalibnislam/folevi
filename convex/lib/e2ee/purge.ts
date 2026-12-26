@@ -16,6 +16,8 @@
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { DEFAULT_COVER, DEFAULT_DOCUMENT_STYLE } from "@folevi/editor-schema";
+import { internal } from "../../_generated/api";
+import { clearProposalWords } from "../proposalWords";
 import type { Scope } from "../scope";
 
 /** Rows deleted per table per call; a note with more is finished by the next call (the caller loops). */
@@ -110,13 +112,8 @@ export async function purgeDerivedPlaintext(ctx: MutationCtx, doc: Doc<"document
     deleted++;
   }
 
-  // Changes an app proposed for it: the waiting ones expire, and none keeps the note's words, whatever became of it
-  // (its new lines, and the ones it changed as they were). What an app proposes once the note is encrypted holds no words.
-  for (const p of await ctx.db.query("proposals").withIndex("by_document", (q) => q.eq("documentId", id)).take(PER_TABLE)) {
-    if ((p.change as { inboxId?: string } | undefined)?.inboxId !== undefined) continue;
-    const waiting = p.status === "pending";
-    if (waiting || p.summary || p.change !== undefined || (p.blocks as unknown[]).length) await ctx.db.patch(p._id, { blocks: [], change: undefined, summary: "", ...(waiting ? { status: "expired" as const, decidedAt: Date.now() } : {}) });
-  }
+  // Changes an app proposed for it: the waiting ones expire, and none keeps the note's words, whatever became of it.
+  if (await clearProposalWords(ctx, id)) await ctx.scheduler.runAfter(0, internal.proposals.forgetWords, { documentId: id });
 
   // Its notifications (everyone's bell): the generic text of their kind, no body (§5.5, §7.7).
   const actors = new Map<Id<"profiles">, string | null>();

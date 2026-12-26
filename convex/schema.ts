@@ -2946,6 +2946,8 @@ export default defineSchema({
     size: v.number(),
     /** The id the new note will have, or the note an app appends to. */
     targetDocumentId: v.optional(v.string()),
+    /** A connected app's change its person asked to see first: no device applies it until they accept (convex/proposals.ts). */
+    held: v.optional(v.boolean()),
     status: vInboxStatus,
     receivedAt: v.number(),
     expiresAt: v.number(),

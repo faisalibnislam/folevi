@@ -14,7 +14,7 @@
 // Who applies an item: an email or an app's write belongs to the person it came for (`appliedBy` holds that
 // person while the item waits, and keeps them once applied), so in a workspace only their devices see it.
 import { v } from "convex/values";
-import { query, type QueryCtx } from "../_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { internalMutation, mutation } from "../lib/functions";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
@@ -63,7 +63,7 @@ export const waiting = query({
       .withIndex("by_scope_status", (q) => q.eq("scopeKey", scopeKey(scope)).eq("status", "waiting"))
       .take(WAITING_PAGE * 4);
     return rows
-      .filter((r) => r.appliedBy === undefined || r.appliedBy === profile._id)
+      .filter((r) => !r.held && (r.appliedBy === undefined || r.appliedBy === profile._id))
       .slice(0, WAITING_PAGE)
       .map((r) => ({
         id: r.publicId,
@@ -96,6 +96,7 @@ export const markApplied = mutation({
     await assertWritable(ctx, profile);
     const { item } = await itemFor(ctx, profile, args.inboxId);
     if (item.status === "applied") return { applied: false };
+    if (item.held) fail("invalid_argument", "This change waits in Changes until it's accepted.");
     if (args.createdDocumentId !== undefined && item.targetDocumentId !== undefined && args.createdDocumentId !== item.targetDocumentId) {
       fail("invalid_argument", "That isn't the note this item was for.");
     }
@@ -131,6 +132,17 @@ export const expire = internalMutation({
     return rows.length;
   },
 });
+
+/** What the person decided about a held change: devices may apply it now, or its sealed bytes go. */
+export async function decideHeld(ctx: MutationCtx, publicId: string, accepted: boolean): Promise<boolean> {
+  const item = await ctx.db
+    .query("e2eeInbox")
+    .withIndex("by_public_id", (q) => q.eq("publicId", publicId))
+    .unique();
+  if (!item || item.status !== "waiting") return false;
+  await ctx.db.patch(item._id, accepted ? { held: undefined } : { status: "failed", sealed: new ArrayBuffer(0), size: 0 });
+  return true;
+}
 
 /** An item's state, for a connected app asking about something it queued (`status: "queued"`). */
 export async function inboxStatus(ctx: QueryCtx, publicId: string): Promise<"waiting" | "applied" | "failed" | null> {

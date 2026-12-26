@@ -67,7 +67,7 @@ export async function sealToInbox(
   scope: Scope,
   kind: InboxKind,
   payload: InboxPayload,
-  opts: { publicId?: string; targetDocumentId?: string; for?: Id<"profiles"> } = {},
+  opts: { publicId?: string; targetDocumentId?: string; for?: Id<"profiles">; held?: boolean } = {},
 ): Promise<{ id: Id<"e2eeInbox">; publicId: string }> {
   const key = await currentInboxKey(ctx, scope);
   if (!key) failE2ee("e2ee_not_set_up");
@@ -93,6 +93,7 @@ export async function sealToInbox(
     size: sealed.byteLength,
     ...(opts.targetDocumentId ? { targetDocumentId: opts.targetDocumentId } : {}),
     status: "waiting",
+    ...(opts.held ? { held: true } : {}),
     // While it waits, `appliedBy` names the person it came for: only their devices apply it (e2ee/inbox.ts).
     ...(opts.for ? { appliedBy: opts.for } : {}),
     receivedAt: now,

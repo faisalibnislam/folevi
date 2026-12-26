@@ -2,7 +2,7 @@
 // on a device (Foli AI turned off in settings), a note as the model reads it (Markdown with its synced content
 // and link labels, as convex/ai.ts noteText), the person's saved preferences for a request (memory), and
 // reading the library from an action.
-import { blocksToMarkdown } from "@folevi/editor-schema";
+import { blocksToMarkdown, FILE_REF } from "@folevi/editor-schema";
 import { memoryPrompt, type MemoryKind } from "@folevi/ai-prompts/memory";
 import { fail } from "../errors";
 import type { LocalActionCtx, LocalMutationCtx, LocalReader } from "../registry";
@@ -42,10 +42,10 @@ export async function readableNote(db: LocalReader, id: string): Promise<LocalDo
 }
 
 /** A note as the model reads it: Markdown with its synced content, link labels resolved, at most `max`. */
-export async function noteMarkdown(db: LocalReader, doc: LocalDocument, max = FOCUS_CHARS, opts: { title?: boolean } = {}): Promise<string> {
+export async function noteMarkdown(db: LocalReader, doc: LocalDocument, max = FOCUS_CHARS, opts: { title?: boolean; files?: boolean } = {}): Promise<string> {
   const own = (await liveBlocks(db, doc.id)).map(toWireBlock);
   const blocks = await new ReaderLabels(db).blocks(await withSyncedContent(db, doc, own));
-  return blocksToMarkdown(blocks, opts.title === false ? {} : { title: doc.title || "Untitled" }).slice(0, max);
+  return blocksToMarkdown(blocks, { ...(opts.title === false ? {} : { title: doc.title || "Untitled" }), ...(opts.files ? { resolveFile: (id: string) => FILE_REF + id } : {}) }).slice(0, max);
 }
 
 /** convex/ai.ts noteText: `{ id, title, text }`. */

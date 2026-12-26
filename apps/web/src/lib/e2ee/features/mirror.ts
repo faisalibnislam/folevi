@@ -69,7 +69,8 @@ export async function mirrorCopy(store: LocalReader, doc: LocalDocument, purpose
     const found = ((await store.list("fileTexts", doc.id)) as { text: string }[]).map((t) => t.text);
     return { title, text: [doc.searchText, ...found].filter(Boolean).join("\n").slice(0, LIMITS.textChars) };
   }
-  const text = await noteMarkdown(store, doc, LIMITS.textChars, { title: false });
+  // Apps get pictures and files by their ids (convex/mcp.ts noteDetail), so a rewrite can keep them where they are.
+  const text = await noteMarkdown(store, doc, LIMITS.textChars, { title: false, files: purpose === "apps" });
   if (purpose === "ai") return { title, text };
   const blocks = ((await store.list("blocks", doc.id)) as LocalBlock[]).filter((b) => b.deletedAt === null && b.type === "todo");
   // A to-do with no words isn't a task (QA F06, editor-schema projectTask): it stays out of the apps' mirror.

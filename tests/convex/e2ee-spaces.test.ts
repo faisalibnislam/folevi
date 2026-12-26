@@ -345,7 +345,7 @@ describe("the guard helpers (lib/e2ee/state.ts)", () => {
       await expect(requirePlainWrite(ctx, sealed)).rejects.toThrow(/e2ee_required|end-to-end encrypted/);
       expect(await readableFor(ctx, sealed, "search")).toBeNull();
       await ctx.db.insert("e2eeMirrors", { ownerProfileId: sealed.ownerProfileId, purpose: "search", documentId: sealed._id, title: "Groceries", text: "milk eggs", contentHash: "h", updatedAt: Date.now() });
-      expect(await readableFor(ctx, sealed, "search")).toEqual({ title: "Groceries", text: "milk eggs" });
+      expect(await readableFor(ctx, sealed, "search")).toEqual({ title: "Groceries", text: "milk eggs", contentHash: "h" });
       // apps is off at this space: no copy is read even if one existed.
       expect(await readableFor(ctx, sealed, "apps")).toBeNull();
       await ctx.db.patch(doc._id, { locked: true });

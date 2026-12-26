@@ -26,6 +26,7 @@ import { ReaderLabels } from "./lib/linkLabels";
 import { MAX_BATCH, SyncEngine } from "./lib/syncEngine";
 import { latestBlockSeq, seenMark, setTrashState, snapshot } from "./documents";
 import { deleteFolderAs } from "./organization";
+import { decideHeld, inboxStatus } from "./e2ee/inbox";
 import type { Writer } from "./mcp";
 import { failE2ee, isSealed } from "./lib/e2ee/state";
 
@@ -158,6 +159,16 @@ export async function proposeEdit(ctx: MutationCtx, profile: Doc<"profiles">, do
   return await propose(ctx, profile, { doc, kind: "edit", blocks: changes.writes.map((w) => w.block), change, summary: said[0]!.toUpperCase() + said.slice(1), title: proposedIn(writer.app, doc) }, sourceOf(writer), requestKey);
 }
 
+/**
+ * An app's change to an encrypted note's words, for its person to review. The words are sealed in the space's inbox
+ * (`inboxId`), which their device opens to show them; here there's only that one waits.
+ */
+export async function proposeSealedEdit(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, inboxId: string, writer: Writer, requestKey: string): Promise<Waiting> {
+  return await propose(ctx, profile, { doc, kind: "edit", change: { inboxId }, summary: "Change the text of this encrypted note", title: proposedIn(writer.app, doc) }, sourceOf(writer), requestKey);
+}
+
+const inboxIdOf = (r: Doc<"proposals">) => (r.change as { inboxId?: string } | undefined)?.inboxId;
+
 /** `doc` to Trash, for its person to review. */
 export async function proposeTrash(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, writer: Writer, requestKey: string): Promise<Waiting> {
   const name = isSealed(doc) ? "an encrypted note" : `“${doc.title || "Untitled"}”`;
@@ -207,7 +218,8 @@ export const list = query({
       // A note encrypted since: its proposals can only be rejected (encrypting it expires them, §5.5). Moving one to
       // Trash needs none of its words.
       const sealed = Boolean(doc && isSealed(doc));
-      const canRead = accessAtLeast(readable, "read") && (!sealed || r.kind === "trash");
+      const inboxId = inboxIdOf(r);
+      const canRead = accessAtLeast(readable, "read") && (!sealed || r.kind === "trash" || inboxId !== undefined);
       const folder = r.folderId ? await ctx.db.get(r.folderId) : null;
       const before = (r.change as Partial<EditChange> | undefined)?.before ?? [];
       out.push({
@@ -223,6 +235,8 @@ export const list = query({
         blocks: canRead && !sealed ? await labels.blocks(r.blocks as WireBlock[]) : [],
         /** Lines it changes or removes, as they were (an edit). */
         before: canRead && !sealed ? await labels.blocks(before) : [],
+        /** An encrypted note's change: the sealed inbox item this person's device opens to show it. */
+        inboxId: canRead ? (inboxId ?? null) : null,
         /** Why it can't be accepted now (it can still be rejected), or null. */
         problem: r.folderId
           ? !folder || folder.deletedAt !== undefined
@@ -230,7 +244,7 @@ export const list = query({
             : null
           : !doc || doc.inTrash || doc.deletedAt !== undefined
             ? "This note is gone, so the proposal can't be applied."
-            : sealed && r.kind !== "trash"
+            : sealed && r.kind !== "trash" && !inboxId
               ? "This note is end-to-end encrypted now, so the proposal can't be applied."
               : !accessAtLeast(readable, "write")
                 ? "You can't edit this note anymore."
@@ -273,7 +287,12 @@ export const accept = mutation({
       const doc = row.documentId ? await ctx.db.get(row.documentId) : null;
       if (!doc || doc.inTrash || doc.deletedAt !== undefined) fail("conflict", CANT_APPLY);
       if (!accessAtLeast(await documentAccess(ctx, profile, doc), "write")) fail("forbidden", "You can't edit this note anymore.");
+      const inboxId = inboxIdOf(row);
       if (row.kind === "trash") await setTrashState(ctx, doc, profile._id, true, Date.now());
+      else if (inboxId) {
+        // One of their devices makes it now, against the note as it is then.
+        if (!(await decideHeld(ctx, inboxId, true))) fail("conflict", "This change isn't waiting anymore. Reject it, and ask the app again.");
+      }
       else {
         if (isSealed(doc)) failE2ee("e2ee_device_only");
         await acceptWords(ctx, profile, row, doc);
@@ -340,7 +359,13 @@ export async function statusOf(ctx: QueryCtx, by: { grantId?: Id<"mcpGrants">; t
     .unique();
   if (!row || (by.grantId ? row.grantId !== by.grantId : !by.tokenId || row.tokenId !== by.tokenId)) return null;
   const doc = row.documentId ? await ctx.db.get(row.documentId) : null;
-  const status = row.status === "pending" && row.expiresAt <= Date.now() ? "expired" : row.status;
+  let status: string = row.status === "pending" && row.expiresAt <= Date.now() ? "expired" : row.status;
+  // Accepted for an encrypted note: made by a device, so it says how far that is.
+  const inboxId = inboxIdOf(row);
+  if (status === "accepted" && inboxId) {
+    const at = await inboxStatus(ctx, inboxId);
+    status = at === "waiting" ? "accepted_waiting_for_device" : (at ?? "accepted");
+  }
   return { id: row.publicId, status, what: row.kind, ...(doc ? { noteId: doc.publicId } : {}), ...(row.decidedAt ? { decidedAt: new Date(row.decidedAt).toISOString() } : { expiresAt: new Date(row.expiresAt).toISOString() }) };
 }
 
@@ -352,7 +377,11 @@ export const reject = mutation({
     await assertWritable(ctx, profile);
     const row = await ownProposal(ctx, profile, args.proposalId);
     if (row.status === "accepted") fail("invalid_argument", "This proposal was already accepted. Undo it from the note's version history.");
-    if (row.status === "pending") await ctx.db.patch(row._id, { status: "rejected", decidedAt: Date.now() });
+    if (row.status === "pending") {
+      const inboxId = inboxIdOf(row);
+      if (inboxId) await decideHeld(ctx, inboxId, false);
+      await ctx.db.patch(row._id, { status: "rejected", decidedAt: Date.now() });
+    }
     return null;
   },
 });
@@ -366,7 +395,11 @@ export const sweep = internalMutation({
       .query("proposals")
       .withIndex("by_status_expires", (q) => q.eq("status", "pending").lte("expiresAt", now))
       .take(200);
-    for (const r of due) await ctx.db.patch(r._id, { status: "expired", decidedAt: now });
+    for (const r of due) {
+      const inboxId = inboxIdOf(r);
+      if (inboxId) await decideHeld(ctx, inboxId, false);
+      await ctx.db.patch(r._id, { status: "expired", decidedAt: now });
+    }
     let removed = 0;
     for (const status of ["accepted", "rejected", "expired"] as const) {
       const old = await ctx.db

@@ -37,7 +37,7 @@ import { editable, editsShared, folderHere, type AppHandler } from "./lib/apps/t
 import { searchDocuments } from "./search";
 import { ensureInbox, listTasks, taskBlock, type TaskView } from "./tasks";
 import { snapshot } from "./documents";
-import { proposeAppend, statusOf } from "./proposals";
+import { proposeAppend, proposeSealedEdit, statusOf } from "./proposals";
 import { saveToInbox } from "./aiDigest";
 import { withSyncedForReader } from "./lib/synced";
 import { failE2ee, isLocked, isSealed, readableFor, spaceE2ee, switchesOf, type Readable } from "./lib/e2ee/state";
@@ -192,6 +192,9 @@ export async function appsCopy(ctx: QueryCtx, doc: Doc<"documents">): Promise<Re
   return copy;
 }
 
+/** Tools that change an existing note's words: the ones "Ask me before changes are made to existing notes" holds. */
+const HELD_TOOLS = new Set(["append_to_note", "edit_note", "rewrite_note"]);
+
 /**
  * Queues a write to an encrypted place (or a sealed note) for one of the person's devices: the request is
  * sealed to the space's inbox key and answered "queued". Needs Apps and integrations on (clips: the web
@@ -217,7 +220,10 @@ export async function queueWrite(
   const earlier = await inboxItem(ctx, publicId);
   const documentId = input.newNoteId ?? input.doc?.publicId;
   const answer = { status: "queued", id: publicId, message: QUEUED_MESSAGE, ...(documentId ? { noteId: documentId } : {}), ...(input.taskId ? { taskId: input.taskId } : {}) };
-  if (earlier) return answer;
+  // Words of an encrypted note the person asked to see first: held, with an entry in Changes that says only that much.
+  const held = profile.reviewAppEdits === true && input.doc !== undefined && HELD_TOOLS.has(input.tool);
+  const proposed = async () => ({ noteId: input.doc!.publicId, ...(await proposeSealedEdit(ctx, profile, input.doc!, publicId, input.writer, input.requestKey)), url: link(input.doc!.publicId) });
+  if (earlier) return held ? await proposed() : answer;
   const at = Date.now();
   const payload = input.clip
     ? {
@@ -237,8 +243,8 @@ export async function queueWrite(
         profileId: profile._id as string,
         at,
       };
-  await sealToInbox(ctx, scope, input.clip ? "clip" : "app", payload, { publicId, for: profile._id, ...(documentId ? { targetDocumentId: documentId } : {}) });
-  return answer;
+  await sealToInbox(ctx, scope, input.clip ? "clip" : "app", payload, { publicId, for: profile._id, ...(documentId ? { targetDocumentId: documentId } : {}), ...(held ? { held: true } : {}) });
+  return held ? await proposed() : answer;
 }
 
 /** What became of a change queued for one of the person's devices (its words are sealed; this is only its state). */

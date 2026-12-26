@@ -49,12 +49,12 @@ const subprocessors = [
   {
     name: "Fly.io",
     role: "Hosting for Folevi Connect",
-    data: "Only for Folevi Server: relays a self-hosted server's email, push notifications and Foli AI requests, and the folevi.app addresses that reach it. Your notes stay on your server.",
+    data: "Only for Folevi Server, which is coming soon: relays a self-hosted server's email, push notifications and Foli AI requests, and the folevi.app addresses that reach it. Your notes stay on your server.",
   },
   {
     name: "Cloudflare",
     role: "DNS and network for folevi.app",
-    data: "Only for Folevi Server: resolves and carries traffic to a server's folevi.app address, including IP addresses and request metadata.",
+    data: "Only for Folevi Server, which is coming soon: resolves and carries traffic to a server's folevi.app address, including IP addresses and request metadata.",
   },
   {
     name: "Resend",
@@ -299,7 +299,7 @@ export default function SecurityPage() {
           </Section>
           <Section
             id="self-hosting"
-            title="Host it yourself"
+            title="Folevi Server"
             lead={
               <>
                 Folevi Server, for keeping your notes on a Linux machine or Synology NAS you own, is{" "}

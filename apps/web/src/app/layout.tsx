@@ -16,7 +16,7 @@ const marketingUrl = process.env.NEXT_PUBLIC_MARKETING_URL ?? "https://folevi.co
 
 const metadata: Metadata = {
   metadataBase: new URL(marketingUrl),
-  title: { default: "Folevi: a free digital workspace for every device", template: "%s · Folevi" },
+  title: { default: "Folevi: a free digital workspace for Mac, iPhone, iPad and the web", template: "%s · Folevi" },
   description:
     "Folevi is a digital workspace for notes, docs, tasks and databases, free on the web, Mac, iPhone and iPad.",
   applicationName: "Folevi",

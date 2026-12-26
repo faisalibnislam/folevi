@@ -14,13 +14,16 @@ import { fail } from "./lib/errors";
 import { inScope } from "./lib/scope";
 import { consume } from "./lib/rateLimit";
 import { sha256Base64url } from "./lib/crypto";
-import { appsCopy, grantPlaces, link, noteDetail, placeOf, readableHere, runWrite, sealedTasks, tokenWriter, type Place } from "./mcp";
+import { appsCopy, grantPlaces, link, noteDetail, placeOf, readableHere, runRead, runWrite, sealedTasks, tokenWriter, type Place } from "./mcp";
 import { isLocked, isSealed, readableFor } from "./lib/e2ee/state";
 import { searchMirrors } from "./e2ee/mirrors";
 import { reachOf, tokenContext } from "./apiTokens";
 import { searchDocuments } from "./search";
 import { listTasks } from "./tasks";
-import type { RouteName } from "./lib/restApi";
+import { toolRoute, type RouteName } from "./lib/restApi";
+import { TOOL_BY_NAME } from "./lib/mcp/tools";
+import { versionOf } from "./lib/apps/edit";
+import { startUpload } from "./appFiles";
 
 const DAY = 24 * 60 * 60_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -99,6 +102,24 @@ async function recentPage(ctx: QueryCtx, profile: Doc<"profiles">, places: Place
   return { page, nextCursor: floor > -Infinity ? encodeCursor(floor) : null };
 }
 
+/** What a tool answers, as a response: lists under `data`, everything else as it is. */
+const LISTS: Record<string, string> = { list_folders: "folders", list_tags: "tags", list_versions: "versions", list_comments: "threads" };
+
+/** A read that is a connected-app tool, as the token's person. */
+export const readTool = internalQuery({
+  args: { tokenId: v.id("apiTokens"), route: v.string(), args: v.any() },
+  handler: async (ctx, args): Promise<Record<string, unknown>> => {
+    const { token, profile } = await tokenContext(ctx, args.tokenId);
+    const reach = await reachOf(ctx, token);
+    const a = args.args as Args;
+    if (a.place !== undefined) placesFor(await grantPlaces(ctx, reach, profile), a.place);
+    const { tool } = toolRoute(args.route as RouteName)!;
+    const r = await runRead(ctx, reach, profile, tool, a, { tokenId: token._id, raw: true });
+    const list = LISTS[tool];
+    return list ? { data: r[list] } : r;
+  },
+});
+
 /** A read, as the token's person. Returns the response body. */
 export const read = internalQuery({
   args: { tokenId: v.id("apiTokens"), route: v.string(), id: v.optional(v.string()), query: v.any() },
@@ -114,6 +135,12 @@ export const read = internalQuery({
       case "notes.list": {
         const within = placesFor(places, q.place);
         const text = str(q.q).trim();
+        if (!text && (q.folder !== undefined || q.in !== undefined)) {
+          const where = str(q.in) || "notes";
+          if (!["notes", "archive", "trash"].includes(where)) fail("invalid_argument", 'in must be "notes", "archive" or "trash".');
+          const r = await runRead(ctx, reach, profile, "list_recent_notes", { ...(q.place !== undefined ? { place: q.place } : {}), ...(q.folder !== undefined ? { folderId: str(q.folder) } : {}), in: where, limit: Math.min(Number(q.limit ?? 50) || 50, 200) }, { tokenId: token._id, raw: true });
+          return { data: (r.notes as { id: string; title: string; place: string; updatedAt: string; url: string }[]).map((n) => ({ ...n, place: placeRef(places.find((p) => p.name === n.place) ?? within[0]!) })), nextCursor: null };
+        }
         if (text) {
           const limit = Math.min(Number(q.limit ?? 10) || 10, 20);
           const out: Record<string, unknown>[] = [];
@@ -177,6 +204,7 @@ export const read = internalQuery({
           url: link(doc.publicId),
           createdAt: new Date(doc.createdAt).toISOString(),
           updatedAt: new Date(doc.updatedAt).toISOString(),
+          version: await versionOf(ctx, doc),
           markdown,
         };
       }
@@ -235,31 +263,56 @@ export const read = internalQuery({
 /** A write's answer (the HTTP layer sends it as is). */
 type Answer = { status: number; body: Record<string, unknown>; replayed?: boolean };
 
+/** The key a write goes by, and the answer the same Idempotency-Key already got today. */
+async function keyed(ctx: MutationCtx, tokenId: Doc<"apiTokens">["_id"], idempotencyKey: string | undefined, requestHash: string): Promise<{ requestKey: string; answer: Answer | null }> {
+  if (idempotencyKey === undefined) return { requestKey: ulid(), answer: null };
+  const requestKey = await sha256Base64url(`${tokenId}|${idempotencyKey}`);
+  const earlier = await ctx.db
+    .query("apiRequests")
+    .withIndex("by_key", (q) => q.eq("key", requestKey))
+    .unique();
+  if (earlier && earlier.createdAt > Date.now() - DAY) {
+    if (earlier.requestHash !== requestHash) return { requestKey, answer: { status: 422, body: { error: { code: "idempotency_key_reused", message: "This Idempotency-Key was already used for a different request." } } } };
+    return { requestKey, answer: { status: earlier.status, body: JSON.parse(earlier.body) as Record<string, unknown>, replayed: true } };
+  }
+  if (earlier) await ctx.db.delete(earlier._id);
+  return { requestKey, answer: null };
+}
+
+/** For a write that takes several steps (files): what the key already got, before the first. */
+export const replay = internalMutation({
+  args: { tokenId: v.id("apiTokens"), idempotencyKey: v.optional(v.string()), requestHash: v.string() },
+  handler: async (ctx, args) => await keyed(ctx, (await tokenContext(ctx, args.tokenId)).token._id, args.idempotencyKey, args.requestHash),
+});
+
+/** And after the last: its answer kept for a day, when it came with a key. */
+export const keep = internalMutation({
+  args: { tokenId: v.id("apiTokens"), requestKey: v.string(), keyed: v.boolean(), requestHash: v.string(), status: v.number(), body: v.any() },
+  handler: async (ctx, args) => {
+    const { token, profile } = await tokenContext(ctx, args.tokenId);
+    if (args.keyed) await ctx.db.insert("apiRequests", { tokenId: token._id, profileId: profile._id, key: args.requestKey, requestHash: args.requestHash, status: args.status, body: JSON.stringify(args.body), createdAt: Date.now() });
+    await touch(ctx, token);
+  },
+});
+
 /**
  * A write, as the token's person. With an Idempotency-Key, the first answer is kept for a day and sent
  * again for the same request (the same key with a different request is refused).
  */
 export const write = internalMutation({
-  args: { tokenId: v.id("apiTokens"), route: v.string(), id: v.optional(v.string()), body: v.any(), idempotencyKey: v.optional(v.string()), requestHash: v.string() },
+  args: { tokenId: v.id("apiTokens"), route: v.string(), id: v.optional(v.string()), ids: v.optional(v.record(v.string(), v.string())), body: v.any(), idempotencyKey: v.optional(v.string()), requestHash: v.string() },
   handler: async (ctx, args): Promise<Answer> => {
     const { token, profile } = await tokenContext(ctx, args.tokenId);
-    let requestKey = ulid();
-    if (args.idempotencyKey !== undefined) {
-      requestKey = await sha256Base64url(`${token._id}|${args.idempotencyKey}`);
-      const earlier = await ctx.db
-        .query("apiRequests")
-        .withIndex("by_key", (q) => q.eq("key", requestKey))
-        .unique();
-      if (earlier && earlier.createdAt > Date.now() - DAY) {
-        if (earlier.requestHash !== args.requestHash) {
-          return { status: 422, body: { error: { code: "idempotency_key_reused", message: "This Idempotency-Key was already used for a different request." } } };
-        }
-        return { status: earlier.status, body: JSON.parse(earlier.body) as Record<string, unknown>, replayed: true };
-      }
-      if (earlier) await ctx.db.delete(earlier._id);
-    }
+    const { requestKey, answer: earlier } = await keyed(ctx, token._id, args.idempotencyKey, args.requestHash);
+    if (earlier) return earlier;
+    const route = toolRoute(args.route as RouteName);
     await consume(ctx, "apiWrite", token._id);
     await consume(ctx, "apiWriteDaily", token._id);
+    if (route?.tool === "start_upload") {
+      const body = await startUpload(ctx, { tokenId: token._id }, { ...(args.body as Args), ...args.ids }, requestKey);
+      await touch(ctx, token);
+      return { status: 201, body };
+    }
     const reach = await reachOf(ctx, token);
     const places = await grantPlaces(ctx, reach, profile);
     const b = (args.body ?? {}) as Args;
@@ -321,10 +374,14 @@ export const write = internalMutation({
         answer = { status: 200, body: { id: r.taskId, completed: r.done, dueDate: r.dueDate, dueTime: r.dueTime, priority: r.priority, remindAt: r.remindAt } };
         break;
       }
-      default:
-        fail("not_found", "There's no such endpoint.");
+      default: {
+        if (!route) fail("not_found", "There's no such endpoint.");
+        const r = await run(route.tool, { ...b, ...args.ids });
+        answer = queued(r) && !r.updated ? queued(r)! : { status: r.proposed || r.status === "queued" ? 202 : (route.status ?? 200), body: r };
+      }
     }
-    if (args.idempotencyKey !== undefined) {
+    // (An answer with something shown only once isn't kept: a retry with the key gets a new one for the same change.)
+    if (args.idempotencyKey !== undefined && !(route && TOOL_BY_NAME.get(route.tool)?.secretAnswer)) {
       await ctx.db.insert("apiRequests", { tokenId: token._id, profileId: profile._id, key: requestKey, requestHash: args.requestHash, status: answer.status, body: JSON.stringify(answer.body), createdAt: Date.now() });
     }
     await touch(ctx, token);

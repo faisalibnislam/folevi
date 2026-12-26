@@ -8,12 +8,11 @@ import { createCommentAs, replyAs, setResolvedAs } from "../../comments";
 import { restoreVersion, versionBlocks } from "../../documents";
 import { link, type Place, type Reach } from "../../mcp";
 import { proposeRestore } from "../../proposals";
-import { untrusted } from "../ai/tools/untrusted";
 import { failE2ee, isSealed } from "../e2ee/state";
 import { fail } from "../errors";
 import { ReaderLabels } from "../linkLabels";
 import { versionOf } from "./edit";
-import { editable, str, type AppHandler } from "./types";
+import { editable, str, type AppHandler, type Wrap } from "./types";
 
 type Reader = { reach: Reach; profile: Doc<"profiles">; places: Place[] };
 
@@ -57,7 +56,7 @@ async function versionIn(ctx: QueryCtx, doc: Doc<"documents">, versionId: string
   return snap;
 }
 
-export async function getVersion(ctx: QueryCtx, w: Reader, a: Record<string, unknown>, max: number): Promise<Record<string, unknown>> {
+export async function getVersion(ctx: QueryCtx, w: Reader, a: Record<string, unknown>, max: number, wrap: Wrap): Promise<Record<string, unknown>> {
   const doc = await editable(ctx, w, str(a.noteId));
   notSealed(doc, "Versions");
   const snap = await versionIn(ctx, doc, str(a.versionId));
@@ -71,7 +70,7 @@ export async function getVersion(ctx: QueryCtx, w: Reader, a: Record<string, unk
     title,
     savedAt: new Date(snap.createdAt).toISOString(),
     ...(markdown.length > max ? { truncated: `Showing the first ${max} of ${markdown.length} characters.` } : {}),
-    markdown: untrusted("note", { id: doc.publicId, title }, markdown.slice(0, max) || "(empty note)"),
+    markdown: wrap("note", { id: doc.publicId, title }, markdown.slice(0, max) || "(empty note)"),
   };
 }
 
@@ -91,7 +90,7 @@ export const restore: AppHandler = async (w) => {
 // Comments
 // ---------------------------------------------------------------------------------------------------
 
-export async function listComments(ctx: QueryCtx, w: Reader, a: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function listComments(ctx: QueryCtx, w: Reader, a: Record<string, unknown>, wrap: Wrap): Promise<Record<string, unknown>> {
   const doc = await editable(ctx, w, str(a.noteId), { need: "comment" });
   notSealed(doc, "Comments");
   const rows = await ctx.db
@@ -107,7 +106,7 @@ export async function listComments(ctx: QueryCtx, w: Reader, a: Record<string, u
       if (c.deletedAt !== undefined || c.sealedBody) continue;
       const by = await ctx.db.get(c.authorId);
       const text = plainText(c.body as InlineNode[]);
-      comments.push({ by: by && by.status !== "deleted" ? by.displayName : "Former member", ...(c.via ? { via: c.via } : {}), at: new Date(c.createdAt).toISOString(), text: untrusted("note", { id: doc.publicId, comment: c.publicId }, text) });
+      comments.push({ by: by && by.status !== "deleted" ? by.displayName : "Former member", ...(c.via ? { via: c.via } : {}), at: new Date(c.createdAt).toISOString(), text: wrap("note", { id: doc.publicId, comment: c.publicId }, text) });
     }
     if (comments.length) out.push({ threadId: t.publicId, ...(t.blockId ? { lineId: t.blockId } : {}), resolved: t.status !== "open", comments });
   }

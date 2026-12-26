@@ -5,7 +5,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { blocksToMarkdown, FILE_REF, flattenTree } from "@folevi/editor-schema";
 import { link, type Place } from "../../mcp";
 import { scopeFolders } from "../../organization";
-import { untrusted } from "../ai/tools/untrusted";
+import type { Wrap } from "./types";
 import { PageReader } from "../auth";
 import { liveBlocks, toWireBlock } from "../documents";
 import { failE2ee, isSealed, readableFor } from "../e2ee/state";
@@ -13,7 +13,7 @@ import { fail } from "../errors";
 import { ReaderLabels } from "../linkLabels";
 
 /** A note's lines as `[id] Markdown`, indented as they're nested, from line `from` on, up to `max` characters. */
-export async function lineList(ctx: QueryCtx, profile: Doc<"profiles">, doc: Doc<"documents">, title: string, from: number, max: number): Promise<Record<string, unknown>> {
+export async function lineList(ctx: QueryCtx, profile: Doc<"profiles">, doc: Doc<"documents">, title: string, from: number, max: number, wrap: Wrap): Promise<Record<string, unknown>> {
   if (isSealed(doc)) failE2ee("e2ee_unavailable", "An encrypted note's lines have no ids for apps. Read it as Markdown, and change it with replace_text or rewrite_note.");
   // The note's own lines: what a synced block shows is another note's, and isn't changed from here.
   const blocks = await new ReaderLabels(ctx, profile).blocks((await liveBlocks(ctx, doc._id)).map(toWireBlock));
@@ -32,7 +32,7 @@ export async function lineList(ctx: QueryCtx, profile: Doc<"profiles">, doc: Doc
   return {
     lineCount: lines.length,
     ...(at < lines.length ? { truncated: `Lines ${from} to ${at} of ${lines.length}. Read on with fromLine: ${at + 1}.` } : {}),
-    lines: untrusted("note", { id: doc.publicId, title }, out.join("\n") || "(empty note)"),
+    lines: wrap("note", { id: doc.publicId, title }, out.join("\n") || "(empty note)"),
   };
 }
 

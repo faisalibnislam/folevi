@@ -83,26 +83,29 @@ async function openIntent(ctx: MutationCtx, caller: Caller, a: { noteId: string;
 export const start = internalMutation({
   args: { caller: vCaller, args: v.any(), requestKey: v.string() },
   handler: async (ctx, { caller, args, requestKey }): Promise<Answer> => {
-    const w = await contextOf(ctx, caller);
-    if (!w.reach.scopes.includes("notes:edit") || w.reach.createOnly) fail("forbidden", "This connection may not add files to notes.");
-    const earlier = await claimWrite(ctx, caller, requestKey);
-    if (earlier) return earlier;
-    const a = args as Args;
-    const mimeType = str(a.mimeType) || "application/octet-stream";
-    const opened = await openIntent(ctx, caller, { noteId: str(a.noteId), filename: str(a.filename), size: Number(a.size), mimeType });
-    const answer = {
-      uploadId: opened.intentId,
-      uploadUrl: opened.uploadUrl,
-      method: "POST",
-      headers: { "Content-Type": mimeType },
-      expiresInSeconds: 600,
-      next: "Send the file's bytes to uploadUrl with that method and header. The answer has a storageId. Then call finish_upload with uploadId and storageId.",
-    };
-    // (The address is a key to one upload: it isn't kept with the request.)
-    await keepWrite(ctx, caller, { tool: "start_upload", requestKey, result: null, targets: [str(a.noteId)] });
-    return answer;
+    await claimWrite(ctx, caller, requestKey);
+    return await startUpload(ctx, caller, args as Args, requestKey);
   },
 });
+
+/** Opens an upload for a caller whose request was counted already. */
+export async function startUpload(ctx: MutationCtx, caller: Caller, a: Args, requestKey: string): Promise<Answer> {
+  const w = await contextOf(ctx, caller);
+  if (!w.reach.scopes.includes("notes:edit") || w.reach.createOnly) fail("forbidden", "This connection may not add files to notes.");
+  const mimeType = str(a.mimeType) || "application/octet-stream";
+  const opened = await openIntent(ctx, caller, { noteId: str(a.noteId), filename: str(a.filename), size: Number(a.size), mimeType });
+  const answer = {
+    uploadId: opened.intentId,
+    uploadUrl: opened.uploadUrl,
+    method: "POST",
+    headers: { "Content-Type": mimeType },
+    expiresInSeconds: 600,
+    next: "Send the file's bytes to uploadUrl with that method and header. The answer has a storageId. Then call finish_upload with uploadId and storageId.",
+  };
+  // (The address is a key to one upload: it isn't kept with the request.)
+  await keepWrite(ctx, caller, { tool: "start_upload", requestKey, result: null, targets: [str(a.noteId)] });
+  return answer;
+}
 
 /** The file into the note, as a line of its own or as its cover, and the request remembered. */
 export const place = internalMutation({

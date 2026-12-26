@@ -14,7 +14,10 @@ import type { TokenAuth } from "./apiTokens";
 import { TOKEN_PREFIX } from "./apiTokens";
 import { sha256Base64url } from "./lib/crypto";
 import { checkArgs } from "./lib/mcp/tools";
-import { BODIES, errorFor, idempotencyKeyProblem, isWrite, matchRoute, ROUTE_SCOPE } from "./lib/restApi";
+import { argsFromQuery, bodyOf, errorFor, idempotencyKeyProblem, isWrite, matchRoute, routeScopes, toolRoute } from "./lib/restApi";
+import { addFile } from "./appFiles";
+import type { ActionCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 
 const MAX_BODY_BYTES = 256 * 1024;
 const PREFIX = "/api/v1";
@@ -49,13 +52,21 @@ function failure(e: unknown, log: (fields: Record<string, unknown>) => void): Re
   return apiError(err.status, err.code, err.message, err.retryAfterMs !== undefined ? { "retry-after": String(Math.max(1, Math.ceil(err.retryAfterMs / 1000))) } : {});
 }
 
+/** A file from a link, or one already sent, into a note; its answer kept for a retry. */
+async function addedFile(ctx: ActionCtx, tokenId: Id<"apiTokens">, tool: "add_file" | "finish_upload", args: Record<string, unknown>, by: { requestKey: string; idempotencyKey?: string; requestHash: string }): Promise<{ status: number; body: Record<string, unknown>; replayed?: boolean }> {
+  const body = await addFile(ctx, { tokenId }, tool, args, by.requestKey);
+  const status = body.proposed ? 202 : 201;
+  await ctx.runMutation(internal.restApi.keep, { tokenId, requestKey: by.requestKey, keyed: by.idempotencyKey !== undefined, requestHash: by.requestHash, status, body });
+  return { status, body };
+}
+
 export const restApiHttp = httpAction(async (ctx, request) => {
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
   if (method === "OPTIONS") {
     return new Response(null, {
       status: 204,
-      headers: { ...CORS, "access-control-allow-methods": "GET, POST, PATCH, OPTIONS", "access-control-allow-headers": "authorization, content-type, idempotency-key", "access-control-max-age": "600" },
+      headers: { ...CORS, "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", "access-control-allow-headers": "authorization, content-type, idempotency-key", "access-control-max-age": "600" },
     });
   }
   const path = url.pathname.startsWith(PREFIX) ? url.pathname.slice(PREFIX.length) : url.pathname;
@@ -75,15 +86,29 @@ export const restApiHttp = httpAction(async (ctx, request) => {
     const message = auth.reason === "expired" ? "This token has expired. Make a new one in Settings." : auth.reason === "account" ? "This Folevi account can't be used right now." : "This token isn't valid. It may have been revoked.";
     return apiError(401, "unauthorized", message, { "www-authenticate": `Bearer realm="Folevi", error="invalid_token"` });
   }
-  const needed = ROUTE_SCOPE[route.name];
-  if (needed && !auth.scopes.includes(needed)) {
+  const allows = routeScopes(route.name);
+  const needed = allows?.[0];
+  if (allows && !allows.some((s) => auth.scopes.includes(s))) {
     log({ status: 403, code: "insufficient_scope" });
     return apiError(403, "insufficient_scope", `This token can't do that: it needs the ${needed} scope.`, { "www-authenticate": `Bearer realm="Folevi", error="insufficient_scope", scope="${needed}"` });
   }
 
+  if (!isWrite(route.name) && route.ids) {
+    const asked = argsFromQuery(route.name, route.ids, (key) => url.searchParams.get(key));
+    if ("problem" in asked) return apiError(400, "bad_request", asked.problem);
+    try {
+      await ctx.runMutation(internal.restApi.limit, { tokenId: auth.tokenId, kind: "read" });
+      const body = await ctx.runQuery(internal.restApi.readTool, { tokenId: auth.tokenId, route: route.name, args: asked.args });
+      log({ status: 200 });
+      return json(200, body);
+    } catch (e) {
+      return failure(e, log);
+    }
+  }
+
   if (!isWrite(route.name)) {
     const query: Record<string, string> = {};
-    for (const key of ["place", "q", "limit", "cursor", "status", "due_before", "starred"]) {
+    for (const key of ["place", "q", "limit", "cursor", "status", "due_before", "starred", "folder", "in"]) {
       const value = url.searchParams.get(key);
       if (value !== null) query[key] = value.slice(0, 500);
     }
@@ -98,11 +123,11 @@ export const restApiHttp = httpAction(async (ctx, request) => {
     }
   }
 
-  // Writes: a JSON object body, checked against the route's schema before anything runs.
-  if (!(request.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) return apiError(400, "bad_request", "Send the body as JSON (Content-Type: application/json).");
+  // Writes: a JSON object body, checked against the route's schema before anything runs. (None at all is an empty one.)
   if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) return apiError(413, "payload_too_large", "The body is too large (at most 256 KB).");
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return apiError(413, "payload_too_large", "The body is too large (at most 256 KB).");
+  if (raw.trim() && !(request.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) return apiError(400, "bad_request", "Send the body as JSON (Content-Type: application/json).");
   let body: unknown;
   try {
     body = raw.trim() ? JSON.parse(raw) : {};
@@ -110,7 +135,7 @@ export const restApiHttp = httpAction(async (ctx, request) => {
     return apiError(400, "bad_request", "The body isn't valid JSON.");
   }
   if (body === null || typeof body !== "object" || Array.isArray(body)) return apiError(400, "bad_request", "The body must be a JSON object.");
-  const problem = checkArgs(BODIES[route.name]!, body);
+  const problem = checkArgs(bodyOf(route.name), body);
   if (problem) return apiError(422, "validation_failed", problem);
   if (route.name === "tasks.update" && !Object.keys(body).length) return apiError(422, "validation_failed", "Say what to change: completed, dueDate, dueTime, priority, repeat or remindAt.");
   const idempotencyKey = request.headers.get("idempotency-key") ?? undefined;
@@ -120,7 +145,14 @@ export const restApiHttp = httpAction(async (ctx, request) => {
   }
   try {
     const requestHash = await sha256Base64url(`${method} ${path}\n${canonical(body)}`);
-    const answer = await ctx.runMutation(internal.restApi.write, { tokenId: auth.tokenId, route: route.name, id: route.id, body, idempotencyKey, requestHash });
+    const file = toolRoute(route.name)?.tool;
+    if (file === "add_file" || file === "finish_upload") {
+      const begun = await ctx.runMutation(internal.restApi.replay, { tokenId: auth.tokenId, idempotencyKey, requestHash });
+      const done = begun.answer ?? (await addedFile(ctx, auth.tokenId, file, { ...(body as Record<string, unknown>), ...route.ids }, { requestKey: begun.requestKey, idempotencyKey, requestHash }));
+      log({ status: done.status, replayed: done.replayed === true });
+      return json(done.status, done.body, done.replayed ? { "idempotent-replayed": "true" } : {});
+    }
+    const answer = await ctx.runMutation(internal.restApi.write, { tokenId: auth.tokenId, route: route.name, id: route.id, ...(route.ids ? { ids: route.ids } : {}), body, idempotencyKey, requestHash });
     log({ status: answer.status, replayed: answer.replayed === true });
     return json(answer.status, answer.body, answer.replayed ? { "idempotent-replayed": "true" } : {});
   } catch (e) {

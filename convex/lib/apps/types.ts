@@ -1,6 +1,7 @@
 // What a connected app's or API token's write runs with (convex/mcp.ts runWrite), and how a note it names is found.
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import type { untrusted } from "../ai/tools/untrusted";
 import { accessAtLeast, documentAccess, getDocumentByPublicId } from "../auth";
 import { fail } from "../errors";
 import { inScope, type Scope } from "../scope";
@@ -20,6 +21,9 @@ export interface AppWrite {
 
 export type AppResult = { result: Record<string, unknown>; targets: string[] };
 export type AppHandler = (w: AppWrite) => Promise<AppResult>;
+
+/** How note text goes back to the caller: marked as someone's words for an app's model, or as it is for a script. */
+export type Wrap = typeof untrusted;
 
 export const str = (v: unknown) => (typeof v === "string" ? v : "");
 

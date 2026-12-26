@@ -35,7 +35,7 @@ import { createFolder, deleteFolder, deleteNote, duplicateNote, restoreNote, upd
 import { addComment, getVersion, listComments, listVersions, resolveComment, restore } from "./lib/apps/history";
 import { lineList, listNotes } from "./lib/apps/read";
 import { getSharing, invite, publish, stopSharing } from "./lib/apps/share";
-import { editable, editsShared, folderHere, type AppHandler } from "./lib/apps/types";
+import { editable, editsShared, folderHere, type AppHandler, type Wrap } from "./lib/apps/types";
 import { searchDocuments } from "./search";
 import { ensureInbox, listTasks, taskBlock, type TaskView } from "./tasks";
 import { snapshot } from "./documents";
@@ -433,8 +433,10 @@ export const read = internalQuery({
 });
 
 /** A read tool, as a person through what `reach` allows (an MCP grant, or an API token). */
-export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profiles">, tool: string, args: unknown, by: { grantId?: Id<"mcpGrants">; tokenId?: Id<"apiTokens"> }): Promise<Record<string, unknown>> {
+export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profiles">, tool: string, args: unknown, by: { grantId?: Id<"mcpGrants">; tokenId?: Id<"apiTokens">; raw?: boolean }): Promise<Record<string, unknown>> {
   const grant = reach;
+  // An app hands what it reads to a model, so note text is wrapped as someone's words; a script gets it as it is.
+  const wrap: Wrap = by.raw ? (_kind, _about, text) => text : untrusted;
   const places = await grantPlaces(ctx, grant, profile);
   const a = (args ?? {}) as Args;
   switch (tool) {
@@ -445,10 +447,10 @@ export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profile
       return await listVersions(ctx, { reach, profile, places }, a, int(a.limit, 20));
 
     case "get_version":
-      return await getVersion(ctx, { reach, profile, places }, a, MAX_NOTE_CHARS);
+      return await getVersion(ctx, { reach, profile, places }, a, MAX_NOTE_CHARS, wrap);
 
     case "list_comments":
-      return await listComments(ctx, { reach, profile, places }, a);
+      return await listComments(ctx, { reach, profile, places }, a, wrap);
 
     case "get_change": {
       const id = str(a.changeId);
@@ -498,7 +500,7 @@ export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profile
         updated: new Date(doc.updatedAt).toISOString(),
         version,
         url: link(doc.publicId),
-        ...(a.lines === true ? await lineList(ctx, profile, doc, title, int(a.fromLine, 1), max) : {
+        ...(a.lines === true ? await lineList(ctx, profile, doc, title, int(a.fromLine, 1), max, wrap) : {
         ...(markdown.length > max ? { truncated: `Showing the first ${max} of ${markdown.length} characters.` } : {}),
         markdown: untrusted("note", { id: doc.publicId, title }, markdown.slice(0, max) || "(empty note)"),
         }),

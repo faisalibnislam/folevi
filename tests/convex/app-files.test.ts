@@ -74,12 +74,15 @@ describe("add_file", () => {
 
   test("too large, empty, endless redirects and errors are said plainly", async () => {
     const { t, bearer, id } = await start("files-bad@example.com");
-    web({
+    const pages: Record<string, () => Response> = {
       "https://x.example.com/big": () => new Response("x", { headers: { "content-length": String(900 * 1024 * 1024) } }),
       "https://x.example.com/empty": () => new Response(new Uint8Array()),
       "https://x.example.com/loop": () => new Response(null, { status: 301, headers: { location: "https://x.example.com/loop" } }),
       "https://x.example.com/fake.png": () => new Response("not a picture", { headers: { "content-type": "image/png" } }),
-    });
+    };
+    web({ "https://x.example.com/page": () => new Response("<html></html>", { headers: { "content-type": "text/html; charset=utf-8" } }) });
+    expect((await call(t, bearer, "add_file", { noteId: id, url: "https://x.example.com/page" })).text).toMatch(/is a web page/);
+    web(pages);
     const say = async (path: string) => (await call(t, bearer, "add_file", { noteId: id, url: `https://x.example.com/${path}` })).text;
     expect(await say("big")).toMatch(/too large/);
     expect(await say("empty")).toMatch(/nothing in it/);

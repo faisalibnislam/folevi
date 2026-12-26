@@ -133,6 +133,7 @@ import type * as lib_apnsHttp2 from "../lib/apnsHttp2.js";
 import type * as lib_apnsJwt from "../lib/apnsJwt.js";
 import type * as lib_appleNative from "../lib/appleNative.js";
 import type * as lib_appleSignIn from "../lib/appleSignIn.js";
+import type * as lib_apps_caller from "../lib/apps/caller.js";
 import type * as lib_apps_download from "../lib/apps/download.js";
 import type * as lib_apps_edit from "../lib/apps/edit.js";
 import type * as lib_apps_history from "../lib/apps/history.js";
@@ -423,6 +424,7 @@ declare const fullApi: ApiFromModules<{
   "lib/apnsJwt": typeof lib_apnsJwt;
   "lib/appleNative": typeof lib_appleNative;
   "lib/appleSignIn": typeof lib_appleSignIn;
+  "lib/apps/caller": typeof lib_apps_caller;
   "lib/apps/download": typeof lib_apps_download;
   "lib/apps/edit": typeof lib_apps_edit;
   "lib/apps/history": typeof lib_apps_history;

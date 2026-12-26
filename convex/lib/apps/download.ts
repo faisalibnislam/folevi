@@ -60,6 +60,10 @@ export async function download(raw: string, max: number): Promise<Downloaded> {
         drop();
         fail("invalid_argument", `That link answered with an error (${res.status}).`);
       }
+      if (/^\s*(text\/html|application\/xhtml\+xml)\b/i.test(res.headers.get("content-type") ?? "")) {
+        drop();
+        fail("invalid_argument", "That link is a web page, not a picture or file. Use the address of the file itself.");
+      }
       if (Number(res.headers.get("content-length") ?? "0") > max) {
         drop();
         fail("invalid_argument", tooBig);

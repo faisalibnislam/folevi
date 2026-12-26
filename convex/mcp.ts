@@ -30,6 +30,7 @@ import { requireCreate } from "./lib/ai/tools/propose";
 import { untrusted } from "./lib/ai/tools/untrusted";
 import { MAX_NOTE_CHARS, TOOL_BY_NAME, withoutTitleHeading } from "./lib/mcp/tools";
 import { EXISTING_SCOPES, MCP_SCOPES, type McpScope } from "./lib/mcp/config";
+import type { Caller } from "./lib/apps/caller";
 import { editNote, rewrite, versionOf } from "./lib/apps/edit";
 import { createFolder, deleteFolder, deleteNote, duplicateNote, restoreNote, updateFolder, updateNote } from "./lib/apps/organize";
 import { addComment, getVersion, listComments, listVersions, resolveComment, restore } from "./lib/apps/history";
@@ -109,10 +110,6 @@ async function grantContext(ctx: QueryCtx, grantId: Id<"mcpGrants">) {
   return { grant, profile };
 }
 
-/** Who is asking: a connected app by its grant, or a script by its token. */
-export type Caller = { grantId: Id<"mcpGrants"> } | { tokenId: Id<"apiTokens"> };
-export const vCaller = v.union(v.object({ grantId: v.id("mcpGrants") }), v.object({ tokenId: v.id("apiTokens") }));
-
 /** The person, places and writer of a caller, checked again (a write that takes several steps looks at each one). */
 export async function contextOf(ctx: QueryCtx, caller: Caller): Promise<{ reach: Reach; profile: Doc<"profiles">; places: Place[]; writer: Writer }> {
   if ("grantId" in caller) {
@@ -189,24 +186,46 @@ function pickPlaces(places: Place[], arg: unknown): Place[] {
   return [found];
 }
 
-/** What a write tool of convex/lib/apps runs. */
-const APP_WRITES: Record<string, AppHandler> = {
-  edit_note: editNote,
-  rewrite_note: rewrite,
-  update_note: updateNote,
-  duplicate_note: duplicateNote,
-  delete_note: deleteNote,
-  restore_note: restoreNote,
-  create_folder: createFolder,
-  update_folder: updateFolder,
-  delete_folder: deleteFolder,
-  restore_version: restore,
-  publish_note: publish,
-  invite_to_note: invite,
-  stop_sharing: stopSharing,
-  add_comment: addComment,
-  resolve_comment: resolveComment,
-};
+/**
+ * What a write tool of convex/lib/apps runs. Looked up when it's called: those modules and this one import each other,
+ * so a table made as this file loads would hold nothing yet in the deployed bundle (e2e/mcp-edit.spec.ts).
+ */
+function appWrite(tool: string): AppHandler | null {
+  switch (tool) {
+    case "edit_note":
+      return editNote;
+    case "rewrite_note":
+      return rewrite;
+    case "update_note":
+      return updateNote;
+    case "duplicate_note":
+      return duplicateNote;
+    case "delete_note":
+      return deleteNote;
+    case "restore_note":
+      return restoreNote;
+    case "create_folder":
+      return createFolder;
+    case "update_folder":
+      return updateFolder;
+    case "delete_folder":
+      return deleteFolder;
+    case "restore_version":
+      return restore;
+    case "publish_note":
+      return publish;
+    case "invite_to_note":
+      return invite;
+    case "stop_sharing":
+      return stopSharing;
+    case "add_comment":
+      return addComment;
+    case "resolve_comment":
+      return resolveComment;
+    default:
+      return null;
+  }
+}
 
 /** The place a write goes to: the one named, else Personal when allowed, else the only one. */
 export function writePlace(places: Place[], arg: unknown): Place {
@@ -823,7 +842,7 @@ export async function runWrite(
     }
 
     default: {
-      const run = APP_WRITES[tool];
+      const run = appWrite(tool);
       if (!run) fail("not_found", `Unknown tool "${tool}".`);
       return await run({ ctx, reach, profile, places, a, requestKey, writer });
     }

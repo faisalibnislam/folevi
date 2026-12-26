@@ -286,7 +286,7 @@ struct GeneralSettingsSection: View {
             Toggle(isOn: Binding(get: { model.reviewAppEdits }, set: { on in Task { await model.setReviewAppEdits(on) } })) {
                 VStack(alignment: .leading, spacing: 2) {
                     label("Review changes from connected apps")
-                    footnote("Changes connected apps make to existing notes wait in Changes until you accept them.")
+                    footnote("Changes to a note's text, and notes and folders an app deletes, wait in Changes until you accept them. Publishing and inviting always wait.")
                 }
             }
             .accessibilityIdentifier("settings-review-app-edits")

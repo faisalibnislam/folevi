@@ -117,7 +117,7 @@ export function ConnectedAppsSection() {
             ))}
           </IosSection>
         </Subscreen>
-        <IosSection header="Connected apps" footer="Disconnecting stops an app at once; it has to ask again to come back. Everything an app changes is in the note's version history.">
+        <IosSection header="Connected apps" footer="Disconnecting stops an app at once; it has to ask again to come back. A version is saved before an app changes a note's text, and notes it deletes go to Trash.">
           {grants === undefined ? <IosText muted>Loading…</IosText> : null}
           {grants?.length === 0 ? <IosText muted>No apps are connected</IosText> : null}
           {grants?.map((g) => (
@@ -180,7 +180,7 @@ export function ConnectedAppsSection() {
         </dl>
       </Card>
 
-      <Card title="Connected apps" description="Disconnecting stops an app at once; it has to ask again to come back. Everything an app changes is in the note’s version history.">
+      <Card title="Connected apps" description="Disconnecting stops an app at once; it has to ask again to come back. A version is saved before an app changes a note’s text, and notes it deletes go to Trash.">
         {grants === undefined ? (
           <p className="text-subheadline text-muted">Loading…</p>
         ) : grants.length === 0 ? (

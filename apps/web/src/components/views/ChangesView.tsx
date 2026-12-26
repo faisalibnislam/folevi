@@ -225,7 +225,7 @@ function ProposalCard({ proposal }: { proposal: Proposal }) {
       {proposal.kind === "append" || proposal.kind === "edit" ? (
         <div className="border-t border-line bg-[var(--color-surface-sunken)] px-4 py-3">
           {shownBlocks.length ? (
-            <div className="fb-page max-h-80 overflow-y-auto text-body [&>.fb-editor]:!pb-0" aria-label={`What ${proposal.sourceName} would change in ${title}`} role="group">
+            <div className="fb-page max-h-80 overflow-y-auto text-body [&>.fb-editor]:!pb-0 [&>.fb-editor]:!pt-0" aria-label={`What ${proposal.sourceName} would change in ${title}`} role="group">
               <ReadOnlyBlocks blocks={shownBlocks} fileUrls={NO_FILES} changes={changes} people={people} />
             </div>
           ) : proposal.inboxId ? (

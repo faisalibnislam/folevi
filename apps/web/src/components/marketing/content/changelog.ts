@@ -14,6 +14,37 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.14.97",
+    name: "Apps can edit your notes",
+    date: "2026-12-26",
+    label: "December 26, 2026",
+    intro: "Claude, ChatGPT, other connected apps and your own scripts can now edit and organize notes, if you allow it.",
+    groups: [
+      {
+        title: "New for connected apps and the API",
+        items: [
+          "Edit or rewrite a note, tag it, move it, archive it, copy it, or move it to Trash and back",
+          "Create, change and delete folders and subfolders",
+          "Add pictures and files, from a link or by uploading them",
+          "Go back to an earlier version of a note, and read, write and resolve comments",
+          "Ask to publish a note or invite someone, which always waits in Changes until you accept it",
+        ],
+      },
+      {
+        title: "You decide",
+        items: [
+          "Two new permissions, Edit and Share: apps and tokens you already connected have neither until you connect them again",
+          "Turn on Ask me before changes are made to existing notes, and edits and deletions wait in Changes with the lines before and after",
+          "A version is saved before an app changes a note's text, and notes it deletes go to Trash",
+        ],
+      },
+      {
+        title: "Better on the Mac",
+        items: ["Settings, Connected apps shows what each app and token may do, and what it did"],
+      },
+    ],
+  },
+  {
     version: "1.13.97",
     name: "A tidier Mac app",
     date: "2026-12-25",

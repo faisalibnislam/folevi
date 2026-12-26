@@ -1,6 +1,29 @@
 {
   "releases": [
     {
+      "version": "1.14.97",
+      "build": 133,
+      "released": "2026-12-26T15:01:44+06:00",
+      "type": "update",
+      "summary": "Connected apps like Claude and ChatGPT, and the API, can edit, organize and delete your notes, add files and ask to share.",
+      "added": [
+        "Connected apps and API tokens can edit and rewrite notes, tag, move, archive and duplicate them, and move them to Trash and back.",
+        "They can create, change and delete folders and subfolders, and add pictures and files to a note.",
+        "They can go back to a note's earlier versions, and read, write and resolve comments.",
+        "They can ask to publish a note or invite someone. It always waits in Changes until you accept it.",
+        "Two new permissions, Edit and Share. Apps and tokens you already connected have neither until you connect them again."
+      ],
+      "improved": [
+        "With Ask me before changes are made to existing notes on, edits and deletions by apps wait in Changes too.",
+        "Settings on the Mac shows what each connected app and token may do, and what it did."
+      ],
+      "fixed": [
+        "An API request sent again with the same Idempotency-Key a day later is made, where before it answered but changed nothing.",
+        "Changes shows an app's lines without a large empty space above them."
+      ],
+      "tag": "v1.14.97"
+    },
+    {
       "version": "1.13.97",
       "build": 132,
       "released": "2026-12-25T03:24:33+06:00",

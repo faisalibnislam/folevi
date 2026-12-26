@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- **Connected apps in Settings (2026-12-26, released in 1.14.97):** the Edit and Share permissions, what each app and token does and did, and pages shared with you for a token. Changes shows a proposal's summary with Accept and Reject; the lines it changes show on the web only.
 - **Look and bugs, every screen (2026-12-24, PR 298, released in 1.13.97):** one typeface, one page bar, one pair of edges, readable dark mode, drops that work on macOS 27, a rebuilt inspector and Columns. List of problems: `docs/audit/MAC-UI-AUDIT-2026-12-24.md`; rules: the top of `docs/MAC_NATIVE_LOOK.md`. Photograph every screen with `node apps/mac/scripts/tour.mjs`.
 - **Web features on the Mac (2026-12-23, branch `claude/mac-web-parity`):** workspace logo and the rest of `docs/MAC_WEB_PARITY.md`, which also lists what is left. Released in 1.13.96; not tried on a real account.
 - Move or copy to workspace (2026-12-21, `FrameDialogs.moveOrCopy`): notes, folders and mixed selections, from the lists, folder menus, the sidebar and the note's Info. Released in 1.12.95; 1.12.96 fixed its time-out in big libraries.

@@ -1,6 +1,6 @@
 # Folevi's API and MCP can edit, delete, organize, upload and share
 
-Date: 2026-12-26. Status: waiting for the owner's approval.
+Date: 2026-12-26. Status: approved by the owner the same day, and built.
 
 ## Why
 
@@ -71,9 +71,9 @@ MCP tools, with the API route beside each. The API's errors, places and Idempote
 
 ### Files (`notes:edit`)
 
-- `add_file` / `POST /files` takes a public `https` link. Folevi downloads its own copy, with the address checks
+- `add_file` / `POST /notes/{id}/files` takes a public `https` link. Folevi downloads its own copy, with the address checks
   bookmarks use now (nothing private or local, each redirect checked), a size cap and a time limit.
-- `start_upload` and `finish_upload` / `POST /files/uploads` and `POST /files/uploads/{id}/finish` take the file itself:
+- `start_upload` and `finish_upload` / `POST /notes/{id}/uploads` and `POST /notes/{id}/uploads/{uploadId}/finish` take the file itself:
   a one-time address, sent straight to storage, so a large file never passes through the AI app's messages.
 - The checks are the app's own: real type from the bytes, metadata stripped from pictures, size limits, storage plan.
 - A file is placed at the end of a note, after a line, or as its cover.
@@ -120,6 +120,8 @@ Older Mac and iPhone builds show the summary line, and the full view comes with 
 - A download link can carry words out in its address. It needs `notes:edit`, and the activity list shows the site.
 - A retried request is recognized by its connection, id and arguments, with no time limit today. Apps restart their ids,
   so a second "delete this" weeks later would be skipped. It will only count for 10 minutes.
+- Moving a note or folder to where more people would see it is refused: that is sharing, and the person does it.
+- One call changes at most 400 lines (Convex allows 4,096 database calls in one function).
 - Moving or trashing never opens up a restricted page: the access rules of the app's own buttons are used, not copies.
 
 ## Not in this

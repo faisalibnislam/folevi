@@ -28,7 +28,7 @@ import { findOAuthAccessToken, findOAuthClient, revokeOAuthClient } from "./lib/
 import { scopeFolders, scopeTags } from "./lib/ai/tools/read";
 import { requireCreate } from "./lib/ai/tools/propose";
 import { untrusted } from "./lib/ai/tools/untrusted";
-import { MAX_NOTE_CHARS, TOOL_BY_NAME, withoutTitleHeading } from "./lib/mcp/tools";
+import { MAX_LINE_CHANGES, MAX_NOTE_CHARS, TOOL_BY_NAME, withoutTitleHeading } from "./lib/mcp/tools";
 import { EXISTING_SCOPES, MCP_SCOPES, type McpScope } from "./lib/mcp/config";
 import type { Caller } from "./lib/apps/caller";
 import { editNote, rewrite, versionOf } from "./lib/apps/edit";
@@ -621,8 +621,12 @@ function blocksFrom(markdown: string, after: string | null): WireBlock[] {
 
 const lastRootRank = (rows: Doc<"blocks">[]) => rows.filter((r) => r.parentId === null).reduce<string | null>((m, r) => (m === null || r.rank > m ? r.rank : m), null);
 
+/** Said when a change is larger than one call can make, before anything happens. */
+export const tooManyLines = (n: number) => `That changes ${n} lines at once, and ${MAX_LINE_CHANGES} is the most. Make it in smaller parts, or put it in a new note.`;
+
 /** Applies sync operations as the person, as this connection's device; a refusal or conflict fails it all. */
 export async function applyAsApp(ctx: MutationCtx, profile: Doc<"profiles">, device: string, ops: SyncOp[]): Promise<void> {
+  if (ops.length > MAX_LINE_CHANGES) fail("limit_exceeded", tooManyLines(ops.length));
   for (let i = 0; i < ops.length; i += MAX_BATCH) {
     const results = await new SyncEngine(ctx, profile, device.slice(0, 64), "app").applyAll(null, ops.slice(i, i + MAX_BATCH));
     const bad = results.find((r) => r.status === "rejected" || r.status === "conflict");

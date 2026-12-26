@@ -5,13 +5,13 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { blocksFromApp, editLines, flattenTree, LIMITS, NoteEditError, replaceText, rewriteNote, type LineEdit, type NoteChanges, type SyncOp, type WireBlock } from "@folevi/editor-schema";
 import { latestBlockSeq, snapshot } from "../../documents";
-import { applyAsApp, link, opId, queueWrite, type Writer } from "../../mcp";
+import { applyAsApp, link, opId, queueWrite, tooManyLines, type Writer } from "../../mcp";
 import { proposeEdit } from "../../proposals";
 import { liveBlocks, toWireBlock } from "../documents";
 import { isSealed, readableFor } from "../e2ee/state";
 import { fail } from "../errors";
 import { scopeOfRow } from "../scope";
-import { withoutTitleHeading } from "../mcp/tools";
+import { MAX_LINE_CHANGES, withoutTitleHeading } from "../mcp/tools";
 import { editable, fileFacts, filesOf, str, type AppHandler, type AppWrite } from "./types";
 
 const STALE = "The note changed since you read it. Read it again and retry.";
@@ -101,6 +101,8 @@ export async function makeChanges(w: Omit<AppWrite, "a">, doc: Doc<"documents">,
   const { changed, added, removed } = counts(changes);
   const base = { noteId: doc.publicId, title, url: link(doc.publicId) };
   if (!changes.writes.length && !changes.deletes.length) return { ...base, changed: 0, added: 0, removed: 0, version: await versionOf(ctx, doc), message: "The note already says that." };
+  const size = changes.writes.length + changes.deletes.length;
+  if (size > MAX_LINE_CHANGES) fail("limit_exceeded", tooManyLines(size));
   if (rows.length + added - removed > LIMITS.maxBlocksPerDocument) fail("limit_exceeded", "The note would have too many lines.");
   if (profile.reviewAppEdits === true) return { ...base, ...(await proposeEdit(ctx, profile, doc, rows, changes, writer, requestKey)) };
   await snapshot(ctx, doc, profile._id, writer.reason);

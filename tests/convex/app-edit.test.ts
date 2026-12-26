@@ -123,6 +123,19 @@ describe("rewrite_note", () => {
     expect(after).toHaveLength(182);
   });
 
+  test("more lines than one call can change is said before anything happens, for a rewrite and an addition", async () => {
+    const { t, a, bearer, id } = await start("rewrite-huge@example.com");
+    const { version, markdown } = await textOfNote(t, bearer, id);
+    const lines = Array.from({ length: 450 }, (_, i) => `- item ${i}`).join("\n");
+    expect((await call(t, bearer, "rewrite_note", { noteId: id, version, markdown: lines })).text).toMatch(/453 lines at once, and 400 is the most/);
+    expect((await call(t, bearer, "append_to_note", { noteId: id, markdown: lines })).text).toMatch(/400 is the most/);
+    await a.as.mutation(api.users.updateProfile, { reviewAppEdits: true });
+    expect((await call(t, bearer, "rewrite_note", { noteId: id, version, markdown: lines })).text).toMatch(/400 is the most/);
+    expect(await textOfNote(t, bearer, id)).toMatchObject({ version, markdown });
+    // A new note takes them all.
+    expect((await call(t, bearer, "create_note", { title: "Long", markdown: lines })).isError).toBe(false);
+  });
+
   test("the same text back changes nothing and saves no version", async () => {
     const { t, bearer, id } = await start("rewrite-same@example.com");
     const { version, markdown } = await textOfNote(t, bearer, id);

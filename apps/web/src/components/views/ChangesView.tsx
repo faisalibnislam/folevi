@@ -225,7 +225,7 @@ function ProposalCard({ proposal }: { proposal: Proposal }) {
       {proposal.kind === "append" || proposal.kind === "edit" ? (
         <div className="border-t border-line bg-[var(--color-surface-sunken)] px-4 py-3">
           {shownBlocks.length ? (
-            <div className="fb-page max-h-80 overflow-y-auto text-body [&>.fb-editor]:!pb-0 [&>.fb-editor]:!pt-0" aria-label={`What ${proposal.sourceName} would change in ${title}`} role="group">
+            <div className="fb-page max-h-80 overflow-y-auto !p-0 text-body [&>.fb-editor]:!pb-0" aria-label={`What ${proposal.sourceName} would change in ${title}`} role="group">
               <ReadOnlyBlocks blocks={shownBlocks} fileUrls={NO_FILES} changes={changes} people={people} />
             </div>
           ) : proposal.inboxId ? (
@@ -330,7 +330,7 @@ function ChangeCard({ note, people }: { note: NoteChanges; people: People }) {
         {!diff ? (
           <div className="h-10 animate-pulse rounded-tiny bg-sunken motion-reduce:animate-none" aria-busy aria-label="Loading what changed" />
         ) : diff.blocks.length ? (
-          <div className="fb-page max-h-80 overflow-y-auto text-body [&>.fb-editor]:!pb-0" aria-label={`What changed in ${title}`} role="group">
+          <div className="fb-page max-h-80 overflow-y-auto !p-0 text-body [&>.fb-editor]:!pb-0" aria-label={`What changed in ${title}`} role="group">
             <ReadOnlyBlocks blocks={diff.blocks} fileUrls={fileUrls} changes={diff.changes} people={everyone} />
           </div>
         ) : (

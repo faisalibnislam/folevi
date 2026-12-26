@@ -1202,7 +1202,7 @@
         "tags": ["Notes"],
         "operationId": "notesRewrite",
         "summary": "Rewrite a note",
-        "description": "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the note first and send its version. Refused when it would lose something Markdown can't hold, like a database. A version is saved first. Needs `notes:edit`.",
+        "description": "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the note first and send its version. Refused when it would lose something Markdown can't hold, like a database, or change more than 400 lines at once. A version is saved first. Needs `notes:edit`.",
         "parameters": [
           {
             "name": "noteId",

@@ -30,3 +30,22 @@ test("an app on this device", () => {
 test("two addresses in one request: not a link to trust", () => {
   expect(open("redirect_uri=https%3A%2F%2Fclaude.ai%2Fcb&redirect_uri=https%3A%2F%2Fevil.example%2Fcb")).toContain("This link doesn’t work");
 });
+
+/** The permissions offered, and whether each is ticked before the person touches anything. */
+const offered = (scope: string) => {
+  const html = open(`redirect_uri=${encodeURIComponent("https://claude.ai/cb")}&scope=${encodeURIComponent(scope)}`);
+  const box = (label: string) => {
+    const at = html.indexOf(label);
+    if (at < 0) return null;
+    return /aria-checked="(true|false)"/.exec(html.slice(html.slice(0, at).lastIndexOf("<button")))?.[1] === "true";
+  };
+  return { edit: box("Edit, organize and delete notes"), share: box("Publish notes and invite people") };
+};
+
+test("an app that asks to edit and share: Edit is ticked, Share never is", () => {
+  expect(offered("notes:read notes:write notes:edit notes:share")).toEqual({ edit: true, share: false });
+});
+
+test("an app that asks for neither isn't offered them", () => {
+  expect(offered("notes:read notes:write")).toEqual({ edit: null, share: null });
+});

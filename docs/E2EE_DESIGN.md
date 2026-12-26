@@ -1791,7 +1791,15 @@ On: purpose `apps` mirrors hold title, the note as Markdown (the `noteDetail` sh
 WP5, using noble X25519 + WebCrypto or noble AES-GCM), and the tool answers
 `{ status: "queued", id, message: "Folevi will add this the next time one of your devices is online." }`.
 New note ids are chosen by the server so the app can refer to them. Webhooks fire once a device has applied
-the item (the mirror update triggers `note.created` / `task.*`). Off: purge purpose `apps`; webhooks, MCP,
+the item (the mirror update triggers `note.created` / `task.*`).
+Since 2026-12-26 apps with "Edit" also change sealed notes: `edit_note` (exact text only: a copy has no line ids),
+`rewrite_note`, a note's title, icon and tags, and folder names go through the same inbox and are made by the device
+(`changesOf`, `changeTags` in `features/inbox.ts`). A note's version for apps is its copy's `contentHash`, checked by the
+server when the change is queued and by the device again before it's made. Moves, the archive, stars and Trash need no
+key and happen at once. With "Ask me before changes are made to existing notes" on, a change to a sealed note's words is
+stored with `held: true`: `waiting` leaves it out, a proposal without any words names it (`change.inboxId`), the person's
+device opens it to show it in Changes (`previewItem`), and only accepting lets a device make it. Files, versions,
+comments and sharing of sealed notes answer `e2ee_unavailable`. Off: purge purpose `apps`; webhooks, MCP,
 REST and calendar feeds no longer see the space's sealed notes (their places in Settings > Connected apps show
 "Paused: this space is end-to-end encrypted").
 

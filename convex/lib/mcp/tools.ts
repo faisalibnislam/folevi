@@ -66,6 +66,11 @@ const COLUMNS_FENCE = ` ${COLUMNS_MARKDOWN_HINT}`;
 
 /** Said by every tool whose change waits when the person asked to see changes first. */
 const REVIEW_HINT = " If the answer has proposed: true, it isn't done yet: it waits in Folevi's Changes page for the person to accept. Tell them so.";
+/**
+ * Lines one call may change, add or remove in a note that's there. Each takes the server several database calls, and
+ * one function may make 4,096 (measured on a real deployment: about 700 lines). A new note has no such limit.
+ */
+export const MAX_LINE_CHANGES = 400;
 /** Edits in one edit_note call. */
 export const MAX_NOTE_EDITS = 50;
 
@@ -202,7 +207,7 @@ export const TOOLS: ToolDef[] = [
     name: "rewrite_note",
     title: "Rewrite a note",
     description:
-      "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the note first and send its version. Refused when it would lose something Markdown can't hold, like a database. A version is saved first." +
+      "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the note first and send its version. Refused when it would lose something Markdown can't hold, like a database, or change more than 400 lines at once. A version is saved first." +
       REVIEW_HINT,
     scope: "notes:edit",
     kind: "write",

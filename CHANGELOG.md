@@ -4,6 +4,30 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.14.97: Big update
+
+Released 2026-12-26 15:01:44+06:00 (build 133, tag v1.14.97)
+
+Connected apps like Claude and ChatGPT, and the API, can edit, organize and delete your notes, add files and ask to share.
+
+### Added
+
+- Connected apps and API tokens can edit and rewrite notes, tag, move, archive and duplicate them, and move them to Trash and back.
+- They can create, change and delete folders and subfolders, and add pictures and files to a note.
+- They can go back to a note's earlier versions, and read, write and resolve comments.
+- They can ask to publish a note or invite someone. It always waits in Changes until you accept it.
+- Two new permissions, Edit and Share. Apps and tokens you already connected have neither until you connect them again.
+
+### Improved
+
+- With Ask me before changes are made to existing notes on, edits and deletions by apps wait in Changes too.
+- Settings on the Mac shows what each connected app and token may do, and what it did.
+
+### Fixed
+
+- An API request sent again with the same Idempotency-Key a day later is made, where before it answered but changed nothing.
+- Changes shows an app's lines without a large empty space above them.
+
 ## Version 1.13.97: Small update
 
 Released 2026-12-25 03:24:33+06:00 (build 132, tag v1.13.97)

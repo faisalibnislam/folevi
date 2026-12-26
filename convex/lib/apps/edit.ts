@@ -95,7 +95,7 @@ function counts(changes: NoteChanges) {
 }
 
 /** Makes `changes` in `doc` as the app, or puts them before the person first. */
-async function make(w: AppWrite, doc: Doc<"documents">, rows: WireBlock[], changes: NoteChanges) {
+export async function makeChanges(w: Omit<AppWrite, "a">, doc: Doc<"documents">, rows: WireBlock[], changes: NoteChanges) {
   const { ctx, profile, writer, requestKey } = w;
   const title = doc.title || "Untitled";
   const { changed, added, removed } = counts(changes);
@@ -130,7 +130,7 @@ export const editNote: AppHandler = async (w) => {
   const file = fileFacts(await filesOf(ctx, doc._id));
   const rows = await wires(ctx, doc);
   const changes = asEdit(() => changesFor(rows, edits, (md) => blocksFromApp(md, { file })));
-  return { result: await make(w, doc, rows, changes), targets: [doc.publicId] };
+  return { result: await makeChanges(w, doc, rows, changes), targets: [doc.publicId] };
 };
 
 export const rewrite: AppHandler = async (w) => {
@@ -141,5 +141,5 @@ export const rewrite: AppHandler = async (w) => {
   const file = fileFacts(await filesOf(ctx, doc._id));
   const rows = await wires(ctx, doc);
   const changes = asEdit(() => rewriteNote(rows, withoutTitleHeading(str(a.markdown), doc.title), { file }));
-  return { result: await make(w, doc, rows, changes), targets: [doc.publicId] };
+  return { result: await makeChanges(w, doc, rows, changes), targets: [doc.publicId] };
 };

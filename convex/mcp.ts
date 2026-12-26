@@ -43,6 +43,7 @@ import { withSyncedForReader } from "./lib/synced";
 import { failE2ee, isLocked, isSealed, readableFor, spaceE2ee, switchesOf, type Readable } from "./lib/e2ee/state";
 import { inboxItem, sealToInbox, stableInboxId } from "./lib/e2ee/inboxSeal";
 import { scopeMirrors, searchMirrors } from "./e2ee/mirrors";
+import { reachOf, tokenContext } from "./apiTokens";
 
 /** What a token is worth, once checked. */
 export type Authorized =
@@ -104,6 +105,56 @@ async function grantContext(ctx: QueryCtx, grantId: Id<"mcpGrants">) {
   const profile = await ctx.db.get(grant.profileId);
   if (!profile || profile.status !== "active") fail("unauthenticated", "This account can't be used right now.");
   return { grant, profile };
+}
+
+/** Who is asking: a connected app by its grant, or a script by its token. */
+export type Caller = { grantId: Id<"mcpGrants"> } | { tokenId: Id<"apiTokens"> };
+export const vCaller = v.union(v.object({ grantId: v.id("mcpGrants") }), v.object({ tokenId: v.id("apiTokens") }));
+
+/** The person, places and writer of a caller, checked again (a write that takes several steps looks at each one). */
+export async function contextOf(ctx: QueryCtx, caller: Caller): Promise<{ reach: Reach; profile: Doc<"profiles">; places: Place[]; writer: Writer }> {
+  if ("grantId" in caller) {
+    const { grant, profile } = await grantContext(ctx, caller.grantId);
+    return { reach: grant, profile, places: await grantPlaces(ctx, grant, profile), writer: grantWriter(grant) };
+  }
+  const { token, profile } = await tokenContext(ctx, caller.tokenId);
+  const reach = await reachOf(ctx, token);
+  return { reach, profile, places: await grantPlaces(ctx, reach, profile), writer: tokenWriter(token) };
+}
+
+const grantWriter = (grant: Doc<"mcpGrants">): Writer => ({ device: `mcp:${grant.clientId}`, reason: "mcp", app: { name: grant.clientName, grantId: grant._id } });
+export const tokenWriter = (token: Doc<"apiTokens">): Writer => ({ device: `api:${token._id}`, reason: "api", app: { name: token.name, tokenId: token._id } });
+
+/** Counts a write against its caller's limits, or returns the answer an app's same request already got. (A script's are in apiRequests.) */
+export async function claimWrite(ctx: MutationCtx, caller: Caller, requestKey: string): Promise<Record<string, unknown> | null> {
+  if ("tokenId" in caller) {
+    await consume(ctx, "apiWrite", caller.tokenId);
+    await consume(ctx, "apiWriteDaily", caller.tokenId);
+    return null;
+  }
+  const earlier = await earlierWrite(ctx, requestKey);
+  if (earlier.answer) return earlier.answer;
+  await consume(ctx, "mcpWrite", caller.grantId);
+  await consume(ctx, "mcpWriteDaily", caller.grantId);
+  return null;
+}
+
+/** Remembers an app's write that worked, for its activity and for a retry. */
+export async function keepWrite(ctx: MutationCtx, caller: Caller, w: { tool: string; requestKey: string; result: Record<string, unknown> | null; targets: string[] }): Promise<void> {
+  if ("tokenId" in caller) return;
+  const grant = await ctx.db.get(caller.grantId);
+  if (grant) await ctx.db.insert("mcpEvents", { grantId: grant._id, profileId: grant.profileId, tool: w.tool, targets: w.targets, outcome: "ok", requestKey: w.requestKey, ...(w.result ? { result: JSON.stringify(w.result) } : {}), at: Date.now() });
+}
+
+/** The answer a request got moments ago (a retry), or whether one like it was made long before. */
+async function earlierWrite(ctx: QueryCtx, requestKey: string): Promise<{ answer: Record<string, unknown> | null; before: boolean }> {
+  const earlier = await ctx.db
+    .query("mcpEvents")
+    .withIndex("by_request", (q) => q.eq("requestKey", requestKey))
+    .order("desc")
+    .first();
+  const recent = earlier !== null && earlier.at > Date.now() - REPEAT_WINDOW_MS;
+  return { answer: recent && earlier.outcome === "ok" && earlier.result ? (JSON.parse(earlier.result) as Record<string, unknown>) : null, before: earlier !== null && !recent };
 }
 
 export interface Place {
@@ -557,19 +608,14 @@ export const write = internalMutation({
     const { grant, profile } = await grantContext(ctx, grantId);
     const def = TOOL_BY_NAME.get(tool);
     if (!def || def.kind !== "write") fail("not_found", `Unknown tool "${tool}".`);
-    const earlier = await ctx.db
-      .query("mcpEvents")
-      .withIndex("by_request", (q) => q.eq("requestKey", requestKey))
-      .order("desc")
-      .first();
-    const recent = earlier !== null && earlier.at > Date.now() - REPEAT_WINDOW_MS;
-    if (recent && earlier.outcome === "ok" && earlier.result) return { ...(JSON.parse(earlier.result) as Record<string, unknown>), repeated: true };
+    const earlier = await earlierWrite(ctx, requestKey);
+    if (earlier.answer) return { ...earlier.answer, repeated: true };
     await consume(ctx, "mcpWrite", grant._id);
     await consume(ctx, "mcpWriteDaily", grant._id);
     // Asked for again long after: a new change, so nothing made from the key (operation ids, a queued item, a
     // proposal) may be taken for the earlier one's.
-    const key = earlier && !recent ? await sha256Base64url(`${requestKey}|${Date.now()}`) : requestKey;
-    const { result, targets } = await runWrite(ctx, grant, profile, tool, args, key, { device: `mcp:${grant.clientId}`, reason: "mcp", app: { name: grant.clientName, grantId: grant._id } });
+    const key = earlier.before ? await sha256Base64url(`${requestKey}|${Date.now()}`) : requestKey;
+    const { result, targets } = await runWrite(ctx, grant, profile, tool, args, key, grantWriter(grant));
     await ctx.db.insert("mcpEvents", { grantId: grant._id, profileId: profile._id, tool, targets, outcome: "ok", requestKey, result: JSON.stringify(result), at: Date.now() });
     return result;
   },

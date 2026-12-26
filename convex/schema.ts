@@ -2294,6 +2294,8 @@ export default defineSchema({
     createdAt: v.number(),
     expiresAt: v.number(),
     consumedAt: v.optional(v.number()),
+    /** The connected app or API token it was made for (its sync device): only that one may finish it. */
+    app: v.optional(v.string()),
     /** An upload for a sealed note's published copy (e2ee.links.generateFileUploadUrl): finalized as a plain `publishedCopy` file. */
     forPublish: v.optional(v.boolean()),
   })

@@ -14,7 +14,7 @@ import { fail } from "./lib/errors";
 import { inScope } from "./lib/scope";
 import { consume } from "./lib/rateLimit";
 import { sha256Base64url } from "./lib/crypto";
-import { appsCopy, grantPlaces, link, noteDetail, placeOf, readableHere, runWrite, sealedTasks, type Place } from "./mcp";
+import { appsCopy, grantPlaces, link, noteDetail, placeOf, readableHere, runWrite, sealedTasks, tokenWriter, type Place } from "./mcp";
 import { isLocked, isSealed, readableFor } from "./lib/e2ee/state";
 import { searchMirrors } from "./e2ee/mirrors";
 import { reachOf, tokenContext } from "./apiTokens";
@@ -265,7 +265,7 @@ export const write = internalMutation({
     const b = (args.body ?? {}) as Args;
     // A place the token can't use is a 403 here (the shared code would say it isn't found).
     if (b.place !== undefined) placesFor(places, b.place);
-    const writer = { device: `api:${token._id}`, reason: "api" as const, app: { name: token.name, tokenId: token._id } };
+    const writer = tokenWriter(token);
     const run = async (tool: string, input: Args) => (await runWrite(ctx, reach, profile, tool, input, requestKey, writer)).result;
     // An encrypted place: the write waits for one of the person's devices (202, docs/E2EE_DESIGN.md §7.4).
     const queued = (r: Record<string, unknown>): Answer | null =>

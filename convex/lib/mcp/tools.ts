@@ -43,6 +43,14 @@ const FOLDER_ID = { type: "string", description: "A folder id from list_folders.
 const LINE_ID = { type: "string", description: "A line's id from get_note with lines: true.", maxLength: 64 };
 const VERSION = { type: "string", description: "The version get_note returned. The change is refused if the note changed since.", maxLength: 128 };
 
+/** Where a file goes in its note. */
+const FILE_PLACE = {
+  afterLineId: { ...LINE_ID, description: "Add it after this line. Leave out to add it at the end." },
+  asCover: { type: "boolean", description: "Make it the note's cover instead (pictures only)." },
+  alt: { type: "string", description: "What the picture shows, for people who can't see it.", maxLength: 500 },
+  caption: { type: "string", maxLength: 500 },
+};
+
 const object = (properties: Schema, required: string[] = []): Schema => ({ type: "object", properties, required, additionalProperties: false });
 /** How Markdown makes a sticky notes board (packages/editor-schema stickiesFromFence). */
 const STICKIES_FENCE = ' A ```stickies fenced block makes a sticky notes board: one idea per line, "## Label" lines start labelled groups, an optional [pink] (yellow, orange, pink, purple, blue, green, gray) colour first and #tags last.';
@@ -300,6 +308,34 @@ export const TOOLS: ToolDef[] = [
     changesExisting: true,
     destructive: true,
     inputSchema: object({ folderId: FOLDER_ID }, ["folderId"]),
+  },
+  {
+    name: "add_file",
+    title: "Add a picture or file from a link",
+    description: "Downloads a picture or file from a public https link and adds Folevi's own copy to a note: at the end, after a line, or as the note's cover. For a file on this device use start_upload." + REVIEW_HINT,
+    scope: "notes:edit",
+    kind: "write",
+    changesExisting: true,
+    openWorld: true,
+    inputSchema: object({ noteId: NOTE_ID, url: { type: "string", description: "A public https link to the file itself.", minLength: 9, maxLength: 2_000 }, filename: { type: "string", description: "What to call it (default: from the link).", maxLength: 200 }, ...FILE_PLACE }, ["noteId", "url"]),
+  },
+  {
+    name: "start_upload",
+    title: "Upload a file: start",
+    description: "Gives a one-time address to send a file's bytes to, so they don't go through this conversation (for example: curl -X POST -H 'Content-Type: image/png' --data-binary @photo.png UPLOAD_URL). Then call finish_upload. The address works for 10 minutes.",
+    scope: "notes:edit",
+    kind: "write",
+    changesExisting: true,
+    inputSchema: object({ noteId: NOTE_ID, filename: { type: "string", minLength: 1, maxLength: 200 }, size: { type: "integer", description: "The file's exact size in bytes.", minimum: 1 }, mimeType: { type: "string", description: "Its type, like image/png or application/pdf.", maxLength: 100 } }, ["noteId", "filename", "size"]),
+  },
+  {
+    name: "finish_upload",
+    title: "Upload a file: finish",
+    description: "Checks an uploaded file and adds it to the note: at the end, after a line, or as the note's cover." + REVIEW_HINT,
+    scope: "notes:edit",
+    kind: "write",
+    changesExisting: true,
+    inputSchema: object({ noteId: NOTE_ID, uploadId: { type: "string", description: "From start_upload.", maxLength: 64 }, storageId: { type: "string", description: "What the upload address answered.", maxLength: 64 }, sha256: { type: "string", description: "The file's SHA-256 in hex, to check nothing was damaged.", pattern: "^[0-9a-fA-F]{64}$" }, ...FILE_PLACE }, ["noteId", "uploadId", "storageId"]),
   },
   {
     name: "get_change",

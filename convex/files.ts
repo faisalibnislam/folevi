@@ -3,7 +3,7 @@ import { action, internalAction, internalQuery, query } from "./_generated/serve
 import { internalMutation, mutation } from "./lib/functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { ulid } from "@folevi/editor-schema";
 import {
   accessAtLeast,
@@ -28,6 +28,7 @@ import {
   vScopeArg,
   workspaceScope,
   type Scope,
+  type ScopeArg,
 } from "./lib/scope";
 import { vImagePalette } from "./lib/validators";
 import { consume } from "./lib/rateLimit";
@@ -86,6 +87,70 @@ function maxBytesFor(kind: Doc<"uploadIntents">["kind"]): number {
  * Personal; a workspace logo to that workspace; anything else to `scope`. An AI chat attachment goes to
  * the conversation's scope (`scope`), is never a page's, and only its uploader can open it.
  */
+export async function generateUploadUrlAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { scope?: ScopeArg; documentId?: string; filename: string; size: number; mimeType: string; kind: Doc<"uploadIntents">["kind"]; forImport?: boolean; app?: string }) {
+  await assertWritable(ctx, profile);
+  // Uploading into a page needs write access to that page, and the file belongs to the page's scope,
+  // so someone a page was shared with ("Can edit") can add images to it without being in its
+  // workspace (or being its Personal's owner). Uploads not tied to a page need to be able to edit there.
+  let scope: Scope;
+  let documentId: Id<"documents"> | undefined;
+  if (args.kind === "avatar" || args.kind === "logo") {
+    // Profile pictures and workspace logos are never page attachments; the server decides where they live.
+    if (args.documentId)
+      fail("invalid_argument", "Profile pictures and logos can't be attached to a page.");
+    if (args.kind === "avatar") {
+      // Your profile picture is a Personal file (it counts toward your personal storage).
+      scope = personalScope(profile._id);
+    } else {
+      if (args.scope?.kind !== "workspace")
+        fail("invalid_argument", "Logos belong to a workspace.");
+      scope = workspaceScope(
+        (await requireWorkspace(ctx, profile, args.scope.workspaceId, "admin")).workspace._id,
+      );
+    }
+  } else if (args.kind === "attachment") {
+    if (args.documentId) fail("invalid_argument", "Chat attachments aren't added to a page.");
+    if (!args.scope) fail("invalid_argument", "Say where the file goes.");
+    if (profile.aiEnabled === false) fail("forbidden", "Foli AI is turned off in your settings.");
+    if (!aiPrefsOf(profile).attachments) fail("forbidden", ATTACHMENTS_OFF);
+    scope = (await resolveScope(ctx, profile, args.scope, "edit")).scope;
+  } else if (args.documentId) {
+    const { doc } = await requireDocument(ctx, profile, args.documentId, "write");
+    // A sealed note's files are uploaded sealed (e2ee.files.generateUploadUrl).
+    await requirePlainWrite(ctx, doc);
+    scope = scopeOfRow(doc);
+    if (scope.kind === "workspace") {
+      const owner = await ctx.db.get(scope.workspaceId);
+      if (!owner || owner.status !== "active") fail("not_found", "Workspace not found.");
+    }
+    documentId = doc._id;
+  } else {
+    if (!args.scope) fail("invalid_argument", "Say where the file goes.");
+    scope = (await resolveScope(ctx, profile, args.scope, "edit")).scope;
+  }
+  const forImport = args.forImport === true && (args.kind === "image" || args.kind === "file");
+  await consume(ctx, args.app ? "appUpload" : forImport ? "importUpload" : "upload", profile._id);
+  const max = forImport && args.kind === "file" ? MAX_IMPORT_FILE_BYTES : maxBytesFor(args.kind);
+  if (!Number.isFinite(args.size) || args.size <= 0 || args.size > max)
+    fail("invalid_argument", `Files can be up to ${Math.round(max / 1024 / 1024)} MB.`);
+  // Under the scope's own rule (lib/entitlements.ts): the owner's free pool, the uploader's own quota in a
+  // paid workspace (a guest's: the page owner's), or an admin's override.
+  const storageProblem = await assertStorageFor(ctx, scope, args.size, profile._id, documentId);
+  if (storageProblem) fail("quota_exceeded", storageProblem);
+  const intentId = await insertScoped(ctx, "uploadIntents", scope, {
+    profileId: profile._id,
+    documentId,
+    kind: args.kind,
+    filename: safeFilename(args.filename),
+    declaredSize: args.size,
+    declaredMime: args.mimeType.slice(0, 100),
+    ...(args.app ? { app: args.app } : {}),
+    createdAt: Date.now(),
+    expiresAt: Date.now() + (args.size > MAX_FILE_BYTES ? LARGE_INTENT_TTL_MS : INTENT_TTL_MS),
+  });
+  return { uploadUrl: await ctx.storage.generateUploadUrl(), intentId: intentId as string };
+}
+
 export const generateUploadUrl = mutation({
   args: {
     scope: v.optional(vScopeArg),
@@ -98,67 +163,7 @@ export const generateUploadUrl = mutation({
     forImport: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    // Uploading into a page needs write access to that page, and the file belongs to the page's scope,
-    // so someone a page was shared with ("Can edit") can add images to it without being in its
-    // workspace (or being its Personal's owner). Uploads not tied to a page need to be able to edit there.
-    let scope: Scope;
-    let documentId: Id<"documents"> | undefined;
-    if (args.kind === "avatar" || args.kind === "logo") {
-      // Profile pictures and workspace logos are never page attachments; the server decides where they live.
-      if (args.documentId)
-        fail("invalid_argument", "Profile pictures and logos can't be attached to a page.");
-      if (args.kind === "avatar") {
-        // Your profile picture is a Personal file (it counts toward your personal storage).
-        scope = personalScope(profile._id);
-      } else {
-        if (args.scope?.kind !== "workspace")
-          fail("invalid_argument", "Logos belong to a workspace.");
-        scope = workspaceScope(
-          (await requireWorkspace(ctx, profile, args.scope.workspaceId, "admin")).workspace._id,
-        );
-      }
-    } else if (args.kind === "attachment") {
-      if (args.documentId) fail("invalid_argument", "Chat attachments aren't added to a page.");
-      if (!args.scope) fail("invalid_argument", "Say where the file goes.");
-      if (profile.aiEnabled === false) fail("forbidden", "Foli AI is turned off in your settings.");
-      if (!aiPrefsOf(profile).attachments) fail("forbidden", ATTACHMENTS_OFF);
-      scope = (await resolveScope(ctx, profile, args.scope, "edit")).scope;
-    } else if (args.documentId) {
-      const { doc } = await requireDocument(ctx, profile, args.documentId, "write");
-      // A sealed note's files are uploaded sealed (e2ee.files.generateUploadUrl).
-      await requirePlainWrite(ctx, doc);
-      scope = scopeOfRow(doc);
-      if (scope.kind === "workspace") {
-        const owner = await ctx.db.get(scope.workspaceId);
-        if (!owner || owner.status !== "active") fail("not_found", "Workspace not found.");
-      }
-      documentId = doc._id;
-    } else {
-      if (!args.scope) fail("invalid_argument", "Say where the file goes.");
-      scope = (await resolveScope(ctx, profile, args.scope, "edit")).scope;
-    }
-    const forImport = args.forImport === true && (args.kind === "image" || args.kind === "file");
-    await consume(ctx, forImport ? "importUpload" : "upload", profile._id);
-    const max = forImport && args.kind === "file" ? MAX_IMPORT_FILE_BYTES : maxBytesFor(args.kind);
-    if (!Number.isFinite(args.size) || args.size <= 0 || args.size > max)
-      fail("invalid_argument", `Files can be up to ${Math.round(max / 1024 / 1024)} MB.`);
-    // Under the scope's own rule (lib/entitlements.ts): the owner's free pool, the uploader's own quota in a
-    // paid workspace (a guest's: the page owner's), or an admin's override.
-    const storageProblem = await assertStorageFor(ctx, scope, args.size, profile._id, documentId);
-    if (storageProblem) fail("quota_exceeded", storageProblem);
-    const intentId = await insertScoped(ctx, "uploadIntents", scope, {
-      profileId: profile._id,
-      documentId,
-      kind: args.kind,
-      filename: safeFilename(args.filename),
-      declaredSize: args.size,
-      declaredMime: args.mimeType.slice(0, 100),
-      createdAt: Date.now(),
-      expiresAt: Date.now() + (args.size > MAX_FILE_BYTES ? LARGE_INTENT_TTL_MS : INTENT_TTL_MS),
-    });
-    return { uploadUrl: await ctx.storage.generateUploadUrl(), intentId: intentId as string };
+    return await generateUploadUrlAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -284,131 +289,131 @@ async function headOf(ctx: { storage: { getUrl(id: Id<"_storage">): Promise<stri
   return out;
 }
 
+export interface Finalized {
+  fileId: string;
+  mimeType: string;
+  width: number | null;
+  height: number | null;
+  size: number;
+}
+
 /**
  * Step 2: verify the uploaded bytes. Sniffs the real type, enforces limits, checks the client
  * checksum, strips image metadata (re-storing a clean copy), and records the file.
+ * Without a checksum (an app that can't work one out), the size it declared is what's checked.
  */
-export const finalize = action({
-  args: { intentId: v.string(), storageId: v.id("_storage"), sha256: v.string() },
-  handler: async (
-    ctx,
-    args,
-  ): Promise<{
-    fileId: string;
-    mimeType: string;
-    width: number | null;
-    height: number | null;
-    size: number;
-  }> => {
-    const profileId: Id<"profiles"> = await ctx.runQuery(internal.files.currentProfileId, {});
-    const intentId = args.intentId as Id<"uploadIntents">;
-    const { intent, meta, held } = await ctx.runQuery(internal.files.intentForFinalize, {
-      intentId,
-      storageId: args.storageId,
-    });
-    // The storage id comes from the caller, so it may name anything stored. Refused uploads are cleaned up
-    // only when the bytes can be this upload's own: stored after the caller's own intent was made, and not
-    // held by a file (checked again at the last moment). Anything else is left as it is; bytes nothing
-    // holds go with the daily sweep (sweepOrphanedStorage).
-    const discard = async (): Promise<void> => {
-      const own = intent !== null && intent.profileId === profileId && meta !== null && meta._creationTime >= intent.createdAt - UPLOAD_CLOCK_SLACK_MS;
-      if (!own || (await ctx.runQuery(internal.files.storageHeld, { storageId: args.storageId }))) return;
-      await ctx.storage.delete(args.storageId);
-    };
-    const reject = async (message: string): Promise<never> => {
-      await discard();
-      fail("unsupported_file", message);
-    };
-    if (
-      !intent ||
-      intent.profileId !== profileId ||
-      intent.consumedAt ||
-      intent.expiresAt < Date.now() ||
-      !meta ||
-      // Bytes a file already holds are never taken as a new upload.
-      held
-    )
-      return await reject("Upload expired. Try again.");
-    // Only an import's file is ever this big (generateUploadUrl): checked without holding its bytes.
-    if (intent.kind === "file" && intent.declaredSize > MAX_FILE_BYTES) {
-      if (intent.declaredSize > MAX_IMPORT_FILE_BYTES || meta.size !== intent.declaredSize) return await reject("The file size didn't match.");
-      const stored = storedSha256Hex(meta.sha256);
-      // (A file this big is hashed on the device only when it can be: "unchecked" leaves the storage's own check.)
-      if (args.sha256 !== "unchecked" && stored !== args.sha256.toLowerCase()) return await reject("The file was damaged during upload. Try again.");
-      const head = await headOf(ctx, args.storageId);
-      const sniffedLarge = sniffAudio(head) ? ({ kind: "file", mime: sniffAudio(head)! } as const) : sniff(head);
-      const mimeType = sniffedLarge.kind === "image" ? "application/octet-stream" : sniffedLarge.mime;
-      const fileId: string = await ctx.runMutation(internal.files.commitFile, {
-        intentId,
-        profileId,
-        storageId: args.storageId,
-        mimeType,
-        size: meta.size,
-        sha256: stored,
-        kind: "file",
-      });
-      return { fileId, mimeType, width: null, height: null, size: meta.size };
-    }
-    const blob = await ctx.storage.get(args.storageId);
-    if (!blob) return await reject("Upload not found.");
-    let bytes = new Uint8Array(await blob.arrayBuffer());
-    const max = maxBytesFor(intent.kind);
-    if (bytes.length > max || bytes.length !== intent.declaredSize)
-      return await reject("The file size didn't match.");
-    const clientHash = args.sha256.toLowerCase();
-    const serverHash = toHex(await crypto.subtle.digest("SHA-256", bytes));
-    if (clientHash !== serverHash)
-      return await reject("The file was damaged during upload. Try again.");
-    // Audio recordings are checked against the audio formats browsers record and play; nothing else passes.
-    // A chat attachment may be a recording too (anything else it is, it's checked when it's sent).
-    const audioMime = intent.kind === "audio" || intent.kind === "attachment" ? sniffAudio(bytes) : null;
-    if (intent.kind === "audio" && !audioMime)
-      return await reject("Recordings must be WebM, Ogg, MP4, WAV or MP3 audio.");
-    const sniffed = audioMime
-      ? ({ kind: "file", mime: audioMime, risky: false } as const)
-      : sniff(bytes);
-    const wantsImage = intent.kind !== "file" && intent.kind !== "audio" && intent.kind !== "attachment";
-    if (wantsImage && sniffed.kind !== "image")
-      return await reject("Images must be PNG, JPEG, GIF or WebP.");
-    let storageId = args.storageId;
-    let width: number | undefined;
-    let height: number | undefined;
-    if (sniffed.kind === "image") {
-      width = sniffed.width;
-      height = sniffed.height;
-      if (width && height && width * height > MAX_IMAGE_PIXELS)
-        return await reject("That image is too large.");
-      if (!width || !height)
-        return await reject("That image couldn't be read. Try exporting it again as PNG or JPEG.");
-      const stripped = stripImageMetadata(sniffed.mime, bytes);
-      if (!sameBytes(stripped, bytes)) {
-        storageId = await ctx.storage.store(
-          new Blob([stripped as Uint8Array<ArrayBuffer>], { type: sniffed.mime }),
-        );
-        await discard();
-        bytes = stripped as Uint8Array<ArrayBuffer>;
-      }
-    }
-    const finalHash = toHex(await crypto.subtle.digest("SHA-256", bytes));
+export async function finalizeFor(ctx: ActionCtx, profileId: Id<"profiles">, args: { intentId: string; storageId: Id<"_storage">; sha256?: string }): Promise<Finalized> {
+  const intentId = args.intentId as Id<"uploadIntents">;
+  const { intent, meta, held } = await ctx.runQuery(internal.files.intentForFinalize, {
+    intentId,
+    storageId: args.storageId,
+  });
+  // The storage id comes from the caller, so it may name anything stored. Refused uploads are cleaned up
+  // only when the bytes can be this upload's own: stored after the caller's own intent was made, and not
+  // held by a file (checked again at the last moment). Anything else is left as it is; bytes nothing
+  // holds go with the daily sweep (sweepOrphanedStorage).
+  const discard = async (): Promise<void> => {
+    const own = intent !== null && intent.profileId === profileId && meta !== null && meta._creationTime >= intent.createdAt - UPLOAD_CLOCK_SLACK_MS;
+    if (!own || (await ctx.runQuery(internal.files.storageHeld, { storageId: args.storageId }))) return;
+    await ctx.storage.delete(args.storageId);
+  };
+  const reject = async (message: string): Promise<never> => {
+    await discard();
+    fail("unsupported_file", message);
+  };
+  if (
+    !intent ||
+    intent.profileId !== profileId ||
+    intent.consumedAt ||
+    intent.expiresAt < Date.now() ||
+    !meta ||
+    // Bytes a file already holds are never taken as a new upload.
+    held
+  )
+    return await reject("Upload expired. Try again.");
+  // Only an import's file is ever this big (generateUploadUrl): checked without holding its bytes.
+  if (intent.kind === "file" && intent.declaredSize > MAX_FILE_BYTES) {
+    if (intent.declaredSize > MAX_IMPORT_FILE_BYTES || meta.size !== intent.declaredSize) return await reject("The file size didn't match.");
+    const stored = storedSha256Hex(meta.sha256);
+    // (A file this big is hashed on the device only when it can be: "unchecked" leaves the storage's own check.)
+    if (args.sha256 !== undefined && args.sha256 !== "unchecked" && stored !== args.sha256.toLowerCase()) return await reject("The file was damaged during upload. Try again.");
+    const head = await headOf(ctx, args.storageId);
+    const sniffedLarge = sniffAudio(head) ? ({ kind: "file", mime: sniffAudio(head)! } as const) : sniff(head);
+    const mimeType = sniffedLarge.kind === "image" ? "application/octet-stream" : sniffedLarge.mime;
     const fileId: string = await ctx.runMutation(internal.files.commitFile, {
       intentId,
       profileId,
-      storageId,
-      mimeType: sniffed.mime,
-      size: bytes.length,
-      sha256: finalHash,
-      width,
-      height,
-      kind: intent.kind === "file" && sniffed.kind === "image" ? "image" : intent.kind,
+      storageId: args.storageId,
+      mimeType,
+      size: meta.size,
+      sha256: stored,
+      kind: "file",
     });
-    return {
-      fileId,
-      mimeType: sniffed.mime,
-      width: width ?? null,
-      height: height ?? null,
-      size: bytes.length,
-    };
-  },
+    return { fileId, mimeType, width: null, height: null, size: meta.size };
+  }
+  const blob = await ctx.storage.get(args.storageId);
+  if (!blob) return await reject("Upload not found.");
+  let bytes = new Uint8Array(await blob.arrayBuffer());
+  const max = maxBytesFor(intent.kind);
+  if (bytes.length > max || bytes.length !== intent.declaredSize)
+    return await reject("The file size didn't match.");
+  const serverHash = toHex(await crypto.subtle.digest("SHA-256", bytes));
+  if (args.sha256 !== undefined && args.sha256.toLowerCase() !== serverHash)
+    return await reject("The file was damaged during upload. Try again.");
+  // Audio recordings are checked against the audio formats browsers record and play; nothing else passes.
+  // A chat attachment may be a recording too (anything else it is, it's checked when it's sent).
+  const audioMime = intent.kind === "audio" || intent.kind === "attachment" ? sniffAudio(bytes) : null;
+  if (intent.kind === "audio" && !audioMime)
+    return await reject("Recordings must be WebM, Ogg, MP4, WAV or MP3 audio.");
+  const sniffed = audioMime
+    ? ({ kind: "file", mime: audioMime, risky: false } as const)
+    : sniff(bytes);
+  const wantsImage = intent.kind !== "file" && intent.kind !== "audio" && intent.kind !== "attachment";
+  if (wantsImage && sniffed.kind !== "image")
+    return await reject("Images must be PNG, JPEG, GIF or WebP.");
+  let storageId = args.storageId;
+  let width: number | undefined;
+  let height: number | undefined;
+  if (sniffed.kind === "image") {
+    width = sniffed.width;
+    height = sniffed.height;
+    if (width && height && width * height > MAX_IMAGE_PIXELS)
+      return await reject("That image is too large.");
+    if (!width || !height)
+      return await reject("That image couldn't be read. Try exporting it again as PNG or JPEG.");
+    const stripped = stripImageMetadata(sniffed.mime, bytes);
+    if (!sameBytes(stripped, bytes)) {
+      storageId = await ctx.storage.store(
+        new Blob([stripped as Uint8Array<ArrayBuffer>], { type: sniffed.mime }),
+      );
+      await discard();
+      bytes = stripped as Uint8Array<ArrayBuffer>;
+    }
+  }
+  const finalHash = toHex(await crypto.subtle.digest("SHA-256", bytes));
+  const fileId: string = await ctx.runMutation(internal.files.commitFile, {
+    intentId,
+    profileId,
+    storageId,
+    mimeType: sniffed.mime,
+    size: bytes.length,
+    sha256: finalHash,
+    width,
+    height,
+    kind: intent.kind === "file" && sniffed.kind === "image" ? "image" : intent.kind,
+  });
+  return {
+    fileId,
+    mimeType: sniffed.mime,
+    width: width ?? null,
+    height: height ?? null,
+    size: bytes.length,
+  };
+}
+
+export const finalize = action({
+  args: { intentId: v.string(), storageId: v.id("_storage"), sha256: v.string() },
+  handler: async (ctx, args): Promise<Finalized> => await finalizeFor(ctx, await ctx.runQuery(internal.files.currentProfileId, {}), args),
 });
 
 /**

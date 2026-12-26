@@ -151,7 +151,7 @@ struct ConnectedAppsSettings: View {
     }
 
     private var connect: some View {
-        SettingsCard("Use Folevi from other apps", description: "AI apps like Claude, ChatGPT and Cursor can search and read your notes, add new ones and manage tasks through Folevi's MCP server. You choose what each one may do and where when you connect it. It uses the app's own AI, so no Folevi AI credits are spent.") {
+        SettingsCard("Use Folevi from other apps", description: "AI apps like Claude, ChatGPT and Cursor can search, write, edit and organize your notes and manage tasks through Folevi's MCP server. You choose what each one may do and where when you connect it. It uses the app's own AI, so no Folevi AI credits are spent.") {
             VStack(alignment: .leading, spacing: 14) {
                 SettingsLabelled(label: "Server address") { SettingsSecret(value: ConnectWords.address) { model.frame.toast("Address copied") } }
                 ForEach(ConnectWords.steps, id: \.app) { s in
@@ -166,7 +166,7 @@ struct ConnectedAppsSettings: View {
 
     private var grants: some View {
         let store = J(model.convex("mcp.listGrants").value?.data)
-        return SettingsCard("Connected apps", description: "Disconnecting stops an app at once; it has to ask again to come back. Everything an app changes is in the note’s version history.") {
+        return SettingsCard("Connected apps", description: "Disconnecting stops an app at once; it has to ask again to come back. A version is saved before an app changes a note’s text, and notes it deletes go to Trash.") {
             if !store.exists { SMuted("Loading…") } else if store.array.isEmpty { SMuted("No apps are connected") } else {
                 SettingsDivided(SettingsJRow.list(store.array), gap: 12, line: "row") { r in
                     let g = r.j, name = g["name"].string ?? "App"

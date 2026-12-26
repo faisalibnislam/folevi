@@ -688,6 +688,30 @@ async function folderAudience(ctx: Ctx, folderId: Id<"folders"> | undefined, row
   return out;
 }
 
+/** People (besides `profile`) who would see `doc` in `target` (null: Drafts) and can't through its folder now, and the other way round. */
+export async function audienceChange(ctx: Ctx, profile: Doc<"profiles">, doc: Doc<"documents">, target: Doc<"folders"> | null): Promise<{ gains: string[]; loses: string[] }> {
+  if (!folderGrantsReach(doc)) return { gains: [], loses: [] };
+  const home = await homeFolderOf(ctx, doc);
+  if (home.restricted) return { gains: [], loses: [] };
+  const before = await folderAudience(ctx, home.folderId, doc);
+  const after = await folderAudience(ctx, target?._id, doc);
+  const others = (a: Map<string, ShareRole>, b: Map<string, ShareRole>) => [...a.keys()].filter((p) => !b.has(p) && p !== (profile._id as string));
+  return { gains: others(after, before), loses: others(before, after) };
+}
+
+/** People who would see what's in `folder` once it's inside `target`, and can't through its folders now. */
+export async function folderAudienceGains(ctx: Ctx, folder: Doc<"folders">, target: Doc<"folders">): Promise<number> {
+  const reach = async (id: Id<"folders">) => {
+    const out = new Set<string>();
+    for (const f of await folderChain(ctx, id, scopeOfRow(folder))) {
+      for (const g of await ctx.db.query("folderPermissions").withIndex("by_folder", (q) => q.eq("folderId", f._id)).take(MAX_FOLDER_GRANTS)) out.add(g.profileId);
+    }
+    return out;
+  };
+  const now = await reach(folder._id);
+  return [...(await reach(target._id))].filter((p) => !now.has(p)).length;
+}
+
 /**
  * Who would gain or lose access if these notes moved to `folderId` (null: Drafts), through folder sharing,
  * so the app can warn before a move changes who can see them. Notes folder access doesn't reach
@@ -703,14 +727,10 @@ export const moveCheck = query({
     for (const id of args.documentIds.slice(0, 50)) {
       const doc = await getDocumentByPublicId(ctx, id);
       if (!doc || !accessAtLeast(await documentAccess(ctx, profile, doc), "write")) continue;
-      if (!folderGrantsReach(doc)) continue;
-      const home = await homeFolderOf(ctx, doc);
-      if (home.restricted) continue;
       if (target && (!sameScopeRows(target, doc) || target.deletedAt !== undefined)) continue;
-      const before = await folderAudience(ctx, home.folderId, doc);
-      const after = await folderAudience(ctx, target?._id, doc);
-      for (const p of after.keys()) if (!before.has(p) && p !== (profile._id as string)) gains.add(p);
-      for (const p of before.keys()) if (!after.has(p) && p !== (profile._id as string)) loses.add(p);
+      const change = await audienceChange(ctx, profile, doc, target);
+      for (const p of change.gains) gains.add(p);
+      for (const p of change.loses) loses.add(p);
     }
     const names = async (ids: Set<string>) => {
       const out: string[] = [];

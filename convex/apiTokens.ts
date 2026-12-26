@@ -72,7 +72,7 @@ async function memberOf(ctx: QueryCtx, profileId: Id<"profiles">): Promise<Id<"w
  */
 export async function reachOf(ctx: QueryCtx, token: Doc<"apiTokens">) {
   const workspaceIds = token.device ? await memberOf(ctx, token.profileId) : token.workspaceIds;
-  return { personal: token.device ? true : token.personal, workspaceIds, includeShared: !token.device && token.includeShared === true, createOnly: false };
+  return { personal: token.device ? true : token.personal, workspaceIds, includeShared: !token.device && token.includeShared === true, createOnly: false, scopes: token.scopes };
 }
 
 // ---------------------------------------------------------------- Settings → Connected apps

@@ -1,17 +1,15 @@
 // Connected apps (MCP): the protocol rules, sign-in through an OAuth access token, grants and places,
 // and each tool through POST /mcp, as an app would call it.
-import { createHash } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
 import { api, components, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { decodeHeaderValue, parseMessage } from "../../convex/lib/mcp/protocol";
 import { checkArgs, TOOL_BY_NAME, withoutTitleHeading } from "../../convex/lib/mcp/tools";
 import { mcpResourceUrl } from "../../convex/lib/mcp/config";
-import { join, para, person, PERSONAL, setup, teamWorkspace, ulid, type T } from "./helpers";
+import { call, CLIENT_ID, connect, hashed, note, rpc } from "./appHelpers";
+import { join, person, PERSONAL, setup, teamWorkspace, ulid, type T } from "./helpers";
 
 type Person = Awaited<ReturnType<typeof person>>;
-
-process.env.BETTER_AUTH_SECRET ??= "test-secret-".repeat(4);
 
 const headersOf = (h: Record<string, string>) => (name: string) => h[name.toLowerCase()] ?? null;
 
@@ -83,62 +81,6 @@ describe("protocol", () => {
 });
 
 // ---------------------------------------------------------------- through /mcp
-
-const CLIENT_ID = "claude-test-client";
-
-async function hashed(token: string) {
-  return createHash("sha256").update(token).digest("base64url");
-}
-
-/** Registers the test client, saves `who`'s grant for it and issues an access token; returns the bearer value. */
-async function connect(t: T, who: Person, grant: { scopes?: string[]; personal?: boolean; workspaceIds?: string[]; includeShared?: boolean; createOnly?: boolean } = {}) {
-  const exists = await t.run(async (ctx) => await ctx.runQuery(components.betterAuth.adapter.findOne, { model: "oauthClient", where: [{ field: "clientId", value: CLIENT_ID }] }));
-  if (!exists) {
-    await t.run(async (ctx) => {
-      await ctx.runMutation(components.betterAuth.adapter.create, { input: { model: "oauthClient", data: { clientId: CLIENT_ID, name: "Claude", redirectUris: ["https://claude.ai/api/mcp/auth_callback"], createdAt: Date.now(), updatedAt: Date.now() } } });
-    });
-  }
-  const scopes = grant.scopes ?? ["notes:read", "notes:write", "tasks:read", "tasks:write"];
-  await who.as.mutation(api.mcp.saveGrant, { clientId: CLIENT_ID, scopes, personal: grant.personal ?? true, workspaceIds: grant.workspaceIds ?? [], includeShared: grant.includeShared ?? false, createOnly: grant.createOnly ?? false });
-  const authSubject = await t.run(async (ctx) => (await ctx.db.get(who.profileId as Id<"profiles">))!.authSubject);
-  const raw = `tok${ulid()}`;
-  await t.run(async (ctx) => {
-    await ctx.runMutation(components.betterAuth.adapter.create, {
-      input: { model: "oauthAccessToken", data: { token: await hashed(raw), clientId: CLIENT_ID, userId: authSubject, scopes, expiresAt: Date.now() + 3_600_000, createdAt: Date.now() } },
-    });
-  });
-  return `fvat_${raw}`;
-}
-
-let rpcId = 0;
-async function rpc(t: T, bearer: string | null, method: string, params: Record<string, unknown> = {}, extraHeaders: Record<string, string> = {}) {
-  const res = await t.fetch("/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}), ...extraHeaders },
-    body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
-  });
-  const text = await res.text();
-  return { status: res.status, headers: res.headers, body: text ? (JSON.parse(text) as { result?: Record<string, unknown>; error?: { code: number; message: string } }) : null };
-}
-
-async function call(t: T, bearer: string, name: string, args: Record<string, unknown> = {}) {
-  const r = await rpc(t, bearer, "tools/call", { name, arguments: args });
-  const result = r.body?.result as { isError?: boolean; structuredContent?: Record<string, unknown>; content: { text: string }[] } | undefined;
-  return { status: r.status, isError: result?.isError === true, data: result?.structuredContent ?? null, text: result?.content?.[0]?.text ?? "", raw: r };
-}
-
-async function note(who: Person, title: string, lines: string[], scope = PERSONAL as Person["scope"]) {
-  const id = ulid();
-  await who.as.mutation(api.sync.push, {
-    scope,
-    deviceId: "device-mcp",
-    ops: [
-      { opId: ulid(), kind: "document.create", document: { id, parentDocumentId: null, folderId: null, kind: "document", title, icon: null } },
-      ...lines.map((text, i) => ({ opId: ulid(), kind: "block.upsert", documentId: id, block: para(ulid(), text, String.fromCharCode(80 + i)), baseRevision: null, fields: ["content", "position"] })),
-    ] as never,
-  });
-  return id;
-}
 
 describe("POST /mcp", () => {
   test("no token: 401 pointing at the resource metadata; a bad or revoked token: invalid_token", async () => {

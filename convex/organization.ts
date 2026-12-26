@@ -8,7 +8,7 @@ import { MAX_FOLDER_DEPTH, canNestFolderIn, folderMoveProblem, isValidId, normal
 import { assertWritable, documentAccessInfo, PageReader, requireDocument, requireProfile, requireRowScope, resolveScope } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { nextSeq } from "./lib/seq";
-import { inScope, insertScoped, sameScopeRows, scopeOfRow, vScopeArg, type Scope } from "./lib/scope";
+import { inScope, insertScoped, sameScopeRows, scopeOfRow, vScopeArg, type Scope, type ScopeArg } from "./lib/scope";
 import { isFolderColor, randomFolderColor } from "./lib/folderColors";
 import { failE2ee, requirePlainWriteInScope, spaceE2ee } from "./lib/e2ee/state";
 import { lockOfFolder, sealedFieldsOf } from "./lib/e2ee/sealedRows";
@@ -317,58 +317,60 @@ export const recentFolders = query({
  * `id`: the folder's id, chosen by the client (a folder made offline is named, moved into and filled before
  * the server has it). Sending the same create again (its answer was lost) returns the folder it made, once.
  */
+export async function createFolderAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { scope: ScopeArg; name: string; parentFolderId?: string; icon?: string; id?: string }) {
+  await assertWritable(ctx, profile);
+  const { scope } = await resolveScope(ctx, profile, args.scope, "edit");
+  // An encrypted space's folder names are sealed (e2ee.content.createFolder).
+  await requirePlainWriteInScope(ctx, scope);
+  if (args.id !== undefined) {
+    if (!isValidId(args.id)) fail("invalid_argument", "Invalid folder id.");
+    const existing = await ctx.db
+      .query("folders")
+      .withIndex("by_public_id", (q) => q.eq("publicId", args.id!))
+      .unique();
+    if (existing) {
+      if (existing.createdBy !== profile._id || !inScope(existing, scope)) fail("invalid_argument", "That folder id is taken.");
+      return { id: existing.publicId };
+    }
+  }
+  let parentFolderId: Id<"folders"> | undefined;
+  if (args.parentFolderId) {
+    const parent = await ctx.db
+      .query("folders")
+      .withIndex("by_public_id", (q) => q.eq("publicId", args.parentFolderId!))
+      .unique();
+    if (!parent || !inScope(parent, scope) || parent.deletedAt) fail("not_found", "Folder not found.");
+    parentFolderId = parent._id;
+  }
+  const siblings = await scopeFolders(ctx, scope);
+  if (parentFolderId && !canNestFolderIn(folderLinks(siblings), parentFolderId)) fail("invalid_argument", TOO_DEEP);
+  const last = siblings.map((f) => f.rank).sort().pop() ?? null;
+  const publicId = args.id ?? ulid();
+  const now = Date.now();
+  await insertScoped(ctx, "folders", scope, {
+    publicId,
+    parentFolderId,
+    name: cleanName(args.name),
+    icon: args.icon?.slice(0, 16),
+    // Every folder gets a colour; people can change it from the folder menu.
+    color: randomFolderColor(),
+    rank: rankBetween(last, null),
+    createdBy: profile._id,
+    createdAt: now,
+    updatedAt: now,
+    seq: await nextSeq(ctx, scope),
+  });
+  return { id: publicId };
+}
+
 export const createFolder = mutation({
   args: { scope: vScopeArg, name: v.string(), parentFolderId: v.optional(v.string()), icon: v.optional(v.string()), id: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    const { scope } = await resolveScope(ctx, profile, args.scope, "edit");
-    // An encrypted space's folder names are sealed (e2ee.content.createFolder).
-    await requirePlainWriteInScope(ctx, scope);
-    if (args.id !== undefined) {
-      if (!isValidId(args.id)) fail("invalid_argument", "Invalid folder id.");
-      const existing = await ctx.db
-        .query("folders")
-        .withIndex("by_public_id", (q) => q.eq("publicId", args.id!))
-        .unique();
-      if (existing) {
-        if (existing.createdBy !== profile._id || !inScope(existing, scope)) fail("invalid_argument", "That folder id is taken.");
-        return { id: existing.publicId };
-      }
-    }
-    let parentFolderId: Id<"folders"> | undefined;
-    if (args.parentFolderId) {
-      const parent = await ctx.db
-        .query("folders")
-        .withIndex("by_public_id", (q) => q.eq("publicId", args.parentFolderId!))
-        .unique();
-      if (!parent || !inScope(parent, scope) || parent.deletedAt) fail("not_found", "Folder not found.");
-      parentFolderId = parent._id;
-    }
-    const siblings = await scopeFolders(ctx, scope);
-    if (parentFolderId && !canNestFolderIn(folderLinks(siblings), parentFolderId)) fail("invalid_argument", TOO_DEEP);
-    const last = siblings.map((f) => f.rank).sort().pop() ?? null;
-    const publicId = args.id ?? ulid();
-    const now = Date.now();
-    await insertScoped(ctx, "folders", scope, {
-      publicId,
-      parentFolderId,
-      name: cleanName(args.name),
-      icon: args.icon?.slice(0, 16),
-      // Every folder gets a colour; people can change it from the folder menu.
-      color: randomFolderColor(),
-      rank: rankBetween(last, null),
-      createdBy: profile._id,
-      createdAt: now,
-      updatedAt: now,
-      seq: await nextSeq(ctx, scope),
-    });
-    return { id: publicId };
+    return await createFolderAs(ctx, await requireProfile(ctx), args);
   },
 });
 
-async function folderFor(ctx: Parameters<typeof requireProfile>[0], folderPublicId: string) {
-  const profile = await requireProfile(ctx);
+async function folderFor(ctx: QueryCtx, profile: Doc<"profiles">, folderPublicId: string) {
   const folder = await ctx.db
     .query("folders")
     .withIndex("by_public_id", (q) => q.eq("publicId", folderPublicId))
@@ -376,34 +378,42 @@ async function folderFor(ctx: Parameters<typeof requireProfile>[0], folderPublic
   if (!folder || folder.deletedAt) fail("not_found", "Folder not found.");
   // Your own Personal, or a workspace where you can edit; someone else's Personal reads as not found.
   const { scope } = await requireRowScope(ctx, profile, folder, "edit", "Folder not found.");
-  return { profile, folder, scope };
+  return { folder, scope };
+}
+
+export async function renameFolderAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { folderId: string; name: string; icon?: string }) {
+  const { folder } = await folderFor(ctx, profile, args.folderId);
+  await assertWritable(ctx, profile);
+  await requirePlainName(ctx, folder);
+  await ctx.db.patch(folder._id, {
+    name: cleanName(args.name),
+    icon: args.icon === undefined ? folder.icon : args.icon.slice(0, 16),
+    updatedAt: Date.now(),
+    seq: await nextSeq(ctx, scopeOfRow(folder)),
+  });
+  return null;
 }
 
 export const renameFolder = mutation({
   args: { folderId: v.string(), name: v.string(), icon: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const { profile, folder } = await folderFor(ctx, args.folderId);
-    await assertWritable(ctx, profile);
-    await requirePlainName(ctx, folder);
-    await ctx.db.patch(folder._id, {
-      name: cleanName(args.name),
-      icon: args.icon === undefined ? folder.icon : args.icon.slice(0, 16),
-      updatedAt: Date.now(),
-      seq: await nextSeq(ctx, scopeOfRow(folder)),
-    });
-    return null;
+    return await renameFolderAs(ctx, await requireProfile(ctx), args);
   },
 });
 
 /** Sets a folder's colour (one of FOLDER_COLORS), or back to the default with null. */
+export async function setFolderColorAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { folderId: string; color: string | null }) {
+  const { folder } = await folderFor(ctx, profile, args.folderId);
+  await assertWritable(ctx, profile);
+  if (args.color !== null && !isFolderColor(args.color)) fail("invalid_argument", "Unknown folder color.");
+  await ctx.db.patch(folder._id, { color: args.color ?? undefined, updatedAt: Date.now(), seq: await nextSeq(ctx, scopeOfRow(folder)) });
+  return null;
+}
+
 export const setFolderColor = mutation({
   args: { folderId: v.string(), color: v.union(v.string(), v.null()) },
   handler: async (ctx, args) => {
-    const { profile, folder } = await folderFor(ctx, args.folderId);
-    await assertWritable(ctx, profile);
-    if (args.color !== null && !isFolderColor(args.color)) fail("invalid_argument", "Unknown folder color.");
-    await ctx.db.patch(folder._id, { color: args.color ?? undefined, updatedAt: Date.now(), seq: await nextSeq(ctx, scopeOfRow(folder)) });
-    return null;
+    return await setFolderColorAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -437,47 +447,51 @@ export const draftCount = query({
   },
 });
 
+export async function moveFolderAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { folderId: string; parentFolderId: string | null; afterFolderId?: string | null }) {
+  const { folder, scope } = await folderFor(ctx, profile, args.folderId);
+  await assertWritable(ctx, profile);
+  let parentFolderId: Id<"folders"> | undefined;
+  if (args.parentFolderId) {
+    const parent = await ctx.db
+      .query("folders")
+      .withIndex("by_public_id", (q) => q.eq("publicId", args.parentFolderId!))
+      .unique();
+    // Only into a folder of the same Personal or workspace (anything else reads as not found).
+    if (!parent || !inScope(parent, scope) || parent.deletedAt) fail("not_found", "Folder not found.");
+    parentFolderId = parent._id;
+  }
+  const all = await scopeFolders(ctx, scope);
+  // The folder moves with everything inside it: never into itself or one of its subfolders, and never so
+  // that its deepest subfolder ends up past the deepest level.
+  const problem = folderMoveProblem(folderLinks(all), folder._id, parentFolderId ?? null);
+  if (problem === "self" || problem === "descendant") fail("invalid_argument", "A folder can't go inside itself or one of its subfolders.");
+  if (problem === "depth") fail("invalid_argument", TOO_DEEP);
+  const siblings = all.filter((f) => f._id !== folder._id && (f.parentFolderId ?? null) === (parentFolderId ?? null) && !f.deletedAt).sort((a, b) => (a.rank < b.rank ? -1 : 1));
+  let rank = folder.rank;
+  if (args.afterFolderId !== undefined) {
+    const idx = args.afterFolderId === null ? -1 : siblings.findIndex((s) => s.publicId === args.afterFolderId);
+    const prev = idx >= 0 ? siblings[idx]!.rank : null;
+    const next = siblings[idx + 1]?.rank ?? null;
+    rank = rankBetween(prev, next);
+  }
+  // Locks follow folders (docs/E2EE_DESIGN.md §5.7): into a locked folder only once every note inside is sealed.
+  const space = await spaceE2ee(ctx, scope);
+  const lockBefore = space ? await lockOfFolder(ctx, folder._id) : undefined;
+  await ctx.db.patch(folder._id, { parentFolderId, rank, updatedAt: Date.now(), seq: await nextSeq(ctx, scope) });
+  if (space) {
+    const lockAfter = await lockOfFolder(ctx, folder._id);
+    if (lockAfter !== lockBefore) {
+      const docs = await relockFolder(ctx, (await ctx.db.get(folder._id))!);
+      if (lockAfter !== undefined && docs.some((d) => d.sealedAt === undefined)) failE2ee("e2ee_required", "Encrypt the notes in this folder before moving it into an always encrypted folder.");
+    }
+  }
+  return null;
+}
+
 export const moveFolder = mutation({
   args: { folderId: v.string(), parentFolderId: v.union(v.string(), v.null()), afterFolderId: v.optional(v.union(v.string(), v.null())) },
   handler: async (ctx, args) => {
-    const { profile, folder, scope } = await folderFor(ctx, args.folderId);
-    await assertWritable(ctx, profile);
-    let parentFolderId: Id<"folders"> | undefined;
-    if (args.parentFolderId) {
-      const parent = await ctx.db
-        .query("folders")
-        .withIndex("by_public_id", (q) => q.eq("publicId", args.parentFolderId!))
-        .unique();
-      // Only into a folder of the same Personal or workspace (anything else reads as not found).
-      if (!parent || !inScope(parent, scope) || parent.deletedAt) fail("not_found", "Folder not found.");
-      parentFolderId = parent._id;
-    }
-    const all = await scopeFolders(ctx, scope);
-    // The folder moves with everything inside it: never into itself or one of its subfolders, and never so
-    // that its deepest subfolder ends up past the deepest level.
-    const problem = folderMoveProblem(folderLinks(all), folder._id, parentFolderId ?? null);
-    if (problem === "self" || problem === "descendant") fail("invalid_argument", "A folder can't go inside itself or one of its subfolders.");
-    if (problem === "depth") fail("invalid_argument", TOO_DEEP);
-    const siblings = all.filter((f) => f._id !== folder._id && (f.parentFolderId ?? null) === (parentFolderId ?? null) && !f.deletedAt).sort((a, b) => (a.rank < b.rank ? -1 : 1));
-    let rank = folder.rank;
-    if (args.afterFolderId !== undefined) {
-      const idx = args.afterFolderId === null ? -1 : siblings.findIndex((s) => s.publicId === args.afterFolderId);
-      const prev = idx >= 0 ? siblings[idx]!.rank : null;
-      const next = siblings[idx + 1]?.rank ?? null;
-      rank = rankBetween(prev, next);
-    }
-    // Locks follow folders (docs/E2EE_DESIGN.md §5.7): into a locked folder only once every note inside is sealed.
-    const space = await spaceE2ee(ctx, scope);
-    const lockBefore = space ? await lockOfFolder(ctx, folder._id) : undefined;
-    await ctx.db.patch(folder._id, { parentFolderId, rank, updatedAt: Date.now(), seq: await nextSeq(ctx, scope) });
-    if (space) {
-      const lockAfter = await lockOfFolder(ctx, folder._id);
-      if (lockAfter !== lockBefore) {
-        const docs = await relockFolder(ctx, (await ctx.db.get(folder._id))!);
-        if (lockAfter !== undefined && docs.some((d) => d.sealedAt === undefined)) failE2ee("e2ee_required", "Encrypt the notes in this folder before moving it into an always encrypted folder.");
-      }
-    }
-    return null;
+    return await moveFolderAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -492,42 +506,46 @@ export async function endFolderSharing(ctx: MutationCtx, folderId: Id<"folders">
  * either: they move up a level, into the deleted folder's parent (or to the top level), with everything
  * inside them as it was.
  */
+export async function deleteFolderAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { folderId: string }) {
+  const { folder } = await folderFor(ctx, profile, args.folderId);
+  await assertWritable(ctx, profile);
+  const seq = await nextSeq(ctx, scopeOfRow(folder));
+  const children = await ctx.db
+    .query("folders")
+    .withIndex("by_parent", (q) => q.eq("parentFolderId", folder._id))
+    .collect();
+  const parent = folder.parentFolderId ? await ctx.db.get(folder.parentFolderId) : null;
+  const newParent = parent && !parent.deletedAt ? parent._id : undefined;
+  for (const c of children) if (!c.deletedAt) await ctx.db.patch(c._id, { parentFolderId: newParent, updatedAt: Date.now(), seq });
+  const docs = await ctx.db
+    .query("documents")
+    .withIndex("by_folder", (q) => q.eq("folderId", folder._id))
+    .collect();
+  for (const d of docs) await ctx.db.patch(d._id, { folderId: undefined, seq, revision: d.revision + 1, ...(d.lockedVia !== undefined ? { lockedVia: undefined } : {}) });
+  // Their sub-pages lived in the folder too: a lock they inherited from it goes with it.
+  const queue = docs.filter((d) => d.lockedVia !== undefined).map((d) => d._id);
+  for (let i = 0; i < queue.length && i < 2000; i++) {
+    for (const kid of await ctx.db.query("documents").withIndex("by_parent", (q) => q.eq("parentDocumentId", queue[i]!)).take(200)) {
+      if (kid.lockedVia !== undefined) await ctx.db.patch(kid._id, { lockedVia: undefined });
+      queue.push(kid._id);
+    }
+  }
+  await ctx.db.patch(folder._id, { deletedAt: Date.now(), seq });
+  // Its sharing goes with it (docs/SHARING.md): its notes are in Drafts now, its subfolders a level up.
+  await endFolderSharing(ctx, folder._id);
+  // A locked folder that goes: its notes stay sealed (Drafts), its subfolders' notes follow their new place.
+  if (folder.locked) {
+    const space = await spaceE2ee(ctx, scopeOfRow(folder));
+    if (space) await ctx.db.patch(space._id, { lockedCount: Math.max(0, space.lockedCount - 1), seq });
+    for (const c of children) if (!c.deletedAt) await relockFolder(ctx, (await ctx.db.get(c._id))!);
+  }
+  return null;
+}
+
 export const deleteFolder = mutation({
   args: { folderId: v.string() },
   handler: async (ctx, args) => {
-    const { profile, folder } = await folderFor(ctx, args.folderId);
-    await assertWritable(ctx, profile);
-    const seq = await nextSeq(ctx, scopeOfRow(folder));
-    const children = await ctx.db
-      .query("folders")
-      .withIndex("by_parent", (q) => q.eq("parentFolderId", folder._id))
-      .collect();
-    const parent = folder.parentFolderId ? await ctx.db.get(folder.parentFolderId) : null;
-    const newParent = parent && !parent.deletedAt ? parent._id : undefined;
-    for (const c of children) if (!c.deletedAt) await ctx.db.patch(c._id, { parentFolderId: newParent, updatedAt: Date.now(), seq });
-    const docs = await ctx.db
-      .query("documents")
-      .withIndex("by_folder", (q) => q.eq("folderId", folder._id))
-      .collect();
-    for (const d of docs) await ctx.db.patch(d._id, { folderId: undefined, seq, revision: d.revision + 1, ...(d.lockedVia !== undefined ? { lockedVia: undefined } : {}) });
-    // Their sub-pages lived in the folder too: a lock they inherited from it goes with it.
-    const queue = docs.filter((d) => d.lockedVia !== undefined).map((d) => d._id);
-    for (let i = 0; i < queue.length && i < 2000; i++) {
-      for (const kid of await ctx.db.query("documents").withIndex("by_parent", (q) => q.eq("parentDocumentId", queue[i]!)).take(200)) {
-        if (kid.lockedVia !== undefined) await ctx.db.patch(kid._id, { lockedVia: undefined });
-        queue.push(kid._id);
-      }
-    }
-    await ctx.db.patch(folder._id, { deletedAt: Date.now(), seq });
-    // Its sharing goes with it (docs/SHARING.md): its notes are in Drafts now, its subfolders a level up.
-    await endFolderSharing(ctx, folder._id);
-    // A locked folder that goes: its notes stay sealed (Drafts), its subfolders' notes follow their new place.
-    if (folder.locked) {
-      const space = await spaceE2ee(ctx, scopeOfRow(folder));
-      if (space) await ctx.db.patch(space._id, { lockedCount: Math.max(0, space.lockedCount - 1), seq });
-      for (const c of children) if (!c.deletedAt) await relockFolder(ctx, (await ctx.db.get(c._id))!);
-    }
-    return null;
+    return await deleteFolderAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -617,37 +635,40 @@ export const deleteTag = mutation({
   },
 });
 
+export async function setDocumentTagsAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { documentId: string; tagIds: string[] }) {
+  await assertWritable(ctx, profile);
+  const { doc } = await requireDocument(ctx, profile, args.documentId, "write");
+  // Tags belong to the page's Personal or workspace: guests (who can edit a shared page) don't see them
+  // and can't change them.
+  if (!(await documentAccessInfo(ctx, profile, doc)).inScope) fail("forbidden", "Only members can tag pages.");
+  // A sealed note's tag links carry the change's seq, so replicas see them (docs/E2EE_DESIGN.md §5.2).
+  if (doc.sealedAt !== undefined) {
+    await applyDocumentTags(ctx, doc, args.tagIds);
+    return null;
+  }
+  const wanted = new Map<string, Id<"tags">>();
+  for (const id of args.tagIds.slice(0, 20)) {
+    const tag = await ctx.db
+      .query("tags")
+      .withIndex("by_public_id", (q) => q.eq("publicId", id))
+      .unique();
+    if (!tag || !sameScopeRows(tag, doc)) fail("not_found", "Tag not found.");
+    wanted.set(tag._id, tag._id);
+  }
+  const existing = await ctx.db
+    .query("documentTags")
+    .withIndex("by_document", (q) => q.eq("documentId", doc._id))
+    .collect();
+  for (const e of existing) if (!wanted.has(e.tagId)) await ctx.db.delete(e._id);
+  const have = new Set(existing.map((e) => e.tagId as string));
+  for (const t of wanted.keys()) if (!have.has(t)) await insertScoped(ctx, "documentTags", scopeOfRow(doc), { documentId: doc._id, tagId: wanted.get(t)! });
+  await ctx.db.patch(doc._id, { seq: await nextSeq(ctx, scopeOfRow(doc)), updatedAt: Date.now() });
+  return null;
+}
+
 export const setDocumentTags = mutation({
   args: { documentId: v.string(), tagIds: v.array(v.string()) },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    const { doc } = await requireDocument(ctx, profile, args.documentId, "write");
-    // Tags belong to the page's Personal or workspace: guests (who can edit a shared page) don't see them
-    // and can't change them.
-    if (!(await documentAccessInfo(ctx, profile, doc)).inScope) fail("forbidden", "Only members can tag pages.");
-    // A sealed note's tag links carry the change's seq, so replicas see them (docs/E2EE_DESIGN.md §5.2).
-    if (doc.sealedAt !== undefined) {
-      await applyDocumentTags(ctx, doc, args.tagIds);
-      return null;
-    }
-    const wanted = new Map<string, Id<"tags">>();
-    for (const id of args.tagIds.slice(0, 20)) {
-      const tag = await ctx.db
-        .query("tags")
-        .withIndex("by_public_id", (q) => q.eq("publicId", id))
-        .unique();
-      if (!tag || !sameScopeRows(tag, doc)) fail("not_found", "Tag not found.");
-      wanted.set(tag._id, tag._id);
-    }
-    const existing = await ctx.db
-      .query("documentTags")
-      .withIndex("by_document", (q) => q.eq("documentId", doc._id))
-      .collect();
-    for (const e of existing) if (!wanted.has(e.tagId)) await ctx.db.delete(e._id);
-    const have = new Set(existing.map((e) => e.tagId as string));
-    for (const t of wanted.keys()) if (!have.has(t)) await insertScoped(ctx, "documentTags", scopeOfRow(doc), { documentId: doc._id, tagId: wanted.get(t)! });
-    await ctx.db.patch(doc._id, { seq: await nextSeq(ctx, scopeOfRow(doc)), updatedAt: Date.now() });
-    return null;
+    return await setDocumentTagsAs(ctx, await requireProfile(ctx), args);
   },
 });

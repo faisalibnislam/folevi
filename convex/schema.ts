@@ -2095,7 +2095,9 @@ export default defineSchema({
     publicId: v.string(),
     /** Whose app proposed it: the only person who may accept or reject it. */
     profileId: v.id("profiles"),
-    documentId: v.id("documents"),
+    /** The note it changes; for a folder being deleted, `folderId` instead. */
+    documentId: v.optional(v.id("documents")),
+    folderId: v.optional(v.id("folders")),
     source: v.union(v.literal("app"), v.literal("ai")),
     /** The app's name as it was then (the client's or the token's), or "Foli AI". */
     sourceName: v.string(),
@@ -2104,10 +2106,15 @@ export default defineSchema({
     /** The sync device its change is made as, and the version reason, on accept (mcp:<client>, api:<token>). */
     device: v.string(),
     reason: v.union(v.literal("mcp"), v.literal("api"), v.literal("ai_run")),
-    /** What it does: append (blocks added at the end of the note). */
-    kind: v.literal("append"),
-    /** The blocks it adds (WireBlock[]), ids chosen when proposed; placed at the note's end when accepted. */
+    /**
+     * What it does: append (blocks added at the end of the note), edit (lines changed, added and removed), restore (an
+     * earlier version put back), trash (the note to Trash), folder_delete, publish (a public link) or invite.
+     */
+    kind: v.union(v.literal("append"), v.literal("edit"), v.literal("restore"), v.literal("trash"), v.literal("folder_delete"), v.literal("publish"), v.literal("invite")),
+    /** The blocks it adds or changes (WireBlock[]), ids chosen when proposed; an append is placed at the note's end when accepted. */
     blocks: v.any(),
+    /** What its kind needs besides (convex/proposals.ts ProposalChange). Never a link's token or password, only their hashes. */
+    change: v.optional(v.any()),
     summary: v.string(),
     /** The request that made it, so a retried request finds it instead of proposing twice. */
     requestKey: v.string(),

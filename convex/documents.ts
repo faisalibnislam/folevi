@@ -826,7 +826,7 @@ async function writableDoc(ctx: MutationCtx, publicId: string, need: "write" | "
   return { profile, doc };
 }
 
-async function touchDoc(ctx: MutationCtx, doc: Doc<"documents">, patch: Partial<Doc<"documents">>, actor: Id<"profiles">) {
+export async function touchDoc(ctx: MutationCtx, doc: Doc<"documents">, patch: Partial<Doc<"documents">>, actor: Id<"profiles">) {
   const seq = await nextSeq(ctx, scopeOfRow(doc));
   await ctx.db.patch(doc._id, { ...patch, seq, revision: doc.revision + 1, updatedAt: Date.now(), lastEditedBy: actor });
 }
@@ -871,21 +871,24 @@ export const create = mutation({
   },
 });
 
+export async function setStarredAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { documentId: string; starred: boolean }) {
+  const { doc } = await requireDocument(ctx, profile, args.documentId, "read");
+  const existing = await ctx.db
+    .query("stars")
+    .withIndex("by_profile_document", (q) => q.eq("profileId", profile._id).eq("documentId", doc._id))
+    .unique();
+  if (args.starred && !existing) {
+    await insertScoped(ctx, "stars", scopeOfRow(doc), { profileId: profile._id, documentId: doc._id, createdAt: Date.now() });
+  } else if (!args.starred && existing) {
+    await ctx.db.delete(existing._id);
+  }
+  return null;
+}
+
 export const setStarred = mutation({
   args: { documentId: v.string(), starred: v.boolean() },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    const { doc } = await requireDocument(ctx, profile, args.documentId, "read");
-    const existing = await ctx.db
-      .query("stars")
-      .withIndex("by_profile_document", (q) => q.eq("profileId", profile._id).eq("documentId", doc._id))
-      .unique();
-    if (args.starred && !existing) {
-      await insertScoped(ctx, "stars", scopeOfRow(doc), { profileId: profile._id, documentId: doc._id, createdAt: Date.now() });
-    } else if (!args.starred && existing) {
-      await ctx.db.delete(existing._id);
-    }
-    return null;
+    return await setStarredAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -1019,18 +1022,21 @@ export async function restoreDoc(ctx: MutationCtx, doc: Doc<"documents">, actor:
   await setTrashState(ctx, (await ctx.db.get(doc._id))!, actor, false, undefined);
 }
 
+export async function restoreFromTrashAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { documentId: string }) {
+  await assertWritable(ctx, profile);
+  const doc = await getDocumentByPublicId(ctx, args.documentId);
+  if (!doc) fail("not_found", "Document not found.");
+  const access = await documentAccess(ctx, profile, doc);
+  if (access === "none") fail("not_found", "Document not found.");
+  if (!accessAtLeast(access, "write")) fail("forbidden", "You can't restore this document.");
+  await restoreDoc(ctx, doc, profile._id);
+  return null;
+}
+
 export const restoreFromTrash = mutation({
   args: { documentId: v.string() },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    const doc = await getDocumentByPublicId(ctx, args.documentId);
-    if (!doc) fail("not_found", "Document not found.");
-    const access = await documentAccess(ctx, profile, doc);
-    if (access === "none") fail("not_found", "Document not found.");
-    if (!accessAtLeast(access, "write")) fail("forbidden", "You can't restore this document.");
-    await restoreDoc(ctx, doc, profile._id);
-    return null;
+    return await restoreFromTrashAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -1381,38 +1387,41 @@ export async function copyAccess(ctx: MutationCtx, profile: Doc<"profiles">, doc
   return { accessMode: "restricted", keep };
 }
 
+export async function duplicateAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { documentId: string; asTemplate?: boolean }) {
+  await assertWritable(ctx, profile);
+  const { doc } = await requireDocument(ctx, profile, args.documentId, "read");
+  // A copy stays in the page's scope, so it needs the right to add pages there (a guest can't).
+  const { scope } = await requireRowScope(ctx, profile, doc, "edit", "Document not found.");
+  // Duplicating a sealed note (or into an encrypted space) is composed on the device (§6.7).
+  if (doc.sealedAt !== undefined) failE2ee("e2ee_device_only");
+  await requirePlainWriteInScope(ctx, scope);
+  // The copy owns its files, so deleting the original for good leaves its images in place.
+  const files = new FileCopies(ctx, profile);
+  const blocks = await files.blocks(cloneBlocks((await liveBlocks(ctx, doc._id)).map(toWireBlock)));
+  const closed = await copyAccess(ctx, profile, doc);
+  const copy = await createDocument(ctx, {
+    scope,
+    actor: profile,
+    title: args.asTemplate ? doc.title : `${doc.title || "Untitled"} (copy)`,
+    icon: doc.icon,
+    kind: args.asTemplate ? "template" : doc.kind === "template" ? "template" : "document",
+    folderId: doc.folderId,
+    parentDocumentId: args.asTemplate ? undefined : doc.parentDocumentId,
+    style: doc.style,
+    cover: await files.cover(doc.cover),
+    accessMode: closed.accessMode,
+    blocks,
+  });
+  await closed.keep(copy);
+  await files.commit(copy);
+  await copyCollectionsInto(ctx, copy);
+  return await new Placement(ctx, profile).summary(new IdResolver(ctx), copy);
+}
+
 export const duplicate = mutation({
   args: { documentId: v.string(), asTemplate: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    const { doc } = await requireDocument(ctx, profile, args.documentId, "read");
-    // A copy stays in the page's scope, so it needs the right to add pages there (a guest can't).
-    const { scope } = await requireRowScope(ctx, profile, doc, "edit", "Document not found.");
-    // Duplicating a sealed note (or into an encrypted space) is composed on the device (§6.7).
-    if (doc.sealedAt !== undefined) failE2ee("e2ee_device_only");
-    await requirePlainWriteInScope(ctx, scope);
-    // The copy owns its files, so deleting the original for good leaves its images in place.
-    const files = new FileCopies(ctx, profile);
-    const blocks = await files.blocks(cloneBlocks((await liveBlocks(ctx, doc._id)).map(toWireBlock)));
-    const closed = await copyAccess(ctx, profile, doc);
-    const copy = await createDocument(ctx, {
-      scope,
-      actor: profile,
-      title: args.asTemplate ? doc.title : `${doc.title || "Untitled"} (copy)`,
-      icon: doc.icon,
-      kind: args.asTemplate ? "template" : doc.kind === "template" ? "template" : "document",
-      folderId: doc.folderId,
-      parentDocumentId: args.asTemplate ? undefined : doc.parentDocumentId,
-      style: doc.style,
-      cover: await files.cover(doc.cover),
-      accessMode: closed.accessMode,
-      blocks,
-    });
-    await closed.keep(copy);
-    await files.commit(copy);
-    await copyCollectionsInto(ctx, copy);
-    return await new Placement(ctx, profile).summary(new IdResolver(ctx), copy);
+    return await duplicateAs(ctx, await requireProfile(ctx), args);
   },
 });
 

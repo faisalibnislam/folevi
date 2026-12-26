@@ -13,14 +13,14 @@ import { v } from "convex/values";
 import { internalQuery, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internalMutation, mutation } from "./lib/functions";
 import type { Doc, Id } from "./_generated/dataModel";
-import { blocksToMarkdown, folderPath, hasTaskTitle, localDate, markdownToBlocks, rankBetween, rankSequence, repeatProps, taskViews, LIMITS, SCHEMA_VERSION, ulid, type RepeatRule, type SyncOp, type WireBlock } from "@folevi/editor-schema";
+import { blocksToMarkdown, FILE_REF, folderPath, hasTaskTitle, localDate, markdownToBlocks, rankBetween, rankSequence, repeatProps, taskViews, LIMITS, SCHEMA_VERSION, ulid, type RepeatRule, type SyncOp, type WireBlock } from "@folevi/editor-schema";
 import { accessAtLeast, assertWritable, documentAccess, getDocumentByPublicId, membership, PageReader, requireProfile, resolveScope } from "./lib/auth";
 import { fail } from "./lib/errors";
 import { sha256Base64url } from "./lib/crypto";
 import { liveBlocks, toWireBlock } from "./lib/documents";
 import { createDocument } from "./lib/create";
 import { inScope, personalScope, scopeOfRow, type Scope, type ScopeArg } from "./lib/scope";
-import { SyncEngine } from "./lib/syncEngine";
+import { MAX_BATCH, SyncEngine } from "./lib/syncEngine";
 import { ReaderLabels } from "./lib/linkLabels";
 import { appUrl } from "./lib/notify";
 import { consume } from "./lib/rateLimit";
@@ -30,10 +30,14 @@ import { requireCreate } from "./lib/ai/tools/propose";
 import { untrusted } from "./lib/ai/tools/untrusted";
 import { MAX_NOTE_CHARS, TOOL_BY_NAME, withoutTitleHeading } from "./lib/mcp/tools";
 import { EXISTING_SCOPES, MCP_SCOPES, type McpScope } from "./lib/mcp/config";
+import { editNote, rewrite, versionOf } from "./lib/apps/edit";
+import { createFolder, deleteFolder, deleteNote, duplicateNote, restoreNote, updateFolder, updateNote } from "./lib/apps/organize";
+import { lineList, listNotes } from "./lib/apps/read";
+import { editable, editsShared, folderHere, type AppHandler } from "./lib/apps/types";
 import { searchDocuments } from "./search";
 import { ensureInbox, listTasks, taskBlock, type TaskView } from "./tasks";
 import { snapshot } from "./documents";
-import { PROPOSED_MESSAGE, proposeAppend } from "./proposals";
+import { proposeAppend, statusOf } from "./proposals";
 import { saveToInbox } from "./aiDigest";
 import { withSyncedForReader } from "./lib/synced";
 import { failE2ee, isLocked, isSealed, readableFor, spaceE2ee, switchesOf, type Readable } from "./lib/e2ee/state";
@@ -78,10 +82,10 @@ async function profileForAuthUser(ctx: QueryCtx, userId: string): Promise<Doc<"p
 }
 
 /**
- * What a caller may reach: places (Personal, workspaces), pages shared from elsewhere, and whether it may
- * change what's already written. An MCP grant has it, and so does a personal access token (convex/api.ts).
+ * What a caller may reach: places (Personal, workspaces), pages shared from elsewhere, whether it may
+ * change what's already written, and its scopes (already checked for the tool; editing shared pages looks again). An MCP grant has it, and so does a personal access token (convex/api.ts).
  */
-export type Reach = Pick<Doc<"mcpGrants">, "personal" | "workspaceIds" | "includeShared" | "createOnly">;
+export type Reach = Pick<Doc<"mcpGrants">, "personal" | "workspaceIds" | "includeShared" | "createOnly" | "scopes">;
 
 /**
  * Who a write is made by and how it shows: the sync device (`mcp:<client>`, `api:<token>`), the version reason,
@@ -132,8 +136,21 @@ function pickPlaces(places: Place[], arg: unknown): Place[] {
   return [found];
 }
 
+/** What a write tool of convex/lib/apps runs. */
+const APP_WRITES: Record<string, AppHandler> = {
+  edit_note: editNote,
+  rewrite_note: rewrite,
+  update_note: updateNote,
+  duplicate_note: duplicateNote,
+  delete_note: deleteNote,
+  restore_note: restoreNote,
+  create_folder: createFolder,
+  update_folder: updateFolder,
+  delete_folder: deleteFolder,
+};
+
 /** The place a write goes to: the one named, else Personal when allowed, else the only one. */
-function writePlace(places: Place[], arg: unknown): Place {
+export function writePlace(places: Place[], arg: unknown): Place {
   if (arg !== undefined) return pickPlaces(places, arg)[0]!;
   const personal = places.find((p) => p.id === "personal");
   if (personal) return personal;
@@ -141,7 +158,7 @@ function writePlace(places: Place[], arg: unknown): Place {
   fail("invalid_argument", 'Say which place with "place" (see list_places).');
 }
 
-const scopeArgOf = (place: Place): ScopeArg => (place.id === "personal" ? { kind: "personal" } : { kind: "workspace", workspaceId: place.id });
+export const scopeArgOf = (place: Place): ScopeArg => (place.id === "personal" ? { kind: "personal" } : { kind: "workspace", workspaceId: place.id });
 
 export const link = (publicId: string) => `${appUrl()}/d/${publicId}`;
 
@@ -163,7 +180,7 @@ export async function readableHere(ctx: QueryCtx, grant: Pick<Reach, "includeSha
 export const QUEUED_MESSAGE = "Folevi will add this the next time one of your devices is online.";
 
 /** An encrypted place (level above Standard): its notes are read through readable copies and written through the inbox. */
-async function encryptedPlace(ctx: QueryCtx, scope: Scope) {
+export async function encryptedPlace(ctx: QueryCtx, scope: Scope) {
   const space = await spaceE2ee(ctx, scope);
   return space && space.level !== "standard" ? space : null;
 }
@@ -180,7 +197,7 @@ export async function appsCopy(ctx: QueryCtx, doc: Doc<"documents">): Promise<Re
  * sealed to the space's inbox key and answered "queued". Needs Apps and integrations on (clips: the web
  * clipper), and never targets a locked note. A retried request finds the item it already queued.
  */
-async function queueWrite(
+export async function queueWrite(
   ctx: MutationCtx,
   profile: Doc<"profiles">,
   scope: Scope,
@@ -222,6 +239,14 @@ async function queueWrite(
       };
   await sealToInbox(ctx, scope, input.clip ? "clip" : "app", payload, { publicId, for: profile._id, ...(documentId ? { targetDocumentId: documentId } : {}) });
   return answer;
+}
+
+/** What became of a change queued for one of the person's devices (its words are sealed; this is only its state). */
+async function queuedStatus(ctx: QueryCtx, profile: Doc<"profiles">, id: string): Promise<Record<string, unknown> | null> {
+  if (!/^(app|clip)-/.test(id)) return null;
+  const item = await inboxItem(ctx, id);
+  if (!item || item.appliedBy !== profile._id) return null;
+  return { id, status: item.status === "waiting" ? "pending" : item.status, ...(item.targetDocumentId ? { noteId: item.targetDocumentId } : {}) };
 }
 
 /** Up to `n` recent notes of a place an app may see, encrypted ones (with Apps on) through their copies. */
@@ -325,7 +350,8 @@ export async function noteDetail(ctx: QueryCtx, profile: Doc<"profiles">, doc: D
     if (tag) tagNames.push(tag.name);
   }
   return {
-    markdown: blocksToMarkdown(blocks),
+    // (Pictures and files by their ids, so an app can keep them where they are when it writes the note back.)
+    markdown: blocksToMarkdown(blocks, { resolveFile: (id) => FILE_REF + id }),
     place: await placeOf(ctx, doc, places),
     folder: folder && !folder.deletedAt ? { id: folder.publicId, name: folder.name, path: path || folder.name } : null,
     tags: tagNames,
@@ -337,16 +363,23 @@ export const read = internalQuery({
   args: { grantId: v.id("mcpGrants"), tool: v.string(), args: v.any() },
   handler: async (ctx, { grantId, tool, args }): Promise<Record<string, unknown>> => {
     const { grant, profile } = await grantContext(ctx, grantId);
-    return await runRead(ctx, grant, profile, tool, args);
+    return await runRead(ctx, grant, profile, tool, args, { grantId });
   },
 });
 
 /** A read tool, as a person through what `reach` allows (an MCP grant, or an API token). */
-export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profiles">, tool: string, args: unknown): Promise<Record<string, unknown>> {
+export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profiles">, tool: string, args: unknown, by: { grantId?: Id<"mcpGrants">; tokenId?: Id<"apiTokens"> }): Promise<Record<string, unknown>> {
   const grant = reach;
   const places = await grantPlaces(ctx, grant, profile);
   const a = (args ?? {}) as Args;
   switch (tool) {
+    case "get_change": {
+      const id = str(a.changeId);
+      const found = (await statusOf(ctx, by, id)) ?? (await queuedStatus(ctx, profile, id));
+      if (!found) fail("not_found", "There's no waiting change with that id from this connection.");
+      return found;
+    }
+
     case "list_places":
       return { places: places.map((p) => ({ id: p.id, name: p.name })), includesSharedPages: grant.includeShared };
 
@@ -377,6 +410,7 @@ export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profile
       const doc = await readableHere(ctx, grant, profile, places, str(a.noteId));
       const { markdown, place, folder, tags } = await noteDetail(ctx, profile, doc, places);
       const max = int(a.maxChars, MAX_NOTE_CHARS);
+      const version = await versionOf(ctx, doc);
       const title = isSealed(doc) ? (await appsCopy(ctx, doc)).title || "Untitled" : doc.title || "Untitled";
       return {
         id: doc.publicId,
@@ -385,14 +419,18 @@ export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profile
         folder: folder?.name ?? null,
         tags,
         updated: new Date(doc.updatedAt).toISOString(),
+        version,
         url: link(doc.publicId),
+        ...(a.lines === true ? await lineList(ctx, profile, doc, title, int(a.fromLine, 1), max) : {
         ...(markdown.length > max ? { truncated: `Showing the first ${max} of ${markdown.length} characters.` } : {}),
         markdown: untrusted("note", { id: doc.publicId, title }, markdown.slice(0, max) || "(empty note)"),
+        }),
       };
     }
 
     case "list_recent_notes": {
       const limit = int(a.limit, 15);
+      if (a.folderId !== undefined || (a.in !== undefined && a.in !== "notes")) return { notes: await listNotes(ctx, profile, a.folderId !== undefined && a.folderId !== "none" ? [(await folderHere(ctx, places, str(a.folderId))).place] : pickPlaces(places, a.place), { folderId: a.folderId === undefined ? undefined : str(a.folderId), where: (str(a.in) || "notes") as "notes" | "archive" | "trash", limit }) };
       const out: Record<string, unknown>[] = [];
       for (const p of pickPlaces(places, a.place)) {
         for (const { doc: d, title } of await recentForApps(ctx, profile, p.scope, limit)) out.push({ id: d.publicId, title, place: p.name, updatedAt: d.updatedAt, url: link(d.publicId) });
@@ -486,11 +524,12 @@ function blocksFrom(markdown: string, after: string | null): WireBlock[] {
 const lastRootRank = (rows: Doc<"blocks">[]) => rows.filter((r) => r.parentId === null).reduce<string | null>((m, r) => (m === null || r.rank > m ? r.rank : m), null);
 
 /** Applies sync operations as the person, as this connection's device; a refusal or conflict fails it all. */
-async function sync(ctx: MutationCtx, profile: Doc<"profiles">, device: string, ops: SyncOp[]): Promise<void> {
-  const engine = new SyncEngine(ctx, profile, device.slice(0, 64), "app");
-  const results = await engine.applyAll(null, ops);
-  const bad = results.find((r) => r.status === "rejected" || r.status === "conflict");
-  if (bad) fail("conflict", bad.status === "conflict" ? "The note changed while this was being saved. Read it again and retry." : (bad.error?.message ?? "That couldn't be saved."));
+export async function applyAsApp(ctx: MutationCtx, profile: Doc<"profiles">, device: string, ops: SyncOp[]): Promise<void> {
+  for (let i = 0; i < ops.length; i += MAX_BATCH) {
+    const results = await new SyncEngine(ctx, profile, device.slice(0, 64), "app").applyAll(null, ops.slice(i, i + MAX_BATCH));
+    const bad = results.find((r) => r.status === "rejected" || r.status === "conflict");
+    if (bad) fail("conflict", bad.status === "conflict" ? "The note changed while this was being saved. Read it again and retry." : (bad.error?.message ?? "That couldn't be saved."));
+  }
 }
 
 /**
@@ -500,7 +539,7 @@ async function sync(ctx: MutationCtx, profile: Doc<"profiles">, device: string, 
 export const REPEAT_WINDOW_MS = 10 * 60_000;
 
 /** Op ids derived from the request key: a retried request repeats the same ids, which the engine skips. */
-const opId = (requestKey: string, i: number) => `mcp${requestKey.slice(0, 20)}${i.toString(36).padStart(4, "0")}`;
+export const opId = (requestKey: string, i: number) => `mcp${requestKey.slice(0, 20)}${i.toString(36).padStart(4, "0")}`;
 
 /**
  * Runs a write tool as the grant's person. `requestKey` (a hash of the grant, the JSON-RPC id and the
@@ -547,13 +586,13 @@ export async function runWrite(
   const grant = reach;
   const def = TOOL_BY_NAME.get(tool);
   if (!def || def.kind !== "write") fail("not_found", `Unknown tool "${tool}".`);
-  if (def.changesExisting && grant.createOnly) fail("forbidden", "This connection may only add new notes and tasks, not change existing ones.");
+  if ((def.changesExisting || EXISTING_SCOPES.includes(def.scope)) && grant.createOnly) fail("forbidden", "This connection may only add new notes and tasks, not change existing ones.");
   await assertWritable(ctx, profile);
   const places = await grantPlaces(ctx, grant, profile);
   const a = (args ?? {}) as Args;
   const device = writer.device;
   let result: Record<string, unknown>;
-  let targets: string[] = [];
+  let targets: string[];
 
   switch (tool) {
     case "create_note": {
@@ -590,7 +629,7 @@ export async function runWrite(
     }
 
     case "append_to_note": {
-      const doc = await writableHere(ctx, profile, places, str(a.noteId));
+      const doc = editsShared(reach) ? await editable(ctx, { reach, profile, places }, str(a.noteId)) : await writableHere(ctx, profile, places, str(a.noteId));
       if (isSealed(doc)) {
         result = await queueWrite(ctx, profile, scopeOfRow(doc), { tool, args: a, requestKey, writer, doc });
         targets = [doc.publicId];
@@ -602,12 +641,12 @@ export async function runWrite(
       targets = [doc.publicId];
       // The person reviews changes to existing notes first: it waits in Changes, and the app is told so.
       if (profile.reviewAppEdits === true) {
-        const { proposalId, expiresAt } = await proposeAppend(ctx, profile, doc, blocks, { source: "app", ...writer.app, device, reason: writer.reason }, requestKey);
-        result = { noteId: doc.publicId, title: doc.title || "Untitled", proposed: true, status: "pending", proposalId, expiresAt: new Date(expiresAt).toISOString(), message: PROPOSED_MESSAGE, url: link(doc.publicId) };
+        const waiting = await proposeAppend(ctx, profile, doc, blocks, { source: "app", ...writer.app, device, reason: writer.reason }, requestKey);
+        result = { noteId: doc.publicId, title: doc.title || "Untitled", ...waiting, url: link(doc.publicId) };
         break;
       }
       await snapshot(ctx, doc, profile._id, writer.reason);
-      await sync(ctx, profile, device, blocks.map((b, i) => ({ opId: opId(requestKey, i), kind: "block.upsert", documentId: doc.publicId, block: b, baseRevision: null, fields: ["content", "position"] })));
+      await applyAsApp(ctx, profile, device, blocks.map((b, i) => ({ opId: opId(requestKey, i), kind: "block.upsert", documentId: doc.publicId, block: b, baseRevision: null, fields: ["content", "position"] })));
       result = { noteId: doc.publicId, title: doc.title || "Untitled", added: blocks.length, url: link(doc.publicId) };
       break;
     }
@@ -645,7 +684,7 @@ export async function runWrite(
         if (typeof props.dueDate !== "string") props.dueDate = localDate(Date.now(), profile.timeZone);
       }
       const block: WireBlock = { id: ulid(), type: "todo", parentId: null, rank: rankBetween(lastRootRank(rows), null), schemaVersion: SCHEMA_VERSION, text: [{ type: "text", text: str(a.text).trim().slice(0, 500) }], props };
-      await sync(ctx, profile, device, [{ opId: opId(requestKey, 0), kind: "block.upsert", documentId: doc.publicId, block, baseRevision: null, fields: ["content", "position"] }]);
+      await applyAsApp(ctx, profile, device, [{ opId: opId(requestKey, 0), kind: "block.upsert", documentId: doc.publicId, block, baseRevision: null, fields: ["content", "position"] }]);
       targets = [block.id];
       result = { taskId: block.id, note: { id: doc.publicId, title: doc.title || "Untitled" }, url: `${link(doc.publicId)}#block-${block.id}` };
       break;
@@ -696,7 +735,7 @@ export async function runWrite(
       }
       await snapshot(ctx, doc, profile._id, writer.reason);
       const { revision: _revision, ...block } = { ...wire, props };
-      await sync(ctx, profile, device, [{ opId: opId(requestKey, 0), kind: "block.upsert", documentId: doc.publicId, block, baseRevision: row.revision, fields: ["content"] }]);
+      await applyAsApp(ctx, profile, device, [{ opId: opId(requestKey, 0), kind: "block.upsert", documentId: doc.publicId, block, baseRevision: row.revision, fields: ["content"] }]);
       targets = [row.blockId];
       result = {
         taskId: row.blockId,
@@ -709,8 +748,11 @@ export async function runWrite(
       break;
     }
 
-    default:
-      fail("not_found", `Unknown tool "${tool}".`);
+    default: {
+      const run = APP_WRITES[tool];
+      if (!run) fail("not_found", `Unknown tool "${tool}".`);
+      return await run({ ctx, reach, profile, places, a, requestKey, writer });
+    }
   }
   return { result, targets };
 }

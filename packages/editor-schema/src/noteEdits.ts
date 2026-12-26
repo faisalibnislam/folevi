@@ -46,7 +46,7 @@ export interface LineEdit {
   /** The line to replace or delete. */
   blockId?: string;
   /** insert: the line to add after (left out: at the top). */
-  afterBlockId?: string;
+  afterBlockId?: string | null;
   markdown?: string;
 }
 
@@ -72,7 +72,7 @@ const withoutRevision = (b: WireBlock): WireBlock => {
  */
 export function editLines(rows: readonly WireBlock[], edits: readonly LineEdit[], parse: Parse): NoteChanges {
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const missing = (id: string | undefined): never => {
+  const missing = (id: string | null | undefined): never => {
     throw new NoteEditError("not_found", `There's no line "${(id ?? "").slice(0, 64)}" in this note anymore.`);
   };
   for (const e of edits) {

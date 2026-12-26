@@ -1975,7 +1975,7 @@ export const restoreSnapshot = mutation({
  * Puts a page back as a version holds it (title, icon, style and blocks, ids kept), after saving the page as
  * it is now, so the restore can itself be undone. Callers check the person may edit the page.
  */
-export async function restoreVersion(ctx: MutationCtx, writable: Doc<"documents">, snap: Doc<"documentSnapshots">, profile: Doc<"profiles">): Promise<{ undoVersionId: string | null }> {
+export async function restoreVersion(ctx: MutationCtx, writable: Doc<"documents">, snap: Doc<"documentSnapshots">, profile: Doc<"profiles">, via?: Doc<"blocks">["updatedVia"]): Promise<{ undoVersionId: string | null }> {
   deviceOnlyForSealed(writable, snap);
   const raw = await snapshotText(ctx, snap);
   if (!raw) fail("not_found", "Version content is unavailable.");
@@ -1989,7 +1989,7 @@ export async function restoreVersion(ctx: MutationCtx, writable: Doc<"documents"
       if (issues.length) fail("invalid_block", `${issues[0]!.path}: ${issues[0]!.message}`);
     }
   }
-  return await rewritePage(ctx, writable, parsed, profile);
+  return await rewritePage(ctx, writable, parsed, profile, via);
 }
 
 /**
@@ -2061,7 +2061,7 @@ async function blocksForPage(ctx: MutationCtx, page: Doc<"documents">, wanted: W
  * the page as it is now, so it can be undone. A whole version (restoreVersion), or the page with some of its
  * lines put back as they were (Changes, "Undo this change"). Callers check the person may edit the page.
  */
-export async function rewritePage(ctx: MutationCtx, writable: Doc<"documents">, parsed: Pick<VersionContent, "title" | "icon" | "style" | "blocks">, profile: Doc<"profiles">): Promise<{ undoVersionId: string | null }> {
+export async function rewritePage(ctx: MutationCtx, writable: Doc<"documents">, parsed: Pick<VersionContent, "title" | "icon" | "style" | "blocks">, profile: Doc<"profiles">, via?: Doc<"blocks">["updatedVia"]): Promise<{ undoVersionId: string | null }> {
   // Composed on the device for a sealed note (§6.7).
   deviceOnlyForSealed(writable);
   // The page as it is now is kept first, so a restore can be undone (by restoring that version).
@@ -2098,7 +2098,7 @@ export async function rewritePage(ctx: MutationCtx, writable: Doc<"documents">, 
         seq,
         updatedAt: now,
         updatedBy: profile._id,
-        updatedVia: undefined,
+        updatedVia: via,
       });
     } else {
       await insertScoped(ctx, "blocks", scopeOfRow(writable), {
@@ -2117,6 +2117,7 @@ export async function rewritePage(ctx: MutationCtx, writable: Doc<"documents">, 
         createdAt: now,
         updatedAt: now,
         updatedBy: profile._id,
+        ...(via ? { updatedVia: via } : {}),
       });
     }
   }

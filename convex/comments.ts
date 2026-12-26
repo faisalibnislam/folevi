@@ -117,6 +117,8 @@ export const threads = query({
           authorId: c.authorId as string,
           authorName: author.name,
           authorAvatarUrl: author.avatarUrl,
+          /** The connected app or token that wrote it as them, by name. */
+          via: c.via ?? null,
           body: c.deletedAt ? [] : (c.body as InlineNode[]),
           // End-to-end encrypted: the body is sealed with the note key; the router opens it (docs/E2EE_DESIGN.md §5.7).
           ...(c.sealedBody && !c.deletedAt ? { sealedBody: { c: c.sealedBody.c, k: c.sealedBody.k } } : {}),
@@ -334,58 +336,60 @@ function clientId(id: string | undefined): string | undefined {
  * written offline is shown, replied to and reacted to before the server has it): sending the same create
  * again (its answer was lost) returns the thread it made, once, with nobody notified twice.
  */
+export async function createCommentAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { documentId: string; blockId?: string; body: unknown[]; threadId?: string; commentId?: string; via?: string }) {
+  await assertWritable(ctx, profile);
+  const { doc } = await requireDocument(ctx, profile, args.documentId, "comment");
+  // A sealed note's comments are sealed too (e2ee.content.createComment); an old client is told to update.
+  await requirePlainWrite(ctx, doc);
+  const wantedThread = clientId(args.threadId);
+  const wantedComment = clientId(args.commentId);
+  if (wantedThread) {
+    const existing = await ctx.db
+      .query("commentThreads")
+      .withIndex("by_public_id", (q) => q.eq("publicId", wantedThread))
+      .unique();
+    if (existing) {
+      if (existing.createdBy !== profile._id || existing.documentId !== doc._id) fail("invalid_argument", "That comment id is taken.");
+      const first = await ctx.db
+        .query("comments")
+        .withIndex("by_thread", (q) => q.eq("threadId", existing._id))
+        .first();
+      return { threadId: existing.publicId, commentId: first?.publicId ?? wantedComment ?? "" };
+    }
+  }
+  if (wantedComment && (await commentByPublicId(ctx, wantedComment))) fail("invalid_argument", "That comment id is taken.");
+  await consume(ctx, "comment", profile._id);
+  const body = cleanBody(args.body);
+  if (args.blockId && !(await liveBlock(ctx, doc, args.blockId))) fail("not_found", "Block not found.");
+  const now = Date.now();
+  const threadPublic = wantedThread ?? ulid();
+  const commentPublic = wantedComment ?? ulid();
+  const threadId = await insertScoped(ctx, "commentThreads", scopeOfRow(doc), {
+    publicId: threadPublic,
+    documentId: doc._id,
+    blockId: args.blockId,
+    status: "open",
+    createdBy: profile._id,
+    createdAt: now,
+    lastActivityAt: now,
+    commentCount: 1,
+  });
+  const commentId = await insertScoped(ctx, "comments", scopeOfRow(doc), { publicId: commentPublic, threadId, documentId: doc._id, authorId: profile._id, body, createdAt: now, ...(args.via ? { via: args.via.slice(0, 80) } : {}) });
+  await emitWebhook(ctx, "comment.created", doc, { commentId });
+  const thread = (await ctx.db.get(threadId))!;
+  await setThreadRead(ctx, profile._id, thread);
+  await notifyActivity(ctx, { actor: profile, doc, thread, commentId: commentPublic, body, reply: false });
+  return { threadId: threadPublic, commentId: commentPublic };
+}
+
 export const create = mutation({
   args: { documentId: v.string(), blockId: v.optional(v.string()), body: v.array(v.any()), threadId: v.optional(v.string()), commentId: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const profile = await requireProfile(ctx);
-    await assertWritable(ctx, profile);
-    const { doc } = await requireDocument(ctx, profile, args.documentId, "comment");
-    // A sealed note's comments are sealed too (e2ee.content.createComment); an old client is told to update.
-    await requirePlainWrite(ctx, doc);
-    const wantedThread = clientId(args.threadId);
-    const wantedComment = clientId(args.commentId);
-    if (wantedThread) {
-      const existing = await ctx.db
-        .query("commentThreads")
-        .withIndex("by_public_id", (q) => q.eq("publicId", wantedThread))
-        .unique();
-      if (existing) {
-        if (existing.createdBy !== profile._id || existing.documentId !== doc._id) fail("invalid_argument", "That comment id is taken.");
-        const first = await ctx.db
-          .query("comments")
-          .withIndex("by_thread", (q) => q.eq("threadId", existing._id))
-          .first();
-        return { threadId: existing.publicId, commentId: first?.publicId ?? wantedComment ?? "" };
-      }
-    }
-    if (wantedComment && (await commentByPublicId(ctx, wantedComment))) fail("invalid_argument", "That comment id is taken.");
-    await consume(ctx, "comment", profile._id);
-    const body = cleanBody(args.body);
-    if (args.blockId && !(await liveBlock(ctx, doc, args.blockId))) fail("not_found", "Block not found.");
-    const now = Date.now();
-    const threadPublic = wantedThread ?? ulid();
-    const commentPublic = wantedComment ?? ulid();
-    const threadId = await insertScoped(ctx, "commentThreads", scopeOfRow(doc), {
-      publicId: threadPublic,
-      documentId: doc._id,
-      blockId: args.blockId,
-      status: "open",
-      createdBy: profile._id,
-      createdAt: now,
-      lastActivityAt: now,
-      commentCount: 1,
-    });
-    const commentId = await insertScoped(ctx, "comments", scopeOfRow(doc), { publicId: commentPublic, threadId, documentId: doc._id, authorId: profile._id, body, createdAt: now });
-    await emitWebhook(ctx, "comment.created", doc, { commentId });
-    const thread = (await ctx.db.get(threadId))!;
-    await setThreadRead(ctx, profile._id, thread);
-    await notifyActivity(ctx, { actor: profile, doc, thread, commentId: commentPublic, body, reply: false });
-    return { threadId: threadPublic, commentId: commentPublic };
+    return await createCommentAs(ctx, await requireProfile(ctx), args);
   },
 });
 
-async function threadFor(ctx: MutationCtx, threadPublicId: string, need: Access) {
-  const profile = await requireProfile(ctx);
+async function threadFor(ctx: MutationCtx, profile: Doc<"profiles">, threadPublicId: string, need: Access) {
   const thread = await ctx.db
     .query("commentThreads")
     .withIndex("by_public_id", (q) => q.eq("publicId", threadPublicId))
@@ -396,42 +400,50 @@ async function threadFor(ctx: MutationCtx, threadPublicId: string, need: Access)
   // Same error for "missing" and "not yours to see".
   if (access === "none") fail("not_found", "Comment not found.");
   if (!accessAtLeast(access, need)) fail("forbidden", "You can't comment on this document.");
-  return { profile, thread, doc, access };
+  return { thread, doc, access };
 }
 
 /** Replies in a thread. `commentId` may be chosen by the client; sent again, it returns the reply it made, once. */
+export async function replyAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { threadId: string; body: unknown[]; commentId?: string; via?: string }) {
+  const { thread, doc } = await threadFor(ctx, profile, args.threadId, "comment");
+  await assertWritable(ctx, profile);
+  await requirePlainWrite(ctx, doc);
+  const wanted = clientId(args.commentId);
+  const existing = wanted ? await commentByPublicId(ctx, wanted) : null;
+  if (existing) {
+    if (existing.authorId !== profile._id || existing.threadId !== thread._id) fail("invalid_argument", "That comment id is taken.");
+    return { commentId: existing.publicId };
+  }
+  await consume(ctx, "comment", profile._id);
+  const body = cleanBody(args.body);
+  const now = Date.now();
+  const commentPublic = wanted ?? ulid();
+  const commentId = await insertScoped(ctx, "comments", scopeOfRow(thread), { publicId: commentPublic, threadId: thread._id, documentId: thread.documentId, authorId: profile._id, body, createdAt: now, ...(args.via ? { via: args.via.slice(0, 80) } : {}) });
+  await emitWebhook(ctx, "comment.created", doc, { commentId });
+  await ctx.db.patch(thread._id, { lastActivityAt: now, commentCount: thread.commentCount + 1, status: "open", resolvedAt: undefined, resolvedBy: undefined });
+  await setThreadRead(ctx, profile._id, thread);
+  await notifyActivity(ctx, { actor: profile, doc, thread, commentId: commentPublic, body, reply: true });
+  return { commentId: commentPublic };
+}
+
 export const reply = mutation({
   args: { threadId: v.string(), body: v.array(v.any()), commentId: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const { profile, thread, doc } = await threadFor(ctx, args.threadId, "comment");
-    await assertWritable(ctx, profile);
-    await requirePlainWrite(ctx, doc);
-    const wanted = clientId(args.commentId);
-    const existing = wanted ? await commentByPublicId(ctx, wanted) : null;
-    if (existing) {
-      if (existing.authorId !== profile._id || existing.threadId !== thread._id) fail("invalid_argument", "That comment id is taken.");
-      return { commentId: existing.publicId };
-    }
-    await consume(ctx, "comment", profile._id);
-    const body = cleanBody(args.body);
-    const now = Date.now();
-    const commentPublic = wanted ?? ulid();
-    const commentId = await insertScoped(ctx, "comments", scopeOfRow(thread), { publicId: commentPublic, threadId: thread._id, documentId: thread.documentId, authorId: profile._id, body, createdAt: now });
-    await emitWebhook(ctx, "comment.created", doc, { commentId });
-    await ctx.db.patch(thread._id, { lastActivityAt: now, commentCount: thread.commentCount + 1, status: "open", resolvedAt: undefined, resolvedBy: undefined });
-    await setThreadRead(ctx, profile._id, thread);
-    await notifyActivity(ctx, { actor: profile, doc, thread, commentId: commentPublic, body, reply: true });
-    return { commentId: commentPublic };
+    return await replyAs(ctx, await requireProfile(ctx), args);
   },
 });
+
+export async function setResolvedAs(ctx: MutationCtx, profile: Doc<"profiles">, args: { threadId: string; resolved: boolean }) {
+  const { thread } = await threadFor(ctx, profile, args.threadId, "comment");
+  await assertWritable(ctx, profile);
+  await ctx.db.patch(thread._id, args.resolved ? { status: "resolved", resolvedAt: Date.now(), resolvedBy: profile._id } : { status: "open", resolvedAt: undefined, resolvedBy: undefined, lastActivityAt: Date.now() });
+  return null;
+}
 
 export const setResolved = mutation({
   args: { threadId: v.string(), resolved: v.boolean() },
   handler: async (ctx, args) => {
-    const { profile, thread } = await threadFor(ctx, args.threadId, "comment");
-    await assertWritable(ctx, profile);
-    await ctx.db.patch(thread._id, args.resolved ? { status: "resolved", resolvedAt: Date.now(), resolvedBy: profile._id } : { status: "open", resolvedAt: undefined, resolvedBy: undefined, lastActivityAt: Date.now() });
-    return null;
+    return await setResolvedAs(ctx, await requireProfile(ctx), args);
   },
 });
 
@@ -559,7 +571,8 @@ export const react = mutation({
 export const deleteThread = mutation({
   args: { threadId: v.string() },
   handler: async (ctx, args) => {
-    const { profile, thread, access } = await threadFor(ctx, args.threadId, "read");
+    const profile = await requireProfile(ctx);
+    const { thread, access } = await threadFor(ctx, profile, args.threadId, "read");
     await assertWritable(ctx, profile);
     const own = thread.createdBy === profile._id && accessAtLeast(access, "comment");
     if (!own && !accessAtLeast(access, "manage")) fail("forbidden", "You can't delete this thread.");
@@ -575,7 +588,8 @@ export const deleteThread = mutation({
 export const markThreadRead = mutation({
   args: { threadId: v.string(), upTo: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const { profile, thread } = await threadFor(ctx, args.threadId, "read");
+    const profile = await requireProfile(ctx);
+    const { thread } = await threadFor(ctx, profile, args.threadId, "read");
     const now = Date.now();
     const upTo = args.upTo === undefined ? now : Math.min(Math.max(0, args.upTo), now);
     await setThreadRead(ctx, profile._id, thread, upTo);
@@ -594,7 +608,8 @@ export const markThreadRead = mutation({
 export const markThreadUnread = mutation({
   args: { threadId: v.string() },
   handler: async (ctx, args) => {
-    const { profile, thread } = await threadFor(ctx, args.threadId, "read");
+    const profile = await requireProfile(ctx);
+    const { thread } = await threadFor(ctx, profile, args.threadId, "read");
     await setThreadRead(ctx, profile._id, thread, 0);
     return null;
   },

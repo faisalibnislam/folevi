@@ -32,6 +32,7 @@ import { MAX_NOTE_CHARS, TOOL_BY_NAME, withoutTitleHeading } from "./lib/mcp/too
 import { EXISTING_SCOPES, MCP_SCOPES, type McpScope } from "./lib/mcp/config";
 import { editNote, rewrite, versionOf } from "./lib/apps/edit";
 import { createFolder, deleteFolder, deleteNote, duplicateNote, restoreNote, updateFolder, updateNote } from "./lib/apps/organize";
+import { addComment, getVersion, listComments, listVersions, resolveComment, restore } from "./lib/apps/history";
 import { lineList, listNotes } from "./lib/apps/read";
 import { editable, editsShared, folderHere, type AppHandler } from "./lib/apps/types";
 import { searchDocuments } from "./search";
@@ -198,6 +199,9 @@ const APP_WRITES: Record<string, AppHandler> = {
   create_folder: createFolder,
   update_folder: updateFolder,
   delete_folder: deleteFolder,
+  restore_version: restore,
+  add_comment: addComment,
+  resolve_comment: resolveComment,
 };
 
 /** The place a write goes to: the one named, else Personal when allowed, else the only one. */
@@ -430,6 +434,15 @@ export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profile
   const places = await grantPlaces(ctx, grant, profile);
   const a = (args ?? {}) as Args;
   switch (tool) {
+    case "list_versions":
+      return await listVersions(ctx, { reach, profile, places }, a, int(a.limit, 20));
+
+    case "get_version":
+      return await getVersion(ctx, { reach, profile, places }, a, MAX_NOTE_CHARS);
+
+    case "list_comments":
+      return await listComments(ctx, { reach, profile, places }, a);
+
     case "get_change": {
       const id = str(a.changeId);
       const found = (await statusOf(ctx, by, id)) ?? (await queuedStatus(ctx, profile, id));

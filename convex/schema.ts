@@ -1556,6 +1556,8 @@ export default defineSchema({
     documentId: v.id("documents"),
     authorId: v.id("profiles"),
     body: v.any(),
+    /** Written by a connected app or API token as this person: its name then. */
+    via: v.optional(v.string()),
     createdAt: v.number(),
     editedAt: v.optional(v.number()),
     deletedAt: v.optional(v.number()),

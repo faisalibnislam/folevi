@@ -24,7 +24,7 @@ import { fail } from "./lib/errors";
 import { liveBlocks } from "./lib/documents";
 import { ReaderLabels } from "./lib/linkLabels";
 import { MAX_BATCH, SyncEngine } from "./lib/syncEngine";
-import { latestBlockSeq, seenMark, setTrashState, snapshot } from "./documents";
+import { latestBlockSeq, restoreVersion, seenMark, setTrashState, snapshot } from "./documents";
 import { deleteFolderAs } from "./organization";
 import { decideHeld, inboxStatus } from "./e2ee/inbox";
 import type { Writer } from "./mcp";
@@ -169,6 +169,12 @@ export async function proposeSealedEdit(ctx: MutationCtx, profile: Doc<"profiles
 
 const inboxIdOf = (r: Doc<"proposals">) => (r.change as { inboxId?: string } | undefined)?.inboxId;
 
+/** An earlier version of `doc` put back, for its person to review. */
+export async function proposeRestore(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, snap: Doc<"documentSnapshots">, writer: Writer, requestKey: string): Promise<Waiting> {
+  const at = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: profile.timeZone || "UTC" }).format(snap.createdAt);
+  return await propose(ctx, profile, { doc, kind: "restore", change: { snapshotId: snap._id }, summary: `Go back to the version from ${at}`, title: proposedIn(writer.app, doc) }, sourceOf(writer), requestKey);
+}
+
 /** `doc` to Trash, for its person to review. */
 export async function proposeTrash(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, writer: Writer, requestKey: string): Promise<Waiting> {
   const name = isSealed(doc) ? "an encrypted note" : `“${doc.title || "Untitled"}”`;
@@ -295,7 +301,11 @@ export const accept = mutation({
       }
       else {
         if (isSealed(doc)) failE2ee("e2ee_device_only");
-        await acceptWords(ctx, profile, row, doc);
+        if (row.kind === "restore") {
+          const snap = await ctx.db.get((row.change as { snapshotId: Id<"documentSnapshots"> }).snapshotId);
+          if (!snap || snap.documentId !== doc._id) fail("conflict", "That version isn't there anymore, so the proposal can't be applied.");
+          await restoreVersion(ctx, doc, snap, profile, "app");
+        } else await acceptWords(ctx, profile, row, doc);
       }
     }
     await ctx.db.patch(row._id, { status: "accepted", decidedAt: Date.now() });

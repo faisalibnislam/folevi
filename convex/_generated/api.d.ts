@@ -135,6 +135,7 @@ import type * as lib_appleNative from "../lib/appleNative.js";
 import type * as lib_appleSignIn from "../lib/appleSignIn.js";
 import type * as lib_apps_download from "../lib/apps/download.js";
 import type * as lib_apps_edit from "../lib/apps/edit.js";
+import type * as lib_apps_history from "../lib/apps/history.js";
 import type * as lib_apps_organize from "../lib/apps/organize.js";
 import type * as lib_apps_read from "../lib/apps/read.js";
 import type * as lib_apps_types from "../lib/apps/types.js";
@@ -423,6 +424,7 @@ declare const fullApi: ApiFromModules<{
   "lib/appleSignIn": typeof lib_appleSignIn;
   "lib/apps/download": typeof lib_apps_download;
   "lib/apps/edit": typeof lib_apps_edit;
+  "lib/apps/history": typeof lib_apps_history;
   "lib/apps/organize": typeof lib_apps_organize;
   "lib/apps/read": typeof lib_apps_read;
   "lib/apps/types": typeof lib_apps_types;

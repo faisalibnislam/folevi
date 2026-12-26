@@ -33,7 +33,7 @@ export const editsShared = (reach: Reach) => reach.includeShared && reach.scopes
  * elsewhere, and only where they can edit. `own` leaves shared pages out: what decides where a note lives, or
  * whether it's there at all, is for the people it belongs to. `trashed` finds one in Trash.
  */
-export async function editable(ctx: QueryCtx, w: Pick<AppWrite, "reach" | "profile" | "places">, noteId: string, opts: { own?: string; trashed?: boolean } = {}): Promise<Doc<"documents">> {
+export async function editable(ctx: QueryCtx, w: Pick<AppWrite, "reach" | "profile" | "places">, noteId: string, opts: { own?: string; trashed?: boolean; need?: "comment" } = {}): Promise<Doc<"documents">> {
   const doc = await getDocumentByPublicId(ctx, noteId);
   if (!doc || doc.kind === "template" || doc.kind === "synced" || doc.inTrash !== (opts.trashed === true) || (doc.deletedAt !== undefined && !doc.inTrash)) fail("not_found", NOT_HERE);
   const here = w.places.some((p) => inScope(doc, p.scope));
@@ -42,7 +42,7 @@ export async function editable(ctx: QueryCtx, w: Pick<AppWrite, "reach" | "profi
   if (access === "none") fail("not_found", NOT_HERE);
   if (!here && opts.own) fail("forbidden", opts.own);
   if (!here && !editsShared(w.reach)) fail("not_found", NOT_HERE);
-  if (!accessAtLeast(access, "write")) fail("forbidden", "You can only read that note, so it can't be changed.");
+  if (!accessAtLeast(access, opts.need ?? "write")) fail("forbidden", opts.need ? "You can only read that note, so you can't comment on it." : "You can only read that note, so it can't be changed.");
   return doc;
 }
 

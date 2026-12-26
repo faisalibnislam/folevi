@@ -26,8 +26,10 @@ import { ReaderLabels } from "./lib/linkLabels";
 import { MAX_BATCH, SyncEngine } from "./lib/syncEngine";
 import { latestBlockSeq, restoreVersion, seenMark, setTrashState, snapshot } from "./documents";
 import { deleteFolderAs } from "./organization";
+import { grantAs, publishPrepared, type PreparedLink } from "./sharing";
 import { decideHeld, inboxStatus } from "./e2ee/inbox";
 import type { Writer } from "./mcp";
+import type { ShareRole } from "./lib/auth";
 import { failE2ee, isSealed } from "./lib/e2ee/state";
 
 /** How long a proposal waits for the person before it expires. */
@@ -169,6 +171,29 @@ export async function proposeSealedEdit(ctx: MutationCtx, profile: Doc<"profiles
 
 const inboxIdOf = (r: Doc<"proposals">) => (r.change as { inboxId?: string } | undefined)?.inboxId;
 
+/**
+ * A public link to `doc`, for its person to accept: always, whatever their review setting. Only the link's hash is
+ * kept, so a retried request (its answer was lost, and the address with it) gets a new address for the same proposal.
+ */
+export async function proposePublish(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, link: PreparedLink, writer: Writer, requestKey: string): Promise<Waiting> {
+  const until = link.expiresAt ? ` until ${new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: profile.timeZone || "UTC" }).format(link.expiresAt)}` : "";
+  const summary = `Publish this note to the web${until}. Anyone with the link${link.passwordHash ? " and its password" : ""} can read it.`;
+  const waiting = await propose(ctx, profile, { doc, kind: "publish", change: { link }, summary, title: `${sourceName(writer.app)} wants to publish “${doc.title || "Untitled"}” to the web. Review it in Changes.` }, sourceOf(writer), requestKey);
+  const row = await ctx.db
+    .query("proposals")
+    .withIndex("by_public_id", (q) => q.eq("publicId", waiting.proposalId))
+    .unique();
+  if (row?.status === "pending") await ctx.db.patch(row._id, { change: { link }, summary });
+  return waiting;
+}
+
+const ROLE_WORDS = { viewer: "can view", commenter: "can comment", editor: "can edit" } as Record<string, string>;
+
+/** Someone invited to `doc` by email, for its person to accept: always, whatever their review setting. */
+export async function proposeInvite(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, invite: { email: string; role: ShareRole }, writer: Writer, requestKey: string): Promise<Waiting> {
+  return await propose(ctx, profile, { doc, kind: "invite", change: { invite }, summary: `Share this note with ${invite.email} (${ROLE_WORDS[invite.role] ?? invite.role})`, title: `${sourceName(writer.app)} wants to share “${doc.title || "Untitled"}” with someone. Review it in Changes.` }, sourceOf(writer), requestKey);
+}
+
 /** An earlier version of `doc` put back, for its person to review. */
 export async function proposeRestore(ctx: MutationCtx, profile: Doc<"profiles">, doc: Doc<"documents">, snap: Doc<"documentSnapshots">, writer: Writer, requestKey: string): Promise<Waiting> {
   const at = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: profile.timeZone || "UTC" }).format(snap.createdAt);
@@ -301,7 +326,9 @@ export const accept = mutation({
       }
       else {
         if (isSealed(doc)) failE2ee("e2ee_device_only");
-        if (row.kind === "restore") {
+        if (row.kind === "publish") await publishPrepared(ctx, profile, doc.publicId, (row.change as { link: PreparedLink }).link);
+        else if (row.kind === "invite") await grantAs(ctx, profile, { documentId: doc.publicId, ...(row.change as { invite: { email: string; role: ShareRole } }).invite });
+        else if (row.kind === "restore") {
           const snap = await ctx.db.get((row.change as { snapshotId: Id<"documentSnapshots"> }).snapshotId);
           if (!snap || snap.documentId !== doc._id) fail("conflict", "That version isn't there anymore, so the proposal can't be applied.");
           await restoreVersion(ctx, doc, snap, profile, "app");

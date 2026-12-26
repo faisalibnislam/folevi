@@ -34,6 +34,7 @@ import { editNote, rewrite, versionOf } from "./lib/apps/edit";
 import { createFolder, deleteFolder, deleteNote, duplicateNote, restoreNote, updateFolder, updateNote } from "./lib/apps/organize";
 import { addComment, getVersion, listComments, listVersions, resolveComment, restore } from "./lib/apps/history";
 import { lineList, listNotes } from "./lib/apps/read";
+import { getSharing, invite, publish, stopSharing } from "./lib/apps/share";
 import { editable, editsShared, folderHere, type AppHandler } from "./lib/apps/types";
 import { searchDocuments } from "./search";
 import { ensureInbox, listTasks, taskBlock, type TaskView } from "./tasks";
@@ -200,6 +201,9 @@ const APP_WRITES: Record<string, AppHandler> = {
   update_folder: updateFolder,
   delete_folder: deleteFolder,
   restore_version: restore,
+  publish_note: publish,
+  invite_to_note: invite,
+  stop_sharing: stopSharing,
   add_comment: addComment,
   resolve_comment: resolveComment,
 };
@@ -434,6 +438,9 @@ export async function runRead(ctx: QueryCtx, reach: Reach, profile: Doc<"profile
   const places = await grantPlaces(ctx, grant, profile);
   const a = (args ?? {}) as Args;
   switch (tool) {
+    case "get_sharing":
+      return await getSharing(ctx, { reach, profile, places }, a);
+
     case "list_versions":
       return await listVersions(ctx, { reach, profile, places }, a, int(a.limit, 20));
 
@@ -629,7 +636,7 @@ export const write = internalMutation({
     // proposal) may be taken for the earlier one's.
     const key = earlier.before ? await sha256Base64url(`${requestKey}|${Date.now()}`) : requestKey;
     const { result, targets } = await runWrite(ctx, grant, profile, tool, args, key, grantWriter(grant));
-    await ctx.db.insert("mcpEvents", { grantId: grant._id, profileId: profile._id, tool, targets, outcome: "ok", requestKey, result: JSON.stringify(result), at: Date.now() });
+    await ctx.db.insert("mcpEvents", { grantId: grant._id, profileId: profile._id, tool, targets, outcome: "ok", requestKey, ...(def.secretAnswer ? {} : { result: JSON.stringify(result) }), at: Date.now() });
     return result;
   },
 });

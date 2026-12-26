@@ -9,6 +9,9 @@ import { isLocked, isSealed, spaceE2ee, switchesOf } from "./e2ee/state";
 /** The web app's address for links in emails and redirects (no trailing slash). */
 export const appUrl = () => (process.env.FOLEVI_APP_URL ?? "https://app.folevi.com").replace(/\/$/, "");
 
+/** A public link's address, on the host links are given out on (apps/web/src/lib/env.ts shareOrigin): folevi.com for the app at app.folevi.com, else the app's own. */
+export const publicLinkUrl = (token: string) => `${appUrl() === "https://app.folevi.com" ? "https://folevi.com" : appUrl()}/s/${token}`;
+
 type Kind = Doc<"notifications">["kind"];
 type Prefs = Doc<"profiles">["notificationPrefs"];
 

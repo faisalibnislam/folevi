@@ -22,10 +22,13 @@ the scope and the safeguards; `docs/superpowers/specs/2026-12-26-api-mcp-write-d
 
 ## Checked
 
-RESULTS
+- Backend tests: 1,423 passed, 1 skipped. Web: 2,814 passed, 1 skipped. Contract tests, types and lint pass.
+- `apps/web/e2e/mcp-edit.spec.ts` and `mcp-connect.spec.ts` pass against a real local Convex backend, including an app registered before these permissions existed.
+- Mac settings and the shared Changes and Settings screens: 388 Swift tests pass. Run them with little else going on: under load their 3 second waits time out.
+- On the local backend a rewrite of 600 lines worked and 900 failed on Convex's limit, so one call stops at 400.
+- Downloads: a real PDF arrived; plain `http`, a cloud metadata address and a public name that points at this computer were refused.
 
 ## Left
 
 - The Mac, iPhone and iPad apps show a proposal's summary with Accept and Reject; the lines it changes show on the web only. The Mac's new permission names come with its next build.
 - Claude and ChatGPT themselves were not connected to it.
-

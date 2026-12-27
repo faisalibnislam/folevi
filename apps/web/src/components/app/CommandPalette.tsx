@@ -411,12 +411,12 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                             </span>
                             {item.snippet ? (
                               <span className="line-clamp-2 block text-footnote text-muted">
-                                {item.place ? <span className="text-faint">{item.place} · </span> : null}
-                                {item.match ? <span className="text-faint">{fileTextLabel(item.match.source, item.match.page)} · </span> : null}
+                                {item.place ? <span className={selected ? "text-muted" : "text-faint"}>{item.place} · </span> : null}
+                                {item.match ? <span className={selected ? "text-muted" : "text-faint"}>{fileTextLabel(item.match.source, item.match.page)} · </span> : null}
                                 <Highlight text={iphone ? snippetFromWord(item.snippet, debounced) : item.snippet} query={debounced} />
                               </span>
                             ) : item.updatedAt ? (
-                              <span className="block text-footnote text-faint">
+                              <span className={`block text-footnote ${selected ? "text-muted" : "text-faint"}`}>
                                 {item.place ? `${item.place} · ` : ""}Edited {formatRelative(item.updatedAt)}
                               </span>
                             ) : null}
@@ -429,7 +429,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                             {item.icon}
                           </span>
                           <span className={iphone ? "ui-row-sep flex min-h-[52px] min-w-0 flex-1 items-center text-body leading-[22px] text-ink" : "flex-1 text-subheadline"}>{item.label}</span>
-                          {item.hint && !iphone ? <span className="text-footnote text-faint">{keys(item.hint)}</span> : null}
+                          {item.hint && !iphone ? <span className={`text-footnote ${selected ? "text-muted" : "text-faint"}`}>{keys(item.hint)}</span> : null}
                         </>
                       )}
                     </li>

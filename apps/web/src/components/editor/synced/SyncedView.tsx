@@ -280,7 +280,7 @@ export function SyncedView({ node, editor, getPos, selected, deleteNode }: React
             />
           </div>
         ) : status === "loading" || (status === "ok" && !showEditor) ? (
-          <div className="fb-synced-loading" aria-busy aria-label="Loading synced block" />
+          <div className="fb-synced-loading" role="status" aria-busy aria-label="Loading synced block" />
         ) : (
           <div className="fb-synced-empty" role="note">
             <Lock size={14} aria-hidden />

@@ -1285,7 +1285,7 @@ export function EditorMenus({
       ) : null}
       {recorderAnchor ? (
         <Popover anchor={recorderAnchor} label="Audio recording" width={320} scroll={false}>
-          <Suspense fallback={<div className="h-40" aria-busy aria-label="Loading recorder" />}>
+          <Suspense fallback={<div className="h-40" role="status" aria-busy aria-label="Loading recorder" />}>
             <AudioRecorder
               onSave={onInsertAudio}
               onClose={() => {

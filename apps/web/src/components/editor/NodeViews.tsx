@@ -121,7 +121,7 @@ function syncedOwnsEvent(event: Event): boolean {
 function LoadingBlock({ height }: { height: number }) {
   return (
     <NodeViewWrapper>
-      <div contentEditable={false} aria-busy aria-label="Loading" className="my-3 animate-pulse rounded-control bg-sunken motion-reduce:animate-none" style={{ height }} />
+      <div contentEditable={false} role="status" aria-busy aria-label="Loading" className="my-3 animate-pulse rounded-control bg-sunken motion-reduce:animate-none" style={{ height }} />
     </NodeViewWrapper>
   );
 }
@@ -1474,7 +1474,7 @@ function CollectionView({ node, selected, editor }: ReactNodeViewProps) {
     <Frame selected={selected} label="Collection">
       <div contentEditable={false} className="my-3">
         <CollectionGone key={a.collectionId}>
-          <Suspense fallback={<div aria-busy aria-label="Loading collection" className="h-48 animate-pulse rounded-control bg-sunken motion-reduce:animate-none" />}>
+          <Suspense fallback={<div role="status" aria-busy aria-label="Loading collection" className="h-48 animate-pulse rounded-control bg-sunken motion-reduce:animate-none" />}>
             <CollectionEmbed collectionId={a.collectionId} initialViewId={a.viewId} editable={editable} />
           </Suspense>
         </CollectionGone>

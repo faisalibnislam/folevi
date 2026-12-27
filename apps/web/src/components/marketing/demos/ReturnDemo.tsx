@@ -192,7 +192,7 @@ export function ReturnDemo() {
       <div className="mk-card overflow-hidden">
         <div className="flex h-12 items-center gap-2 border-b mk-hair px-4">
           <Icon name="calendar" size={16} className="text-muted" />
-          <h4 className="mk-ui-13 font-semibold text-(--color-heading)">Today</h4>
+          <h3 className="mk-ui-13 font-semibold text-(--color-heading)">Today</h3>
           <span className="ml-auto mk-ui-12 text-muted">{left === 0 ? "All done" : `${left} left`}</span>
         </div>
         <TaskGroup label="Due today and overdue" tasks={TASKS.filter((t) => t.section === "today")} done={done} onToggle={toggle} />

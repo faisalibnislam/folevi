@@ -70,7 +70,8 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: Re
   return (
     <header className="mb-6">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1">
+        {/* Wide enough to read: long actions go under the title on a phone instead of squeezing it. */}
+        <div className="min-w-[min(100%,10rem)] flex-1">
           {eyebrow ? <div className="mb-2 flex flex-wrap items-center gap-1.5">{eyebrow}</div> : null}
           <h1 className="break-words ui-display text-large-title leading-tight">{title}</h1>
           {description ? <div className="mt-1 max-w-3xl text-subheadline text-muted">{description}</div> : null}

@@ -186,8 +186,30 @@ export function CaptureField() {
     const close = (e: MouseEvent) => {
       if (!menu.current?.contains(e.target as Node)) setOpen(false);
     };
+    // As in the app's other lists: Escape closes it and goes back to its button, the arrows move through it.
+    const onKey = (e: KeyboardEvent) => {
+      const button = menu.current?.querySelector<HTMLElement>("[aria-haspopup]");
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+        button?.focus();
+        return;
+      }
+      const options = [...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+      if (!options.length || !menu.current?.contains(document.activeElement)) return;
+      const at = options.indexOf(document.activeElement as HTMLElement);
+      const picked = Math.max(0, options.findIndex((o) => o.getAttribute("aria-selected") === "true"));
+      const next = e.key === "ArrowDown" ? (at < 0 ? picked : Math.min(at + 1, options.length - 1)) : e.key === "ArrowUp" ? (at < 0 ? picked : Math.max(at - 1, 0)) : e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : -1;
+      if (next < 0) return;
+      e.preventDefault();
+      options[next]!.focus();
+    };
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [open]);
   const pick = (d: Dest) => {
     setDest(d);

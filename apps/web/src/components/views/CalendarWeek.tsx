@@ -186,7 +186,7 @@ export function CalendarWeek({
           })}
         </div>
       </div>
-      <div ref={scrollRef} className="max-h-[min(68vh,748px)] overflow-y-auto overscroll-contain" role="region" aria-label="Hours" tabIndex={-1}>
+      <div ref={scrollRef} className="max-h-[min(68vh,748px)] overflow-y-auto overscroll-contain" role="region" aria-label="Hours" tabIndex={0}>
         <div className="grid" style={{ ...columns, height: 24 * HOUR_PX }}>
           <div aria-hidden className="relative">
             {Array.from({ length: 23 }, (_, i) => i + 1)
@@ -198,7 +198,7 @@ export function CalendarWeek({
                 </span>
               ))}
             {showsToday ? (
-              <span className="absolute right-1.5 z-10 -translate-y-1/2 whitespace-nowrap bg-canvas px-0.5 text-caption-2 font-semibold tabular-nums text-ember" style={{ top: minutesToPx(now) }}>
+              <span className="absolute right-1.5 z-10 -translate-y-1/2 whitespace-nowrap bg-canvas px-0.5 text-caption-2 font-semibold tabular-nums text-ember-ink" style={{ top: minutesToPx(now) }}>
                 {clock(now)}
               </span>
             ) : null}

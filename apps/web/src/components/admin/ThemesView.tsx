@@ -94,7 +94,7 @@ export function ThemesView() {
         <div className="ui-seg ui-well" role="group" aria-label="Show">
           {FILTERS.map((f) => (
             <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-              {f.label} <span className="tabular-nums text-faint">{counts[f.id]}</span>
+              {f.label} <span className={`tabular-nums ${filter === f.id ? "text-current" : "text-faint"}`}>{counts[f.id]}</span>
             </button>
           ))}
         </div>

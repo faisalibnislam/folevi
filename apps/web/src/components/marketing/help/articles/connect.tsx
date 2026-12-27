@@ -163,7 +163,7 @@ export const connectArticles: DocArticle[] = [
         </p>
         <h2 id="requests">Send requests</h2>
         <p>Put your token in a <code>FOLEVI_TOKEN</code> environment variable, then send requests with it:</p>
-        <pre>
+        <pre tabIndex={0}>
           <code>{`curl "https://app.folevi.com/api/v1/notes?q=roadmap&limit=5" \\
   -H "Authorization: Bearer $FOLEVI_TOKEN"
 
@@ -200,7 +200,7 @@ curl https://app.folevi.com/api/v1/tasks \\
         <p>The OpenAPI description lists every endpoint and field.</p>
         <h2 id="editing">Edit a note</h2>
         <p>Read the note, then send its <code>version</code> back with the change. If someone changed the note in between, the answer is a 409 and nothing is lost.</p>
-        <pre>
+        <pre tabIndex={0}>
           <code>{`curl https://app.folevi.com/api/v1/notes/$NOTE_ID/edit \\
   -H "Authorization: Bearer $FOLEVI_TOKEN" \\
   -H "Content-Type: application/json" \\
@@ -257,7 +257,7 @@ curl https://app.folevi.com/api/v1/tasks \\
         <p>
           The <code>Folevi-Signature</code> header looks like <code>t=…,v1=…</code>. <code>v1</code> is the HMAC-SHA256, in hex, of <code>t</code>, a period and the raw body, keyed with your secret. Refuse requests older than five minutes.
         </p>
-        <pre>
+        <pre tabIndex={0}>
           <code>{webhookVerify}</code>
         </pre>
         <h2 id="retries">Retries</h2>

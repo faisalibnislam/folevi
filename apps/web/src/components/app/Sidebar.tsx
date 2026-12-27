@@ -668,7 +668,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <div key={f.id}>
         <FolderRow id={f.id} name={f.name} depth={depth} open={open} hasChildren={children.length > 0}>
           {children.length ? (
-            <button type="button" aria-label={open ? `Collapse ${f.name}` : `Expand ${f.name}`} aria-expanded={open} className="ui-hit grid h-8 w-5 flex-none place-items-center rounded-chip text-faint pointer-coarse:w-8 hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={() => setFolderOpen(f.id, !open)}>
+            <button type="button" aria-label={open ? `Collapse ${f.name}` : `Expand ${f.name}`} aria-expanded={open} className="ui-hit -ml-1 grid h-8 w-6 flex-none place-items-center rounded-chip pl-1 text-faint pointer-coarse:ml-0 pointer-coarse:w-8 pointer-coarse:pl-0 hover:text-heading focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={() => setFolderOpen(f.id, !open)}>
               {open ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
             </button>
           ) : (

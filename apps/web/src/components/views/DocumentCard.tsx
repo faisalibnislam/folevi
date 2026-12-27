@@ -205,7 +205,8 @@ export function NoteCardFace({
         )}
         {look === "index" ? <span aria-hidden className="mt-[2.4cqw] block h-[0.5cqw] bg-[#e88e8e]" /> : null}
         <p data-card="created" className="mt-[1cqw] truncate text-[5.3cqw] leading-[1.3] text-faint">
-          {createdText(createdAt)}
+          {/* 0: not known (a folder card's sample notes). The line stays, so the words under it don't move. */}
+          {createdAt ? createdText(createdAt) : "\u00a0"}
         </p>
         <div
           ref={body.ref}

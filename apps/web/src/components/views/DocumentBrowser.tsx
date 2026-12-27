@@ -367,8 +367,11 @@ function DocumentList({ view, folderId, tagId, org, titleOverride, columns }: { 
   const moreCached = fromCache && (kept?.length ?? 0) > cachedShown;
   const canLoadMore = status === "CanLoadMore" || moreCached;
   // The server's list failed and there's nothing else to show: say so (it keeps retrying) instead of loading forever.
-  const listFailed = paged.failed && status === "LoadingFirstPage" && !cached && docs.length === 0;
-  const loading = status === "LoadingFirstPage" && !cached && docs.length === 0 && !listFailed;
+  // An empty device copy doesn't mean an empty list while the server can still answer (a new browser has no copy yet):
+  // only the list's own page from this visit does.
+  const known = cached !== null && (!online || firstPages.has(listKey));
+  const listFailed = paged.failed && status === "LoadingFirstPage" && !known && docs.length === 0;
+  const loading = status === "LoadingFirstPage" && !known && docs.length === 0 && !listFailed;
   const canArrange = sort === "manual" && view !== "trash";
   // Only the pages with unsynced work, compared by value: this list shouldn't re-render on every keystroke.
   const pendingDocs = useEngineSelector(engine, pendingByDocument, samePending);

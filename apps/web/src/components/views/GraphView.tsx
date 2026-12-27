@@ -630,6 +630,14 @@ export function GraphView() {
           />
         ) : !all.nodes.length ? (
           <EmptyState icon={Waypoints} title="No notes here yet" body="Notes and the links between them show up here." className="m-auto" />
+        ) : !shown.nodes.length && !center && settings.filter.hideOrphans && orphanList.length ? (
+          // Nothing is linked yet, so hiding unlinked notes (the default) leaves no map to say so on.
+          <EmptyState
+            size="inline"
+            title={orphanList.length === 1 ? "1 unlinked note hidden." : `${orphanList.length} unlinked notes hidden.`}
+            action={<Button onClick={() => setFilter({ hideOrphans: false })}>Show</Button>}
+            className="m-auto"
+          />
         ) : !shown.nodes.length ? (
           <EmptyState size="inline" title="Nothing matches these filters" className="m-auto" />
         ) : view === "list" ? (

@@ -87,7 +87,7 @@ export function ChangesView() {
         {data === undefined && changes.failed ? (
           <LoadFailed what="what changed" onRetry={changes.retry} />
         ) : data === undefined ? (
-          <div className="mt-6 h-32 animate-pulse rounded-control bg-surface motion-reduce:animate-none" aria-busy aria-label="Loading changes" />
+          <div className="mt-6 h-32 animate-pulse rounded-control bg-surface motion-reduce:animate-none" role="status" aria-busy aria-label="Loading changes" />
         ) : notes.length === 0 && waiting.length ? (
           <p className="mt-4 text-subheadline text-muted">Nothing else changed since you last looked.</p>
         ) : notes.length === 0 ? (
@@ -328,7 +328,7 @@ function ChangeCard({ note, people }: { note: NoteChanges; people: People }) {
       </header>
       <div className="border-t border-line bg-[var(--color-surface-sunken)] px-4 py-3">
         {!diff ? (
-          <div className="h-10 animate-pulse rounded-tiny bg-sunken motion-reduce:animate-none" aria-busy aria-label="Loading what changed" />
+          <div className="h-10 animate-pulse rounded-tiny bg-sunken motion-reduce:animate-none" role="status" aria-busy aria-label="Loading what changed" />
         ) : diff.blocks.length ? (
           <div className="fb-page max-h-80 overflow-y-auto !p-0 text-body [&>.fb-editor]:!pb-0" aria-label={`What changed in ${title}`} role="group">
             <ReadOnlyBlocks blocks={diff.blocks} fileUrls={fileUrls} changes={diff.changes} people={everyone} />

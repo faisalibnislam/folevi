@@ -257,7 +257,7 @@ export function NotificationPanel({ unread, onClose, hideTitle = false }: { unre
         {items === undefined ? (
           // Only the very first time (afterwards the last list shows at once): rows shaped like the real ones,
           // so nothing moves when they arrive.
-          <div className={phone ? "pt-4" : "space-y-3 px-4 py-4"} aria-busy aria-label="Loading notifications">
+          <div className={phone ? "pt-4" : "space-y-3 px-4 py-4"} role="status" aria-busy aria-label="Loading notifications">
             {phone ? <div className="mx-5 mb-2.5 h-3 w-16 animate-pulse rounded-tiny bg-sunken motion-reduce:animate-none" /> : null}
             {[70, 90, 60].map((w) =>
               phone ? (

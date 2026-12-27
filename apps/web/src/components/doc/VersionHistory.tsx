@@ -241,7 +241,7 @@ function HistoryView({ onClose, documentId, title, style, cover, initialVersion 
                   This version can’t be shown. It may have been saved by a newer version of Folevi, or it’s no longer available.
                 </p>
               ) : !shown ? (
-                <div className="space-y-3 py-6" aria-busy aria-label="Loading version">
+                <div className="space-y-3 py-6" role="status" aria-busy aria-label="Loading version">
                   {[60, 95, 80, 88].map((w, i) => (
                     <div key={i} className="h-4 animate-pulse rounded-tiny bg-sunken motion-reduce:animate-none" style={{ width: `${w}%` }} />
                   ))}

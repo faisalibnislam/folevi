@@ -166,7 +166,7 @@ export function IphoneHome() {
       }}
     >
       {recent === undefined ? (
-        <div className="flex gap-3.5 overflow-hidden px-4 pb-6 pt-3" aria-busy aria-label="Loading">
+        <div className="flex gap-3.5 overflow-hidden px-4 pb-6 pt-3" role="status" aria-busy aria-label="Loading">
           {[0, 1, 2].map((i) => (
             <div key={i} className="aspect-[25/27] w-[156px] flex-none animate-pulse rounded-container bg-sunken motion-reduce:animate-none" />
           ))}

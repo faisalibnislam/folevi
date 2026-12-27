@@ -179,7 +179,7 @@ export default function AppsPage() {
             }
             lede="The apps ask once, when they first open. You can switch later."
           />
-          <div className="mt-8 overflow-x-auto">
+          <div className="mt-8 overflow-x-auto" role="region" aria-label="Keep notes on your devices, or sign in" tabIndex={0}>
             <table className="mk-text-small w-full min-w-[560px] border-collapse text-left">
               <thead>
                 <tr className="border-b mk-hair">

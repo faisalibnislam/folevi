@@ -207,7 +207,7 @@ export function IphoneNoteList(props: IphoneNoteListProps) {
       ) : null}
       {before}
       {loading && layout === "list" ? (
-        <div className="pt-2" aria-busy aria-label="Loading">
+        <div className="pt-2" role="status" aria-busy aria-label="Loading">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="flex items-center gap-3 pl-5 pr-4">
               <div className="grid h-7 w-7 flex-none place-items-center">
@@ -221,7 +221,7 @@ export function IphoneNoteList(props: IphoneNoteListProps) {
           ))}
         </div>
       ) : loading ? (
-        <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 px-4 pt-4" aria-busy aria-label="Loading">
+        <div className="grid grid-cols-2 gap-x-3.5 gap-y-5 px-4 pt-4" role="status" aria-busy aria-label="Loading">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="aspect-[25/27] animate-pulse rounded-container bg-sunken motion-reduce:animate-none" />
           ))}

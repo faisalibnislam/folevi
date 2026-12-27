@@ -253,7 +253,7 @@ export function FilePreview({ vaultId, files, startId, onClose, onDownload }: { 
         {error ? (
           <p className="py-10 text-center text-subheadline text-danger">{error}</p>
         ) : !opened ? (
-          <div className="h-48 animate-pulse rounded-control bg-surface motion-reduce:animate-none" aria-busy aria-label="Decrypting" />
+          <div className="h-48 animate-pulse rounded-control bg-surface motion-reduce:animate-none" role="status" aria-busy aria-label="Decrypting" />
         ) : opened.kind === "other" ? (
           <div className="flex flex-col items-center py-10 text-center">
             <span className="mb-3 grid h-14 w-14 place-items-center rounded-control bg-[var(--glass-hover)] text-heading">

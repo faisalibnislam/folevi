@@ -1416,7 +1416,7 @@ export function DocumentView({ documentId }: { documentId: string }) {
                     />
                   </NoteAiContext.Provider>
                 ) : (
-                  <div className="space-y-3 py-6" aria-busy aria-label="Loading document">
+                  <div className="space-y-3 py-6" role="status" aria-busy aria-label="Loading document">
                     {[80, 95, 60, 88].map((w, i) => (
                       <div key={i} className="h-4 animate-pulse rounded-tiny bg-sunken motion-reduce:animate-none" style={{ width: `${w}%` }} />
                     ))}

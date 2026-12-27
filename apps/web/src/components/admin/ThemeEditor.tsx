@@ -303,7 +303,7 @@ export function ThemeEditor({ themeKey }: { themeKey: string }) {
           <Panel title="Image and name" description="The image is the note's cover and page background. Its colors are picked from it.">
             <div className="flex flex-wrap items-start gap-4">
               <span aria-hidden className="block aspect-[16/10] w-48 flex-none rounded-control bg-sunken" style={imageCss ? { background: `${imageCss} center / cover no-repeat` } : undefined} />
-              <div className="min-w-0 flex-1 space-y-3">
+              <div className="min-w-[min(100%,10rem)] flex-1 space-y-3">
                 <Field label="Name">
                   <input value={form.name} maxLength={40} disabled={disabled} onChange={(e) => set({ name: e.target.value })} className={inputCls} aria-label="Name" placeholder="Ultramarine" />
                 </Field>

@@ -236,7 +236,7 @@ export function WorkspaceBillingSection({ workspace }: { workspace: Workspace })
           </button>
           <button type="button" aria-pressed={interval === "year"} onClick={() => setInterval("year")} className="h-8 whitespace-nowrap !px-3.5">
             Yearly
-            <span className="whitespace-nowrap rounded-chip bg-[color-mix(in_oklab,#2f9e62_14%,transparent)] px-2 py-0.5 text-footnote font-semibold leading-none text-[#1f7a4a] dark:text-[#6fd39b]">Save up to {BEST_YEARLY_SAVING}%</span>
+            <span className="whitespace-nowrap rounded-chip bg-[color-mix(in_oklab,#2f9e62_14%,transparent)] px-2 py-0.5 text-footnote font-semibold leading-none text-success dark:text-[#6fd39b]">Save up to {BEST_YEARLY_SAVING}%</span>
           </button>
         </div>
         <PlanRows>

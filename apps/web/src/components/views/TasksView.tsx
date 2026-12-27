@@ -386,7 +386,7 @@ export function TasksView({ view }: { view: View }) {
           {g.label ? (
             <h3 className={`mb-1 flex items-baseline gap-2 px-3 text-caption-1 font-semibold uppercase tracking-[0.06em] ${g.key === "overdue" ? "text-danger" : "text-faint"}`}>
               {g.label}
-              <span className="font-medium tabular-nums opacity-80">{g.items.length}</span>
+              <span className="font-medium tabular-nums">{g.items.length}</span>
             </h3>
           ) : null}
           <ul className="-mx-3">

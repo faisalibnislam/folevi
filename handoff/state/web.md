@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- Screen review (2026-12-27): loading lists no longer say they are empty, and the admin fits a phone. Guarded by `e2e/ui-polish.spec.ts`.
 - Saving and sync (2026-12-24, `docs/SYNC_PROTOCOL.md`): what the device can't store or the server refuses is kept and said ("Not saved", with the reason and Copy text), two tabs no longer overwrite each other's queue, and signing out counts everything unsent. Open points: `docs/audit/REMAINING-ISSUES.md`.
 - Phone screens (2026-12-24): the layout and accessibility findings are fixed, guarded by `e2e/phone-web-layout.spec.ts`.
 - Writing at a computer (2026-12-24): the 17 findings of the desktop editing audit are fixed. Arabic and Hebrew lines run from the right. Guarded by `e2e/desktop-editing.spec.ts` and `test/desktop-editing.test.ts`. A bulleted list still has to be heard with VoiceOver.

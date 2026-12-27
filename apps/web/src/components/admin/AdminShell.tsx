@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Component, Suspense, useState, type ReactNode } from "react";
+import { unstable_rethrow, usePathname } from "next/navigation";
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@/lib/convex/queries";
 import { ArrowLeft, ArrowUp, BarChart3, Bell, Building2, ClipboardList, CreditCard, DatabaseBackup, DollarSign, Eye, Gauge, Globe, HardDrive, KeyRound, LifeBuoy, LogOut, Mail, Palette, RefreshCw, ScrollText, Settings2, Sparkles, Trash2, Users } from "lucide-react";
 import { AiIcon } from "@/components/ai/AiIcon";
@@ -116,6 +116,8 @@ class PageBoundary extends Component<{ children: ReactNode }, { error: unknown }
   }
   override render() {
     if (this.state.error) {
+      // A page that isn't here (notFound()) isn't a page that failed: the 404 outside takes it.
+      unstable_rethrow(this.state.error);
       return (
         <div role="alert" className="rounded-control bg-danger-soft p-5 text-subheadline">
           <p className="font-semibold text-heading">This page couldn&apos;t load.</p>
@@ -138,6 +140,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/admin";
   const admin = useAdmin();
   const [recordTitle, setRecordTitle] = useState<string | null>(null);
+  // On a phone the sections are one row that scrolls sideways: the open one is brought into it.
+  const sections = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = sections.current;
+    const open = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !open || row.scrollWidth <= row.clientWidth) return;
+    const by = open.getBoundingClientRect().right - row.getBoundingClientRect().right;
+    const before = open.getBoundingClientRect().left - row.getBoundingClientRect().left;
+    if (by > 0) row.scrollLeft += by + 16;
+    else if (before < 0) row.scrollLeft += before - 16;
+  }, [pathname]);
   const groups = NAV_HERE.map((g) => ({ ...g, items: g.items.filter((n) => admin.can(n.capability)) })).filter((g) => g.items.length > 0);
   const supportUnread = useQuery(api.support.unreadCount, admin.can("support.view") && !isServerEdition() ? {} : "skip");
   const section = ALL_ITEMS.find((n) => isActive(pathname, n.href));
@@ -161,7 +174,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             {isServerEdition() ? <BetaBadge /> : null}
           </div>
           <nav aria-label="Admin" className="px-2.5 md:min-h-0 md:flex-1 md:overflow-y-auto">
-            <div className="flex gap-0.5 overflow-x-auto pb-2 md:block md:overflow-visible md:pb-4">
+            <div ref={sections} className="flex gap-0.5 overflow-x-auto pb-2 md:block md:overflow-visible md:pb-4">
               {groups.map((g, i) => (
                 <div key={g.heading} className={`contents md:block ${i > 0 ? "md:mt-5" : "md:mt-2"}`}>
                   <p aria-hidden className="ui-caps hidden h-7 items-center px-2.5 md:flex">

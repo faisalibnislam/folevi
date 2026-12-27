@@ -4,6 +4,24 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.14.98: Small update
+
+Released 2026-12-27 08:23:53+06:00 (build 134, tag v1.14.98)
+
+The Mac download opens to a new window, and lists, menus and small screens on the web have a round of fixes.
+
+### Improved
+
+- The Mac download has a new window: the Irises painting, with a note that shows where to drag Folevi.
+- On the web, faint text is easier to read, the folder arrow is easier to click, and the week calendar scrolls from the keyboard.
+
+### Fixed
+
+- On the web, All notes and Drafts no longer say they're empty while they load in a new browser.
+- On the web, Foli DNA says when your unlinked notes are hidden and lets you show them, where before it said nothing matched your filters.
+- On the web, the Saves to list on Home closes with Escape and follows the arrow keys.
+- On iPad, All notes, folders and tags fit the screen after their space gets narrower.
+
 ## Version 1.14.97: Big update
 
 Released 2026-12-26 15:01:44+06:00 (build 133, tag v1.14.97)

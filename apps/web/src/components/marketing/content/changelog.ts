@@ -14,6 +14,28 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.14.98",
+    name: "A new Mac download window",
+    date: "2026-12-27",
+    label: "December 27, 2026",
+    intro: "The Mac download has a new look, and lists and menus on the web have a round of fixes.",
+    groups: [
+      {
+        title: "On the Mac",
+        items: ["The download opens to a new window: the Irises painting, with a note that shows where to drag Folevi"],
+      },
+      {
+        title: "Fixed on the web",
+        items: [
+          "All notes and Drafts no longer say they’re empty while they load in a new browser",
+          "Foli DNA says when your unlinked notes are hidden and lets you show them",
+          "The Saves to list on Home closes with Escape and follows the arrow keys",
+          "Faint text is easier to read, the folder arrow is easier to click, and the week calendar scrolls from the keyboard",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.14.97",
     name: "Apps can edit your notes",
     date: "2026-12-26",

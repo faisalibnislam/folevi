@@ -2,7 +2,7 @@
   "releases": [
     {
       "version": "1.14.97",
-      "build": 133,
+      "build": 134,
       "released": "2026-12-26T15:01:44+06:00",
       "type": "update",
       "summary": "Connected apps like Claude and ChatGPT, and the API, can edit, organize and delete your notes, add files and ask to share.",

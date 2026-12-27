@@ -6,7 +6,7 @@ Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0
 
 ## Version 1.14.97: Big update
 
-Released 2026-12-26 15:01:44+06:00 (build 133, tag v1.14.97)
+Released 2026-12-26 15:01:44+06:00 (build 134, tag v1.14.97)
 
 Connected apps like Claude and ChatGPT, and the API, can edit, organize and delete your notes, add files and ask to share.
 

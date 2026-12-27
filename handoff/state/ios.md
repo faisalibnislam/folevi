@@ -19,7 +19,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Next steps
 
-- 13-inch iPad upright with the sidebar showing: All notes opened at launch is wider than its space ("Filter notes" and the third column are cut off). Seen in 1.13.96 and 1.14.97; look at `columnWidth` in `WebNoteBrowser` (`WebNoteScreens.swift`).
+- The next TestFlight build should carry the iPad notes page fix (2026-12-27: the page kept its old width when its space got narrower); 1.14.97 (133) still has the bug.
 - `FoleviScreensTests` on the iOS simulator fails on `main` (2026-12-23): 25 old reference pictures (folder tiles, note cards, folder, Home, move places, search, shared folders, tags) to check and re-record, and `phoneThreadKeepsReadingPosition` (a Foli AI thread moves while you read), which may be a real bug.
 - The owner tries the native build from TestFlight.
 - Performance pass (branch `claude/native-perf`, 2026-11-28, not merged): a library on the device is watched by vnode sources with the scan backing off to 5 minutes; note page controllers are kept to the 8 most recent; bridge bodies are capped at 128 MB and 60 s. Built for the Simulator; not tried with a real library or on a device: open and close many notes, edit a device library's files from the Files app (the 5-minute scan still finds edits made in place).

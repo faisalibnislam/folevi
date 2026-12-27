@@ -1425,7 +1425,10 @@ struct WebNoteBrowser: View {
             // window's): the grid fills exactly the title row's and toolbar's width, edge to edge.
             // (With the page's controls in the card's glass controls there's no header row to measure: the column is
             // the scroll view's own width, which a wide grid can't feed back into.)
-            let inner = columnWidth > 0 && slot == nil ? columnWidth : min(pageWidth, geo.size.width) - content.padding.left - content.padding.right
+            // Never wider than the page's space now: the cards hold the title row at least as wide as they are, so a
+            // page made narrower (the iPad turned upright, its sidebar shown) would keep its old width for good.
+            let room = max(0, min(pageWidth, geo.size.width) - content.padding.left - content.padding.right)
+            let inner = columnWidth > 0 && slot == nil ? min(columnWidth, room) : room
             ZStack(alignment: .bottom) {
                 QuietScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {

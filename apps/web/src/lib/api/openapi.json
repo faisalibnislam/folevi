@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Folevi REST API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Read, write and organize notes and tasks in Folevi from scripts and automation tools. Authenticate with a personal access token from Settings > Connected apps, sent as `Authorization: Bearer fvpat_...`. Every request runs as you, limited to the places and scopes you gave the token: `notes:read`, `notes:write` (create notes and add to them), `notes:edit` (change, organize and delete notes, folders and comments, and add files), `notes:share` (ask to publish or invite), `tasks:read` and `tasks:write`. A token can make 120 changes a minute and 5,000 a day. Notes are never deleted for good: they go to Trash for 30 days. Errors are always `{ \"error\": { \"code\", \"message\" } }`.",
     "contact": {
       "name": "Folevi support",
@@ -24,6 +24,10 @@
     {
       "name": "Places",
       "description": "Your Personal and the workspaces the token may use."
+    },
+    {
+      "name": "Webhooks",
+      "description": "Addresses Folevi calls when something changes, set up by the token itself."
     },
     {
       "name": "Notes",
@@ -59,9 +63,39 @@
     }
   ],
   "paths": {
+    "/me": {
+      "get": {
+        "tags": [
+          "Places"
+        ],
+        "operationId": "getMe",
+        "summary": "See whose token this is",
+        "description": "The account the token belongs to: an id that never changes, and its name. Works with any scope.",
+        "responses": {
+          "200": {
+            "description": "The account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
     "/places": {
       "get": {
-        "tags": ["Places"],
+        "tags": [
+          "Places"
+        ],
         "operationId": "listPlaces",
         "summary": "List the places this token can use",
         "description": "Works with any scope.",
@@ -72,7 +106,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data"],
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -96,7 +132,9 @@
     },
     "/notes": {
       "get": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "listNotes",
         "summary": "Search notes, or list the most recently edited",
         "description": "With `q`, the best matches for the words (at most 20, no further pages). With `starred=true`, your bookmarked notes. Without either, notes newest first, a page at a time: pass `nextCursor` back as `cursor` for the next page. Needs `notes:read`.",
@@ -137,7 +175,9 @@
             "description": "`true`: only the notes you bookmarked, most recently bookmarked first (one page, no `q`).",
             "schema": {
               "type": "string",
-              "enum": ["true"]
+              "enum": [
+                "true"
+              ]
             }
           },
           {
@@ -154,7 +194,11 @@
             "description": "Where to look: your notes, the archive or Trash.",
             "schema": {
               "type": "string",
-              "enum": ["notes", "archive", "trash"],
+              "enum": [
+                "notes",
+                "archive",
+                "trash"
+              ],
               "default": "notes"
             }
           }
@@ -166,7 +210,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data", "nextCursor"],
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -175,7 +222,10 @@
                       }
                     },
                     "nextCursor": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   }
                 }
@@ -200,10 +250,12 @@
         }
       },
       "post": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "createNote",
-        "summary": "Create a note from Markdown",
-        "description": "Creates a note in a place (Personal when left out and allowed), optionally in a folder or under your Inbox page. Needs `notes:write`. Send an `Idempotency-Key` so a retry doesn't create it twice.",
+        "summary": "Create a note from Markdown or a template",
+        "description": "Creates a note in a place (Personal when left out and allowed), optionally in a folder or under your Inbox page. Send `markdown` or `templateId`, one of them. Needs `notes:write`. Send an `Idempotency-Key` so a retry doesn't create it twice.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -215,7 +267,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["title", "markdown"],
+                "required": [
+                  "title"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "title": {
@@ -239,8 +293,26 @@
                   "inInbox": {
                     "type": "boolean",
                     "description": "Put it under your Inbox page in that place (not with folderId)."
+                  },
+                  "templateId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Start from a template: an id from /templates. Not with inInbox. In an end-to-end encrypted place the answer is a 409 (`e2ee_device_only`)."
                   }
-                }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "markdown"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "templateId"
+                    ]
+                  }
+                ]
               },
               "example": {
                 "title": "Meeting notes",
@@ -273,6 +345,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "422": {
             "$ref": "#/components/responses/ValidationFailed"
           },
@@ -284,7 +359,9 @@
     },
     "/notes/{id}": {
       "get": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "getNote",
         "summary": "Read a note as Markdown",
         "description": "Needs `notes:read`. A note outside the token's places, or one you can't open, is a 404.",
@@ -319,7 +396,9 @@
         }
       },
       "patch": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "notesUpdate",
         "summary": "Rename, file and tag a note",
         "description": "Changes what a note is called and where it's kept: its title, folder, tags, star, archive, icon and cover. Its text stays as it is (see POST /notes/{noteId}/edit). Needs `notes:edit`.",
@@ -472,7 +551,9 @@
         }
       },
       "delete": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "notesDelete",
         "summary": "Move a note to Trash",
         "description": "Moves a note and the pages inside it to Trash, where it can be restored for 30 days (POST /notes/{noteId}/restore). Nothing is deleted for good. Needs `notes:edit`.",
@@ -547,7 +628,9 @@
     },
     "/notes/{id}/append": {
       "post": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "appendToNote",
         "summary": "Add Markdown to the end of a note",
         "description": "What's already in the note stays as it is; a version is saved first, so the change can be undone from version history. If the token's person asked to review changes to existing notes (Settings > Connected apps), nothing changes yet: the answer is 202, and the addition waits in Folevi's Changes page until they accept or reject it (it expires after 14 days). Needs `notes:write`.",
@@ -565,7 +648,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["markdown"],
+                "required": [
+                  "markdown"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "markdown": {
@@ -624,7 +709,9 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["pending"]
+                      "enum": [
+                        "pending"
+                      ]
                     },
                     "proposalId": {
                       "type": "string"
@@ -672,7 +759,9 @@
     },
     "/tasks": {
       "get": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "operationId": "listTasks",
         "summary": "List tasks",
         "description": "To-dos from your notes, by due date. Needs `tasks:read`.",
@@ -685,7 +774,11 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["open", "done", "all"],
+              "enum": [
+                "open",
+                "done",
+                "all"
+              ],
               "default": "open"
             }
           },
@@ -716,7 +809,10 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["data", "nextCursor"],
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -750,7 +846,9 @@
         }
       },
       "post": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "operationId": "createTask",
         "summary": "Add a task",
         "description": "Adds a to-do to the end of a note, or to your Inbox page in the place when no note is given. Needs `tasks:write`.",
@@ -765,7 +863,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["text"],
+                "required": [
+                  "text"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "text": {
@@ -866,7 +966,9 @@
     },
     "/tasks/{id}": {
       "patch": {
-        "tags": ["Tasks"],
+        "tags": [
+          "Tasks"
+        ],
         "operationId": "updateTask",
         "summary": "Complete or change a task",
         "description": "Checks a task off (or on again) and changes its date, time, priority, repeat or reminder. The task's text isn't changed. Needs `tasks:write`.",
@@ -896,12 +998,18 @@
                     "type": "boolean"
                   },
                   "dueDate": {
-                    "type": ["string", "null"],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
                     "format": "date",
                     "description": "null clears it."
                   },
                   "dueTime": {
-                    "type": ["string", "null"],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
                     "description": "HH:MM, or null."
                   },
                   "priority": {
@@ -911,7 +1019,10 @@
                     "$ref": "#/components/schemas/Repeat"
                   },
                   "remindAt": {
-                    "type": ["string", "null"],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
                     "format": "date-time",
                     "description": "When the reminder rings (ISO 8601), or null for none. A new time rings again even if the reminder already went off."
                   }
@@ -938,16 +1049,25 @@
                       "type": "boolean"
                     },
                     "dueDate": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "dueTime": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "priority": {
                       "$ref": "#/components/schemas/Priority"
                     },
                     "remindAt": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "date-time"
                     }
                   }
@@ -981,7 +1101,9 @@
     },
     "/notes/{noteId}/lines": {
       "get": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "notesLines",
         "summary": "Read a note's lines",
         "description": "A note as lines, each with its id in brackets and indented as it's nested, for editing by line. A long note says where to read on (`from`). Needs `notes:read`.",
@@ -1054,7 +1176,9 @@
     },
     "/notes/{noteId}/edit": {
       "post": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "notesEdit",
         "summary": "Edit a note",
         "description": "Changes parts of a note and leaves the rest alone. Prefer this over PUT /notes/{noteId}/content. Up to 50 edits in one call, made together or not at all. replace_text swaps exact text inside one line (it must be there once, or set all). replace_line, insert_lines and delete_line work with line ids from GET /notes/{noteId}/lines; deleting a line deletes what's nested under it. A version is saved first. Needs `notes:edit`.",
@@ -1088,7 +1212,12 @@
                       "properties": {
                         "action": {
                           "type": "string",
-                          "enum": ["replace_text", "replace_line", "insert_lines", "delete_line"]
+                          "enum": [
+                            "replace_text",
+                            "replace_line",
+                            "insert_lines",
+                            "delete_line"
+                          ]
                         },
                         "find": {
                           "type": "string",
@@ -1120,7 +1249,9 @@
                           "maxLength": 20000
                         }
                       },
-                      "required": ["action"],
+                      "required": [
+                        "action"
+                      ],
                       "additionalProperties": false
                     }
                   },
@@ -1130,7 +1261,9 @@
                     "maxLength": 128
                   }
                 },
-                "required": ["edits"],
+                "required": [
+                  "edits"
+                ],
                 "additionalProperties": false
               }
             }
@@ -1199,7 +1332,9 @@
     },
     "/notes/{noteId}/content": {
       "put": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "notesRewrite",
         "summary": "Rewrite a note",
         "description": "Replaces a whole note's content with new Markdown. Send all of it: whatever is left out is removed. Lines that stay the same keep their comments and history. Read the whole note first and send its version. Refused when only part of the note was read, or it would lose something Markdown can't hold, like a database, or it would change more than 400 lines at once. A version is saved first. Needs `notes:edit`.",
@@ -1235,7 +1370,10 @@
                     "maxLength": 128
                   }
                 },
-                "required": ["markdown", "version"],
+                "required": [
+                  "markdown",
+                  "version"
+                ],
                 "additionalProperties": false
               }
             }
@@ -1304,7 +1442,9 @@
     },
     "/notes/{noteId}/duplicate": {
       "post": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "notesDuplicate",
         "summary": "Duplicate a note",
         "description": "Makes a copy of a note beside it, with its pictures and files. Returns the copy. Needs `notes:edit`.",
@@ -1373,7 +1513,9 @@
     },
     "/notes/{noteId}/restore": {
       "post": {
-        "tags": ["Notes"],
+        "tags": [
+          "Notes"
+        ],
         "operationId": "notesRestore",
         "summary": "Restore a note",
         "description": "Takes a note out of Trash. Find it with GET /notes?in=trash. Needs `notes:edit`.",
@@ -1442,7 +1584,9 @@
     },
     "/folders": {
       "get": {
-        "tags": ["Folders"],
+        "tags": [
+          "Folders"
+        ],
         "operationId": "foldersList",
         "summary": "List folders",
         "description": "Folders in a place, with ids to file new notes into. Folders can nest: each one has its path, like \"Work / Clients\". Needs `notes:read`.",
@@ -1494,7 +1638,9 @@
         }
       },
       "post": {
-        "tags": ["Folders"],
+        "tags": [
+          "Folders"
+        ],
         "operationId": "foldersCreate",
         "summary": "Create a folder",
         "description": "Creates a folder, or a subfolder with parentFolderId. Look with GET /folders first, so there aren't two of the same. Needs `notes:edit`.",
@@ -1561,7 +1707,9 @@
                     "maxLength": 16
                   }
                 },
-                "required": ["name"],
+                "required": [
+                  "name"
+                ],
                 "additionalProperties": false
               }
             }
@@ -1585,10 +1733,16 @@
                       "type": "string"
                     },
                     "parentFolderId": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "color": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "place": {
                       "type": "string"
@@ -1624,7 +1778,9 @@
     },
     "/folders/{folderId}": {
       "patch": {
-        "tags": ["Folders"],
+        "tags": [
+          "Folders"
+        ],
         "operationId": "foldersUpdate",
         "summary": "Change a folder",
         "description": "Renames a folder, moves it into another one (or to the top with null), or changes its color or icon. Needs `notes:edit`.",
@@ -1733,10 +1889,16 @@
                       "type": "string"
                     },
                     "parentFolderId": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "color": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "place": {
                       "type": "string"
@@ -1770,7 +1932,9 @@
         }
       },
       "delete": {
-        "tags": ["Folders"],
+        "tags": [
+          "Folders"
+        ],
         "operationId": "foldersDelete",
         "summary": "Delete a folder",
         "description": "Deletes a folder, not its notes: they go to Drafts, and its subfolders move up a level. A folder can't be restored, so the answer lists what was in it. Needs `notes:edit`.",
@@ -1851,7 +2015,9 @@
     },
     "/tags": {
       "get": {
-        "tags": ["Folders"],
+        "tags": [
+          "Folders"
+        ],
         "operationId": "tagsList",
         "summary": "List tags",
         "description": "Tags in a place. Needs `notes:read`.",
@@ -1905,7 +2071,9 @@
     },
     "/notes/{noteId}/versions": {
       "get": {
-        "tags": ["Versions"],
+        "tags": [
+          "Versions"
+        ],
         "operationId": "versionsList",
         "summary": "List a note's versions",
         "description": "Earlier versions of a note, newest first: when each was saved and why. One is saved before every change an app makes. Needs `notes:edit` and `notes:read`.",
@@ -1969,7 +2137,9 @@
     },
     "/notes/{noteId}/versions/{versionId}": {
       "get": {
-        "tags": ["Versions"],
+        "tags": [
+          "Versions"
+        ],
         "operationId": "versionsGet",
         "summary": "Read a version",
         "description": "One earlier version of a note, as Markdown. Needs `notes:edit` and `notes:read`.",
@@ -2042,7 +2212,9 @@
     },
     "/notes/{noteId}/versions/{versionId}/restore": {
       "post": {
-        "tags": ["Versions"],
+        "tags": [
+          "Versions"
+        ],
         "operationId": "versionsRestore",
         "summary": "Go back to a version",
         "description": "Puts a note back as an earlier version had it. The note as it is now is saved first, so this can be undone the same way (undoVersionId). Needs `notes:edit`.",
@@ -2129,7 +2301,9 @@
     },
     "/notes/{noteId}/comments": {
       "get": {
-        "tags": ["Comments"],
+        "tags": [
+          "Comments"
+        ],
         "operationId": "commentsList",
         "summary": "List comments",
         "description": "The comment threads on a note, with who wrote what and the line each is on. Open ones, unless resolved is true. Needs `notes:edit` and `notes:read`.",
@@ -2189,7 +2363,9 @@
         }
       },
       "post": {
-        "tags": ["Comments"],
+        "tags": [
+          "Comments"
+        ],
         "operationId": "commentsCreate",
         "summary": "Comment on a note",
         "description": "Adds a comment as the person, marked with this app's name: on the whole note, on one line, or as a reply in a thread. People in the thread are told. Needs `notes:edit`.",
@@ -2231,7 +2407,9 @@
                     "maxLength": 64
                   }
                 },
-                "required": ["text"],
+                "required": [
+                  "text"
+                ],
                 "additionalProperties": false
               }
             }
@@ -2288,7 +2466,9 @@
     },
     "/notes/{noteId}/comments/{threadId}": {
       "patch": {
-        "tags": ["Comments"],
+        "tags": [
+          "Comments"
+        ],
         "operationId": "commentsResolve",
         "summary": "Resolve a comment",
         "description": "Marks a comment thread as resolved, or opens it again with resolved: false. Needs `notes:edit`.",
@@ -2381,7 +2561,9 @@
     },
     "/notes/{noteId}/files": {
       "post": {
-        "tags": ["Files"],
+        "tags": [
+          "Files"
+        ],
         "operationId": "filesCreate",
         "summary": "Add a picture or file from a link",
         "description": "Downloads a picture or file from a public https link and adds Folevi's own copy to a note: at the end, after a line, or as the note's cover. To send a file itself use POST /notes/{noteId}/uploads. Needs `notes:edit`.",
@@ -2436,7 +2618,9 @@
                     "maxLength": 500
                   }
                 },
-                "required": ["url"],
+                "required": [
+                  "url"
+                ],
                 "additionalProperties": false
               }
             }
@@ -2499,7 +2683,9 @@
     },
     "/notes/{noteId}/uploads": {
       "post": {
-        "tags": ["Files"],
+        "tags": [
+          "Files"
+        ],
         "operationId": "uploadsStart",
         "summary": "Upload a file: start",
         "description": "Gives a one-time address to send a file's bytes to (for example: curl -X POST -H 'Content-Type: image/png' --data-binary @photo.png UPLOAD_URL). Then call POST /notes/{noteId}/uploads/{uploadId}/finish. The address works for 10 minutes. Needs `notes:edit`.",
@@ -2540,7 +2726,10 @@
                     "maxLength": 100
                   }
                 },
-                "required": ["filename", "size"],
+                "required": [
+                  "filename",
+                  "size"
+                ],
                 "additionalProperties": false
               }
             }
@@ -2600,7 +2789,9 @@
     },
     "/notes/{noteId}/uploads/{uploadId}/finish": {
       "post": {
-        "tags": ["Files"],
+        "tags": [
+          "Files"
+        ],
         "operationId": "uploadsFinish",
         "summary": "Upload a file: finish",
         "description": "Checks an uploaded file and adds it to the note: at the end, after a line, or as the note's cover. Needs `notes:edit`.",
@@ -2663,7 +2854,9 @@
                     "maxLength": 500
                   }
                 },
-                "required": ["storageId"],
+                "required": [
+                  "storageId"
+                ],
                 "additionalProperties": false
               }
             }
@@ -2726,7 +2919,9 @@
     },
     "/notes/{noteId}/sharing": {
       "get": {
-        "tags": ["Sharing"],
+        "tags": [
+          "Sharing"
+        ],
         "operationId": "sharingGet",
         "summary": "See who a note is shared with",
         "description": "A note's public links, the people it's shared with and open invitations. Needs `notes:share`.",
@@ -2804,7 +2999,9 @@
     },
     "/notes/{noteId}/publish": {
       "post": {
-        "tags": ["Sharing"],
+        "tags": [
+          "Sharing"
+        ],
         "operationId": "sharingPublish",
         "summary": "Publish a note to the web",
         "description": "Asks to make a public link to a note. It never happens at once: the person accepts it in Folevi's Changes page first, and until then the link opens nothing. Needs `notes:share`.",
@@ -2877,7 +3074,9 @@
     },
     "/notes/{noteId}/invite": {
       "post": {
-        "tags": ["Sharing"],
+        "tags": [
+          "Sharing"
+        ],
         "operationId": "sharingInvite",
         "summary": "Share a note with someone",
         "description": "Asks to share a note with a person by email. It never happens at once: the person accepts it in Folevi's Changes page first, and no email is sent before that. Needs `notes:share`.",
@@ -2909,10 +3108,17 @@
                   },
                   "role": {
                     "type": "string",
-                    "enum": ["view", "comment", "edit"]
+                    "enum": [
+                      "view",
+                      "comment",
+                      "edit"
+                    ]
                   }
                 },
-                "required": ["email", "role"],
+                "required": [
+                  "email",
+                  "role"
+                ],
                 "additionalProperties": false
               }
             }
@@ -2948,7 +3154,9 @@
     },
     "/notes/{noteId}/stop-sharing": {
       "post": {
-        "tags": ["Sharing"],
+        "tags": [
+          "Sharing"
+        ],
         "operationId": "sharingStop",
         "summary": "Stop sharing a note",
         "description": "Turns off a public link, takes a person off a note, or cancels an invitation, at once. Give one of the ids from GET /notes/{noteId}/sharing. Needs `notes:share`.",
@@ -3037,7 +3245,9 @@
     },
     "/changes/{changeId}": {
       "get": {
-        "tags": ["Changes"],
+        "tags": [
+          "Changes"
+        ],
         "operationId": "changesGet",
         "summary": "Check a change",
         "description": "What became of a change that had to wait: accepted, rejected, expired, still pending, or (in an encrypted place) applied or failed. Use the proposalId or id the change's answer gave. Needs `notes:write` or `notes:edit` or `notes:share` or `tasks:write`.",
@@ -3094,6 +3304,264 @@
           }
         }
       }
+    },
+    "/templates": {
+      "get": {
+        "tags": [
+          "Notes"
+        ],
+        "operationId": "listTemplates",
+        "summary": "List templates",
+        "description": "Your own templates in the token's places, then Folevi's built-in ones (their place is null). Start a note from one with `templateId` in POST /notes. Templates in end-to-end encrypted places aren't listed. Needs `notes:read`.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Place"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The templates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Template"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "listWebhooks",
+        "summary": "List this token's webhooks",
+        "description": "Only the ones this token made. Works with any scope.",
+        "responses": {
+          "200": {
+            "description": "The webhooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Webhook"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "createWebhook",
+        "summary": "Add a webhook",
+        "description": "Folevi sends the events you choose to an https address, signed with `secret`, which is shown only in this answer. Note and comment events need `notes:read`, task events need `tasks:read`. The webhook is removed when the token is revoked, and stops when it expires. An account can have up to five webhooks. The Webhook event under `webhooks` describes what's sent.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url",
+                  "events"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "A public https address."
+                  },
+                  "events": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "note.created",
+                        "note.updated",
+                        "note.deleted",
+                        "task.created",
+                        "task.completed",
+                        "comment.created"
+                      ]
+                    }
+                  },
+                  "places": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "description": "\"personal\" or workspace ids from /places. Left out: every place the token can use."
+                  }
+                }
+              },
+              "example": {
+                "url": "https://example.com/folevi",
+                "events": [
+                  "note.created",
+                  "note.updated"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Webhook"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "secret"
+                      ],
+                      "properties": {
+                        "secret": {
+                          "type": "string",
+                          "description": "Starts with whsec_. Shown only here."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/webhooks/{id}": {
+      "delete": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "deleteWebhook",
+        "summary": "Remove a webhook",
+        "description": "Only one this token made. Nothing more is sent, waiting retries included. Works with any scope.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "deleted"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3135,11 +3603,16 @@
     "schemas": {
       "Error": {
         "type": "object",
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "properties": {
           "error": {
             "type": "object",
-            "required": ["code", "message"],
+            "required": [
+              "code",
+              "message"
+            ],
             "properties": {
               "code": {
                 "type": "string"
@@ -3153,7 +3626,10 @@
       },
       "Place": {
         "type": "object",
-        "required": ["id", "name"],
+        "required": [
+          "id",
+          "name"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -3168,7 +3644,10 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
@@ -3177,7 +3656,13 @@
       },
       "NoteSummary": {
         "type": "object",
-        "required": ["id", "title", "place", "updatedAt", "url"],
+        "required": [
+          "id",
+          "title",
+          "place",
+          "updatedAt",
+          "url"
+        ],
         "properties": {
           "id": {
             "type": "string"
@@ -3226,7 +3711,10 @@
             "$ref": "#/components/schemas/PlaceRef"
           },
           "folder": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "properties": {
               "id": {
                 "type": "string"
@@ -3317,20 +3805,33 @@
           },
           "status": {
             "type": "string",
-            "enum": ["open", "done", "canceled"]
+            "enum": [
+              "open",
+              "done",
+              "canceled"
+            ]
           },
           "dueDate": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date"
           },
           "dueTime": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "priority": {
             "$ref": "#/components/schemas/Priority"
           },
           "assigneeId": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "note": {
             "type": "object",
@@ -3358,11 +3859,156 @@
       },
       "Priority": {
         "type": "string",
-        "enum": ["none", "low", "medium", "high"]
+        "enum": [
+          "none",
+          "low",
+          "medium",
+          "high"
+        ]
       },
       "Repeat": {
         "type": "string",
-        "enum": ["none", "daily", "weekdays", "weekly", "monthly", "yearly"]
+        "enum": [
+          "none",
+          "daily",
+          "weekdays",
+          "weekly",
+          "monthly",
+          "yearly"
+        ]
+      },
+      "Me": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Template": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "place"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Webhook": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "events",
+          "places",
+          "enabled",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "note.created",
+                "note.updated",
+                "note.deleted",
+                "task.created",
+                "task.completed",
+                "comment.created"
+              ]
+            }
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaceRef"
+            }
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "False once Folevi turned it off because deliveries kept failing, or you did in Settings."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WebhookEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "createdAt",
+          "sequence",
+          "place",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The same every time this event is sent."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "note.created",
+              "note.updated",
+              "note.deleted",
+              "task.created",
+              "task.completed",
+              "comment.created"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it happened."
+          },
+          "sequence": {
+            "type": "integer",
+            "description": "Goes up with every event sent to this webhook. Of two events about the same note or task, the higher number has the newer state, so ignore a lower one that arrives later. Numbers can be skipped."
+          },
+          "place": {
+            "$ref": "#/components/schemas/PlaceRef"
+          },
+          "data": {
+            "type": "object",
+            "description": "The note, task or comment as it was when the event was first sent. Never a note's or comment's text."
+          }
+        }
       }
     },
     "responses": {
@@ -3459,7 +4105,10 @@
                 },
                 "status": {
                   "type": "string",
-                  "enum": ["pending", "queued"]
+                  "enum": [
+                    "pending",
+                    "queued"
+                  ]
                 },
                 "proposalId": {
                   "type": "string"
@@ -3480,6 +4129,28 @@
                 }
               }
             }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "event": {
+      "post": {
+        "summary": "An event",
+        "description": "Signed in the `Folevi-Signature` header: `t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\">`, keyed with the webhook's secret. Answer with a 2xx within 10 seconds, or it's sent again over about a day.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Received."
           }
         }
       }

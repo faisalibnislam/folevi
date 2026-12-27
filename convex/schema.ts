@@ -2011,7 +2011,15 @@ export default defineSchema({
     failedInARow: v.number(),
     createdAt: v.number(),
     lastAttemptAt: v.optional(v.number()),
-  }).index("by_profile", ["profileId"]),
+    /** The number of its newest event (unset: none yet). Each event's payload carries its own, so a receiver can drop one that arrives late. */
+    sequence: v.optional(v.number()),
+    /** The API token that made it (unset: made in Settings). It hears nothing the token couldn't read, and goes with it. */
+    tokenId: v.optional(v.id("apiTokens")),
+    /** The API request that made it, so a retry finds it instead of making another. */
+    requestKey: v.optional(v.string()),
+  })
+    .index("by_profile", ["profileId"])
+    .index("by_token", ["tokenId"]),
 
   /** Who listens where: one row per webhook and place ("p:<profile>" or "w:<workspace>"), for the cheap check in lib/webhooks.ts. */
   webhookPlaces: defineTable({

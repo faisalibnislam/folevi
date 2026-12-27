@@ -155,3 +155,32 @@ export async function emitWebhook(
   const eventId = await ctx.db.insert("webhookEvents", { place, type, documentId: doc._id, ...extra, ...(dedupeKey ? { dedupeKey } : {}), createdAt: now });
   await ctx.scheduler.runAt(dueAt, internal.webhooks.fanout, { eventId });
 }
+
+/** Deletes an endpoint, what's waiting for it and its log. */
+export async function deleteWebhook(ctx: MutationCtx, webhookId: Id<"webhooks">): Promise<void> {
+  for (const table of ["webhookPlaces", "webhookDeliveries", "webhookAttempts"] as const) {
+    const rows = await ctx.db
+      .query(table)
+      .withIndex("by_webhook", (q) => q.eq("webhookId", webhookId))
+      .take(1000);
+    for (const r of rows) await ctx.db.delete(r._id);
+  }
+  await ctx.db.delete(webhookId);
+}
+
+/** Whether an endpoint may still be sent to: one made with an API token stops when the token is gone or has expired. */
+export async function stillAllowed(ctx: MutationCtx, hook: Doc<"webhooks">): Promise<boolean> {
+  if (hook.tokenId === undefined) return true;
+  const token = await ctx.db.get(hook.tokenId);
+  return token !== null && (token.expiresAt === undefined || token.expiresAt > Date.now());
+}
+
+/**
+ * The next event's number for an endpoint. It's taken in the transaction that reads what the event says, so of two
+ * events about the same note or task the higher number always has the newer state.
+ */
+export async function nextSequence(ctx: MutationCtx, hook: Doc<"webhooks">): Promise<number> {
+  const sequence = (hook.sequence ?? 0) + 1;
+  await ctx.db.patch(hook._id, { sequence });
+  return sequence;
+}

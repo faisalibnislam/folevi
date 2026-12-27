@@ -1,7 +1,7 @@
 // Server side of docs/SYNC_PROTOCOL.md. Pure functions over a MutationCtx; no client-supplied identity.
 import { checkThemePick } from "./noteThemes";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
   LIMITS,
   blockLinkTargets,
@@ -1344,7 +1344,7 @@ export async function syncLinks(ctx: MutationCtx, doc: Doc<"documents">, row: Do
 }
 
 /** Whether an admin has switched a built-in template off (rows exist only once toggled). */
-export async function builtInTemplateEnabled(ctx: MutationCtx, key: string): Promise<boolean> {
+export async function builtInTemplateEnabled(ctx: QueryCtx, key: string): Promise<boolean> {
   const row = await ctx.db
     .query("builtInTemplates")
     .withIndex("by_key", (q) => q.eq("key", key))

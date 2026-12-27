@@ -14,7 +14,7 @@ import { fail } from "./lib/errors";
 import { inScope } from "./lib/scope";
 import { consume } from "./lib/rateLimit";
 import { sha256Base64url } from "./lib/crypto";
-import { appsCopy, grantPlaces, link, noteDetail, placeOf, readableHere, runRead, runWrite, sealedTasks, tokenWriter, type Place } from "./mcp";
+import { appsCopy, grantPlaces, link, noteDetail, placeOf, readableHere, runRead, runWrite, sealedTasks, tokenWriter, writePlace, type Place } from "./mcp";
 import { isLocked, isSealed, readableFor } from "./lib/e2ee/state";
 import { searchMirrors } from "./e2ee/mirrors";
 import { reachOf, tokenContext } from "./apiTokens";
@@ -24,6 +24,8 @@ import { toolRoute, type RouteName } from "./lib/restApi";
 import { TOOL_BY_NAME } from "./lib/mcp/tools";
 import { versionOf } from "./lib/apps/edit";
 import { startUpload } from "./appFiles";
+import { createForToken, listForToken, removeForToken } from "./webhooks";
+import { listTemplates, noteFromTemplate } from "./lib/apps/templates";
 
 const DAY = 24 * 60 * 60_000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -129,6 +131,16 @@ export const read = internalQuery({
     const places = await grantPlaces(ctx, reach, profile);
     const q = (args.query ?? {}) as Args;
     switch (args.route as RouteName) {
+      case "me":
+        // Whose token this is: an id that never changes and a name, nothing else about them.
+        return { id: profile._id, name: profile.displayName };
+
+      case "templates.list":
+        return { data: await listTemplates(ctx, profile, placesFor(places, q.place)) };
+
+      case "webhooks.list":
+        return { data: await listForToken(ctx, token, places) };
+
       case "places":
         return { data: places.map(placeRef) };
 
@@ -345,6 +357,12 @@ export const write = internalMutation({
       case "notes.create": {
         // Where it goes, as connected apps decide it: the place named, else Personal, else the only one.
         const target = b.place !== undefined ? placesFor(places, b.place)[0] : (places.find((p) => p.id === "personal") ?? (places.length === 1 ? places[0] : undefined));
+        if (b.templateId !== undefined) {
+          const place = writePlace(places, b.place);
+          const note = await noteFromTemplate(ctx, profile, places, place, { title: str(b.title), templateId: str(b.templateId), ...(b.folderId !== undefined ? { folderId: str(b.folderId) } : {}) }, writer);
+          answer = { status: 201, body: { id: note.id, title: note.title, place: placeRef(place), inInbox: false, url: link(note.id) } };
+          break;
+        }
         const r = await run("create_note", b);
         const q = queued(r);
         if (q) {
@@ -391,6 +409,14 @@ export const write = internalMutation({
         answer = { status: 200, body: { id: r.taskId, completed: r.done, dueDate: r.dueDate, dueTime: r.dueTime, priority: r.priority, remindAt: r.remindAt } };
         break;
       }
+      case "webhooks.create": {
+        const chosen = Array.isArray(b.places) ? [...new Set(b.places)].flatMap((id) => placesFor(places, id || "none")) : places;
+        answer = { status: 201, body: await createForToken(ctx, token, profile, places, chosen, { url: str(b.url), events: b.events as string[], requestKey, again: known === true }), ...(known ? { replayed: true } : {}) };
+        break;
+      }
+      case "webhooks.delete":
+        answer = { status: 200, body: await removeForToken(ctx, token, args.id ?? "") };
+        break;
       default: {
         if (!route) fail("not_found", "There's no such endpoint.");
         const r = await run(route.tool, { ...b, ...args.ids });
@@ -398,7 +424,8 @@ export const write = internalMutation({
       }
     }
     // (An answer with something shown only once isn't kept: a retry with the key gets a new one for the same change.)
-    if (kept && !known) await keepRequest(ctx, token, kept, route && TOOL_BY_NAME.get(route.tool)?.secretAnswer ? { requestKey } : { answer });
+    const secret = args.route === "webhooks.create" || (route && TOOL_BY_NAME.get(route.tool)?.secretAnswer);
+    if (kept && !known) await keepRequest(ctx, token, kept, secret ? { requestKey } : { answer });
     await touch(ctx, token);
     return answer;
   },

@@ -176,10 +176,12 @@ curl https://app.folevi.com/api/v1/tasks \\
           label="Endpoints"
           head={["Endpoint", "What it does"]}
           rows={[
+            ["GET /me", "Whose token this is: an id and a name."],
             ["GET /places", "Your Personal and the workspaces the token may use."],
             ["GET /notes", "Search with q, or list recent notes. Page with limit and cursor."],
             ["GET /notes/{id}", "One note as Markdown, with its folder, tags and link."],
-            ["POST /notes", "Create a note from title and markdown."],
+            ["POST /notes", "Create a note from a title and markdown, or from a templateId."],
+            ["GET /templates", "Your templates and Folevi’s built-in ones."],
             ["POST /notes/{id}/append", "Add markdown to the end of a note."],
             ["POST /notes/{id}/edit", "Replace exact text, or replace, insert and delete lines."],
             ["PUT /notes/{id}/content", "Rewrite a whole note. Send the version you read."],
@@ -195,6 +197,7 @@ curl https://app.folevi.com/api/v1/tasks \\
             ["GET /tasks", "Tasks, by place, status and due_before."],
             ["POST /tasks", "Add a task."],
             ["PATCH /tasks/{id}", "Complete a task or change its date, priority or repeat."],
+            ["GET, POST, DELETE /webhooks", "List, add and remove the token’s own webhooks."],
           ]}
         />
         <p>The OpenAPI description lists every endpoint and field.</p>
@@ -253,6 +256,7 @@ curl https://app.folevi.com/api/v1/tasks \\
           ]}
         />
         <p>Payloads carry a note’s title and link, never its content. Fetch more with the <HelpLink slug="rest-api">REST API</HelpLink>. You can have up to five webhooks.</p>
+        <p>An API token can add its own webhook with <code>POST /webhooks</code>. It sees only the ones it made, and they go when you revoke it.</p>
         <h2 id="verify">Check the signature</h2>
         <p>
           The <code>Folevi-Signature</code> header looks like <code>t=…,v1=…</code>. <code>v1</code> is the HMAC-SHA256, in hex, of <code>t</code>, a period and the raw body, keyed with your secret. Refuse requests older than five minutes.
@@ -260,6 +264,10 @@ curl https://app.folevi.com/api/v1/tasks \\
         <pre tabIndex={0}>
           <code>{webhookVerify}</code>
         </pre>
+        <h2 id="order">Repeats and order</h2>
+        <p>
+          An event keeps its <code>id</code> when it’s sent again, so you can skip one you’ve had. Its <code>sequence</code> goes up with every event sent to that webhook. If an event about a note arrives with a lower number than the last one you handled for that note, ignore it.
+        </p>
         <h2 id="retries">Retries</h2>
         <p>
           Answer with a 2xx within 10 seconds. Failures are retried after 1 minute, 10 minutes, 1 hour, 6 hours and 16 hours. After three events in a row fail every attempt, Folevi turns the webhook off and tells you.

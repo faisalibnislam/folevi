@@ -7,10 +7,16 @@
 // the note, and `deliver` sends it, retrying with backoff for about a day. An endpoint whose deliveries keep
 // failing is turned off, and its owner told in the notifications bell.
 //
+// Each event has an id that stays the same when it's sent again, and a `sequence` that only goes up for its
+// endpoint, so a receiver can drop an old event that arrives after a newer one about the same thing.
+//
+// An API token can also add, list and remove endpoints of its own (convex/restApi.ts). Those hear only what the
+// token may read, and stop with it.
+//
 // Payloads are minimal on purpose: notes carry their title and link, never their content; tasks carry
 // their text (that's what a task is); comments carry ids and the note's link, never the comment's words.
 import { v } from "convex/values";
-import { internalAction, query, type MutationCtx } from "./_generated/server";
+import { internalAction, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internalMutation, mutation } from "./lib/functions";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -21,8 +27,9 @@ import { appUrl } from "./lib/notify";
 import { consume } from "./lib/rateLimit";
 import { openSecret, randomToken, sealSecret } from "./lib/crypto";
 import { scopeOfRow } from "./lib/scope";
-import { DISABLE_AFTER_FAILED_DELIVERIES, LOG_SIZE, MAX_WEBHOOKS, placeKey, postWebhook, retryDelay, sealedEventsAllowed, WEBHOOK_EVENTS, webhookUrlProblem } from "./lib/webhooks";
+import { deleteWebhook, DISABLE_AFTER_FAILED_DELIVERIES, LOG_SIZE, MAX_WEBHOOKS, nextSequence, placeKey, postWebhook, retryDelay, sealedEventsAllowed, stillAllowed, WEBHOOK_EVENTS, webhookUrlProblem } from "./lib/webhooks";
 import { isSealed, readableFor } from "./lib/e2ee/state";
+import type { Place } from "./mcp";
 
 const SEAL = "webhook";
 
@@ -66,45 +73,121 @@ export const list = query({
   },
 });
 
-/** Adds an endpoint. Its signing secret is returned this once (Folevi keeps it sealed, to sign with). */
+/** Adds an endpoint for `profile`, listening in `places`. Its signing secret is returned this once (Folevi keeps it sealed, to sign with). */
+async function addWebhook(
+  ctx: MutationCtx,
+  profile: Doc<"profiles">,
+  input: { url: string; events: string[]; personal: boolean; workspaceIds: Id<"workspaces">[]; tokenId?: Id<"apiTokens">; requestKey?: string },
+): Promise<{ hook: Doc<"webhooks">; secret: string }> {
+  const url = input.url.trim();
+  const problem = webhookUrlProblem(url);
+  if (problem) fail("invalid_argument", problem);
+  const events = WEBHOOK_EVENTS.filter((e) => input.events.includes(e));
+  if (!events.length) fail("invalid_argument", "Choose at least one event.");
+  if (!input.personal && !input.workspaceIds.length) fail("invalid_argument", "Choose at least one place.");
+  const existing = await ctx.db
+    .query("webhooks")
+    .withIndex("by_profile", (q) => q.eq("profileId", profile._id))
+    .take(MAX_WEBHOOKS + 1);
+  if (existing.length >= MAX_WEBHOOKS) fail("limit_exceeded", `You can have up to ${MAX_WEBHOOKS} webhooks. Delete one first.`);
+  const secret = `whsec_${randomToken(24)}`;
+  const id = await ctx.db.insert("webhooks", {
+    profileId: profile._id,
+    url: new URL(url).href,
+    events,
+    personal: input.personal,
+    workspaceIds: input.workspaceIds,
+    secretSealed: await sealSecret(secret, SEAL),
+    enabled: true,
+    failedInARow: 0,
+    createdAt: Date.now(),
+    ...(input.tokenId ? { tokenId: input.tokenId } : {}),
+    ...(input.requestKey ? { requestKey: input.requestKey } : {}),
+  });
+  const places = [...(input.personal ? [placeKey({ kind: "personal", profileId: profile._id })] : []), ...input.workspaceIds.map((w) => placeKey({ kind: "workspace", workspaceId: w }))];
+  for (const place of places) await ctx.db.insert("webhookPlaces", { webhookId: id, profileId: profile._id, place, events });
+  return { hook: (await ctx.db.get(id))!, secret };
+}
+
+/** Adds an endpoint in Settings. */
 export const create = mutation({
   args: { url: v.string(), events: v.array(v.string()), personal: v.boolean(), workspaceIds: v.array(v.string()) },
   handler: async (ctx, args) => {
     const profile = await requireProfile(ctx);
     await assertWritable(ctx, profile);
-    const url = args.url.trim();
-    const problem = webhookUrlProblem(url);
-    if (problem) fail("invalid_argument", problem);
-    const events = WEBHOOK_EVENTS.filter((e) => args.events.includes(e));
-    if (!events.length) fail("invalid_argument", "Choose at least one event.");
     const workspaceIds: Id<"workspaces">[] = [];
     for (const publicId of [...new Set(args.workspaceIds)].slice(0, 50)) {
       const { scope } = await resolveScope(ctx, profile, { kind: "workspace", workspaceId: publicId });
       if (scope.kind === "workspace") workspaceIds.push(scope.workspaceId);
     }
-    if (!args.personal && !workspaceIds.length) fail("invalid_argument", "Choose at least one place.");
-    const existing = await ctx.db
-      .query("webhooks")
-      .withIndex("by_profile", (q) => q.eq("profileId", profile._id))
-      .take(MAX_WEBHOOKS + 1);
-    if (existing.length >= MAX_WEBHOOKS) fail("limit_exceeded", `You can have up to ${MAX_WEBHOOKS} webhooks. Delete one first.`);
-    const secret = `whsec_${randomToken(24)}`;
-    const id = await ctx.db.insert("webhooks", {
-      profileId: profile._id,
-      url: new URL(url).href,
-      events,
-      personal: args.personal,
-      workspaceIds,
-      secretSealed: await sealSecret(secret, SEAL),
-      enabled: true,
-      failedInARow: 0,
-      createdAt: Date.now(),
-    });
-    const places = [...(args.personal ? [placeKey({ kind: "personal", profileId: profile._id })] : []), ...workspaceIds.map((w) => placeKey({ kind: "workspace", workspaceId: w }))];
-    for (const place of places) await ctx.db.insert("webhookPlaces", { webhookId: id, profileId: profile._id, place, events });
-    return { id: id as string, secret };
+    const { hook, secret } = await addWebhook(ctx, profile, { url: args.url, events: args.events, personal: args.personal, workspaceIds });
+    return { id: hook._id as string, secret };
   },
 });
+
+// ---------------------------------------------------------------- the REST API: an API token's own endpoints
+
+/** The scope that lets a token read what an event says. */
+const scopeFor = (event: string) => (event.startsWith("task.") ? "tasks:read" : "notes:read");
+
+/** An endpoint as the API shows it; `places` are the token's. */
+function hookForApi(hook: Doc<"webhooks">, places: Place[]) {
+  const listens = (p: Place) => (p.scope.kind === "personal" ? hook.personal : hook.workspaceIds.includes(p.scope.workspaceId));
+  return { id: hook._id as string, url: hook.url, events: hook.events, places: places.filter(listens).map((p) => ({ id: p.id, name: p.name })), enabled: hook.enabled, createdAt: iso(hook.createdAt) };
+}
+
+const tokenHooks = (ctx: QueryCtx, token: Doc<"apiTokens">) =>
+  ctx.db
+    .query("webhooks")
+    .withIndex("by_token", (q) => q.eq("tokenId", token._id))
+    .take(MAX_WEBHOOKS + 5);
+
+/** The endpoints this token made (never those made in Settings or by another token). */
+export async function listForToken(ctx: QueryCtx, token: Doc<"apiTokens">, places: Place[]) {
+  return (await tokenHooks(ctx, token)).map((h) => hookForApi(h, places));
+}
+
+/**
+ * Adds an endpoint for a token, listening in `chosen`. It's sent only what the token could read itself, and goes when
+ * the token does. `again`: the request was made before with the same key, so the answer is the endpoint it made then.
+ */
+export async function createForToken(
+  ctx: MutationCtx,
+  token: Doc<"apiTokens">,
+  profile: Doc<"profiles">,
+  places: Place[],
+  chosen: Place[],
+  input: { url: string; events: string[]; requestKey: string; again: boolean },
+): Promise<Record<string, unknown>> {
+  if (token.device) fail("forbidden", "Make a token in Settings > Connected apps to set up webhooks.");
+  if (input.again) {
+    const made = (await tokenHooks(ctx, token)).find((h) => h.requestKey === input.requestKey);
+    if (!made) fail("conflict", "The webhook this request made was removed. Use a new Idempotency-Key to make another.");
+    return { ...hookForApi(made, places), secret: await openSecret(made.secretSealed, SEAL) };
+  }
+  await assertWritable(ctx, profile);
+  for (const e of input.events) if (!token.scopes.includes(scopeFor(e))) fail("forbidden", `This token can't hear about ${e}: it needs the ${scopeFor(e)} scope.`);
+  const { hook, secret } = await addWebhook(ctx, profile, {
+    url: input.url,
+    events: input.events,
+    personal: chosen.some((p) => p.scope.kind === "personal"),
+    workspaceIds: chosen.flatMap((p) => (p.scope.kind === "workspace" ? [p.scope.workspaceId] : [])),
+    tokenId: token._id,
+    requestKey: input.requestKey,
+  });
+  return { ...hookForApi(hook, places), secret };
+}
+
+/** Removes an endpoint this token made. */
+export async function removeForToken(ctx: MutationCtx, token: Doc<"apiTokens">, webhookId: string): Promise<Record<string, unknown>> {
+  const id = ctx.db.normalizeId("webhooks", webhookId);
+  const hook = id ? await ctx.db.get(id) : null;
+  if (!hook || hook.tokenId !== token._id) fail("not_found", "This token has no webhook with that id.");
+  await deleteWebhook(ctx, hook._id);
+  return { id: webhookId, deleted: true };
+}
+
+// ---------------------------------------------------------------- Settings again: one endpoint
 
 async function ownWebhook(ctx: MutationCtx, profile: Doc<"profiles">, webhookId: string): Promise<Doc<"webhooks">> {
   const id = ctx.db.normalizeId("webhooks", webhookId);
@@ -130,14 +213,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const profile = await requireProfile(ctx);
     const hook = await ownWebhook(ctx, profile, args.webhookId);
-    for (const table of ["webhookPlaces", "webhookDeliveries", "webhookAttempts"] as const) {
-      const rows = await ctx.db
-        .query(table)
-        .withIndex("by_webhook", (q) => q.eq("webhookId", hook._id))
-        .take(1000);
-      for (const r of rows) await ctx.db.delete(r._id);
-    }
-    await ctx.db.delete(hook._id);
+    await deleteWebhook(ctx, hook._id);
     return null;
   },
 });
@@ -151,7 +227,7 @@ export const sendTest = mutation({
     await consume(ctx, "webhookTest", profile._id);
     const eventId = `evt_${ulid()}`;
     const now = Date.now();
-    const payload = JSON.stringify({ id: eventId, type: "webhook.test", createdAt: iso(now), place: null, data: { message: "A test event from Folevi. Your endpoint is set up." } });
+    const payload = JSON.stringify({ id: eventId, type: "webhook.test", createdAt: iso(now), sequence: await nextSequence(ctx, hook), place: null, data: { message: "A test event from Folevi. Your endpoint is set up." } });
     const deliveryId = await ctx.db.insert("webhookDeliveries", { webhookId: hook._id, profileId: profile._id, eventId, type: "webhook.test", payload, status: "pending", attempts: 0, test: true, createdAt: now, updatedAt: now });
     await ctx.scheduler.runAfter(0, internal.webhooks.deliver, { deliveryId });
     return { eventId };
@@ -255,13 +331,13 @@ export const fanout = internalMutation({
     for (const l of listeners) {
       if (!l.events.includes(event.type)) continue;
       const hook = await ctx.db.get(l.webhookId);
-      if (!hook || !hook.enabled) continue;
+      if (!hook || !hook.enabled || !(await stillAllowed(ctx, hook))) continue;
       const owner = await ctx.db.get(hook.profileId);
       if (!owner || owner.status !== "active") continue;
       // Only what the endpoint's owner can read (a page restricted away from them sends nothing).
       if (!accessAtLeast(await documentAccess(ctx, owner, doc), "read")) continue;
       const eventId = `evt_${ulid()}`;
-      const payload = JSON.stringify({ id: eventId, type: event.type, createdAt: iso(event.createdAt), place, data });
+      const payload = JSON.stringify({ id: eventId, type: event.type, createdAt: iso(event.createdAt), sequence: await nextSequence(ctx, hook), place, data });
       const deliveryId = await ctx.db.insert("webhookDeliveries", { webhookId: hook._id, profileId: hook.profileId, eventId, type: event.type, payload, status: "pending", attempts: 0, createdAt: now, updatedAt: now });
       await ctx.scheduler.runAfter(0, internal.webhooks.deliver, { deliveryId });
       sent++;
@@ -277,7 +353,7 @@ export const claim = internalMutation({
     const d = await ctx.db.get(args.deliveryId);
     if (!d || d.status !== "pending") return null;
     const hook = await ctx.db.get(d.webhookId);
-    if (!hook || (!hook.enabled && !d.test)) {
+    if (!hook || (!hook.enabled && !d.test) || !(await stillAllowed(ctx, hook))) {
       await ctx.db.patch(d._id, { status: "failed", payload: "", updatedAt: Date.now() });
       return null;
     }

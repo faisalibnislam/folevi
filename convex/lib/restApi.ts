@@ -4,8 +4,9 @@
 import { ConvexError } from "convex/values";
 import { checkArgs, missingScope, TOOL_BY_NAME, type ToolDef } from "./mcp/tools";
 import type { McpScope } from "./mcp/config";
+import { WEBHOOK_EVENTS } from "./webhooks";
 
-type OwnRoute = "places" | "notes.list" | "notes.get" | "notes.create" | "notes.append" | "tasks.list" | "tasks.create" | "tasks.update";
+type OwnRoute = "me" | "places" | "templates.list" | "webhooks.list" | "webhooks.create" | "webhooks.delete" | "notes.list" | "notes.get" | "notes.create" | "notes.append" | "tasks.list" | "tasks.create" | "tasks.update";
 
 /**
  * Routes that are a connected-app tool under another name: the path's ids and the body (or the query) are the tool's
@@ -94,6 +95,10 @@ function ownRoute(method: string, path: string): { route: Matched } | { allowed:
   const parts = path.split("/").filter(Boolean);
   const m = method.toUpperCase();
   const pick = (table: Record<string, RouteName>, id?: string) => (table[m] ? { route: { name: table[m]!, ...(id ? { id } : {}) } } : { allowed: Object.keys(table) });
+  if (parts.length === 1 && parts[0] === "me") return pick({ GET: "me" });
+  if (parts.length === 1 && parts[0] === "templates") return pick({ GET: "templates.list" });
+  if (parts.length === 1 && parts[0] === "webhooks") return pick({ GET: "webhooks.list", POST: "webhooks.create" });
+  if (parts.length === 2 && parts[0] === "webhooks" && ID.test(parts[1]!)) return pick({ DELETE: "webhooks.delete" }, parts[1]);
   if (parts.length === 1 && parts[0] === "places") return pick({ GET: "places" });
   if (parts.length === 1 && parts[0] === "notes") return pick({ GET: "notes.list", POST: "notes.create" });
   if (parts.length === 2 && parts[0] === "notes" && ID.test(parts[1]!)) return pick({ GET: "notes.get" }, parts[1]);
@@ -103,9 +108,14 @@ function ownRoute(method: string, path: string): { route: Matched } | { allowed:
   return null;
 }
 
-/** The scope each route needs (listing places works with any). */
+/** The scope each route needs (null: any token). A webhook needs the scopes that read its events, checked as it's made. */
 const OWN_SCOPE: Record<OwnRoute, McpScope | null> = {
+  me: null,
   places: null,
+  "templates.list": "notes:read",
+  "webhooks.list": null,
+  "webhooks.create": null,
+  "webhooks.delete": null,
   "notes.list": "notes:read",
   "notes.get": "notes:read",
   "notes.create": "notes:write",
@@ -133,7 +143,7 @@ export function routeLacks(name: RouteName, scopes: readonly string[]): McpScope
 
 export const isWrite = (name: RouteName) => {
   const r = toolRoute(name);
-  return r ? r.method !== "GET" : name === "notes.create" || name === "notes.append" || name === "tasks.create" || name === "tasks.update";
+  return r ? r.method !== "GET" : Object.hasOwn(BODIES, name);
 };
 
 type Schema = Record<string, unknown>;
@@ -180,7 +190,19 @@ export function argsFromQuery(name: RouteName, ids: Record<string, string>, get:
 
 /** Request bodies, checked before anything runs (a problem is a 422 naming the field). */
 const BODIES: Partial<Record<RouteName, ToolDef>> = {
-  "notes.create": body("notes.create", props("create_note"), ["title", "markdown"], "notes:write"),
+  // Markdown or a template, one of them (restApiServer.ts checks which).
+  "notes.create": body("notes.create", { ...props("create_note"), templateId: { type: "string", description: "Start from a template instead of markdown: an id from GET /templates.", minLength: 1, maxLength: 80 } }, ["title"], "notes:write"),
+  "webhooks.create": body(
+    "webhooks.create",
+    {
+      url: { type: "string", minLength: 1, maxLength: 2000 },
+      events: { type: "array", items: { type: "string", enum: [...WEBHOOK_EVENTS] }, minItems: 1, maxItems: 20 },
+      places: { type: "array", items: { type: "string", maxLength: 64 }, minItems: 1, maxItems: 50 },
+    },
+    ["url", "events"],
+    "notes:read",
+  ),
+  "webhooks.delete": body("webhooks.delete", {}, [], "notes:read"),
   "notes.append": body("notes.append", { markdown: props("append_to_note").markdown! }, ["markdown"], "notes:write"),
   "tasks.create": body("tasks.create", { ...props("add_task"), priority: PRIORITY, assigneeId: { type: "string", description: "A member of the workspace (or you).", maxLength: 64 } }, ["text"], "tasks:write"),
   "tasks.update": body(

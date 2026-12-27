@@ -19,6 +19,7 @@ import { randomToken, sha256Base64url } from "./lib/crypto";
 import { MCP_SCOPES, type McpScope } from "./lib/mcp/config";
 import { removeGrant } from "./mcp";
 import { freshNoteToken } from "./lib/emailNotes";
+import { deleteWebhook } from "./lib/webhooks";
 
 export const TOKEN_PREFIX = "fvpat_";
 export const MAX_TOKENS = 20;
@@ -162,13 +163,18 @@ export const list = query({
   },
 });
 
-/** Deletes a token and the answers kept for its retries: it stops working at once. */
+/** Deletes a token, the webhooks made with it and the answers kept for its retries: it all stops at once. */
 async function deleteToken(ctx: MutationCtx, token: Doc<"apiTokens">) {
   const kept = await ctx.db
     .query("apiRequests")
     .withIndex("by_token", (q) => q.eq("tokenId", token._id))
     .take(1000);
   for (const r of kept) await ctx.db.delete(r._id);
+  const hooks = await ctx.db
+    .query("webhooks")
+    .withIndex("by_token", (q) => q.eq("tokenId", token._id))
+    .take(100);
+  for (const h of hooks) await deleteWebhook(ctx, h._id);
   await ctx.db.delete(token._id);
 }
 
@@ -192,7 +198,7 @@ const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
  * Ends every way into the account that isn't a session. Run when the password is reset or changed, after
  * sessions are ended, so someone who got in for a while can't stay in, or keep listening, through something they
  * set up (docs/SECURITY_PLAN.md P0.5; security audit 2026-11-26, M3):
- *   - personal API tokens and the apps' own device tokens are deleted;
+ *   - personal API tokens (with the webhooks they made) and the apps' own device tokens are deleted;
  *   - every connected app (MCP) is disconnected;
  *   - outbound webhooks are turned off (they stay listed in Settings > Connected apps, to turn on again or delete);
  *   - the private calendar link is deleted;

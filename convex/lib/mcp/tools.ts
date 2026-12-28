@@ -25,6 +25,8 @@ export interface ToolDef {
   readsNotes?: boolean;
   /** Changes nothing (reads), or changes notes/tasks. */
   kind: "read" | "write";
+  /** A smaller scope for just this, which only adds: enough even when the person chose "Only add new things". */
+  addsWith?: McpScope;
   /** Writes that change what's already there (not allowed when the person chose "Only add new things"). */
   changesExisting?: boolean;
   idempotent?: boolean;
@@ -276,6 +278,7 @@ export const TOOLS: ToolDef[] = [
     title: "Create a folder",
     description: "Creates a folder, or a subfolder with parentFolderId. Look with list_folders first, so there aren't two of the same.",
     scope: "notes:edit",
+    addsWith: "folders:create",
     kind: "write",
     changesExisting: true,
     inputSchema: object(
@@ -505,7 +508,8 @@ export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
 /** Whether a connection with these scopes may list and call the tool. */
 /** The scope a tool needs that isn't there (null: it can be used). */
-export function missingScope(t: Pick<ToolDef, "scope" | "alsoWith" | "readsNotes">, scopes: readonly string[]): McpScope | null {
+export function missingScope(t: Pick<ToolDef, "scope" | "alsoWith" | "addsWith" | "readsNotes">, scopes: readonly string[]): McpScope | null {
+  if (t.addsWith && scopes.includes(t.addsWith)) return null;
   if (!scopes.includes(t.scope) && !(t.alsoWith ?? []).some((s) => scopes.includes(s))) return t.scope;
   return t.readsNotes && !scopes.includes("notes:read") ? "notes:read" : null;
 }

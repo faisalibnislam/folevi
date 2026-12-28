@@ -8,6 +8,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { checkUrl, isPrivateAddress, lookup } from "./ai/web";
 import { scopeOfRow, type Scope } from "./scope";
+import { hasLiveOAuthToken } from "./authStore";
 import { isLocked, isSealed, spaceE2ee, switchesOf } from "./e2ee/state";
 
 export const WEBHOOK_EVENTS = ["note.created", "note.updated", "note.deleted", "task.created", "task.completed", "comment.created"] as const;
@@ -168,8 +169,19 @@ export async function deleteWebhook(ctx: MutationCtx, webhookId: Id<"webhooks">)
   await ctx.db.delete(webhookId);
 }
 
-/** Whether an endpoint may still be sent to: one made with an API token stops when the token is gone or has expired. */
+/** The scope that lets a caller read what an event says. */
+export const scopeFor = (event: string) => (event.startsWith("task.") ? "tasks:read" : "notes:read");
+
+/**
+ * Whether an endpoint may still be sent to: one made with an API token stops when the token is gone or has expired, and
+ * one made by a connected app when the person removed it, or it gave its access back or let it run out.
+ */
 export async function stillAllowed(ctx: MutationCtx, hook: Doc<"webhooks">): Promise<boolean> {
+  if (hook.grantId !== undefined) {
+    const grant = await ctx.db.get(hook.grantId);
+    const profile = grant ? await ctx.db.get(grant.profileId) : null;
+    return grant !== null && profile !== null && (await hasLiveOAuthToken(ctx, profile.authSubject, grant.clientId));
+  }
   if (hook.tokenId === undefined) return true;
   const token = await ctx.db.get(hook.tokenId);
   return token !== null && (token.expiresAt === undefined || token.expiresAt > Date.now());

@@ -49,3 +49,35 @@ test("an app that asks to edit and share: Edit is ticked, Share never is", () =>
 test("an app that asks for neither isn't offered them", () => {
   expect(offered("notes:read notes:write")).toEqual({ edit: null, share: null });
 });
+
+/** Every permission offered for a REST API request: its label, whether it's ticked, and whether it can be changed. */
+const rest = (scope: string, resource: string | null = "https://app.folevi.com/api/v1") => {
+  const html = open(`redirect_uri=${encodeURIComponent("https://other.example/connected")}&scope=${encodeURIComponent(scope)}${resource ? `&resource=${encodeURIComponent(resource)}` : ""}`);
+  const box = (label: string) => {
+    const i = html.indexOf(`>${label}<`);
+    if (i < 0) return null;
+    const button = html.slice(html.slice(0, i).lastIndexOf("<button"), i);
+    return { ticked: button.includes('aria-checked="true"'), fixed: / disabled=""/.test(button) };
+  };
+  return { html, name: box("See your name"), folders: box("Create folders"), notes: box("Search and read your notes") };
+};
+
+test("an app that only wants the name and folders isn't given notes, and folders can be left out", () => {
+  // The same without a resource: never more than it asked for.
+  for (const resource of ["https://app.folevi.com/api/v1", null]) {
+    const r = rest("account:read folders:create offline_access", resource);
+    expect(r).toMatchObject({ name: { ticked: true, fixed: true }, folders: { ticked: true, fixed: false }, notes: null });
+    expect(r.html).toContain("wants to connect to your account");
+    expect(r.html).toContain("can’t read your notes");
+    expect(r.html).not.toMatch(/Pages shared with you|Only add new things/);
+  }
+});
+
+test("for the REST API, reading notes is offered when asked for and can be left out", () => {
+  expect(rest("account:read notes:read")).toMatchObject({ name: { fixed: true }, folders: null, notes: { ticked: true, fixed: false } });
+});
+
+test("apps that connect to the MCP server see what they always did", () => {
+  const r = rest("account:read folders:create notes:read notes:write", "https://app.folevi.com/mcp");
+  expect(r).toMatchObject({ name: null, folders: null, notes: { ticked: true, fixed: true } });
+});

@@ -14,7 +14,9 @@ import { Button } from "@/components/ui/Button";
 import { errorMessage } from "@/components/ui/Toast";
 
 /** What each scope lets an app do, in the order they're shown. */
-const SCOPES: { scope: string; label: string; hint?: string; required?: boolean; /** About what's already there: not with "Only add new things". */ existing?: boolean; /** Never chosen for the person. */ ask?: boolean }[] = [
+const SCOPES: { scope: string; label: string; hint?: string; required?: boolean; /** Only for apps that connect to the REST API. */ api?: boolean; /** About what's already there: not with "Only add new things". */ existing?: boolean; /** Never chosen for the person. */ ask?: boolean }[] = [
+  { scope: "account:read", label: "See your name", hint: "And the names of the places you pick below. Not your email or your notes.", required: true, api: true },
+  { scope: "folders:create", label: "Create folders", hint: "It can’t see, change or delete the folders you have.", api: true },
   { scope: "notes:read", label: "Search and read your notes", required: true },
   { scope: "notes:write", label: "Create notes and add to them" },
   { scope: "notes:edit", label: "Edit, organize and delete notes", hint: "Also folders, comments, pictures and files. Deleted notes go to Trash.", existing: true },
@@ -42,6 +44,9 @@ function redirectHost(uri: string): string {
  *
  * An app that asks only to write (Folevi Web Clipper asks for notes:write alone) isn't offered reading,
  * and its grant only ever adds new things (saveGrant enforces that too).
+ *
+ * An app that connects to the REST API (its `resource`) is offered exactly what it asks for: reading notes isn't part
+ * of it unless it asks, and then the person can leave it out.
  */
 export function OauthConsent() {
   const { search } = useAppRouter();
@@ -50,7 +55,12 @@ export function OauthConsent() {
   const info = useQuery(api.mcp.consentInfo, clientId ? { clientId } : "skip");
   const saveGrant = useMutation(api.mcp.saveGrant);
   const writeOnly = [...requested].some((s) => s.endsWith(":write")) && !requested.has("notes:read") && !requested.has("tasks:read");
-  const offered = SCOPES.filter((s) => (writeOnly ? requested.has(s.scope) : s.required || requested.has(s.scope)));
+  const asksContent = [...requested].some((s) => /^(notes|tasks):/.test(s));
+  const exact = search.getAll("resource").some((r) => r.endsWith("/api/v1")) || (!asksContent && SCOPES.some((s) => s.api && requested.has(s.scope)));
+  // Neither notes nor tasks: only who the person is, and perhaps new folders.
+  const noContent = exact && !asksContent;
+  const mustHave = (s: (typeof SCOPES)[number]) => s.required === true && (!exact || s.api === true);
+  const offered = SCOPES.filter((s) => (exact ? requested.has(s.scope) : !s.api && (writeOnly ? requested.has(s.scope) : s.required || requested.has(s.scope))));
   const [scopes, setScopes] = useState<Set<string> | null>(null);
   const [places, setPlaces] = useState<{ personal: boolean; workspaceIds: string[] } | null>(null);
   const [includeShared, setIncludeShared] = useState(false);
@@ -74,7 +84,7 @@ export function OauthConsent() {
     setError(null);
     try {
       if (accept) {
-        await saveGrant({ clientId, scopes: [...chosenScopes], personal: chosenPlaces.personal, workspaceIds: chosenPlaces.workspaceIds, includeShared: includeShared && !writeOnly, createOnly: createOnly || writeOnly, ...(redirects[0] ? { redirectUri: redirects[0] } : {}) });
+        await saveGrant({ clientId, scopes: [...chosenScopes], personal: chosenPlaces.personal, workspaceIds: chosenPlaces.workspaceIds, includeShared: includeShared && !writeOnly && !noContent, createOnly: createOnly || writeOnly, ...(redirects[0] ? { redirectUri: redirects[0] } : {}) });
       }
       const scope = accept ? [...chosenScopes, ...(requested.has("offline_access") ? ["offline_access"] : [])].join(" ") : undefined;
       const res = await authClient.$fetch<{ redirect_uri?: string; url?: string }>("/oauth2/consent", { method: "POST", body: { accept, ...(scope ? { scope } : {}) } });
@@ -130,7 +140,7 @@ export function OauthConsent() {
     <>
       <h1 className="ui-display text-large-title leading-[1.08]">Connect {info.name} to Folevi</h1>
       <p className="mt-2 text-body leading-relaxed text-muted">
-        <strong className="text-ink">{info.name}</strong> wants to {writeOnly ? "add notes to Folevi" : "use your notes"} as <strong className="text-ink">{info.email}</strong>. It will send you back to{" "}
+        <strong className="text-ink">{info.name}</strong> wants to {noContent ? "connect to your account" : writeOnly ? "add notes to Folevi" : "use your notes"} as <strong className="text-ink">{info.email}</strong>. It will send you back to{" "}
         <strong className="text-ink">{goesTo || "the app"}</strong>.
       </p>
       <p className="mt-2 inline-flex items-start gap-1.5 rounded-chip bg-[color-mix(in_oklab,var(--color-ink)_6%,transparent)] px-2 py-0.5 text-footnote text-muted">
@@ -145,7 +155,7 @@ export function OauthConsent() {
               key={s.scope}
               className="text-body"
               checked={chosenScopes.has(s.scope)}
-              disabled={s.required || (addsOnly && s.existing)}
+              disabled={mustHave(s) || (addsOnly && s.existing)}
               onChange={(on) => {
                 const next = new Set(picked);
                 if (on) next.add(s.scope);
@@ -175,7 +185,7 @@ export function OauthConsent() {
       </fieldset>
 
       <div className="mt-5 space-y-3">
-        {writeOnly ? null : (
+        {writeOnly || noContent ? null : (
           <label className="flex items-center justify-between gap-3">
             <span className="min-w-0">
               <span className="block text-body text-ink">Pages shared with you</span>
@@ -200,7 +210,8 @@ export function OauthConsent() {
       </div>
 
       <p className="mt-5 text-subheadline leading-relaxed text-muted">
-        {writeOnly ? `${info.name} can’t read your notes.` : `Notes can hold text other people wrote, and ${info.name} may act on what it reads.`} Every change it makes to a note’s text is saved in its version history. You can disconnect it any time in Settings → Connected apps.
+        {writeOnly || noContent ? `${info.name} can’t read your notes.` : `Notes can hold text other people wrote, and ${info.name} may act on what it reads.`}
+        {noContent ? "" : " Every change it makes to a note’s text is saved in its version history."} You can disconnect it any time in Settings → Connected apps.
       </p>
 
       {error ? (

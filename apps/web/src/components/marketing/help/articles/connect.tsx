@@ -161,6 +161,23 @@ export const connectArticles: DocArticle[] = [
         <p>
           Scopes: <code>notes:read</code>, <code>notes:write</code> (create notes and add to them), <code>notes:edit</code> (change, organize and delete), <code>notes:share</code> (ask to publish or invite), <code>tasks:read</code>, <code>tasks:write</code>. A token’s scopes never change, so make a new one to allow more. You can have up to 20 tokens. Revoke one and it stops at once.
         </p>
+        <h2 id="connect">Connect an app without a token</h2>
+        <p>
+          If you build an app for other people, let them press <strong>Allow</strong> in Folevi instead of pasting a token. It’s OAuth 2.1 with PKCE, and your app registers itself. Its addresses are at <a href="https://app.folevi.com/.well-known/oauth-authorization-server">/.well-known/oauth-authorization-server</a>.
+        </p>
+        <ul>
+          <li>
+            Send <code>resource=https://app.folevi.com/api/v1</code> when you ask for access. Without it the token won’t work here.
+          </li>
+          <li>
+            Ask for what you need. Besides the scopes above there are two small ones: <code>account:read</code> (the person’s name and the places they picked) and <code>folders:create</code> (make folders, but not see or change any).
+          </li>
+          <li>
+            Add <code>offline_access</code> to get a refresh token. Access tokens last an hour. A refresh token lasts 30 days and is replaced each time you use it.
+          </li>
+          <li>Redirect addresses are https, or http on localhost.</li>
+        </ul>
+        <p>People see your app in Settings → Connected apps and can disconnect it there.</p>
         <h2 id="requests">Send requests</h2>
         <p>Put your token in a <code>FOLEVI_TOKEN</code> environment variable, then send requests with it:</p>
         <pre tabIndex={0}>

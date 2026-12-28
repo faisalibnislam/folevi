@@ -24,7 +24,7 @@ import { nativeAuth } from "./lib/nativeAuth";
 import { breachedPasswords } from "./lib/breachedPasswords";
 import { appleClientSecret, appleRevocationFor, appleSignInConfig, type AppleSignInConfig, type StoredAppleAccount } from "./lib/appleSignIn";
 import { appleNative } from "./lib/appleNative";
-import { ACCESS_TOKEN_PREFIX, mcpResourceUrl, OAUTH_SCOPES, REFRESH_TOKEN_PREFIX } from "./lib/mcp/config";
+import { ACCESS_TOKEN_PREFIX, apiResourceUrl, mcpResourceUrl, OAUTH_SCOPES, REFRESH_TOKEN_PREFIX } from "./lib/mcp/config";
 import { isServerEdition, serverTrustedOrigins } from "./lib/edition";
 import { pluginJwksOptions } from "./lib/jwks";
 import { isProductionDeployment } from "./lib/deployment";
@@ -507,8 +507,8 @@ export function createAuthOptions(ctx: GenericCtx<DataModel>) {
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         disableJwtPlugin: true,
-        // The one thing tokens are for (its oauthResource row is written on first use).
-        resources: [mcpResourceUrl()],
+        // What tokens are for: the MCP server and the REST API (their oauthResource rows are written on first use).
+        resources: [mcpResourceUrl(), apiResourceUrl()],
         // Every connected app may use it, including those registered before 1.7, which have no link to it.
         enforcePerClientResources: false,
         // Apps on someone's computer (Claude Code, Cursor) rarely say that's what they are. Their localhost or

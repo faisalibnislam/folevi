@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Folevi REST API",
-    "version": "1.2.0",
-    "description": "Read, write and organize notes and tasks in Folevi from scripts and automation tools. Authenticate with a personal access token from Settings > Connected apps, sent as `Authorization: Bearer fvpat_...`. Every request runs as you, limited to the places and scopes you gave the token: `notes:read`, `notes:write` (create notes and add to them), `notes:edit` (change, organize and delete notes, folders and comments, and add files), `notes:share` (ask to publish or invite), `tasks:read` and `tasks:write`. A token can make 120 changes a minute and 5,000 a day. Notes are never deleted for good: they go to Trash for 30 days. Errors are always `{ \"error\": { \"code\", \"message\" } }`.",
+    "version": "1.3.0",
+    "description": "Read, write and organize notes and tasks in Folevi from scripts and automation tools. Authenticate with a personal access token from Settings > Connected apps, sent as `Authorization: Bearer fvpat_...`. An app you connect with OAuth uses its access token (`fvat_...`) the same way, when it asked for the resource `https://app.folevi.com/api/v1`; it can also ask for just `account:read` (whose account it is) and `folders:create`. Every request runs as you, limited to the places and scopes you gave the token: `notes:read`, `notes:write` (create notes and add to them), `notes:edit` (change, organize and delete notes, folders and comments, and add files), `notes:share` (ask to publish or invite), `tasks:read` and `tasks:write`. A token can make 120 changes a minute and 5,000 a day. Notes are never deleted for good: they go to Trash for 30 days. Errors are always `{ \"error\": { \"code\", \"message\" } }`.",
     "contact": {
       "name": "Folevi support",
       "email": "support@folevi.com",
@@ -18,6 +18,9 @@
   "security": [
     {
       "personalAccessToken": []
+    },
+    {
+      "connectedApp": []
     }
   ],
   "tags": [
@@ -1643,7 +1646,7 @@
         ],
         "operationId": "foldersCreate",
         "summary": "Create a folder",
-        "description": "Creates a folder, or a subfolder with parentFolderId. Look with GET /folders first, so there aren't two of the same. Needs `notes:edit`.",
+        "description": "Creates a folder, or a subfolder with parentFolderId. Look with GET /folders first, so there aren't two of the same. Needs `notes:edit` or `folders:create`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3570,6 +3573,28 @@
         "type": "http",
         "scheme": "bearer",
         "description": "A personal access token (fvpat_...) from Settings > Connected apps."
+      },
+      "connectedApp": {
+        "type": "oauth2",
+        "description": "An app the person connected with Allow. Public clients register themselves (RFC 7591), use PKCE (S256) and send `resource=https://app.folevi.com/api/v1`.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://app.folevi.com/api/auth/oauth2/authorize",
+            "tokenUrl": "https://app.folevi.com/api/auth/oauth2/token",
+            "refreshUrl": "https://app.folevi.com/api/auth/oauth2/token",
+            "scopes": {
+              "account:read": "See whose account it is",
+              "folders:create": "Create folders, nothing else about them",
+              "notes:read": "Search and read notes",
+              "notes:write": "Create notes and add to them",
+              "notes:edit": "Change, organize and delete notes, folders and comments, and add files",
+              "notes:share": "Ask to publish or invite",
+              "tasks:read": "See tasks",
+              "tasks:write": "Add and change tasks",
+              "offline_access": "Stay connected (refresh tokens)"
+            }
+          }
+        }
       }
     },
     "parameters": {

@@ -1,8 +1,8 @@
 // Folevi's REST API v1 over HTTP: /api/v1/* on this deployment, served to scripts as
 // https://app.folevi.com/api/v1 (apps/web/src/app/api/v1/[...path]/route.ts forwards it here).
 //
-// Every request needs `Authorization: Bearer fvpat_…`, a personal access token from Settings → Connected
-// apps. Answers are JSON; errors are always { "error": { "code", "message" } } with a matching status:
+// Every request needs `Authorization: Bearer …`: a personal access token (fvpat_) from Settings → Connected
+// apps, or the access token (fvat_) of an app the person connected with OAuth for this API (its `resource`). Answers are JSON; errors are always { "error": { "code", "message" } } with a matching status:
 // 400 a malformed request, 401 no or a dead token, 403 a scope or place the token doesn't have, 404, 405,
 // 409 a note changed meanwhile, 413, 422 a field that isn't valid, 429 with Retry-After. Any origin may
 // call it from a browser: the token is the only credential (no cookies), so CORS allows any origin
@@ -11,14 +11,16 @@ import { ConvexError } from "convex/values";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { TokenAuth } from "./apiTokens";
+import type { ApiCaller } from "./lib/apps/caller";
+import { ACCESS_TOKEN_PREFIX, apiResourceUrl, type McpScope } from "./lib/mcp/config";
 import type { Kept } from "./restApi";
+import type { Authorized } from "./mcp";
 import { TOKEN_PREFIX } from "./apiTokens";
 import { sha256Base64url } from "./lib/crypto";
 import { checkArgs } from "./lib/mcp/tools";
-import { argsFromQuery, bodyOf, errorFor, idempotencyKeyProblem, isWrite, matchRoute, routeLacks, toolRoute } from "./lib/restApi";
+import { argsFromQuery, bodyOf, errorFor, idempotencyKeyProblem, isWrite, matchRoute, routeLacks, smallestScope, toolRoute } from "./lib/restApi";
 import { addFile } from "./appFiles";
 import type { ActionCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
 
 const MAX_BODY_BYTES = 256 * 1024;
 const PREFIX = "/api/v1";
@@ -54,9 +56,36 @@ function failure(e: unknown, log: (fields: Record<string, unknown>) => void): Re
 }
 
 /** A file from a link, or one already sent, into a note; its answer is kept for a retry as the file is placed. */
-async function addedFile(ctx: ActionCtx, tokenId: Id<"apiTokens">, tool: "add_file" | "finish_upload", args: Record<string, unknown>, by: { requestKey: string; kept?: Kept }): Promise<{ status: number; body: Record<string, unknown>; replayed?: boolean }> {
-  const { answer: body, repeated } = await addFile(ctx, { tokenId }, tool, args, by.requestKey, by.kept);
+async function addedFile(ctx: ActionCtx, caller: ApiCaller, tool: "add_file" | "finish_upload", args: Record<string, unknown>, by: { requestKey: string; kept?: Kept }): Promise<{ status: number; body: Record<string, unknown>; replayed?: boolean }> {
+  const { answer: body, repeated } = await addFile(ctx, caller, tool, args, by.requestKey, by.kept);
   return { status: body.proposed ? 202 : 201, body, replayed: repeated };
+}
+
+type ApiAuth = { ok: true; caller: ApiCaller; scopes: McpScope[] } | { ok: false; reason: string };
+
+/** Whose request it is: a personal access token, or a connected app's access token issued for this API. */
+async function authorizeBearer(ctx: ActionCtx, bearer: string): Promise<ApiAuth> {
+  if (bearer.length < 200 && bearer.startsWith(TOKEN_PREFIX)) {
+    const auth: TokenAuth = await ctx.runQuery(internal.apiTokens.authorize, { tokenHash: await sha256Base64url(bearer) });
+    return auth.ok ? { ok: true, caller: { tokenId: auth.tokenId }, scopes: auth.scopes } : auth;
+  }
+  if (bearer.length < 200 && bearer.startsWith(ACCESS_TOKEN_PREFIX)) {
+    const auth: Authorized = await ctx.runQuery(internal.mcp.authorize, { tokenHash: await sha256Base64url(bearer.slice(ACCESS_TOKEN_PREFIX.length)), at: "api" });
+    return auth.ok ? { ok: true, caller: { grantId: auth.grantId, api: true }, scopes: auth.scopes } : { ok: false, reason: auth.reason === "account" ? "account" : "connection" };
+  }
+  return { ok: false, reason: "invalid_token" };
+}
+
+const REFUSED: Record<string, string> = {
+  expired: "This token has expired. Make a new one in Settings.",
+  account: "This Folevi account can't be used right now.",
+  connection: "This connection to Folevi has expired, was removed or isn't for this API. Connect again.",
+};
+
+/** WWW-Authenticate: with where an app finds how to connect (RFC 9728). */
+function challenge(more = ""): Record<string, string> {
+  const url = new URL(apiResourceUrl());
+  return { "www-authenticate": `Bearer realm="Folevi"${more}, resource_metadata="${url.origin}/.well-known/oauth-protected-resource${url.pathname}"` };
 }
 
 export const restApiHttp = httpAction(async (ctx, request) => {
@@ -77,26 +106,26 @@ export const restApiHttp = httpAction(async (ctx, request) => {
 
   // The token: by its hash, never logged.
   const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? null;
-  const challenge = { "www-authenticate": 'Bearer realm="Folevi"' };
-  if (!bearer) return apiError(401, "unauthorized", "Send a personal access token: Authorization: Bearer fvpat_…", challenge);
-  const auth: TokenAuth = bearer.startsWith(TOKEN_PREFIX) && bearer.length < 200 ? await ctx.runQuery(internal.apiTokens.authorize, { tokenHash: await sha256Base64url(bearer) }) : { ok: false, reason: "invalid_token" };
+  if (!bearer) return apiError(401, "unauthorized", "Send a personal access token: Authorization: Bearer fvpat_…", challenge());
+  const auth = await authorizeBearer(ctx, bearer);
   if (!auth.ok) {
     log({ status: 401, code: auth.reason });
-    const message = auth.reason === "expired" ? "This token has expired. Make a new one in Settings." : auth.reason === "account" ? "This Folevi account can't be used right now." : "This token isn't valid. It may have been revoked.";
-    return apiError(401, "unauthorized", message, { "www-authenticate": `Bearer realm="Folevi", error="invalid_token"` });
+    return apiError(401, "unauthorized", REFUSED[auth.reason] ?? "This token isn't valid. It may have been revoked.", challenge(', error="invalid_token"'));
   }
-  const needed = routeLacks(route.name, auth.scopes);
+  const { caller } = auth;
+  const lacks = routeLacks(route.name, auth.scopes);
+  const needed = lacks && "grantId" in caller ? smallestScope(route.name, lacks) : lacks;
   if (needed) {
     log({ status: 403, code: "insufficient_scope" });
-    return apiError(403, "insufficient_scope", `This token can't do that: it needs the ${needed} scope.`, { "www-authenticate": `Bearer realm="Folevi", error="insufficient_scope", scope="${needed}"` });
+    return apiError(403, "insufficient_scope", `This token can't do that: it needs the ${needed} scope.`, challenge(`, error="insufficient_scope", scope="${needed}"`));
   }
 
   if (!isWrite(route.name) && route.ids) {
     const asked = argsFromQuery(route.name, route.ids, (key) => url.searchParams.get(key));
     if ("problem" in asked) return apiError(400, "bad_request", asked.problem);
     try {
-      await ctx.runMutation(internal.restApi.limit, { tokenId: auth.tokenId, kind: "read" });
-      const body = await ctx.runQuery(internal.restApi.readTool, { tokenId: auth.tokenId, route: route.name, args: asked.args });
+      await ctx.runMutation(internal.restApi.limit, { caller, kind: "read" });
+      const body = await ctx.runQuery(internal.restApi.readTool, { caller, route: route.name, args: asked.args });
       log({ status: 200 });
       return json(200, body);
     } catch (e) {
@@ -112,8 +141,8 @@ export const restApiHttp = httpAction(async (ctx, request) => {
     }
     if (query.limit !== undefined && !/^\d{1,3}$/.test(query.limit)) return apiError(400, "bad_request", "limit must be a whole number.");
     try {
-      await ctx.runMutation(internal.restApi.limit, { tokenId: auth.tokenId, kind: route.name === "notes.list" && query.q ? "search" : "read" });
-      const body = await ctx.runQuery(internal.restApi.read, { tokenId: auth.tokenId, route: route.name, id: route.id, query });
+      await ctx.runMutation(internal.restApi.limit, { caller, kind: route.name === "notes.list" && query.q ? "search" : "read" });
+      const body = await ctx.runQuery(internal.restApi.read, { caller, route: route.name, id: route.id, query });
       log({ status: 200 });
       return json(200, body);
     } catch (e) {
@@ -151,12 +180,12 @@ export const restApiHttp = httpAction(async (ctx, request) => {
     const requestHash = await sha256Base64url(`${method} ${path}\n${canonical(body)}`);
     const file = toolRoute(route.name)?.tool;
     if (file === "add_file" || file === "finish_upload") {
-      const begun = await ctx.runMutation(internal.restApi.replay, { tokenId: auth.tokenId, idempotencyKey, requestHash });
-      const done = begun.answer ?? (await addedFile(ctx, auth.tokenId, file, { ...(body as Record<string, unknown>), ...route.ids }, begun));
+      const begun = await ctx.runMutation(internal.restApi.replay, { caller, idempotencyKey, requestHash });
+      const done = begun.answer ?? (await addedFile(ctx, caller, file, { ...(body as Record<string, unknown>), ...route.ids }, begun));
       log({ status: done.status, replayed: done.replayed === true });
       return json(done.status, done.body, done.replayed ? { "idempotent-replayed": "true" } : {});
     }
-    const answer = await ctx.runMutation(internal.restApi.write, { tokenId: auth.tokenId, route: route.name, id: route.id, ...(route.ids ? { ids: route.ids } : {}), body, idempotencyKey, requestHash });
+    const answer = await ctx.runMutation(internal.restApi.write, { caller, route: route.name, id: route.id, ...(route.ids ? { ids: route.ids } : {}), body, idempotencyKey, requestHash });
     log({ status: answer.status, replayed: answer.replayed === true });
     return json(answer.status, answer.body, answer.replayed ? { "idempotent-replayed": "true" } : {});
   } catch (e) {

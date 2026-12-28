@@ -29,8 +29,8 @@ import { scopeFolders, scopeTags } from "./lib/ai/tools/read";
 import { requireCreate } from "./lib/ai/tools/propose";
 import { untrusted } from "./lib/ai/tools/untrusted";
 import { MAX_LINE_CHANGES, MAX_NOTE_CHARS, TOOL_BY_NAME, withoutTitleHeading } from "./lib/mcp/tools";
-import { EXISTING_SCOPES, MCP_SCOPES, type McpScope } from "./lib/mcp/config";
-import type { Caller } from "./lib/apps/caller";
+import { apiResourceUrl, EXISTING_SCOPES, isScope, mcpResourceUrl, readsContent, type McpScope } from "./lib/mcp/config";
+import { callerId, type Caller } from "./lib/apps/caller";
 import { editNote, partOf, rewrite, versionOf } from "./lib/apps/edit";
 import { canApply } from "./e2ee/inbox";
 import { createFolder, deleteFolder, deleteNote, duplicateNote, restoreNote, updateFolder, updateNote } from "./lib/apps/organize";
@@ -48,22 +48,27 @@ import { failE2ee, isLocked, isSealed, readableFor, spaceE2ee, switchesOf, type 
 import { inboxItem, sealToInbox, stableInboxId } from "./lib/e2ee/inboxSeal";
 import { scopeMirrors, searchMirrors } from "./e2ee/mirrors";
 import { reachOf, tokenContext } from "./apiTokens";
+import { deleteWebhook, scopeFor } from "./lib/webhooks";
 
 /** What a token is worth, once checked. */
 export type Authorized =
   | { ok: true; grantId: Id<"mcpGrants">; profileId: Id<"profiles">; clientId: string; scopes: McpScope[] }
   | { ok: false; reason: "invalid_token" | "no_grant" | "account" };
 
-const SCOPE_SET = new Set<string>(MCP_SCOPES);
-
 // ---------------------------------------------------------------- tokens and grants
 
-/** Checks an access token (by its hash): live, from an enabled client, for an active account with a grant. */
+/**
+ * Whether a token is good here. One issued for the REST API isn't good at the MCP server, nor the other way round. An
+ * app that named no `resource` when it connected has always meant the MCP server.
+ */
+const issuedFor = (resources: string[] | null | undefined, here: "mcp" | "api") => (here === "api" ? resources?.includes(apiResourceUrl()) === true : !resources?.length || resources.includes(mcpResourceUrl()));
+
+/** Checks an access token (by its hash): live, issued for this server, from an enabled client, for an active account with a grant. */
 export const authorize = internalQuery({
-  args: { tokenHash: v.string() },
+  args: { tokenHash: v.string(), at: v.optional(v.literal("api")) },
   handler: async (ctx, args): Promise<Authorized> => {
     const token = await findOAuthAccessToken(ctx, args.tokenHash);
-    if (!token || !token.userId || !token.expiresAt || token.expiresAt <= Date.now() || token.revoked || token.confirmation) return { ok: false, reason: "invalid_token" };
+    if (!token || !token.userId || !token.expiresAt || token.expiresAt <= Date.now() || token.revoked || token.confirmation || !issuedFor(token.resources, args.at ?? "mcp")) return { ok: false, reason: "invalid_token" };
     const client = await findOAuthClient(ctx, token.clientId);
     if (!client || client.disabled) return { ok: false, reason: "invalid_token" };
     const profile = await profileForAuthUser(ctx, token.userId);
@@ -73,7 +78,7 @@ export const authorize = internalQuery({
       .withIndex("by_profile_client", (q) => q.eq("profileId", profile._id).eq("clientId", token.clientId))
       .unique();
     if (!grant) return { ok: false, reason: "no_grant" };
-    const scopes = token.scopes.filter((s): s is McpScope => SCOPE_SET.has(s) && grant.scopes.includes(s));
+    const scopes = token.scopes.filter((s): s is McpScope => isScope(s) && grant.scopes.includes(s));
     return { ok: true, grantId: grant._id, profileId: profile._id, clientId: token.clientId, scopes };
   },
 });
@@ -103,7 +108,7 @@ export interface Writer {
 }
 
 /** A grant with the person, still usable: the account is active and the grant hasn't been revoked. */
-async function grantContext(ctx: QueryCtx, grantId: Id<"mcpGrants">) {
+export async function grantContext(ctx: QueryCtx, grantId: Id<"mcpGrants">) {
   const grant = await ctx.db.get(grantId);
   if (!grant) fail("unauthenticated", "This connection was removed.");
   const profile = await ctx.db.get(grant.profileId);
@@ -115,21 +120,21 @@ async function grantContext(ctx: QueryCtx, grantId: Id<"mcpGrants">) {
 export async function contextOf(ctx: QueryCtx, caller: Caller): Promise<{ reach: Reach; profile: Doc<"profiles">; places: Place[]; writer: Writer }> {
   if ("grantId" in caller) {
     const { grant, profile } = await grantContext(ctx, caller.grantId);
-    return { reach: grant, profile, places: await grantPlaces(ctx, grant, profile), writer: grantWriter(grant) };
+    return { reach: grant, profile, places: await grantPlaces(ctx, grant, profile), writer: grantWriter(grant, caller.api) };
   }
   const { token, profile } = await tokenContext(ctx, caller.tokenId);
   const reach = await reachOf(ctx, token);
   return { reach, profile, places: await grantPlaces(ctx, reach, profile), writer: tokenWriter(token) };
 }
 
-const grantWriter = (grant: Doc<"mcpGrants">): Writer => ({ device: `mcp:${grant.clientId}`, reason: "mcp", app: { name: grant.clientName, grantId: grant._id } });
+export const grantWriter = (grant: Doc<"mcpGrants">, api?: true): Writer => ({ device: api ? `api:${grant._id}` : `mcp:${grant.clientId}`, reason: api ? "api" : "mcp", app: { name: grant.clientName, grantId: grant._id } });
 export const tokenWriter = (token: Doc<"apiTokens">): Writer => ({ device: `api:${token._id}`, reason: "api", app: { name: token.name, tokenId: token._id } });
 
 /** Counts a write against its caller's limits, or returns the answer an app's same request already got. (A script's are in apiRequests.) */
 export async function claimWrite(ctx: MutationCtx, caller: Caller, requestKey: string): Promise<Record<string, unknown> | null> {
-  if ("tokenId" in caller) {
-    await consume(ctx, "apiWrite", caller.tokenId);
-    await consume(ctx, "apiWriteDaily", caller.tokenId);
+  if ("tokenId" in caller || caller.api) {
+    await consume(ctx, "apiWrite", callerId(caller));
+    await consume(ctx, "apiWriteDaily", callerId(caller));
     return null;
   }
   const earlier = await earlierWrite(ctx, requestKey);
@@ -143,7 +148,13 @@ export async function claimWrite(ctx: MutationCtx, caller: Caller, requestKey: s
 export async function keepWrite(ctx: MutationCtx, caller: Caller, w: { tool: string; requestKey: string; result: Record<string, unknown> | null; targets: string[] }): Promise<void> {
   if ("tokenId" in caller) return;
   const grant = await ctx.db.get(caller.grantId);
+  if (grant && caller.api) return await noteActivity(ctx, grant, w.tool, w.targets);
   if (grant) await ctx.db.insert("mcpEvents", { grantId: grant._id, profileId: grant.profileId, tool: w.tool, targets: w.targets, outcome: "ok", requestKey: w.requestKey, ...(w.result ? { result: JSON.stringify(w.result) } : {}), at: Date.now() });
+}
+
+/** Something an app did over the REST API, for its activity in Settings (its retries are kept in apiRequests). */
+export async function noteActivity(ctx: MutationCtx, grant: Doc<"mcpGrants">, tool: string, targets: string[]): Promise<void> {
+  await ctx.db.insert("mcpEvents", { grantId: grant._id, profileId: grant.profileId, tool, targets, outcome: "ok", at: Date.now() });
 }
 
 /** The answer a request got moments ago (a retry), or whether one like it was made long before. */
@@ -692,7 +703,7 @@ export async function runWrite(
   const grant = reach;
   const def = TOOL_BY_NAME.get(tool);
   if (!def || def.kind !== "write") fail("not_found", `Unknown tool "${tool}".`);
-  if ((def.changesExisting || EXISTING_SCOPES.includes(def.scope)) && grant.createOnly) fail("forbidden", "This connection may only add new notes and tasks, not change existing ones.");
+  if ((def.changesExisting || EXISTING_SCOPES.includes(def.scope)) && grant.createOnly && !(def.addsWith && grant.scopes.includes(def.addsWith))) fail("forbidden", "This connection may only add new notes and tasks, not change existing ones.");
   await assertWritable(ctx, profile);
   const places = await grantPlaces(ctx, grant, profile);
   const a = (args ?? {}) as Args;
@@ -986,9 +997,9 @@ export const saveGrant = mutation({
     const client = await findOAuthClient(ctx, args.clientId);
     if (!client || client.disabled) fail("not_found", "This app isn't registered any more. Start connecting again from the app.");
     // An app that can't read, or may only add, never gets what is about existing notes.
-    const reads = args.scopes.some((s) => SCOPE_SET.has(s) && s.endsWith(":read"));
+    const reads = readsContent(args.scopes);
     const addsOnly = args.createOnly || !reads;
-    const scopes = [...new Set(args.scopes.filter((s) => SCOPE_SET.has(s) && !(addsOnly && EXISTING_SCOPES.includes(s as McpScope))))];
+    const scopes = [...new Set(args.scopes.filter((s) => isScope(s) && !(addsOnly && EXISTING_SCOPES.includes(s as McpScope))))];
     if (!scopes.length) fail("invalid_argument", "Allow at least one thing it can do.");
     // An app that can't read (Folevi Web Clipper asks only for notes:write) only ever adds new things.
     const canRead = reads;
@@ -1013,8 +1024,10 @@ export const saveGrant = mutation({
       .query("mcpGrants")
       .withIndex("by_profile_client", (q) => q.eq("profileId", profile._id).eq("clientId", args.clientId))
       .unique();
-    if (existing) await ctx.db.patch(existing._id, fields);
-    else await ctx.db.insert("mcpGrants", { profileId: profile._id, clientId: args.clientId, createdAt: now, ...fields });
+    if (existing) {
+      await ctx.db.patch(existing._id, fields);
+      await dropWiderHooks(ctx, { ...existing, ...fields });
+    } else await ctx.db.insert("mcpGrants", { profileId: profile._id, clientId: args.clientId, createdAt: now, ...fields });
     return null;
   },
 });
@@ -1048,10 +1061,11 @@ export const listGrants = query({
         places: [...(g.personal ? ["Personal"] : []), ...workspaceNames],
         includeShared: g.includeShared,
         createOnly: g.createOnly,
-        canRead: g.scopes.some((s) => s.endsWith(":read")),
+        canRead: readsContent(g.scopes),
         canWrite: g.scopes.some((s) => s.endsWith(":write")),
         canEdit: g.scopes.includes("notes:edit"),
         canShare: g.scopes.includes("notes:share"),
+        createsFolders: g.scopes.includes("folders:create"),
         connectedAt: g.createdAt,
         lastUsedAt: g.lastUsedAt ?? null,
         // (A file from the web says which site: convex/appFiles.ts keeps its name beside the note.)
@@ -1089,6 +1103,27 @@ export async function removeGrant(ctx: MutationCtx, authSubject: string, grant: 
       .withIndex("by_grant", (q) => q.eq("grantId", grant._id))
       .take(500);
   }
+  const kept = await ctx.db
+    .query("apiRequests")
+    .withIndex("by_grant", (q) => q.eq("grantId", grant._id))
+    .take(1000);
+  for (const r of kept) await ctx.db.delete(r._id);
+  for (const h of await hooksOf(ctx, grant._id)) await deleteWebhook(ctx, h._id);
   await ctx.db.delete(grant._id);
+}
+
+/** The webhooks an app set up over the REST API. */
+const hooksOf = (ctx: MutationCtx, grantId: Id<"mcpGrants">) =>
+  ctx.db
+    .query("webhooks")
+    .withIndex("by_grant", (q) => q.eq("grantId", grantId))
+    .take(100);
+
+/** Allowed less than before: the app's webhooks that would tell it more than it may read now go. */
+async function dropWiderHooks(ctx: MutationCtx, grant: Doc<"mcpGrants">): Promise<void> {
+  for (const h of await hooksOf(ctx, grant._id)) {
+    const within = (!h.personal || grant.personal) && h.workspaceIds.every((w) => grant.workspaceIds.includes(w)) && h.events.every((e) => grant.scopes.includes(scopeFor(e)));
+    if (!within) await deleteWebhook(ctx, h._id);
+  }
 }
 

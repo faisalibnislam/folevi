@@ -89,6 +89,8 @@ export interface OAuthAccessToken {
   revoked?: unknown;
   /** Bound to a key the app has to prove it holds (DPoP): never good as a plain bearer token. */
   confirmation?: unknown;
+  /** Where it's good (RFC 8707): what the app named as `resource`, or nothing for an app that named none. */
+  resources?: string[] | null;
   scopes: string[];
 }
 
@@ -111,6 +113,24 @@ export async function findOAuthAccessToken(ctx: ReadCtx, tokenHash: string): Pro
 export async function findOAuthClient(ctx: ReadCtx, clientId: string): Promise<OAuthClient | null> {
   const doc = await ctx.runQuery(components.betterAuth.adapter.findOne, { model: "oauthClient", where: [{ field: "clientId", value: clientId }] });
   return (doc as OAuthClient | null) ?? null;
+}
+
+/** Whether an app still holds access to someone's account: a live access token, or a refresh token to get one with. */
+export async function hasLiveOAuthToken(ctx: ReadCtx, userId: string, clientId: string): Promise<boolean> {
+  for (const model of ["oauthRefreshToken", "oauthAccessToken"] as const) {
+    let cursor: string | null = null;
+    for (let i = 0; i < 20; i++) {
+      const page = (await ctx.runQuery(components.betterAuth.adapter.findMany, {
+        model,
+        where: [{ field: "userId", value: userId }],
+        paginationOpts: { numItems: 100, cursor },
+      })) as { page: { clientId: string; expiresAt?: number | null; revoked?: unknown }[]; isDone: boolean; continueCursor: string };
+      if (page.page.some((r) => r.clientId === clientId && !r.revoked && (r.expiresAt ?? 0) > Date.now())) return true;
+      if (page.isDone) break;
+      cursor = page.continueCursor;
+    }
+  }
+  return false;
 }
 
 /**

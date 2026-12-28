@@ -18,11 +18,10 @@ import { assertWritable, getDocumentByPublicId } from "./lib/auth";
 import { makeChanges } from "./lib/apps/edit";
 import { download } from "./lib/apps/download";
 import { editable, str, type AppWrite } from "./lib/apps/types";
-import { vCaller, type Caller } from "./lib/apps/caller";
+import { apiCaller, vCaller, type Caller } from "./lib/apps/caller";
 import { dropUnusedFile } from "./lib/apps/unusedFiles";
 import { applyAsApp, claimWrite, contextOf, earlierWrite, keepWrite, link, opId } from "./mcp";
-import { keepRequest, keptRequest, touch, type Kept } from "./restApi";
-import { tokenContext } from "./apiTokens";
+import { askerOf, keepRequest, keptRequest, touch, type Kept } from "./restApi";
 import { failE2ee, isSealed } from "./lib/e2ee/state";
 import { fail } from "./lib/errors";
 import { MAX_FILE_BYTES, MAX_IMAGE_BYTES, safeFilename } from "./lib/images";
@@ -121,7 +120,8 @@ export const place = internalMutation({
     const a = args as Args;
     const w = await contextOf(ctx, caller);
     const doc = await noteFor({ ctx, ...w }, a);
-    const done = "tokenId" in caller ? await keptAnswer(ctx, kept) : (await earlierWrite(ctx, requestKey)).answer;
+    const viaApi = apiCaller(caller);
+    const done = viaApi ? await keptAnswer(ctx, kept) : (await earlierWrite(ctx, requestKey)).answer;
     if (done) {
       await dropUnusedFile(ctx, doc, fileId);
       return { answer: done, repeated: true };
@@ -162,10 +162,10 @@ export const place = internalMutation({
     }
     if (from) result = { ...result, from };
     await keepWrite(ctx, caller, { tool, requestKey, result, targets: [doc.publicId, ...(from ? [from] : [])] });
-    if ("tokenId" in caller) {
-      const { token } = await tokenContext(ctx, caller.tokenId);
-      if (kept) await keepRequest(ctx, token, kept, { answer: { status: result.proposed ? 202 : 201, body: result } });
-      await touch(ctx, token);
+    if (viaApi) {
+      const asker = await askerOf(ctx, viaApi);
+      if (kept) await keepRequest(ctx, asker, kept, { answer: { status: result.proposed ? 202 : 201, body: result } });
+      await touch(ctx, asker);
     }
     return { answer: result, repeated: false };
   },

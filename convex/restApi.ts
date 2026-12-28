@@ -1,5 +1,5 @@
-// The REST API's database side (convex/restApiServer.ts handles HTTP). Every request runs as the token's
-// person, inside the token's places, through what connected apps use (convex/mcp.ts): the same place and
+// The REST API's database side (convex/restApiServer.ts handles HTTP). Every request runs as the caller's
+// person (a personal access token's, or a connected app's), inside the places they gave it, through what connected apps use (convex/mcp.ts): the same place and
 // access checks for reads, and the same writes (runWrite: the sync engine as device "api:<token>", a version
 // saved with reason "api" before an existing note changes, shown in Changes as a connected app).
 //
@@ -14,7 +14,8 @@ import { fail } from "./lib/errors";
 import { inScope } from "./lib/scope";
 import { consume } from "./lib/rateLimit";
 import { sha256Base64url } from "./lib/crypto";
-import { appsCopy, grantPlaces, link, noteDetail, placeOf, readableHere, runRead, runWrite, sealedTasks, tokenWriter, writePlace, type Place } from "./mcp";
+import { appsCopy, grantContext, grantPlaces, grantWriter, link, noteActivity, noteDetail, placeOf, readableHere, runRead, runWrite, sealedTasks, tokenWriter, writePlace, type Place, type Reach, type Writer } from "./mcp";
+import { callerId, vApiCaller, type ApiCaller } from "./lib/apps/caller";
 import { isLocked, isSealed, readableFor } from "./lib/e2ee/state";
 import { searchMirrors } from "./e2ee/mirrors";
 import { reachOf, tokenContext } from "./apiTokens";
@@ -24,7 +25,7 @@ import { toolRoute, type RouteName } from "./lib/restApi";
 import { TOOL_BY_NAME } from "./lib/mcp/tools";
 import { versionOf } from "./lib/apps/edit";
 import { startUpload } from "./appFiles";
-import { createForToken, listForToken, removeForToken } from "./webhooks";
+import { createForCaller, listForCaller, removeForCaller, type HookOwner } from "./webhooks";
 import { listTemplates, noteFromTemplate } from "./lib/apps/templates";
 
 const DAY = 24 * 60 * 60_000;
@@ -33,19 +34,40 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 type Args = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** Last used: at most once a minute, so a busy script doesn't rewrite the token on every call. */
-export async function touch(ctx: MutationCtx, token: Doc<"apiTokens">) {
+/** A caller of the REST API, checked again inside each request's own transaction. */
+interface Asker {
+  /** The token, or the connected app's grant. */
+  row: Doc<"apiTokens"> | Doc<"mcpGrants">;
+  owner: HookOwner;
+  profile: Doc<"profiles">;
+  reach: Reach;
+  writer: Writer;
+  /** A token the iPhone or iPad app made for itself. */
+  device: boolean;
+}
+
+export async function askerOf(ctx: QueryCtx, caller: ApiCaller): Promise<Asker> {
+  if ("grantId" in caller) {
+    const { grant, profile } = await grantContext(ctx, caller.grantId);
+    return { row: grant, owner: { grantId: grant._id }, profile, reach: grant, writer: grantWriter(grant, true), device: false };
+  }
+  const { token, profile } = await tokenContext(ctx, caller.tokenId);
+  return { row: token, owner: { tokenId: token._id }, profile, reach: await reachOf(ctx, token), writer: tokenWriter(token), device: token.device !== undefined };
+}
+
+/** Last used: at most once a minute, so a busy script doesn't rewrite the token (or grant) on every call. */
+export async function touch(ctx: MutationCtx, { row }: Pick<Asker, "row">) {
   const now = Date.now();
-  if (!token.lastUsedAt || now - token.lastUsedAt > 60_000) await ctx.db.patch(token._id, { lastUsedAt: now });
+  if (!row.lastUsedAt || now - row.lastUsedAt > 60_000) await ctx.db.patch(row._id, { lastUsedAt: now });
 }
 
 /** Rate limit for a read (searches count separately), checked before it runs. */
 export const limit = internalMutation({
-  args: { tokenId: v.id("apiTokens"), kind: v.union(v.literal("read"), v.literal("search")) },
+  args: { caller: vApiCaller, kind: v.union(v.literal("read"), v.literal("search")) },
   handler: async (ctx, args) => {
-    const { token } = await tokenContext(ctx, args.tokenId);
-    await consume(ctx, args.kind === "search" ? "apiSearch" : "apiRead", token._id);
-    await touch(ctx, token);
+    const asker = await askerOf(ctx, args.caller);
+    await consume(ctx, args.kind === "search" ? "apiSearch" : "apiRead", callerId(args.caller));
+    await touch(ctx, asker);
   },
 });
 
@@ -107,27 +129,25 @@ async function recentPage(ctx: QueryCtx, profile: Doc<"profiles">, places: Place
 /** What a tool answers, as a response: lists under `data`, everything else as it is. */
 const LISTS: Record<string, string> = { list_folders: "folders", list_tags: "tags", list_versions: "versions", list_comments: "threads" };
 
-/** A read that is a connected-app tool, as the token's person. */
+/** A read that is a connected-app tool, as the caller's person. */
 export const readTool = internalQuery({
-  args: { tokenId: v.id("apiTokens"), route: v.string(), args: v.any() },
+  args: { caller: vApiCaller, route: v.string(), args: v.any() },
   handler: async (ctx, args): Promise<Record<string, unknown>> => {
-    const { token, profile } = await tokenContext(ctx, args.tokenId);
-    const reach = await reachOf(ctx, token);
+    const { owner, profile, reach } = await askerOf(ctx, args.caller);
     const a = args.args as Args;
     if (a.place !== undefined) placesFor(await grantPlaces(ctx, reach, profile), a.place);
     const { tool } = toolRoute(args.route as RouteName)!;
-    const r = await runRead(ctx, reach, profile, tool, a, { tokenId: token._id, raw: true });
+    const r = await runRead(ctx, reach, profile, tool, a, { ...owner, raw: true });
     const list = LISTS[tool];
     return list ? { data: r[list] } : r;
   },
 });
 
-/** A read, as the token's person. Returns the response body. */
+/** A read, as the caller's person. Returns the response body. */
 export const read = internalQuery({
-  args: { tokenId: v.id("apiTokens"), route: v.string(), id: v.optional(v.string()), query: v.any() },
+  args: { caller: vApiCaller, route: v.string(), id: v.optional(v.string()), query: v.any() },
   handler: async (ctx, args): Promise<Record<string, unknown>> => {
-    const { token, profile } = await tokenContext(ctx, args.tokenId);
-    const reach = await reachOf(ctx, token);
+    const { owner, profile, reach } = await askerOf(ctx, args.caller);
     const places = await grantPlaces(ctx, reach, profile);
     const q = (args.query ?? {}) as Args;
     switch (args.route as RouteName) {
@@ -139,7 +159,7 @@ export const read = internalQuery({
         return { data: await listTemplates(ctx, profile, placesFor(places, q.place)) };
 
       case "webhooks.list":
-        return { data: await listForToken(ctx, token, places) };
+        return { data: await listForCaller(ctx, owner, places) };
 
       case "places":
         return { data: places.map(placeRef) };
@@ -150,7 +170,7 @@ export const read = internalQuery({
         if (!text && (q.folder !== undefined || q.in !== undefined)) {
           const where = str(q.in) || "notes";
           if (!["notes", "archive", "trash"].includes(where)) fail("invalid_argument", 'in must be "notes", "archive" or "trash".');
-          const r = await runRead(ctx, reach, profile, "list_recent_notes", { ...(q.place !== undefined ? { place: q.place } : {}), ...(q.folder !== undefined ? { folderId: str(q.folder) } : {}), in: where, limit: Math.min(Number(q.limit ?? 50) || 50, 200) }, { tokenId: token._id, raw: true });
+          const r = await runRead(ctx, reach, profile, "list_recent_notes", { ...(q.place !== undefined ? { place: q.place } : {}), ...(q.folder !== undefined ? { folderId: str(q.folder) } : {}), in: where, limit: Math.min(Number(q.limit ?? 50) || 50, 200) }, { ...owner, raw: true });
           return { data: (r.notes as { id: string; title: string; place: string; updatedAt: string; url: string }[]).map((n) => ({ ...n, place: placeRef(places.find((p) => p.name === n.place) ?? within[0]!) })), nextCursor: null };
         }
         if (text) {
@@ -297,9 +317,9 @@ export async function keptRequest(ctx: MutationCtx, kept: Kept): Promise<Doc<"ap
  * operation ids and proposal). That's always new for a new change: the sync engine remembers operation ids for
  * weeks, so a key used again after its day would otherwise change nothing and say it did.
  */
-async function keyed(ctx: MutationCtx, tokenId: Doc<"apiTokens">["_id"], idempotencyKey: string | undefined, requestHash: string): Promise<{ requestKey: string; kept?: Kept; known?: boolean; answer: Answer | null }> {
+async function keyed(ctx: MutationCtx, caller: ApiCaller, idempotencyKey: string | undefined, requestHash: string): Promise<{ requestKey: string; kept?: Kept; known?: boolean; answer: Answer | null }> {
   if (idempotencyKey === undefined) return { requestKey: ulid(), answer: null };
-  const kept = { key: await sha256Base64url(`${tokenId}|${idempotencyKey}`), requestHash };
+  const kept = { key: await sha256Base64url(`${callerId(caller)}|${idempotencyKey}`), requestHash };
   const earlier = await keptRequest(ctx, kept);
   if (!earlier) return { requestKey: ulid(), kept, answer: null };
   if (earlier.requestKey !== undefined) return { requestKey: earlier.requestKey, kept, known: true, answer: null };
@@ -307,10 +327,10 @@ async function keyed(ctx: MutationCtx, tokenId: Doc<"apiTokens">["_id"], idempot
 }
 
 /** Keeps a request's answer for a day (or, for one with something shown only once, just what it was made under). */
-export async function keepRequest(ctx: MutationCtx, token: Doc<"apiTokens">, kept: Kept, was: { answer: Answer } | { requestKey: string }): Promise<void> {
+export async function keepRequest(ctx: MutationCtx, { owner, profile }: Pick<Asker, "owner" | "profile">, kept: Kept, was: { answer: Answer } | { requestKey: string }): Promise<void> {
   await ctx.db.insert("apiRequests", {
-    tokenId: token._id,
-    profileId: token.profileId,
+    ...owner,
+    profileId: profile._id,
     ...kept,
     ...("answer" in was ? { status: was.answer.status, body: JSON.stringify(was.answer.body) } : { status: 0, body: "", requestKey: was.requestKey }),
     createdAt: Date.now(),
@@ -319,35 +339,40 @@ export async function keepRequest(ctx: MutationCtx, token: Doc<"apiTokens">, kep
 
 /** For a write that takes several steps (files): what the key already got, before the first. */
 export const replay = internalMutation({
-  args: { tokenId: v.id("apiTokens"), idempotencyKey: v.optional(v.string()), requestHash: v.string() },
-  handler: async (ctx, args) => await keyed(ctx, (await tokenContext(ctx, args.tokenId)).token._id, args.idempotencyKey, args.requestHash),
+  args: { caller: vApiCaller, idempotencyKey: v.optional(v.string()), requestHash: v.string() },
+  handler: async (ctx, args) => {
+    await askerOf(ctx, args.caller);
+    return await keyed(ctx, args.caller, args.idempotencyKey, args.requestHash);
+  },
 });
 
+/** What a route of the REST API's own shows as in a connected app's activity (the others are tools already). */
+const ACTIVITY: Partial<Record<RouteName, string>> = { "notes.create": "create_note", "notes.append": "append_to_note", "tasks.create": "add_task", "tasks.update": "update_task" };
+
 /**
- * A write, as the token's person. With an Idempotency-Key, the first answer is kept for a day and sent
+ * A write, as the caller's person. With an Idempotency-Key, the first answer is kept for a day and sent
  * again for the same request (the same key with a different request is refused).
  */
 export const write = internalMutation({
-  args: { tokenId: v.id("apiTokens"), route: v.string(), id: v.optional(v.string()), ids: v.optional(v.record(v.string(), v.string())), body: v.any(), idempotencyKey: v.optional(v.string()), requestHash: v.string() },
+  args: { caller: vApiCaller, route: v.string(), id: v.optional(v.string()), ids: v.optional(v.record(v.string(), v.string())), body: v.any(), idempotencyKey: v.optional(v.string()), requestHash: v.string() },
   handler: async (ctx, args): Promise<Answer> => {
-    const { token, profile } = await tokenContext(ctx, args.tokenId);
-    const { requestKey, kept, known, answer: earlier } = await keyed(ctx, token._id, args.idempotencyKey, args.requestHash);
+    const asker = await askerOf(ctx, args.caller);
+    const { row, owner, profile, reach, writer } = asker;
+    const { requestKey, kept, known, answer: earlier } = await keyed(ctx, args.caller, args.idempotencyKey, args.requestHash);
     if (earlier) return earlier;
     const route = toolRoute(args.route as RouteName);
-    await consume(ctx, "apiWrite", token._id);
-    await consume(ctx, "apiWriteDaily", token._id);
+    await consume(ctx, "apiWrite", callerId(args.caller));
+    await consume(ctx, "apiWriteDaily", callerId(args.caller));
     if (route?.tool === "start_upload") {
-      const body = await startUpload(ctx, { tokenId: token._id }, { ...(args.body as Args), ...args.ids }, requestKey);
-      if (kept && !known) await keepRequest(ctx, token, kept, { requestKey });
-      await touch(ctx, token);
+      const body = await startUpload(ctx, args.caller, { ...(args.body as Args), ...args.ids }, requestKey);
+      if (kept && !known) await keepRequest(ctx, asker, kept, { requestKey });
+      await touch(ctx, asker);
       return { status: 201, body };
     }
-    const reach = await reachOf(ctx, token);
     const places = await grantPlaces(ctx, reach, profile);
     const b = (args.body ?? {}) as Args;
     // A place the token can't use is a 403 here (the shared code would say it isn't found).
     if (b.place !== undefined) placesFor(places, b.place);
-    const writer = tokenWriter(token);
     const run = async (tool: string, input: Args) => (await runWrite(ctx, reach, profile, tool, input, requestKey, writer)).result;
     // An encrypted place: the write waits for one of the person's devices (202, docs/E2EE_DESIGN.md §7.4).
     const queued = (r: Record<string, unknown>): Answer | null =>
@@ -411,11 +436,11 @@ export const write = internalMutation({
       }
       case "webhooks.create": {
         const chosen = Array.isArray(b.places) ? [...new Set(b.places)].flatMap((id) => placesFor(places, id || "none")) : places;
-        answer = { status: 201, body: await createForToken(ctx, token, profile, places, chosen, { url: str(b.url), events: b.events as string[], requestKey, again: known === true }), ...(known ? { replayed: true } : {}) };
+        answer = { status: 201, body: await createForCaller(ctx, { owner, scopes: reach.scopes, device: asker.device }, profile, places, chosen, { url: str(b.url), events: b.events as string[], requestKey, again: known === true }), ...(known ? { replayed: true } : {}) };
         break;
       }
       case "webhooks.delete":
-        answer = { status: 200, body: await removeForToken(ctx, token, args.id ?? "") };
+        answer = { status: 200, body: await removeForCaller(ctx, owner, args.id ?? "") };
         break;
       default: {
         if (!route) fail("not_found", "There's no such endpoint.");
@@ -425,8 +450,10 @@ export const write = internalMutation({
     }
     // (An answer with something shown only once isn't kept: a retry with the key gets a new one for the same change.)
     const secret = args.route === "webhooks.create" || (route && TOOL_BY_NAME.get(route.tool)?.secretAnswer);
-    if (kept && !known) await keepRequest(ctx, token, kept, secret ? { requestKey } : { answer });
-    await touch(ctx, token);
+    if (kept && !known) await keepRequest(ctx, asker, kept, secret ? { requestKey } : { answer });
+    const did = route?.tool ?? ACTIVITY[args.route as RouteName];
+    if ("clientId" in row && did) await noteActivity(ctx, row, did, [answer.body.id, answer.body.noteId].filter((x): x is string => typeof x === "string").slice(0, 1));
+    await touch(ctx, asker);
     return answer;
   },
 });

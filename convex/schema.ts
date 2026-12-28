@@ -1726,7 +1726,7 @@ export default defineSchema({
     includeShared: v.boolean(),
     /** Only create notes and add to them, never change what's already written. */
     createOnly: v.boolean(),
-    /** OAuth scopes accepted at consent (lib/mcp/config.ts MCP_SCOPES). */
+    /** OAuth scopes accepted at consent (lib/mcp/config.ts MCP_SCOPES and API_SCOPES). */
     scopes: v.array(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -1975,9 +1975,11 @@ export default defineSchema({
    * same answer instead of making the change twice. Bodies hold ids, titles and links, never note content.
    */
   apiRequests: defineTable({
-    tokenId: v.id("apiTokens"),
+    /** Who asked: a personal access token, or a connected app (its grant). */
+    tokenId: v.optional(v.id("apiTokens")),
+    grantId: v.optional(v.id("mcpGrants")),
     profileId: v.id("profiles"),
-    /** base64url SHA-256 of the token id and the key the client sent. */
+    /** base64url SHA-256 of the token (or grant) id and the key the client sent. */
     key: v.string(),
     /** Hash of the method, path and body: the same key with another request is refused. */
     requestHash: v.string(),
@@ -1989,6 +1991,7 @@ export default defineSchema({
   })
     .index("by_key", ["key"])
     .index("by_token", ["tokenId"])
+    .index("by_grant", ["grantId"])
     .index("by_profile", ["profileId"])
     .index("by_created", ["createdAt"]),
 
@@ -2015,11 +2018,14 @@ export default defineSchema({
     sequence: v.optional(v.number()),
     /** The API token that made it (unset: made in Settings). It hears nothing the token couldn't read, and goes with it. */
     tokenId: v.optional(v.id("apiTokens")),
+    /** The same for a connected app, by its grant. */
+    grantId: v.optional(v.id("mcpGrants")),
     /** The API request that made it, so a retry finds it instead of making another. */
     requestKey: v.optional(v.string()),
   })
     .index("by_profile", ["profileId"])
-    .index("by_token", ["tokenId"]),
+    .index("by_token", ["tokenId"])
+    .index("by_grant", ["grantId"]),
 
   /** Who listens where: one row per webhook and place ("p:<profile>" or "w:<workspace>"), for the cheap check in lib/webhooks.ts. */
   webhookPlaces: defineTable({

@@ -67,7 +67,8 @@ const HOW: { app: string; steps: string }[] = [
 ];
 
 /** What an app was allowed, in a few words. */
-function whatItDoes(g: { canRead: boolean; canWrite: boolean; canEdit: boolean; canShare: boolean; createOnly: boolean }): string {
+function whatItDoes(g: { canRead: boolean; canWrite: boolean; canEdit: boolean; canShare: boolean; createOnly: boolean; createsFolders: boolean }): string {
+  if (!g.canRead && !g.canWrite) return g.createsFolders ? "Sees your name and creates folders" : "Sees your name, nothing else,";
   if (!g.canRead) return "Only adds new things";
   if (g.canEdit) return g.canShare ? "Reads, edits and deletes notes, and asks to share them," : "Reads, edits and deletes notes";
   return g.canWrite ? "Reads and adds new things" : "Reads only";

@@ -130,7 +130,7 @@ export function routeScopes(name: RouteName): McpScope[] | null {
   const r = toolRoute(name);
   if (!r) return OWN_SCOPE[name as OwnRoute] ? [OWN_SCOPE[name as OwnRoute]!] : null;
   const tool = TOOL_BY_NAME.get(r.tool)!;
-  return [tool.scope, ...(tool.alsoWith ?? [])];
+  return [tool.scope, ...(tool.alsoWith ?? []), ...(tool.addsWith ? [tool.addsWith] : [])];
 }
 
 /** What a token with `scopes` lacks for a route (null: it may use it). */
@@ -140,6 +140,9 @@ export function routeLacks(name: RouteName, scopes: readonly string[]): McpScope
   const own = OWN_SCOPE[name as OwnRoute];
   return own && !scopes.includes(own) ? own : null;
 }
+
+/** The scope for a connected app to ask for next: the smallest that allows the route. */
+export const smallestScope = (name: RouteName, needed: McpScope): McpScope => TOOL_BY_NAME.get(toolRoute(name)?.tool ?? "")?.addsWith ?? needed;
 
 export const isWrite = (name: RouteName) => {
   const r = toolRoute(name);

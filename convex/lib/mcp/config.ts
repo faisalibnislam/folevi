@@ -12,13 +12,27 @@
  * or token made before them has neither until the person allows it again.
  */
 export const MCP_SCOPES = ["notes:read", "notes:write", "notes:edit", "notes:share", "tasks:read", "tasks:write"] as const;
-export type McpScope = (typeof MCP_SCOPES)[number];
+
+/**
+ * For apps that connect to the REST API and need little of it. account:read is whose account it is (GET /me) and the
+ * names of the places picked, so an app can connect with everything else left unticked; folders:create makes folders
+ * and can't list, change or delete any. Never asked of MCP apps, and not offered for personal access tokens.
+ */
+export const API_SCOPES = ["account:read", "folders:create"] as const;
+
+const SCOPES = [...MCP_SCOPES, ...API_SCOPES] as const;
+export type McpScope = (typeof SCOPES)[number];
+const SCOPE_SET = new Set<string>(SCOPES);
+export const isScope = (s: string): s is McpScope => SCOPE_SET.has(s);
+
+/** Whether scopes let an app read notes or tasks (account:read reads neither). */
+export const readsContent = (scopes: readonly string[]) => scopes.includes("notes:read") || scopes.includes("tasks:read");
 
 /** Scopes "Only add new things" rules out: they are about what's already there. */
 export const EXISTING_SCOPES: readonly McpScope[] = ["notes:edit", "notes:share"];
 
 /** Every scope the authorization server knows (refresh tokens come with offline_access). */
-export const OAUTH_SCOPES = [...MCP_SCOPES, "offline_access"] as const;
+export const OAUTH_SCOPES = [...SCOPES, "offline_access"] as const;
 
 /** Prefixes on the tokens apps get, so a leaked one is recognisable (secret scanners, logs). */
 export const ACCESS_TOKEN_PREFIX = "fvat_";
@@ -26,8 +40,11 @@ export const REFRESH_TOKEN_PREFIX = "fvrt_";
 
 const origin = () => (process.env.SITE_URL ?? process.env.FOLEVI_APP_URL ?? "http://app.localhost:3000").replace(/\/$/, "");
 
-/** The MCP endpoint, which is also the resource (audience) tokens are issued for. */
+/** The MCP endpoint, which is also the resource (audience) its tokens are issued for. */
 export const mcpResourceUrl = () => `${origin()}/mcp`;
+
+/** The REST API, a resource of its own: a token for one isn't good at the other, unless it was issued for both. */
+export const apiResourceUrl = () => `${origin()}/api/v1`;
 
 /** The authorization server's issuer: Better Auth's base URL. */
 export const authIssuer = () => `${origin()}/api/auth`;

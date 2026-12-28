@@ -252,7 +252,7 @@ describe("integrations", () => {
     await setSwitches(t, scopeKey, { apps: true });
     const { id: tokenId } = (await a.as.mutation(api.apiTokens.create, { name: "Test", scopes: ["notes:read", "notes:write"], personal: true, workspaceIds: [], expiresInDays: null })) as unknown as { id: Id<"apiTokens"> };
     const row = await t.run(async (ctx) => (await ctx.db.query("apiTokens").collect())[0]!);
-    const answer = await t.mutation(internal.restApi.write, { tokenId: row._id, route: "notes.create", body: { title: "From REST", markdown: "REST-MARKER" }, requestHash: "h" });
+    const answer = await t.mutation(internal.restApi.write, { caller: { tokenId: row._id }, route: "notes.create", body: { title: "From REST", markdown: "REST-MARKER" }, requestHash: "h" });
     expect(answer.status).toBe(202);
     expect(answer.body).toMatchObject({ status: "queued" });
     void tokenId;

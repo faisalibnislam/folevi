@@ -10,8 +10,8 @@
 // Each event has an id that stays the same when it's sent again, and a `sequence` that only goes up for its
 // endpoint, so a receiver can drop an old event that arrives after a newer one about the same thing.
 //
-// An API token can also add, list and remove endpoints of its own (convex/restApi.ts). Those hear only what the
-// token may read, and stop with it.
+// An API token, or an app connected to the REST API, can also add, list and remove endpoints of its own (convex/restApi.ts). Those hear only what
+// it may read, and stop with it.
 //
 // Payloads are minimal on purpose: notes carry their title and link, never their content; tasks carry
 // their text (that's what a task is); comments carry ids and the note's link, never the comment's words.
@@ -27,7 +27,7 @@ import { appUrl } from "./lib/notify";
 import { consume } from "./lib/rateLimit";
 import { openSecret, randomToken, sealSecret } from "./lib/crypto";
 import { scopeOfRow } from "./lib/scope";
-import { deleteWebhook, DISABLE_AFTER_FAILED_DELIVERIES, LOG_SIZE, MAX_WEBHOOKS, nextSequence, placeKey, postWebhook, retryDelay, sealedEventsAllowed, stillAllowed, WEBHOOK_EVENTS, webhookUrlProblem } from "./lib/webhooks";
+import { deleteWebhook, DISABLE_AFTER_FAILED_DELIVERIES, LOG_SIZE, MAX_WEBHOOKS, nextSequence, placeKey, postWebhook, retryDelay, scopeFor, sealedEventsAllowed, stillAllowed, WEBHOOK_EVENTS, webhookUrlProblem } from "./lib/webhooks";
 import { isSealed, readableFor } from "./lib/e2ee/state";
 import type { Place } from "./mcp";
 
@@ -73,11 +73,14 @@ export const list = query({
   },
 });
 
+/** Who made an endpoint over the REST API: a token, or a connected app's grant. */
+export type HookOwner = { tokenId: Id<"apiTokens"> } | { grantId: Id<"mcpGrants"> };
+
 /** Adds an endpoint for `profile`, listening in `places`. Its signing secret is returned this once (Folevi keeps it sealed, to sign with). */
 async function addWebhook(
   ctx: MutationCtx,
   profile: Doc<"profiles">,
-  input: { url: string; events: string[]; personal: boolean; workspaceIds: Id<"workspaces">[]; tokenId?: Id<"apiTokens">; requestKey?: string },
+  input: { url: string; events: string[]; personal: boolean; workspaceIds: Id<"workspaces">[]; owner?: HookOwner; requestKey?: string },
 ): Promise<{ hook: Doc<"webhooks">; secret: string }> {
   const url = input.url.trim();
   const problem = webhookUrlProblem(url);
@@ -101,7 +104,7 @@ async function addWebhook(
     enabled: true,
     failedInARow: 0,
     createdAt: Date.now(),
-    ...(input.tokenId ? { tokenId: input.tokenId } : {}),
+    ...input.owner,
     ...(input.requestKey ? { requestKey: input.requestKey } : {}),
   });
   const places = [...(input.personal ? [placeKey({ kind: "personal", profileId: profile._id })] : []), ...input.workspaceIds.map((w) => placeKey({ kind: "workspace", workspaceId: w }))];
@@ -125,10 +128,7 @@ export const create = mutation({
   },
 });
 
-// ---------------------------------------------------------------- the REST API: an API token's own endpoints
-
-/** The scope that lets a token read what an event says. */
-const scopeFor = (event: string) => (event.startsWith("task.") ? "tasks:read" : "notes:read");
+// ---------------------------------------------------------------- the REST API: endpoints a token or a connected app made
 
 /** An endpoint as the API shows it; `places` are the token's. */
 function hookForApi(hook: Doc<"webhooks">, places: Place[]) {
@@ -136,53 +136,52 @@ function hookForApi(hook: Doc<"webhooks">, places: Place[]) {
   return { id: hook._id as string, url: hook.url, events: hook.events, places: places.filter(listens).map((p) => ({ id: p.id, name: p.name })), enabled: hook.enabled, createdAt: iso(hook.createdAt) };
 }
 
-const tokenHooks = (ctx: QueryCtx, token: Doc<"apiTokens">) =>
-  ctx.db
-    .query("webhooks")
-    .withIndex("by_token", (q) => q.eq("tokenId", token._id))
-    .take(MAX_WEBHOOKS + 5);
+const ownHooks = (ctx: QueryCtx, owner: HookOwner) => {
+  const hooks = ctx.db.query("webhooks");
+  return ("tokenId" in owner ? hooks.withIndex("by_token", (q) => q.eq("tokenId", owner.tokenId)) : hooks.withIndex("by_grant", (q) => q.eq("grantId", owner.grantId))).take(MAX_WEBHOOKS + 5);
+};
 
-/** The endpoints this token made (never those made in Settings or by another token). */
-export async function listForToken(ctx: QueryCtx, token: Doc<"apiTokens">, places: Place[]) {
-  return (await tokenHooks(ctx, token)).map((h) => hookForApi(h, places));
+/** The endpoints this caller made (never those made in Settings or by another one). */
+export async function listForCaller(ctx: QueryCtx, owner: HookOwner, places: Place[]) {
+  return (await ownHooks(ctx, owner)).map((h) => hookForApi(h, places));
 }
 
 /**
- * Adds an endpoint for a token, listening in `chosen`. It's sent only what the token could read itself, and goes when
- * the token does. `again`: the request was made before with the same key, so the answer is the endpoint it made then.
+ * Adds an endpoint for a token or a connected app, listening in `chosen`. It's sent only what the caller could read
+ * itself, and goes when the caller does. `again`: the request was made before with the same key, so the answer is the endpoint it made then.
  */
-export async function createForToken(
+export async function createForCaller(
   ctx: MutationCtx,
-  token: Doc<"apiTokens">,
+  caller: { owner: HookOwner; scopes: readonly string[]; device: boolean },
   profile: Doc<"profiles">,
   places: Place[],
   chosen: Place[],
   input: { url: string; events: string[]; requestKey: string; again: boolean },
 ): Promise<Record<string, unknown>> {
-  if (token.device) fail("forbidden", "Make a token in Settings > Connected apps to set up webhooks.");
+  if (caller.device) fail("forbidden", "Make a token in Settings > Connected apps to set up webhooks.");
   if (input.again) {
-    const made = (await tokenHooks(ctx, token)).find((h) => h.requestKey === input.requestKey);
+    const made = (await ownHooks(ctx, caller.owner)).find((h) => h.requestKey === input.requestKey);
     if (!made) fail("conflict", "The webhook this request made was removed. Use a new Idempotency-Key to make another.");
     return { ...hookForApi(made, places), secret: await openSecret(made.secretSealed, SEAL) };
   }
   await assertWritable(ctx, profile);
-  for (const e of input.events) if (!token.scopes.includes(scopeFor(e))) fail("forbidden", `This token can't hear about ${e}: it needs the ${scopeFor(e)} scope.`);
+  for (const e of input.events) if (!caller.scopes.includes(scopeFor(e))) fail("forbidden", `This token can't hear about ${e}: it needs the ${scopeFor(e)} scope.`);
   const { hook, secret } = await addWebhook(ctx, profile, {
     url: input.url,
     events: input.events,
     personal: chosen.some((p) => p.scope.kind === "personal"),
     workspaceIds: chosen.flatMap((p) => (p.scope.kind === "workspace" ? [p.scope.workspaceId] : [])),
-    tokenId: token._id,
+    owner: caller.owner,
     requestKey: input.requestKey,
   });
   return { ...hookForApi(hook, places), secret };
 }
 
-/** Removes an endpoint this token made. */
-export async function removeForToken(ctx: MutationCtx, token: Doc<"apiTokens">, webhookId: string): Promise<Record<string, unknown>> {
+/** Removes an endpoint this caller made. */
+export async function removeForCaller(ctx: MutationCtx, owner: HookOwner, webhookId: string): Promise<Record<string, unknown>> {
   const id = ctx.db.normalizeId("webhooks", webhookId);
   const hook = id ? await ctx.db.get(id) : null;
-  if (!hook || hook.tokenId !== token._id) fail("not_found", "This token has no webhook with that id.");
+  if (!hook || ("tokenId" in owner ? hook.tokenId !== owner.tokenId : hook.grantId !== owner.grantId)) fail("not_found", "This token has no webhook with that id.");
   await deleteWebhook(ctx, hook._id);
   return { id: webhookId, deleted: true };
 }

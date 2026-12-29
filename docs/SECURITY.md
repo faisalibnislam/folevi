@@ -146,7 +146,8 @@ are only ever linked for the person who made them.
 ## Web platform
 
 CSP (no third-party scripts; Convex and signed file origins only; `frame-ancestors 'none'`), HSTS
-(preload), `X-Frame-Options: DENY`, `nosniff`, strict referrer policy, restrictive Permissions-Policy,
+(preload), `X-Frame-Options: DENY` (three pages may be framed by Folevi itself: `/place-sync`, `/float/<id>` and
+`/showcase-app`), `nosniff`, strict referrer policy, restrictive Permissions-Policy,
 COOP. State-changing routes check `Origin`; sign-out is POST-only. Product HTML is `private, no-store`;
 the service worker never caches authenticated API responses or share pages. The policy is built by
 `apps/web/src/lib/security/csp.ts`. Routes that render per request (product views, admin, sign-in flows,

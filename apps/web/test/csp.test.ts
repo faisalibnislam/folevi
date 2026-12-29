@@ -36,7 +36,7 @@ describe("content security policy", () => {
     }
   });
 
-  test("only /place-sync may be framed, and only by the app itself", () => {
+  test("pages may be framed only by the app itself, and only when asked for (which ones: framed-pages.test.ts)", () => {
     expect(buildContentSecurityPolicy({ ...env, dev: false, frameAncestors: "self" })).toContain("frame-ancestors 'self'");
     expect(buildContentSecurityPolicy({ ...env, dev: false })).toContain("frame-ancestors 'none'");
     expect(buildContentSecurityPolicy({ ...env, dev: false }).split("; ").find((d) => d.startsWith("frame-src"))).toMatch(/^frame-src 'self' /);

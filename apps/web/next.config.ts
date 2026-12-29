@@ -181,6 +181,15 @@ async function headers() {
         { key: "Cache-Control", value: "private, no-store" },
       ]),
     },
+    // A floating note (lib/app/float.ts): on the website it's a frame inside Chrome's Picture-in-Picture window, which
+    // the app itself opens. Nobody else may frame it (src/proxy.ts, mayFrameItself, sends the same policy).
+    {
+      source: "/float/:id",
+      headers: serverHeaders([
+        { key: "Content-Security-Policy", value: staticCsp.replace("frame-ancestors 'none'", "frame-ancestors 'self'") },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      ]),
+    },
     // The home page's showcase: the app on a demo library in memory (components/marketing/showcase), framed by the
     // site itself only.
     {

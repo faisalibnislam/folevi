@@ -35,7 +35,7 @@ export function welcomeBlocks(today: string, opts: { local?: boolean } = {}): Bl
       props: { collapsed: true },
       md: "Keyboard shortcuts worth learning first",
       children: [
-        { type: "bulleted", md: "On Windows, Linux and Android, use **Ctrl** where you see **⌘**, and **Alt** for **⌥**." },
+        { type: "bulleted", md: "In a browser on Windows, Linux or Android, use **Ctrl** where you see **⌘**, and **Alt** for **⌥**." },
         { type: "bulleted", md: "**⌘B**, **⌘I**, **⌘U**: bold, italic, underline" },
         { type: "bulleted", md: "**⌘E**: inline code" },
         { type: "bulleted", md: "**⌘⇧9**: turn a line into a checklist item" },

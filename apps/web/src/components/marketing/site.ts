@@ -56,20 +56,20 @@ export function signUpWithTemplate(key: string): string {
  */
 export const MARKETING_ROUTES = [
   { path: "/", priority: 1, changeFrequency: "weekly", updated: "2026-12-02" },
-  { path: "/apps", priority: 0.9, changeFrequency: "monthly", updated: "2026-12-02" },
+  { path: "/apps", priority: 0.9, changeFrequency: "monthly", updated: "2026-12-24" },
   { path: "/downloads", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/foli-ai", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/features", priority: 0.9, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/mac", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
-  { path: "/security", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
+  { path: "/security", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-24" },
   { path: "/pricing", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/template-gallery", priority: 0.7, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/help-center", priority: 0.7, changeFrequency: "weekly", updated: "2026-12-02" },
   { path: "/support", priority: 0.6, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/changelog", priority: 0.6, changeFrequency: "weekly", updated: "2026-12-02" },
   { path: "/status", priority: 0.3, changeFrequency: "monthly", updated: "2026-12-02" },
-  { path: "/privacy", priority: 0.3, changeFrequency: "yearly", updated: "2026-12-02" },
-  { path: "/terms", priority: 0.3, changeFrequency: "yearly", updated: "2026-10-27" },
+  { path: "/privacy", priority: 0.3, changeFrequency: "yearly", updated: "2026-12-24" },
+  { path: "/terms", priority: 0.3, changeFrequency: "yearly", updated: "2026-12-24" },
   { path: "/ai-policy", priority: 0.3, changeFrequency: "yearly", updated: "2026-12-02" },
 ] as const;
 

@@ -58,7 +58,7 @@ export function SaveFromAnywhereCard() {
           <Copy size={13} aria-hidden /> Copy as text
         </Button>
       </div>
-      <p className="mt-4 text-subheadline text-muted">On Android, install Folevi from your browser’s menu (Add to home screen), then pick Folevi in any app’s Share menu. Links, text, images and PDFs go to your Inbox.</p>
+      <p className="mt-4 text-subheadline text-muted">In a browser on Android, add the Folevi web app to your home screen from the browser’s menu, then pick Folevi in any app’s Share menu. Links, text, images and PDFs go to your Inbox.</p>
     </Card>
   );
 }

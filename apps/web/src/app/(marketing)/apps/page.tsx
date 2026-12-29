@@ -288,7 +288,7 @@ export default function AppsPage() {
                 eyebrow="Folevi Server"
                 title={
                   <>
-                    Or run Folevi on your own <Mark>NAS.</Mark>
+                    Folevi on your own <Mark>NAS.</Mark>
                   </>
                 }
                 lede="Running Folevi on a Synology NAS or a Linux server of your own isn’t available yet."

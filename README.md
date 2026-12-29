@@ -1,8 +1,8 @@
 # Folevi
 
-> **Paused (2026-11-28, owner decision):** the Windows, Linux and Android apps (`apps/desktop`, `apps/android`) are
-> paused. folevi.com shows them as coming soon, with no download links. Folevi is available on the Mac, iPhone and
-> iPad (iPhone Duo too), the web and Folevi Server.
+> **Coming soon:** the Windows, Linux and Android apps (`apps/desktop`, `apps/android`, paused 2026-11-28) and
+> self-hosted Folevi Server (`server/`, `packaging/`, paused 2026-12-15). folevi.com offers no downloads for them.
+> Folevi is available on the web, Mac, iPhone and iPad (iPhone Duo too).
 
 A quieter place for ideas that keep growing. Folevi is a calm writing and notes workspace with block
 documents, nested pages, tasks, calendar, collections, comments, offline editing and sync. It runs on the web

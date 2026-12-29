@@ -34,7 +34,7 @@ export default function TermsPage() {
       <JsonLd data={breadcrumbLd([{ name: "Home", path: "/" }, { name: "Terms", path: "/terms" }])} />
       <PageFrame>
         <PageHeader eyebrow="Legal" title="Terms of use" lede="The ground rules for using Folevi, in plain language.">
-          <DraftNotice updated="November 27, 2026" />
+          <DraftNotice updated="December 24, 2026" />
         </PageHeader>
         <DocShell toc={toc}>
           <h2 id="agreement">The agreement</h2>
@@ -43,7 +43,7 @@ export default function TermsPage() {
             terms are an agreement between you and {OPERATOR.name}.
           </p>
           <p>
-            By creating an account or using Folevi (the website, the web app, and the Mac, Windows, Linux, iPhone and iPad apps), you agree to these terms and
+            By creating an account or using Folevi (the website, the web app and the Folevi apps), you agree to these terms and
             to our <Link href="/privacy">privacy policy</Link>. If you’re using Folevi for an organization, you confirm you’re
             allowed to accept these terms on its behalf.
           </p>

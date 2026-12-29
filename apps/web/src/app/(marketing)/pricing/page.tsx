@@ -15,7 +15,7 @@ import {
   sizeLabel,
 } from "@/lib/plans";
 import { pageMetadata, type FaqItem } from "@/components/marketing/seo";
-import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT } from "@/components/marketing/site";
+import { IOS_REQUIREMENT, IOS_TESTFLIGHT_NOTE, MAC_DOWNLOAD_URL, MAC_REQUIREMENT } from "@/components/marketing/site";
 import { LibraryPlaces } from "@/components/marketing/mac/LibraryPlaces";
 import { SyncPlacesRow } from "@/components/marketing/SyncMarks";
 import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
@@ -47,7 +47,7 @@ const CREDIT_EXAMPLES: Array<{ action: string; cost: string }> = [
 const faqs: FaqItem[] = [
   {
     q: "Are the apps free?",
-    a: `Yes, with every feature and no account. The Mac, iPhone and iPad apps keep your notes in iCloud Drive, Dropbox, Google Drive, any folder or on the device, and Folevi’s servers never see them. Mac needs ${MAC_REQUIREMENT}; iPhone and iPad need ${IOS_REQUIREMENT}.`,
+    a: `Yes, with every feature and no account. The Mac, iPhone and iPad apps keep your notes in iCloud Drive, Dropbox, Google Drive, any folder or on the device, and Folevi’s servers never see them. Mac needs ${MAC_REQUIREMENT}; iPhone and iPad need ${IOS_REQUIREMENT}. ${IOS_TESTFLIGHT_NOTE}`,
   },
   {
     q: "What about the web app?",
@@ -106,10 +106,8 @@ export default function PricingPage() {
           <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac">
             Download for Mac
           </ButtonLink>
-          <ButtonLink href={APP_STORE_URL} lead="app-store">
-            App Store
-          </ButtonLink>
         </div>
+        <p className="mk-text-caption mt-4 text-muted">{IOS_TESTFLIGHT_NOTE}</p>
       </HeaderCard>
 
       <Card aria-labelledby="apps-title" className="relative">

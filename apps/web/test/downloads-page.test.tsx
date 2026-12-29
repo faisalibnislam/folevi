@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import DownloadsPage from "@/app/(marketing)/downloads/page";
 import { DownloadsBar } from "@/components/marketing/DownloadsBar";
-import { ANDROID_DOWNLOAD_URL, APP_STORE_URL, LINUX_CHECKSUMS_URL, LINUX_DOWNLOADS, MAC_DOWNLOAD_URL, WINDOWS_DOWNLOAD_ARM64_URL, WINDOWS_DOWNLOAD_X64_URL } from "@/components/marketing/site";
+import { ANDROID_DOWNLOAD_URL, LINUX_CHECKSUMS_URL, LINUX_DOWNLOADS, MAC_DOWNLOAD_URL, WINDOWS_DOWNLOAD_ARM64_URL, WINDOWS_DOWNLOAD_X64_URL } from "@/components/marketing/site";
 
 const PLATFORM_IDS = ["mac", "iphone-ipad", "web", "server", "windows", "linux", "android"];
 const PAUSED = ["windows", "linux", "android"];
@@ -60,11 +60,13 @@ describe("/downloads", () => {
     expect(html).not.toContain("play.google.com");
   });
 
-  test("the Mac and iPhone and iPad rows link to the real download and the App Store", async () => {
+  test("the Mac row links to the real download, and iPhone and iPad say In TestFlight with no link", async () => {
     serve(null, false);
     const html = await render();
     expect(section(html, "mac")).toContain(`href="${MAC_DOWNLOAD_URL}"`);
-    expect(section(html, "iphone-ipad")).toContain(`href="${APP_STORE_URL}"`);
+    expect(section(html, "iphone-ipad")).toContain("In TestFlight");
+    expect(section(html, "iphone-ipad")).not.toContain("<a ");
+    expect(html).not.toContain("apps.apple.com");
   });
 
   test("with no server release, Folevi Server says Coming soon and links to no package", async () => {

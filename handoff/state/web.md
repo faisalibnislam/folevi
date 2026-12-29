@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- iPhone and iPad on the site (2026-12-29): the app is in TestFlight, so every page says so with `IOS_TESTFLIGHT_NOTE` (`components/marketing/site.ts`) and nothing links to the App Store. Swap it for the app's own store link when it ships.
 - Screen review (2026-12-27): loading lists no longer say they are empty, and the admin fits a phone. Guarded by `e2e/ui-polish.spec.ts`.
 - Saving and sync (2026-12-24, `docs/SYNC_PROTOCOL.md`): what the device can't store or the server refuses is kept and said ("Not saved", with the reason and Copy text), two tabs no longer overwrite each other's queue, and signing out counts everything unsent. Open points: `docs/audit/REMAINING-ISSUES.md`.
 - Phone screens (2026-12-24): the layout and accessibility findings are fixed, guarded by `e2e/phone-web-layout.spec.ts`.

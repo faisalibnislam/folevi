@@ -3,7 +3,7 @@ import { MacMenuBar } from "@/components/marketing/mac/MacMenuBar";
 import { ShortcutTable } from "@/components/marketing/mac/ShortcutTable";
 import { AppWindow, READING_NOTE, artById, artThumb } from "@/components/marketing/product/Replica";
 import { JsonLd, pageMetadata, softwareLd } from "@/components/marketing/seo";
-import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, SIGN_UP_URL, WEB_APP_URL } from "@/components/marketing/site";
+import { IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, SIGN_UP_URL, WEB_APP_URL } from "@/components/marketing/site";
 import { LibraryPlaces } from "@/components/marketing/mac/LibraryPlaces";
 import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
 import { ButtonLink, Eyebrow, SectionHeading, cx } from "@/components/marketing/ui";
@@ -186,13 +186,10 @@ export default function MacPage() {
                   The same library in your <Mark>pocket</Mark>.
                 </>
               }
-              lede="Free on the App Store, with no account. Keep your library in iCloud Drive, Dropbox or Google Drive and it’s on every device."
+              lede="In TestFlight, and not on the App Store yet. Keep your library in iCloud Drive, Dropbox or Google Drive and it’s on every device."
             />
             <div>
               <div className="flex flex-wrap gap-2.5">
-                <ButtonLink href={APP_STORE_URL} lead="app-store">
-                  Get it on the App Store
-                </ButtonLink>
                 <ButtonLink href="/apps" variant="secondary">
                   All the apps
                 </ButtonLink>

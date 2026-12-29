@@ -17,10 +17,11 @@ export const LINUX_DOWNLOADS = {
 } as const;
 export const LINUX_CHECKSUMS_URL = "https://folevi.com/download/linux/SHA256SUMS.txt";
 /**
- * Folevi for iPhone and iPad on the App Store. TODO(owner, 2026-11-07): replace with the app's own App Store link
- * (https://apps.apple.com/app/folevi/id…). Until then it opens an App Store search for Folevi.
+ * Folevi for iPhone and iPad is in TestFlight, for invited testers only, and not on the App Store (owner, 2026-12-29).
+ * So the site has no link for it and shows this line instead. When it ships, bring back an App Store link to the
+ * app's own page (https://apps.apple.com/app/folevi/id…), never a search.
  */
-export const APP_STORE_URL = "https://apps.apple.com/us/search?term=Folevi";
+export const IOS_TESTFLIGHT_NOTE = "Folevi for iPhone and iPad is in TestFlight and isn’t on the App Store yet.";
 /** The apps' minimum systems (apps/native-kit/Package.swift, apps/mac/project.yml). */
 export const MAC_REQUIREMENT = "macOS 26 or later";
 export const IOS_REQUIREMENT = "iOS 26 or iPadOS 26 or later";
@@ -55,14 +56,14 @@ export function signUpWithTemplate(key: string): string {
  * dates next to their content (content/features.tsx, content/templates.ts, content/docs.tsx for the Help Center).
  */
 export const MARKETING_ROUTES = [
-  { path: "/", priority: 1, changeFrequency: "weekly", updated: "2026-12-02" },
-  { path: "/apps", priority: 0.9, changeFrequency: "monthly", updated: "2026-12-02" },
-  { path: "/downloads", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
+  { path: "/", priority: 1, changeFrequency: "weekly", updated: "2026-12-29" },
+  { path: "/apps", priority: 0.9, changeFrequency: "monthly", updated: "2026-12-29" },
+  { path: "/downloads", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-29" },
   { path: "/foli-ai", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/features", priority: 0.9, changeFrequency: "monthly", updated: "2026-12-02" },
-  { path: "/mac", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
+  { path: "/mac", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-29" },
   { path: "/security", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
-  { path: "/pricing", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-02" },
+  { path: "/pricing", priority: 0.8, changeFrequency: "monthly", updated: "2026-12-29" },
   { path: "/template-gallery", priority: 0.7, changeFrequency: "monthly", updated: "2026-12-02" },
   { path: "/help-center", priority: 0.7, changeFrequency: "weekly", updated: "2026-12-02" },
   { path: "/support", priority: 0.6, changeFrequency: "monthly", updated: "2026-12-02" },

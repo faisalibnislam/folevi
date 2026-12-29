@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MONTHLY_CREDITS, STORAGE_BYTES, TIER_NAMES } from "@/lib/plans";
-import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT } from "../site";
+import { IOS_REQUIREMENT, IOS_TESTFLIGHT_NOTE, MAC_DOWNLOAD_URL, MAC_REQUIREMENT } from "../site";
 import { Kbd } from "../ui";
 import { BLOG_AUTHOR, Table, gb, type BlogPost } from "./shared";
 import { CrashReportsCard, DesktopShortcutCard, ImportPicture, LibraryShot, QuickNotePicture, Shot, WhereNotesLive, thumb } from "./pictures";
@@ -221,7 +221,7 @@ export const APP_POSTS: BlogPost[] = [
     description: "Folevi for iPhone and iPad is free with no account. Notes sync through iCloud Drive, Dropbox or Google Drive, with widgets, Siri, Face ID and a scanner.",
     excerpt: "Folevi for iPhone and iPad is free and needs no account. It has Home Screen and Lock Screen widgets, a share extension, Siri and a document scanner.",
     published: "2026-11-27",
-    updated: "2026-11-27",
+    updated: "2026-12-29",
     author: BLOG_AUTHOR,
     tags: ["iPhone and iPad", "Apps"],
     related: ["free-notes-app-for-mac", "sync-notes-with-icloud-drive"],
@@ -229,7 +229,7 @@ export const APP_POSTS: BlogPost[] = [
     body: () => (
       <>
         <p>
-          Folevi for iPhone and iPad is a free notes app on the App Store, and it works without an account. Choose where your notes live the first time you open it, and they stay in that place, synced by iCloud Drive, Dropbox or Google Drive, or kept on the device.
+          Folevi for iPhone and iPad is a free notes app that works without an account. It’s in TestFlight and isn’t on the App Store yet. Choose where your notes live the first time you open it, and they stay in that place, synced by iCloud Drive, Dropbox or Google Drive, or kept on the device.
         </p>
 
         <h2 id="where">Where your notes live</h2>
@@ -273,7 +273,7 @@ export const APP_POSTS: BlogPost[] = [
 
         <h2 id="get">Get it</h2>
         <p>
-          <a href={APP_STORE_URL}>Folevi on the App Store</a>. {IOS_REQUIREMENT}. The Mac app is on the <Link href="/downloads">downloads page</Link>, and the Help Center explains <Link href="/help-center/apps-and-local-notes">notes on your devices</Link> in full.
+          {IOS_TESTFLIGHT_NOTE} {IOS_REQUIREMENT}. The Mac app is on the <Link href="/downloads">downloads page</Link>, and the Help Center explains <Link href="/help-center/apps-and-local-notes">notes on your devices</Link> in full.
         </p>
       </>
     ),

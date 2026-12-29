@@ -3,7 +3,7 @@ import { AiIcon } from "@/components/ai/AiIcon";
 import Link from "next/link";
 import { FoleviMark } from "@/components/brand/FoleviMark";
 import { Icon, type IconName } from "../icons";
-import { APP_STORE_URL, MAC_DOWNLOAD_URL, WEB_APP_URL } from "../site";
+import { IOS_TESTFLIGHT_NOTE, MAC_DOWNLOAD_URL, WEB_APP_URL } from "../site";
 import { ButtonLink, SectionHeading, box, container, cx } from "../ui";
 import { Float, Mark, Sticker } from "../fun";
 import { AiPiece, TaskPiece } from "../pieces";
@@ -82,13 +82,11 @@ export function PricingSection() {
               <span className="mk-text-small text-muted">forever, every feature</span>
             </p>
             <FreeSyncPlaces className="mt-5" />
+            <p className="mk-text-caption mt-4 text-muted">{IOS_TESTFLIGHT_NOTE}</p>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac">
               Download for Mac
-            </ButtonLink>
-            <ButtonLink href={APP_STORE_URL} lead="app-store" variant="secondary">
-              App Store
             </ButtonLink>
           </div>
         </div>
@@ -161,13 +159,11 @@ export function FinalCta() {
           <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac" size="lg">
             Download for Mac
           </ButtonLink>
-          <ButtonLink href={APP_STORE_URL} lead="app-store" size="lg">
-            Get it on the App Store
-          </ButtonLink>
           <ButtonLink href={WEB_APP_URL} variant="secondary" size="lg">
             Open the web app
           </ButtonLink>
         </div>
+        <p className="mk-text-caption mt-5 text-muted">{IOS_TESTFLIGHT_NOTE}</p>
       </div>
     </section>
   );

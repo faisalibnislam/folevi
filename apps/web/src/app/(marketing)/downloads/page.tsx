@@ -3,12 +3,12 @@ import { Card, HeaderCard, PageFrame } from "@/components/marketing/cards";
 import { DownloadsBar } from "@/components/marketing/DownloadsBar";
 import { PlatformMark, type PlatformMarkName } from "@/components/marketing/PlatformMark";
 import { pageMetadata } from "@/components/marketing/seo";
-import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, SERVER_COMING_SOON_NOTE, WEB_APP_URL } from "@/components/marketing/site";
+import { IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, SERVER_COMING_SOON_NOTE, WEB_APP_URL } from "@/components/marketing/site";
 import { Eyebrow, cx } from "@/components/marketing/ui";
 
 export const metadata = pageMetadata({
-  title: "Download Folevi for Mac, iPhone, iPad and the web",
-  description: "Download the free Folevi apps for Mac, iPhone and iPad, or open the web app in any browser.",
+  title: "Download Folevi for Mac, or use it on the web",
+  description: "Download the free Folevi app for Mac, or open the web app in any browser. The iPhone and iPad app is in TestFlight.",
   path: "/downloads",
 });
 
@@ -45,7 +45,7 @@ function platforms(): Platform[] {
     mark: "apple",
     title: "iPhone and iPad",
     note: `${IOS_REQUIREMENT}.`,
-    items: [{ name: "Folevi for iPhone and iPad", detail: "On the App Store", href: APP_STORE_URL, action: "App Store" }],
+    items: [{ name: "Folevi for iPhone and iPad", detail: "Not on the App Store yet", action: "In TestFlight" }],
   },
   {
     id: "web",

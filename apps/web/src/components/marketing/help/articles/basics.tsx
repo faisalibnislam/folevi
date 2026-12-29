@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CalendarDays, FileText, Presentation, Table2 } from "lucide-react";
-import { APP_STORE_URL, IOS_REQUIREMENT, MAC_REQUIREMENT, SIGN_UP_URL, WEB_APP_URL } from "../../site";
+import { IOS_REQUIREMENT, IOS_TESTFLIGHT_NOTE, MAC_REQUIREMENT, SIGN_UP_URL, WEB_APP_URL } from "../../site";
 import { SyncMark } from "../../SyncMarks";
 import { BoardMock, Btn, Fig, MenuMock, PanesMock, PlaceSheet, SettingsCard, SidebarMock, Switch, TabsMock, TaskList } from "../figures";
 import { HelpLink, Table } from "../prose";
@@ -36,7 +36,7 @@ export const basicsArticles: DocArticle[] = [
         <p>Folevi is a digital workspace for notes, tasks, databases and a calendar. It runs on the web, on the Mac and on iPhone and iPad.</p>
         <ol>
           <li>
-            Get the <Link href="/mac">Mac app</Link> or the <a href={APP_STORE_URL}>iPhone and iPad app</a>, or <a href={WEB_APP_URL}>open the web app</a>.
+            Get the <Link href="/mac">Mac app</Link> or <a href={WEB_APP_URL}>open the web app</a>. {IOS_TESTFLIGHT_NOTE}
           </li>
           <li>
             In an app, choose <strong>Keep notes on my devices</strong> to start with no account, or <strong>Sign in to Folevi</strong>. On the web, <a href={SIGN_UP_URL}>create an account</a>.
@@ -115,7 +115,7 @@ export const basicsArticles: DocArticle[] = [
           head={["App", "Where to get it"]}
           rows={[
             ["Mac", <>Free from <Link href="/mac">folevi.com/mac</Link>. {MAC_REQUIREMENT}.</>],
-            ["iPhone and iPad", <>Free on the <a href={APP_STORE_URL}>App Store</a>. {IOS_REQUIREMENT}.</>],
+            ["iPhone and iPad", <>{IOS_TESTFLIGHT_NOTE} {IOS_REQUIREMENT}.</>],
             ["Web", <><a href={WEB_APP_URL}>app.folevi.com</a> in any modern browser.</>],
             ["Android, Windows, Linux", "Coming soon."],
           ]}

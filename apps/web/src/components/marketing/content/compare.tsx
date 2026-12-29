@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { MONTHLY_CREDITS, PLAN_CATALOG, PRICES, STORAGE_BYTES, TRIAL_DAYS, formatPrice, sizeLabel } from "@/lib/plans";
-import { COMING_SOON_NOTE, IOS_REQUIREMENT, MAC_REQUIREMENT } from "@/components/marketing/site";
+import { COMING_SOON_NOTE, IOS_REQUIREMENT, IOS_TESTFLIGHT_NOTE, MAC_REQUIREMENT } from "@/components/marketing/site";
 
 /*
  * Comparison pages (/compare/<slug>). Two kinds of fact live here:
@@ -101,7 +101,7 @@ export const FOLEVI_ROWS: Record<FoleviRowKey, { label: string; value: string }>
     value: "Foli AI, with monthly credits or free with your own OpenAI, Anthropic or Google key. Apple's on-device model on Mac, iPhone and iPad. You can turn it off.",
   },
   offline: { label: "Offline", value: "Yes, in every app, the web app included" },
-  platforms: { label: "Apps", value: `Native apps for Mac (${MAC_REQUIREMENT}), iPhone and iPad (${IOS_REQUIREMENT}), and the web app. ${COMING_SOON_NOTE}` },
+  platforms: { label: "Apps", value: `Native apps for Mac (${MAC_REQUIREMENT}), iPhone and iPad (${IOS_REQUIREMENT}), and the web app. ${IOS_TESTFLIGHT_NOTE} ${COMING_SOON_NOTE}` },
   collaboration: { label: "Working together", value: "Workspaces with roles, folder sharing, comments and live presence. Guests are free." },
   publish: { label: "Publish to the web", value: "Four page themes, an optional password and expiry date, and view counts" },
   databases: { label: "Databases", value: "Table, board, gallery and calendar views, with formulas and charts" },

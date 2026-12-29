@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { APP_STORE_URL } from "../../site";
+import { IOS_TESTFLIGHT_NOTE } from "../../site";
 import { Fig, Keys, MenuBarNoteMock, PhoneWidgetsMock, SettingsCard, ShareSheetMock, Toast } from "../figures";
 import { Table } from "../prose";
 import { HELP_REWRITE, type DocArticle } from "../types";
@@ -154,7 +154,7 @@ export const appsArticles: DocArticle[] = [
     body: () => (
       <>
         <p>
-          Get the free app on the <a href={APP_STORE_URL}>App Store</a>.
+          {IOS_TESTFLIGHT_NOTE}
         </p>
         <h2 id="widgets">Widgets</h2>
         <ol>

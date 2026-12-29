@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CREDIT_PACKS, MONTHLY_CREDITS, PACK_VALID_MONTHS, PLAN_CATALOG, PRICES, STORAGE_BYTES, TRIAL_CREDITS, TRIAL_DAYS } from "@/lib/plans";
-import { APP_STORE_URL, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT } from "../site";
+import { IOS_REQUIREMENT, IOS_TESTFLIGHT_NOTE, MAC_DOWNLOAD_URL, MAC_REQUIREMENT } from "../site";
 import { Kbd } from "../ui";
 import { BLOG_AUTHOR, Table, gb, n, p, type BlogPost } from "../blog/shared";
 import { AI_POSTS } from "../blog/ai";
@@ -29,11 +29,11 @@ const VERSION_DAYS = PLAN_CATALOG.personal_free.entitlements.versionHistoryDays;
 const FIRST_POSTS: BlogPost[] = [
   {
     slug: "folevi-on-iphone-and-ipad",
-    title: "Folevi is on iPhone and iPad, free with no account",
-    description: "Folevi for iPhone and iPad is on the App Store. Like the Mac app, it’s free forever with no account: your notes are files in a folder you pick.",
-    excerpt: "Folevi for iPhone and iPad is on the App Store, free and with no account. Your notes are files in a folder you pick.",
+    title: "Folevi for iPhone and iPad: free, with no account",
+    description: "Folevi for iPhone and iPad is in TestFlight. Like the Mac app, it’s free forever with no account: your notes are files in a folder you pick.",
+    excerpt: "Folevi for iPhone and iPad is in TestFlight, free and with no account. Your notes are files in a folder you pick.",
     published: "2026-11-06",
-    updated: "2026-12-02",
+    updated: "2026-12-29",
     author: BLOG_AUTHOR,
     tags: ["Apps", "Privacy"],
     related: ["how-offline-first-notes-work", "moving-your-notes-into-folevi"],
@@ -43,7 +43,10 @@ const FIRST_POSTS: BlogPost[] = [
     body: () => (
       <>
         <p>
-          Folevi is a workspace for notes, docs, tasks and databases, and it now has an app for iPhone and iPad, on the App Store today. It joins the Mac app, and both work the same way: open the app, choose <strong>Keep notes on my devices</strong>, and start writing. There’s no account to make, and it’s free forever.
+          <strong>Correction, 29 December 2026.</strong> This post first said the iPhone and iPad app was on the App Store. It’s in TestFlight and isn’t on the App Store yet.
+        </p>
+        <p>
+          Folevi is a workspace for notes, docs, tasks and databases, and it has an app for iPhone and iPad, now in TestFlight. It joins the Mac app, and both work the same way: open the app, choose <strong>Keep notes on my devices</strong>, and start writing. There’s no account to make, and it’s free forever.
         </p>
         <p>
           We built it this way because a notes app shouldn’t need our permission. Your notes are yours, so they should live somewhere you choose, and keep working if we ever disappear.
@@ -96,7 +99,7 @@ const FIRST_POSTS: BlogPost[] = [
           label="Where to get Folevi"
           head={["App", "Where"]}
           rows={[
-            ["iPhone and iPad", <><a href={APP_STORE_URL}>Folevi on the App Store</a>. {IOS_REQUIREMENT}.</>],
+            ["iPhone and iPad", <>{IOS_TESTFLIGHT_NOTE} {IOS_REQUIREMENT}.</>],
             ["Mac", <><a href={MAC_DOWNLOAD_URL}>Download for Mac</a>, open it and drag Folevi to Applications. It updates itself. {MAC_REQUIREMENT}.</>],
             ["Web", <>Needs a Folevi account. <Link href="/pricing">See the plans</Link>.</>],
           ]}

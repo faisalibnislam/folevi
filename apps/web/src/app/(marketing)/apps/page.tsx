@@ -10,7 +10,7 @@ import { FaqSection } from "@/components/marketing/parts";
 import { SyncPiece } from "@/components/marketing/pieces";
 import { JsonLd, pageMetadata, softwareLd, type FaqItem } from "@/components/marketing/seo";
 import { PlatformMark, type PlatformMarkName } from "@/components/marketing/PlatformMark";
-import { APP_STORE_URL, COMING_SOON_NOTE, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, WEB_APP_URL } from "@/components/marketing/site";
+import { COMING_SOON_NOTE, IOS_REQUIREMENT, IOS_TESTFLIGHT_NOTE, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, WEB_APP_URL } from "@/components/marketing/site";
 import { ButtonLink, Eyebrow, SectionHeading, cx } from "@/components/marketing/ui";
 import { PRICES, formatPrice } from "@/lib/plans";
 
@@ -78,7 +78,7 @@ const FAQS: FaqItem[] = [
   },
   {
     q: "Why is the Mac app not on the Mac App Store?",
-    a: "Folevi for Mac is downloaded from folevi.com, signed and notarized by Apple, and it updates itself. The iPhone and iPad app is on the App Store.",
+    a: `Folevi for Mac is downloaded from folevi.com, signed and notarized by Apple, and it updates itself. ${IOS_TESTFLIGHT_NOTE}`,
   },
   {
     q: "What do the apps need?",
@@ -159,13 +159,11 @@ export default function AppsPage() {
             <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac" size="lg">
               Download for Mac
             </ButtonLink>
-            <ButtonLink href={APP_STORE_URL} lead="app-store" size="lg">
-              Get it on the App Store
-            </ButtonLink>
             <ButtonLink href={WEB_APP_URL} variant="secondary" size="lg">
               Open the web app
             </ButtonLink>
           </div>
+          <p className="mk-text-caption mt-4 text-muted">{IOS_TESTFLIGHT_NOTE}</p>
         </HeaderCard>
 
         <Card aria-labelledby="modes-title">
@@ -247,11 +245,9 @@ export default function AppsPage() {
           picture={<TouchDevicesPicture />}
           pictureLabel="Folevi on an iPad, with the sidebar, tabs along the top and All notes with Filter notes, and on an iPhone, with All notes, Filter notes and the tab bar"
           actions={
-            <ButtonLink href={APP_STORE_URL} lead="app-store">
-              Get it on the App Store
-            </ButtonLink>
+            <span className="inline-flex h-9 items-center rounded-control border mk-hair px-4 mk-text-small font-medium text-muted">In TestFlight</span>
           }
-          requirement={`${IOS_REQUIREMENT}.`}
+          requirement={`Not on the App Store yet. ${IOS_REQUIREMENT}.`}
         />
 
         <Card id="coming-soon" aria-labelledby="coming-soon-title" className="scroll-mt-20">

@@ -1,4 +1,4 @@
-import { APP_STORE_URL, COMING_SOON_NOTE, IOS_REQUIREMENT, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, WEB_APP_URL } from "../site";
+import { COMING_SOON_NOTE, IOS_REQUIREMENT, IOS_TESTFLIGHT_NOTE, MAC_DOWNLOAD_URL, MAC_REQUIREMENT, WEB_APP_URL } from "../site";
 import { artById, artVars, CheckMark } from "../product/Replica";
 import { ButtonLink, cx } from "../ui";
 import { DeviceShowcase } from "./DeviceShowcase";
@@ -81,15 +81,12 @@ export function HeroApps() {
         <ButtonLink href={MAC_DOWNLOAD_URL} lead="mac" size="lg">
           Download for Mac
         </ButtonLink>
-        <ButtonLink href={APP_STORE_URL} lead="app-store" size="lg">
-          Get it on the App Store
-        </ButtonLink>
         <ButtonLink href={WEB_APP_URL} variant="secondary" size="lg">
           Open the web app
         </ButtonLink>
       </div>
       <p className="mk-text-caption mt-4 text-muted">
-        Mac: {MAC_REQUIREMENT}. iPhone and iPad: {IOS_REQUIREMENT}. {COMING_SOON_NOTE}
+        Mac: {MAC_REQUIREMENT}. iPhone and iPad: {IOS_REQUIREMENT}. {IOS_TESTFLIGHT_NOTE} {COMING_SOON_NOTE}
       </p>
     </section>
   );

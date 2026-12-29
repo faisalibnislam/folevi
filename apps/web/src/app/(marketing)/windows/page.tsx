@@ -6,7 +6,7 @@ import { pageMetadata } from "@/components/marketing/seo";
 
 export const metadata = pageMetadata({
   title: "Folevi for Windows: coming soon",
-  description: "Folevi for Windows is coming soon. Until then, use the Folevi web app in any browser on your PC, or the free apps for Mac, iPhone and iPad.",
+  description: "Folevi for Windows is coming soon. Until then, use the Folevi web app in any browser on your PC, or the free app for Mac.",
   path: "/windows",
   noindex: true,
 });

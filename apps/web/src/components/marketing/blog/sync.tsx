@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { APP_STORE_URL, MAC_DOWNLOAD_URL } from "../site";
+import { IOS_TESTFLIGHT_NOTE, MAC_DOWNLOAD_URL } from "../site";
 import { BLOG_AUTHOR, type BlogPost } from "./shared";
 import { FeaturePiece, LibraryShot, PassphraseCard, Shot, StatusTrio, thumb } from "./pictures";
 import { LibraryCard } from "../help/figures";
@@ -15,7 +15,7 @@ import { LibraryCard } from "../help/figures";
 function GetTheApps() {
   return (
     <p>
-      The apps are free: <a href={MAC_DOWNLOAD_URL}>Folevi for Mac</a> and <a href={APP_STORE_URL}>Folevi for iPhone and iPad</a>, both on the <Link href="/downloads">downloads page</Link>. The Help Center covers every place in <Link href="/help-center/apps-and-local-notes">the apps and notes on your devices</Link>.
+      The apps are free. <a href={MAC_DOWNLOAD_URL}>Folevi for Mac</a> is on the <Link href="/downloads">downloads page</Link>. {IOS_TESTFLIGHT_NOTE} The Help Center covers every place in <Link href="/help-center/apps-and-local-notes">the apps and notes on your devices</Link>.
     </p>
   );
 }

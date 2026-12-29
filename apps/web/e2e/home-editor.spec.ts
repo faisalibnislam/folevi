@@ -28,7 +28,8 @@ test("the home page hero: title, theme picker and the apps", async ({ page }) =>
   const note = page.locator(".mk-hero-note");
   await expect(note.getByRole("heading", { level: 2, name: /Free on Mac, iPhone and iPad/ })).toBeVisible();
   await expect(note.getByRole("link", { name: "Download for Mac" })).toBeVisible();
-  await expect(note.getByRole("link", { name: "Get it on the App Store" })).toBeVisible();
+  await expect(note.getByRole("link", { name: /App Store/ })).toHaveCount(0);
+  await expect(note.getByText("isn’t on the App Store yet")).toBeVisible();
 
   expect(external).toEqual([]);
 });

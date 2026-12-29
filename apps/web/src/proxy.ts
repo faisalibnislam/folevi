@@ -4,6 +4,7 @@ import { themeBootScriptHash } from "@/lib/theme/bootScript";
 import { SIGNED_IN_HINT, hintCookie, hintDomain } from "@/lib/auth/signedInHint";
 import { SIGNED_IN_PATH, signedInCheckScriptHash } from "@/lib/auth/signedInCheck";
 import { isServerEdition } from "@/lib/edition";
+import { floatIdOf } from "@/lib/app/float";
 import { isNonceRoute } from "@/lib/app/routes";
 import { onHost } from "@/lib/security/redirects";
 import { runtimeConfig, servedOverHttps } from "@/lib/runtime/config";
@@ -60,6 +61,13 @@ function policyAddresses() {
   return { convexUrl: config.convexUrl, convexSiteUrl: config.convexSiteUrl, appUrl: config.appUrl, upgradeInsecure: servedOverHttps(config) };
 }
 
+/**
+ * The pages Folevi shows inside its own frames, and lets no other site frame: the hidden page that syncs another
+ * account, and a floating note in Chrome's Picture-in-Picture window (lib/app/float.ts). next.config.ts's headers()
+ * sends the same two X-Frame-Options: SAMEORIGIN.
+ */
+const mayFrameItself = (pathname: string) => pathname === "/place-sync" || floatIdOf(pathname) !== null;
+
 async function withNonce(request: NextRequest): Promise<NextResponse> {
   const nonce = createNonce();
   const policy = buildContentSecurityPolicy({
@@ -67,7 +75,7 @@ async function withNonce(request: NextRequest): Promise<NextResponse> {
     dev: process.env.NODE_ENV !== "production",
     ...policyAddresses(),
     scriptHashes: [await themeBootScriptHash(), await signedInCheckScriptHash()],
-    frameAncestors: request.nextUrl.pathname === "/place-sync" ? "self" : "none",
+    frameAncestors: mayFrameItself(request.nextUrl.pathname) ? "self" : "none",
     connectToServers: request.nextUrl.pathname === "/signin",
   });
   const headers = new Headers(request.headers);
@@ -116,7 +124,7 @@ async function serverRoute(request: NextRequest): Promise<NextResponse> {
           const r = NextResponse.next();
           r.headers.set(
             "Content-Security-Policy",
-            buildContentSecurityPolicy({ dev: process.env.NODE_ENV !== "production", ...policyAddresses(), frameAncestors: pathname === "/place-sync" ? "self" : "none" }),
+            buildContentSecurityPolicy({ dev: process.env.NODE_ENV !== "production", ...policyAddresses(), frameAncestors: mayFrameItself(pathname) ? "self" : "none" }),
           );
           return r;
         })();

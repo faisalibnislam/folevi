@@ -29,7 +29,11 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 - Website (2026-12-02, PR for branch `claude/marketing-overhaul`): one type scale for page text (`marketing.css` "Type", `test/type-scale.test.ts`), always light (no dark sections), the Help Center at `/help-center` (41 articles in `components/marketing/help/`, `/docs` redirects), brand sync marks (`SyncMarks.tsx`), 37 feature pages, 8 comparisons, 26 blog posts in `components/marketing/blog/`. The web app needs an account; only the Mac, iPhone and iPad apps have the no-account library.
 
+- Brand guidelines at `/brand` (2026-12-30, branch `claude/brand-guidelines`): interactive, reads the design tokens and the live logo components; its screens are HTML (`Screens.tsx`), updated by hand. Not linked from the menu or footer.
+
 ## Next steps
+- `FoleviLoader.tsx`: use `strokeDasharray="1 2"` so stroke tips don't show early in the app (already corrected on `/brand`).
+- Brand page: decide the logo's clear space, smallest size and whether the files can be downloaded; none of these rules exist.
 - Crash reports: add `SENTRY_AUTH_TOKEN` (Sentry org token, owner creates it) to Vercel for readable web stack traces; JavaScript errors inside the Mac and iPhone apps' WKWebView aren't reported yet (the shell has no Sentry).
 - Image compression: try an upload end to end in the running web, Mac and iPhone apps; consider animated WebP for GIFs and keeping Display P3 colours (the decoder works in sRGB).
 - Columns layout: try it in the Windows and Linux app. ⌘-click in the column selects, as in every list (owner, 2026-11-28); middle-click and Open in New Tab open a tab.

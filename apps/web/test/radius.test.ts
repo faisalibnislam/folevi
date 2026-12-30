@@ -74,7 +74,7 @@ describe("corners", () => {
   // iPhone stand-in sheet for the chat, and the notifications sheet's first-load rows.)
   // (The style samples, a dev page, copy the iPhone's components so the native apps can measure them.)
   // (The website's drawings of the iPhone and iPad apps draw their interface: the showcase iPhone's tab bar and
-  // the apps page's iPad and iPhone.)
+  // the apps page's iPad and iPhone, and the brand page's screens.)
   const IPHONE_BRANCHES = [
     "components/ai/chat/ChatThread.tsx",
     "components/ai/AskAiChat.tsx",
@@ -82,6 +82,7 @@ describe("corners", () => {
     "app/dev/match/samples.tsx",
     "components/marketing/home/DeviceShowcase.tsx",
     "components/marketing/product/TouchDevices.tsx",
+    "components/marketing/brand/Screens.tsx",
   ];
   test("sheet, float and capsule corners are only used by the iPhone app's interface", () => {
     const outside = files(SRC)

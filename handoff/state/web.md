@@ -5,6 +5,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 ## Current state
 
 - The Vault opens with the passcode alone on any browser, on the last digit (2026-12-30, branch `claude/vault-easy-unlock`, not merged; `docs/VAULT_PLAN.md` §13).
+- Workspace logo, workspace name and profile picture (2026-12-30): every step has a time limit and ends with a reason (`lib/app/answered.ts`, `lib/app/identityImages.ts`), since Convex takes a minute to notice a connection that has gone quiet. Guarded by `test/stuck-changes.test.tsx`.
 - Screen review (2026-12-27): loading lists no longer say they are empty, and the admin fits a phone. Guarded by `e2e/ui-polish.spec.ts`.
 - Saving and sync (2026-12-24, `docs/SYNC_PROTOCOL.md`): what the device can't store or the server refuses is kept and said ("Not saved", with the reason and Copy text), two tabs no longer overwrite each other's queue, and signing out counts everything unsent. Open points: `docs/audit/REMAINING-ISSUES.md`.
 - Phone screens (2026-12-24): the layout and accessibility findings are fixed, guarded by `e2e/phone-web-layout.spec.ts`.
@@ -32,6 +33,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Next steps
 - Crash reports: add `SENTRY_AUTH_TOKEN` (Sentry org token, owner creates it) to Vercel for readable web stack traces; JavaScript errors inside the Mac and iPhone apps' WKWebView aren't reported yet (the shell has no Sentry).
+- Uploads into notes (`lib/sync/uploads.ts`): the transfer has no time limit yet, so one that stalls holds the queue.
 - Image compression: try an upload end to end in the running web, Mac and iPhone apps; consider animated WebP for GIFs and keeping Display P3 colours (the decoder works in sRGB).
 - Columns layout: try it in the Windows and Linux app. ⌘-click in the column selects, as in every list (owner, 2026-11-28); middle-click and Open in New Tab open a tab.
 - Columns layout on the Mac and iPad (not built; mirror the web, docs/NOTE_COLUMNS.md):

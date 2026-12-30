@@ -2,7 +2,7 @@
 // Research mode and the agent's proposed changes, and the profile picture.
 import { ulid } from "@folevi/editor-schema";
 import { api } from "@/lib/convex/api";
-import { uploadIdentityImage, identityImageProblem } from "@/lib/app/identityImages";
+import { identityImageProblem, setProfilePicture, setWorkspaceLogo } from "@/lib/app/identityImages";
 import { newMoveKey } from "@/lib/migrate/reshape";
 import type { MigrationClient } from "@/lib/migrate/types";
 import type { Place } from "@/lib/places";
@@ -196,8 +196,7 @@ export const MAC_COMMANDS = {
     async run(deps: EngineDeps, args) {
       only(args, ["data", "bodyId", "mimeType", "name"]);
       const file = await pictureOf(args, "avatar");
-      const fileId = await uploadIdentityImage(deps.client as unknown as ConvexReactClient, { kind: "avatar", file });
-      await deps.client.mutation(api.users.setAvatar, { fileId });
+      await setProfilePicture(deps.client as unknown as ConvexReactClient, file);
       return { ok: true };
     },
   },
@@ -224,8 +223,7 @@ export const MAC_COMMANDS = {
       only(args, ["workspaceId", "data", "bodyId", "mimeType", "name"]);
       const workspaceId = id(args, "workspaceId");
       const file = await pictureOf(args, "logo");
-      const fileId = await uploadIdentityImage(deps.client as unknown as ConvexReactClient, { kind: "logo", workspaceId, file });
-      await deps.client.mutation(api.workspaces.setLogo, { workspaceId, fileId });
+      await setWorkspaceLogo(deps.client as unknown as ConvexReactClient, workspaceId, file);
       return { ok: true };
     },
   },

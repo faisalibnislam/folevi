@@ -1,7 +1,7 @@
 "use client";
 
 import { useConvex, useMutation } from "convex/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/lib/convex/api";
 import { useAppState, type Workspace } from "@/lib/app/state";
 import { Button } from "@/components/ui/Button";
@@ -9,7 +9,8 @@ import { Dialog } from "@/components/ui/Dialog";
 import { useToast, errorMessage } from "@/components/ui/Toast";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { AppLink } from "@/lib/app/router";
-import { uploadIdentityImage } from "@/lib/app/identityImages";
+import { answered } from "@/lib/app/answered";
+import { setWorkspaceLogo } from "@/lib/app/identityImages";
 import { workspaceRoleLabel } from "@/components/app/NewWorkspaceDialog";
 import { Card } from "./Card";
 import { IdentityImageField } from "./IdentityImageField";
@@ -32,7 +33,6 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   const { profile, setContext } = useAppState();
   const convex = useConvex();
   const rename = useMutation(api.workspaces.rename);
-  const setLogo = useMutation(api.workspaces.setLogo);
   const removeLogo = useMutation(api.workspaces.removeLogo);
   const leave = useMutation(api.workspaces.removeMember);
   const toast = useToast();
@@ -62,10 +62,23 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
       setLeaving(false);
     }
   };
-  const doRename = (next: string) => {
+  // The iPhone row commits on Return and again on leaving the field: one rename at a time.
+  const [renaming, setRenaming] = useState(false);
+  const renamingRef = useRef(false);
+  const doRename = async (next: string) => {
     const v = next.trim();
-    if (!v || v === workspace.name) return;
-    rename({ workspaceId: workspace.id, name: v }).then(() => toast.show("Renamed", { tone: "success" }), (err) => toast.show(errorMessage(err), { tone: "error" }));
+    if (!v || v === workspace.name || renamingRef.current) return;
+    renamingRef.current = true;
+    setRenaming(true);
+    try {
+      await answered(rename({ workspaceId: workspace.id, name: v }));
+      toast.show("Renamed", { tone: "success" });
+    } catch (e) {
+      toast.show(errorMessage(e), { tone: "error" });
+    } finally {
+      renamingRef.current = false;
+      setRenaming(false);
+    }
   };
   if (iphone) {
     const storageLabel = workspace.storageRule === "shared_free" ? (workspace.role === "owner" ? "Your free storage, shared with the free workspaces you own" : "The owner's free storage") : workspace.storageRule === "per_person" ? "Your storage here" : "Workspace storage";
@@ -81,17 +94,14 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
             initial={workspace.name}
             name={workspace.name}
             detail={workspace.plan.name}
-            onUpload={async (file) => {
-              const fileId = await uploadIdentityImage(convex, { kind: "logo", workspaceId: workspace.id, file });
-              await setLogo({ workspaceId: workspace.id, fileId });
-            }}
+            onUpload={(file) => setWorkspaceLogo(convex, workspace.id, file)}
             onRemove={async () => {
-              await removeLogo({ workspaceId: workspace.id });
+              await answered(removeLogo({ workspaceId: workspace.id }));
             }}
           />
         ) : null}
         <IosSection header="Workspace" footer={`You're ${workspace.role === "owner" ? "the owner" : workspace.role === "admin" ? "an admin" : `a member${access}`} of this workspace.${canAdmin ? "" : " Owners and admins can rename it and change its logo."}`}>
-          {canAdmin ? <TextRow label="Name" value={name} onChange={setName} onCommit={doRename} maxLength={80} /> : <IosRow label="Name" value={workspace.name} />}
+          {canAdmin ? <TextRow label="Name" value={name} onChange={setName} onCommit={(v) => void doRename(v)} readOnly={renaming} maxLength={80} /> : <IosRow label="Name" value={workspace.name} />}
           <IosRow label="Your role" value={role} />
           <IosRow label="Plan" value={workspace.plan.name} onClick={workspace.canManageBilling ? () => navigate("/settings/workspace-billing") : undefined} chevron={workspace.canManageBilling} />
         </IosSection>
@@ -133,15 +143,15 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
             className="flex max-w-md gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              rename({ workspaceId: workspace.id, name }).then(() => toast.show("Renamed", { tone: "success" }), (err) => toast.show(errorMessage(err), { tone: "error" }));
+              void doRename(name);
             }}
           >
             <label className="sr-only" htmlFor="ws-name">
               Workspace name
             </label>
             <input id="ws-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="h-control flex-1 ui-input px-3 text-callout" />
-            <Button type="submit" disabled={!name.trim() || name.trim() === workspace.name}>
-              Rename
+            <Button type="submit" disabled={renaming || !name.trim() || name.trim() === workspace.name}>
+              {renaming ? "Renaming…" : "Rename"}
             </Button>
           </form>
         ) : (
@@ -157,12 +167,9 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
               shape="square"
               src={workspace.logoUrl ?? null}
               initial={workspace.name}
-              onUpload={async (file) => {
-                const fileId = await uploadIdentityImage(convex, { kind: "logo", workspaceId: workspace.id, file });
-                await setLogo({ workspaceId: workspace.id, fileId });
-              }}
+              onUpload={(file) => setWorkspaceLogo(convex, workspace.id, file)}
               onRemove={async () => {
-                await removeLogo({ workspaceId: workspace.id });
+                await answered(removeLogo({ workspaceId: workspace.id }));
               }}
             />
           ) : (

@@ -40,9 +40,13 @@ function theWorker(): Worker | null {
       waiting.delete(e.data.id);
       done?.(e.data.bytes);
     };
+    const made = worker;
     worker.onerror = () => {
       for (const done of waiting.values()) done(null);
       waiting.clear();
+      // It won't answer again (a script that didn't load, out of memory): the next picture gets a new one.
+      made.terminate();
+      if (worker === made) worker = undefined;
     };
   }
   return worker;

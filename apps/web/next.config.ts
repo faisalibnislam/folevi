@@ -210,7 +210,7 @@ async function headers() {
     // Artwork, brand marks and icons: cached for a week (they were revalidated on every visit). Not
     // immutable, as the files keep their names when they're replaced.
     {
-      source: "/:dir(covers|marketing|brand|icons)/:file*",
+      source: "/:dir(covers|marketing|brand|icons)/:file+",
       headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
     },
     { source: "/:file(icon.svg|apple-icon.png)", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }] },

@@ -1,0 +1,323 @@
+/* The brand guidelines page only (app/(marketing)/brand). Everything is prefixed `brand-`. */
+
+/* Anchors stop clear of the bars held over the page: the site's bar (below 1024 px) and the section list. */
+.brand-heading { scroll-margin-top: 176px; }
+@media (min-width: 1024px) { .brand-heading { scroll-margin-top: 124px; } }
+
+/* The section list, drawn as the site's tab bar. */
+.brand-nav-bar, .brand-nav-menu {
+  background: color-mix(in oklab, var(--color-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px var(--mk-hair), var(--shadow-floating);
+}
+.brand-nav-menu { background: var(--color-surface); }
+.brand-nav-tab { color: var(--color-ink-muted); transition: color 140ms, background-color 140ms; }
+@media (hover: hover) { .brand-nav-tab:hover { color: var(--color-heading); background: var(--color-surface-sunken); } }
+.brand-nav-tab[aria-current] {
+  font-weight: 600;
+  color: var(--color-heading);
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1.5px var(--color-heading);
+}
+
+/* The wells stay neutral here, so the artwork on them is judged on its own colors. (The page's theme tints them
+   elsewhere: .mk-home .mk-panel in marketing.css.) */
+.mk-home .brand-section .mk-panel:not(.mk-dark) { background: var(--mk-well); box-shadow: inset 0 0 0 1px var(--mk-hair); }
+
+/* Swatches and choices */
+.brand-swatch { overflow: hidden; background: var(--color-surface); box-shadow: inset 0 0 0 1px var(--mk-hair); }
+.brand-swatch-fill { margin: 1px 1px 0; border-bottom: 1px solid var(--mk-hair); border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
+.brand-theme { box-shadow: inset 0 0 0 1px var(--mk-hair); }
+.brand-theme[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--color-heading); }
+.brand-theme-row + .brand-theme-row { border-top: 1px solid color-mix(in oklab, currentColor 14%, transparent); }
+.brand-toggle[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--color-heading); }
+
+/* The logo animation. The app's loader hides its drawing with reduced motion; here it waits, paused, for Play. */
+.brand-motion > div { position: relative; }
+.brand-motion .folevi-loader { display: block; visibility: hidden; }
+.brand-motion .folevi-loader-still { display: block; position: absolute; top: 0; left: 50%; translate: -50% 0; }
+.brand-motion[data-live] .folevi-loader { visibility: visible; }
+.brand-motion[data-live] .folevi-loader-still { visibility: hidden; }
+.brand-motion .folevi-loader, .brand-motion .folevi-loader-still { width: 208px; height: 272px; }
+.brand-motion:not([data-playing]) .folevi-loader-dots span { animation: none; opacity: 1; }
+.brand-motion-frame .folevi-loader, .brand-motion-frame .folevi-loader-still { width: 72px; height: 94px; }
+.brand-motion-frame p { display: none; }
+.brand-frame { background: var(--color-surface); box-shadow: inset 0 0 0 1px var(--mk-hair); }
+@media (hover: hover) { .brand-frame:hover { background: var(--mk-well); } }
+.brand-frame[aria-current] { box-shadow: inset 0 0 0 1.5px var(--color-heading); }
+
+/* Measured drawings */
+.brand-measure { --m: #C2255C; }
+.brand-measure :is(line, path.m) { stroke: var(--m); fill: none; vector-effect: non-scaling-stroke; }
+.brand-measure rect.m { fill: var(--m); fill-opacity: 0.16; }
+.brand-measure text { fill: var(--m); font-family: var(--font-sans); font-weight: 600; }
+
+.brand-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  translate: -50% -50%;
+  border-radius: var(--radius-small);
+  color: #fff;
+  background: var(--color-heading);
+  box-shadow: 0 0 0 2px #fff, var(--shadow-floating);
+}
+
+/* The opening (OpeningLogo.tsx): the writing F over the logo's circle, then the name from left to right. The circle
+   is 512 of the logo's 2021 units wide; the drawing's own box is 260 x 340 at 150, 90 inside it.
+   One round is 7.8 s, two of the drawing's 3.9 s loops. In the first the F is written (finished from 2.7 s) and the
+   overlay gives way to the real logo. Near the end of the second it comes back, still finished, for the drawing's own
+   lift and fade (7.15 to 7.65 s), so the next round starts from an empty circle. */
+.brand-open-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 25.334%;
+  aspect-ratio: 1;
+  animation: brand-open-overlay 7.8s step-end infinite;
+}
+.brand-open-f { position: absolute; left: 29.297%; top: 17.578%; width: 50.781%; height: 66.406%; }
+.brand-open-f > div { display: block; height: 100%; }
+.brand-open-f .folevi-loader { display: block; width: 100%; height: 100%; }
+.brand-open-f :is(.folevi-loader-still, p) { display: none; }
+.brand-open-f .folevi-loader-ink { fill: #fff; }
+.brand-open-f .folevi-loader-ghost { fill: rgb(255 255 255 / 0.14); }
+.brand-open[data-reversed] .folevi-loader-ink { fill: #000; }
+.brand-open[data-reversed] .folevi-loader-ghost { fill: rgb(0 0 0 / 0.1); }
+.brand-open[data-mark] .brand-open-mark { width: 100%; }
+.brand-open[data-mark] .brand-open-logo { animation: none; }
+.brand-open-logo { animation: brand-open-name 7.8s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+@keyframes brand-open-overlay {
+  0% { visibility: visible; }
+  37.8% { visibility: hidden; }
+  88.5% { visibility: visible; }
+  100% { visibility: visible; }
+}
+@keyframes brand-open-name {
+  0%, 26.3% { clip-path: inset(0 73% 0 0); }
+  35.3%, 91.7% { clip-path: inset(0); }
+  98%, 100% { clip-path: inset(0 73% 0 0); }
+}
+.brand-open[data-rest] :is(.brand-open-mark, .brand-open-logo) { animation-play-state: paused; }
+.brand-open[data-off] .brand-open-mark { display: none; }
+.brand-open[data-off] .brand-open-logo { animation: none; }
+/* Reduced motion: the logo alone, until the visitor presses Play (data-run). */
+@media (prefers-reduced-motion: reduce) {
+  .brand-open:not([data-run]) .brand-open-mark { display: none; }
+  .brand-open:not([data-run]) .brand-open-logo { animation: none; }
+}
+
+/* Screens written in HTML (Screens.tsx): laid out at their real size, then scaled to the width they get. */
+.brand-screen { position: relative; overflow: hidden; container-type: inline-size; }
+.brand-screen-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+  /* The container's width over the screen's, as a plain number (a length can't be divided by a length everywhere yet). */
+  transform: scale(tan(atan2(100cqw, var(--screen-w))));
+  background: var(--color-canvas);
+}
+.brand-screen-dark {
+  --glass-canvas: #0C0C0E;
+  --glass-content: rgba(24, 24, 27, 0.88);
+}
+
+.brand-screen-dim { filter: brightness(0.55); }
+
+/* The measurements, one lit at a time. */
+.brand-part { opacity: 0.28; transition: opacity 220ms var(--mk-ease); }
+.brand-part rect.m { opacity: 0; transition: opacity 220ms var(--mk-ease); }
+.brand-part[data-on] { opacity: 1; }
+.brand-part[data-on] rect.m { opacity: 1; }
+
+/* Loops (Loop.tsx): they only move while on screen and not paused. */
+/* !important: the animations below are set by longer selectors, whose shorthand would start them again. */
+.brand-loop:not([data-run="true"]) :is(.brand-card-move, .brand-tick > *, .brand-tick svg, .mk-doodle, .mk-sticker, .mk-eyebrow) { animation-play-state: paused !important; }
+.brand-card-move { position: relative; z-index: 1; animation: brand-card-move 7s var(--mk-ease) infinite; }
+@keyframes brand-card-move {
+  0%, 25% { transform: none; }
+  30% { transform: rotate(-1.5deg) scale(1.03); }
+  45% { transform: translate(268px, 0) rotate(-1.5deg) scale(1.03); }
+  50%, 85% { transform: translate(268px, 0); }
+  97%, 100% { transform: none; }
+}
+.brand-tick > :first-child { animation: brand-tick-box 5s step-end infinite; }
+.brand-tick > :first-child svg { animation: brand-tick-mark 5s step-end infinite; }
+.brand-tick > :last-child { animation: brand-tick-text 5s step-end infinite; }
+@keyframes brand-tick-box { 0% { background: #fff; } 40% { background: #006E58; color: #fff; } }
+@keyframes brand-tick-mark { 0% { opacity: 0; } 40% { opacity: 1; } }
+@keyframes brand-tick-text { 0% { opacity: 1; } 40% { opacity: 0.5; text-decoration: line-through; } }
+.brand-loop.brand-drawn .mk-doodle { animation: brand-draw 4s var(--mk-ease) infinite; }
+.brand-loop.brand-drawn .mk-sticker { animation: brand-stick 4s var(--mk-ease) infinite; }
+.brand-loop.brand-drawn .mk-eyebrow { animation: brand-tape 4s var(--mk-ease) infinite; }
+@keyframes brand-draw { 0% { clip-path: inset(-30% 100% -30% -30%); } 22%, 92% { clip-path: inset(-30%); opacity: 1; } 100% { clip-path: inset(-30%); opacity: 0; } }
+@keyframes brand-stick { 0% { opacity: 0; scale: 1.5; } 12%, 92% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1; } }
+@keyframes brand-tape { 0% { opacity: 0; transform: translateX(-14px); } 14%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .brand-loop:not([data-run="true"]) :is(.brand-card-move, .brand-tick > *, .brand-tick svg, .mk-doodle, .mk-sticker, .mk-eyebrow) { animation: none; }
+  .brand-loop:not([data-run="true"]) .brand-tick svg { opacity: 0; }
+}
+
+/* Demos: something new comes in, sync lines flow, and the chosen item is outlined. */
+.brand-enter { animation: brand-enter 260ms var(--mk-ease); }
+@keyframes brand-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* How it fits together (OverviewLab.tsx): one stage in fixed pixels, scaled to its width. */
+.brand-sync { --trip: cubic-bezier(0.5, 0, 0.4, 1); --w: 400px; container-type: inline-size; aspect-ratio: 400 / 630; background: radial-gradient(90% 80% at 50% 0%, #fff, transparent 70%), color-mix(in oklab, var(--accent) 22%, #F5F5F7); transition: background-color 300ms; }
+.brand-sync-in { position: absolute; left: 0; top: 0; width: var(--w); height: 630px; transform-origin: 0 0; transform: scale(tan(atan2(100cqw, var(--w)))); }
+.brand-sync-line { stroke: color-mix(in oklab, var(--accent) 45%, #fff); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1 2; animation: brand-sync-draw 900ms var(--mk-ease) 250ms both; }
+.brand-sync-glow { stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 0.4 2; animation: brand-sync-glow var(--leg) var(--trip) both; }
+.brand-sync-glow[data-leg="down"] { animation-direction: reverse; }
+.brand-sync-slip { offset-path: var(--tall); offset-rotate: 0deg; box-shadow: var(--shadow-floating); animation: brand-sync-slip var(--leg) var(--trip) both; }
+.brand-sync-slip[data-leg="down"] { animation-direction: reverse; }
+.brand-sync-hub { left: 200px; top: 300px; transform: translate(-50%, -50%); }
+.brand-sync-ring { background: var(--accent); animation: brand-sync-ring 900ms ease-out both; }
+.brand-sync-device { left: 0; top: 0; transform-origin: 50% 100%; transform: translate(calc(var(--tx) - 50%), calc(var(--ty) - 100%)) scale(var(--ts)); transition: transform 700ms var(--mk-ease), opacity 400ms; cursor: pointer; }
+.brand-sync-device[data-off="true"] { opacity: 0; pointer-events: none; }
+.brand-sync-body { filter: drop-shadow(0 14px 16px rgb(0 0 0 / 0.16)); transition: translate 300ms var(--mk-ease); }
+.brand-sync-device:hover .brand-sync-body { translate: 0 -5px; }
+.brand-sync-device[data-from="true"] .brand-sync-body { translate: 0 -5px; }
+.brand-sync-base { background: linear-gradient(#E9E9EC, #B9B9C0); }
+/* Names keep one size, whatever the device is scaled to. */
+.brand-sync-name { top: 100%; font-size: calc(14px / var(--ts)); line-height: 1; padding-top: calc(8px / var(--ts)); transform: translateX(-50%); }
+.brand-sync-sam { left: 150px; top: calc(124px + var(--row) * 24px); background: #C2416B; opacity: 0; transform: translate(26px, 22px); transition: opacity 250ms, transform 450ms var(--mk-ease); }
+[data-from="true"] .brand-sync-sam { opacity: 1; transform: none; }
+.brand-task-box { box-shadow: inset 0 0 0 1.5px #B4B4BC; transition: background-color 200ms, box-shadow 200ms; }
+.brand-task-box svg { color: #fff; clip-path: inset(0 100% 0 0); transition: clip-path 260ms var(--mk-ease) 80ms; }
+.brand-task-text { transition: color 260ms; }
+.brand-task-text::after { content: ""; position: absolute; left: 0; right: 0; top: 52%; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: 0 50%; transition: transform 320ms var(--mk-ease) 60ms; }
+.brand-task[data-done="true"] .brand-task-box { background: var(--accent); box-shadow: none; animation: brand-task-pop 380ms var(--mk-ease); }
+.brand-task[data-done="true"] .brand-task-box svg { clip-path: inset(0); }
+.brand-task[data-done="true"] .brand-task-text { color: #8A8A93; }
+.brand-task[data-done="true"] .brand-task-text::after { transform: none; }
+@keyframes brand-sync-draw { from { stroke-dashoffset: 1; opacity: 0; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes brand-sync-glow { from { stroke-dashoffset: 0.4; } to { stroke-dashoffset: -1; } }
+@keyframes brand-sync-slip { from { offset-distance: 0%; transform: scale(0.5); } 25%, 75% { transform: none; } to { offset-distance: 100%; transform: scale(0.5); } }
+@keyframes brand-sync-ring { from { opacity: 0.45; } to { opacity: 0; transform: scale(1.22, 1.42); } }
+@keyframes brand-task-pop { 40% { transform: scale(1.3); } }
+@media (min-width: 640px) {
+  .brand-sync { --w: 1000px; aspect-ratio: 1000 / 490; }
+  .brand-sync-in { height: 490px; }
+  .brand-sync-hub { left: 500px; top: 76px; }
+  .brand-sync-slip { offset-path: var(--wide); }
+  .brand-sync-device { transform: translate(calc(var(--x) - 50%), calc(var(--y) - 100%)) scale(var(--s)); }
+  .brand-sync-name { font-size: calc(15px / var(--s)); padding-top: calc(12px / var(--s)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-sync :is(.brand-sync-line, .brand-task-box) { animation: none !important; }
+  .brand-sync :is(.brand-sync-device, .brand-sync-body, .brand-sync-sam, .brand-task-box, .brand-task-box svg, .brand-task-text, .brand-task-text::after) { transition: none; }
+}
+.brand-pick[aria-checked="true"], .brand-pick[aria-pressed="true"] { color: var(--color-accent-ink); background: var(--color-accent); }
+.brand-line { transition: background-color 140ms; }
+@media (hover: hover) { .brand-line:hover { background: var(--mk-well); } }
+.brand-line[aria-checked="true"] { background: var(--mk-well); box-shadow: inset 3px 0 0 var(--color-heading); }
+@media (hover: hover) { .brand-glyph:hover { background: var(--mk-well); } }
+.brand-glyph[aria-pressed="true"] { color: var(--color-accent-ink); background: var(--color-heading); }
+@media (hover: hover) { .brand-glyph[aria-pressed="true"]:hover { color: var(--color-accent-ink); background: var(--color-heading); } }
+.brand-frame[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--color-heading); }
+.brand-pin { transition: scale 180ms var(--mk-ease); }
+.brand-pin[data-on] { scale: 1.35; background: #B0204F; }
+@media (prefers-reduced-motion: reduce) { .brand-enter { animation: none; } .brand-pin { transition: none; } }
+
+/* The pen's path over the writing F, and the easing curve's dot. */
+.brand-path path { fill: none; stroke: #C2255C; stroke-width: 2; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
+.brand-path text { font-family: var(--font-sans); font-weight: 600; fill: #fff; text-anchor: middle; }
+
+.brand-tile { transition: translate 180ms var(--mk-ease); }
+@media (hover: hover) { .brand-tile:hover { translate: 0 -3px; } }
+@media (hover: hover) { .brand-tile:hover .brand-dna { animation: brand-dna 700ms ease-in-out; } }
+.brand-dna { transform-box: fill-box; transform-origin: center; }
+@keyframes brand-dna { 50% { transform: scale(1.3); } }
+@media (prefers-reduced-motion: reduce) { .brand-tile:hover .brand-dna { animation: none; } .brand-tile { transition: none; } }
+
+/* Artwork in the size the screen needs (art.ts). A URL held in a variable that isn't used is never fetched. */
+.brand-art { background-image: var(--tone, linear-gradient(transparent, transparent)), var(--art-s); background-position: center; background-size: cover; }
+@media (min-width: 640px) { .brand-art { background-image: var(--tone, linear-gradient(transparent, transparent)), var(--art-l); } }
+/* The coded screens (drawn only near the viewport, useNear.ts): no live blur behind their glass (the picture's own light is enough). */
+.brand-screen :is(.mk-app-glass, .mk-app-pop, .mk-app-content) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Touch: comfortable targets, no tap flash, and a slider that lets the page scroll past it. */
+.brand-section :is(button, a) { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.brand-section .ui-slider { touch-action: pan-y; }
+@media (pointer: coarse) { .brand-section .ui-slider { height: 44px; } }
+/* A phone on its side has no room to spare for a second bar. */
+@media (max-height: 480px) and (max-width: 1023px) {
+  .brand-nav { position: relative; top: 0; }
+  .brand-heading { scroll-margin-top: 104px; }
+}
+
+/* Phones: grids become rows to swipe, edge to edge of their card, with the next item showing. */
+@media (max-width: 639px) {
+  .brand-rail {
+    display: flex;
+    gap: 12px;
+    margin-inline: -20px;
+    padding: 2px 20px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 20px;
+    scrollbar-width: none;
+  }
+  .brand-rail::-webkit-scrollbar { display: none; }
+  .brand-rail > * { flex: none; width: var(--item); scroll-snap-align: start; }
+  .brand-rail-auto > * { width: auto; }
+  .brand-pan { margin-inline: -20px; padding: 0 20px 24px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .brand-pan::-webkit-scrollbar { display: none; }
+  .brand-pan-inner { width: 640px; }
+  .brand-swatch-fill { margin: 1px 0 1px 1px; border-bottom: 0; border-right: 1px solid var(--mk-hair); border-radius: var(--radius-panel) 0 0 var(--radius-panel); }
+  .brand-measure text { font-size: 7.5em; }
+  .brand-pin { width: 24px; height: 24px; }
+}
+
+/* The loader's strokes repeat their dash right at their end, so a round tip shows there before the pen arrives. A
+   longer gap keeps it away. (FoleviLoader.tsx itself is left as it ships.) */
+:is(.brand-motion, .brand-open) mask path { stroke-dasharray: 1 2; }
+
+/* Stationery and goods (Goods.tsx), and the photographs things are laid on (Scene.tsx) ------------------ */
+.brand-scene .brand-screen-canvas { --k: tan(atan2(100cqw, 1000px)); background: none; isolation: isolate; }
+/* The mug's body: straight sides, with the top and bottom of the wrap following its rim. */
+.brand-print-mug { clip-path: polygon(0 0, 8% 2.5%, 20% 3.8%, 35% 4.5%, 50% 4.7%, 65% 4.5%, 80% 3.8%, 92% 2.5%, 100% 0, 100% 94.4%, 92% 97.4%, 80% 98.9%, 65% 99.7%, 50% 100%, 35% 99.7%, 20% 98.9%, 8% 97.4%, 0 94.4%); }
+/* The cover's two outer corners. */
+.brand-print-notebook { clip-path: polygon(0 0, 93.5% 0, 96.6% 0.5%, 99% 2%, 100% 4.2%, 100% 95.8%, 99% 98%, 96.6% 99.5%, 93.5% 100%, 0 100%); }
+.brand-print-in { animation: brand-print-in 420ms var(--mk-ease); }
+@keyframes brand-print-in { from { opacity: 0; } to { opacity: 1; } }
+/* The circle draws itself on every product at once (the site draws a doodle only when it scrolls into view). */
+.brand-scene .mk-doodle { animation: brand-print-draw 900ms var(--mk-ease) 250ms both !important; }
+@keyframes brand-print-draw { from { clip-path: inset(-30% 100% -30% -30%); } to { clip-path: inset(-30%); } }
+/* Goods are photographs of things: nothing on them moves. */
+.brand-goods .mk-doodle { animation: none !important; clip-path: inset(-30%); }
+/* The studio gray, so a photo that is still loading does not flash. */
+.brand-goods .brand-good { background: #E3E3E5; }
+.brand-dot { outline-offset: 2px; }
+.brand-dot[aria-checked="true"] { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-heading); }
+
+.brand-peel { translate: -50% -50%; rotate: var(--r); touch-action: none; }
+.brand-peel-in { filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.2)); transition: scale 180ms var(--mk-ease); animation: brand-peel 4.2s ease-in-out var(--delay) infinite; }
+.brand-peel:active .brand-peel-in { scale: 1.08; }
+@media (hover: hover) { .brand-peel:hover .brand-peel-in { scale: 1.05; } }
+@keyframes brand-peel { 50% { transform: rotate(5deg); } }
+.brand-loop:not([data-run="true"]) :is(.brand-peel-in, .brand-swap > *, .brand-fan, .brand-lock, .brand-drift, .brand-story-bar) { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .brand-peel-in { transition: none; }
+  .brand-print-in { animation: none; }
+}
+@media (max-width: 639px) { .brand-peel { scale: 0.74; } }
+
+/* Social posts and ads (Social.tsx) */
+.brand-swap > * { grid-area: 1 / 1; animation: brand-swap 7s var(--mk-ease) infinite; }
+.brand-swap > .brand-swap-b { animation-delay: -3.5s; }
+@keyframes brand-swap { 0%, 44% { opacity: 1; transform: none; } 50%, 94% { opacity: 0; transform: translateY(-0.2em); } 95% { opacity: 0; transform: translateY(0.2em); } 100% { opacity: 1; transform: none; } }
+.brand-fan { transform-origin: 50% 120%; animation: brand-fan 6s var(--mk-ease) infinite; }
+@keyframes brand-fan { 0%, 100% { transform: translateX(-50%) rotate(calc(var(--n) * 5deg)); } 40%, 70% { transform: translateX(-50%) rotate(calc(var(--n) * 17deg)); } }
+.brand-lock { animation: brand-lock 5s var(--mk-ease) infinite; }
+@keyframes brand-lock { 0%, 80%, 100% { transform: none; } 86% { transform: rotate(-7deg); } 92% { transform: rotate(6deg); } }
+.brand-drift { background-size: auto 130%; animation: brand-drift 14s ease-in-out infinite alternate; }
+@keyframes brand-drift { from { background-position: 20% 30%; } to { background-position: 80% 70%; } }
+.brand-story-bar { animation: brand-story-bar 3.4s linear both; }
+@keyframes brand-story-bar { from { transform: scaleX(0); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .brand-loop:not([data-run="true"]) :is(.brand-swap > *, .brand-fan, .brand-lock, .brand-drift, .brand-story-bar) { animation: none; } .brand-loop:not([data-run="true"]) .brand-swap > .brand-swap-b { opacity: 0; } .brand-loop:not([data-run="true"]) .brand-fan { transform: translateX(-50%) rotate(calc(var(--n) * 14deg)); } }

@@ -103,6 +103,7 @@ const PAGES = [
   { path: "/", h1: "Folevi is a digital workspace for notes, docs, projects and team wikis." },
   { path: "/pricing", h1: "The apps are free." },
   { path: "/apps", h1: "Folevi on your Mac, iPhone and iPad." },
+  { path: "/brand", h1: "Folevi brand guidelines" },
   // Comparison pages and the blog.
   { path: "/compare", h1: "How Folevi compares." },
   { path: "/compare/notion", h1: "Folevi vs Notion" },

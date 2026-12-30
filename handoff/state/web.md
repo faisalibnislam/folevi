@@ -31,7 +31,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 - Website (2026-12-02, PR for branch `claude/marketing-overhaul`): one type scale for page text (`marketing.css` "Type", `test/type-scale.test.ts`), always light (no dark sections), the Help Center at `/help-center` (41 articles in `components/marketing/help/`, `/docs` redirects), brand sync marks (`SyncMarks.tsx`), 37 feature pages, 8 comparisons, 26 blog posts in `components/marketing/blog/`. The web app needs an account; only the Mac, iPhone and iPad apps have the no-account library.
 
-- Brand guidelines at `/brand` (2026-12-30, branch `claude/brand-guidelines`): interactive, reads the design tokens and the live logo components; its screens are HTML (`Screens.tsx`), updated by hand. Not linked from the menu or footer.
+- Brand guidelines at `/brand` (2026-12-30, branch `claude/brand-guidelines`): interactive, reads the design tokens and the live logo components; its screens are HTML (`Screens.tsx`), updated by hand. Linked from the footer (Product), not the menu.
 
 ## Next steps
 - `FoleviLoader.tsx`: use `strokeDasharray="1 2"` so stroke tips don't show early in the app (already corrected on `/brand`).

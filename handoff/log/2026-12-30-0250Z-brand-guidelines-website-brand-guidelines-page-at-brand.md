@@ -29,6 +29,7 @@ animation loops by itself, coded HTML in place of screenshots, highly optimized 
   (the studio set is `studio-*`), or visitors see the old photo under the new print positions.
 - `next.config.ts`: the week-long cache rule for `/brand/*` files needs a file name (`:file+`), so it doesn't also
   cache the page `/brand`. `test/radius.test.ts`: `Screens.tsx` may use the iPhone corners.
+- The page uses two icons the web code had not used before, so `Icons.swift` and `WebIcons.kt` are regenerated.
 - `/brand` is in the sitemap (`MARKETING_ROUTES`) and in `e2e/seo.spec.ts`. It isn't linked from the menu or footer.
 
 Checked with Playwright: every jump link, deep links, refresh, Back and Forward, phone menu, every loop and its Pause,

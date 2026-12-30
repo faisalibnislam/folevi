@@ -4,7 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
-- Vault `pin` grants (2026-12-30, branch `claude/vault-easy-unlock`, not merged): `vaultKeys.pin`, `pinUnlock`, `setPin`. Sealed under `FOLEVI_HASH_SALT`; changing that secret turns passcode-only unlocking off until people next unlock on a trusted device.
+- Vault `pin` grants (2026-12-30, PR 312, live): `vaultKeys.pin`, `pinUnlock`, `setPin`. Sealed under `FOLEVI_HASH_SALT`; changing that secret turns passcode-only unlocking off until people next unlock on a trusted device.
 - API tokens can set up their own webhooks (`/webhooks`), webhook events carry a `sequence`, and notes can start from a template (2026-12-27, `convex/webhooks.ts`, `convex/lib/apps/templates.ts`, `tests/convex/api-connect.test.ts`). Live since 2026-12-27 (PR 307).
 - Apps can connect to the REST API with OAuth (Allow, no pasted token): resource `<app>/api/v1`, scopes `account:read` and `folders:create` besides the usual ones (2026-12-28, `convex/restApiServer.ts`, `convex/mcp.ts` `authorize`, `tests/convex/api-oauth.test.ts`). Live since PR 308 (`601145fcc`).
 - Connected apps and the REST API (2026-12-26, `convex/lib/apps/`, `docs/superpowers/specs/2026-12-26-api-mcp-write-design.md`): with `notes:edit` they edit, organize and delete notes and folders and add files, versions and comments; with `notes:share` they ask to publish or invite, which always waits in Changes. Encrypted notes are changed by the person's device. Guarded by `tests/convex/app-*.test.ts` and `apps/web/e2e/mcp-edit.spec.ts`.

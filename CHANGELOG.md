@@ -4,6 +4,27 @@ Every Folevi release, newest first, written by `node scripts/version.mjs` from `
 
 Versions are MAJOR.UPDATE.PATCH, PATCH at least two digits: a Major release (2.0.00), a Big update (1.1.05 after 1.0.05) or a Small update (1.0.06 after 1.0.05).
 
+## Version 1.15.98: Big update
+
+Released 2026-12-30 12:34:33+06:00 (build 135, tag v1.15.98)
+
+The Vault opens with just your passcode, Touch ID or Face ID.
+
+### Added
+
+- On a Mac with Touch ID, your fingerprint opens the Vault. Folevi asks once after you unlock with the passcode, and the Vault's Settings have a switch.
+- A new device opens the Vault with the passcode alone, with no approval, passphrase or recovery key first.
+- The REST API connects apps with an Allow button, sets up webhooks, and makes notes from templates.
+
+### Improved
+
+- The Vault opens as soon as you type the last digit of your passcode.
+
+### Fixed
+
+- Changing a workspace's logo or name, or your profile picture, no longer waits forever when the connection drops. It says what went wrong.
+- On the web, Float this note works in Chrome again.
+
 ## Version 1.14.98: Small update
 
 Released 2026-12-27 08:23:53+06:00 (build 134, tag v1.14.98)

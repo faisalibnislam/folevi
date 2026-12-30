@@ -11,7 +11,7 @@ import { spaceOf } from "./context";
 import type { LiveValue } from "./views";
 import { VAULT_PASSCODE_LENGTHS } from "@folevi/local-store/e2ee";
 import { getKeySession, sessionImpl } from "@/lib/e2ee/keys/session";
-import { libraryVaultActor, vaultSessions, type UnlockResult, type VaultClient } from "@/lib/vault/keys";
+import { libraryVaultActor, passcodeOnlyActor, vaultSessions, type UnlockResult, type VaultClient, NEEDS_KEYS } from "@/lib/vault/keys";
 import { ITEM_KINDS, openSummary, openSummaryAs, type ItemKind, type ItemSummary } from "@/lib/vault/items";
 import { openFolderName, type FileSummary, type NoteSummary } from "@/lib/vault/files";
 import type { VaultFieldDef, VaultHealthGroup, VaultItemRow, VaultKindDef, VaultSection, VaultSummaryValue, VaultUnlockResult } from "./protocol";
@@ -23,6 +23,8 @@ export type VaultInfo = {
   personal: boolean;
   role: string;
   keyVersion?: number;
+  passcodeOnly?: boolean;
+  passcodeDigits?: number | null;
   needsPasscode?: boolean;
   waitingForKey?: boolean;
   recoveryOutdated?: boolean;
@@ -39,7 +41,9 @@ export function bindVault(deps: EngineDeps): void {
   const client = deps.client as unknown as VaultClient;
   if (isLocal(deps)) return vaultSessions().bind(client, libraryVaultActor());
   try {
-    if (getKeySession().state() !== "unlocked") return vaultSessions().bind(client, null);
+    const state = getKeySession().state();
+    // Signed in without the account's keys: the passcode alone can still open the Vault (docs/VAULT_PLAN.md §13).
+    if (state !== "unlocked") return vaultSessions().bind(client, state === "locked" || state === "unlocking" ? passcodeOnlyActor(deps.app.profile.id) : null);
     const u = sessionImpl().unlocked();
     vaultSessions().bind(client, { profileId: deps.app.profile.id, epoch: u.epoch, account: u.account.x25519, deviceId: getKeySession().deviceId() });
   } catch {
@@ -197,6 +201,8 @@ export function summaryOf(deps: EngineDeps, info: VaultInfo): VaultSummaryValue 
     custodiansNameCustodians: info?.custodiansNameCustodians ?? false,
     moreSections: [],
     passcodeLengths: [...VAULT_PASSCODE_LENGTHS],
+    passcodeDigits: info?.passcodeDigits ?? null,
+    keysLocked: false,
   };
   if (!info) return base;
   const more: VaultSection[] = ["health", ...(local ? [] : (["activity"] as VaultSection[])), ...(info.personal ? [] : (["people"] as VaultSection[])), "trash", "settings"];
@@ -204,7 +210,9 @@ export function summaryOf(deps: EngineDeps, info: VaultInfo): VaultSummaryValue 
   const id = info.exists ? (info.id ?? null) : null;
   let state: VaultSummaryValue["state"];
   const encryption = local ? "unlocked" : getKeySession().state();
-  if (!local && (encryption === "locked" || encryption === "unlocking")) state = "encryptionLocked";
+  const keysLocked = !local && (encryption === "locked" || encryption === "unlocking");
+  // (The passcode alone opens it where it can; otherwise the account's keys come first.)
+  if (keysLocked && !(id && (s.isOpen(id) || info.passcodeOnly))) state = "encryptionLocked";
   else if (!info.exists || info.keyVersion === 0) state = "setUp";
   else if (id && s.isOpen(id)) state = "open";
   else if (info.waitingForKey) state = "waitingForKey";
@@ -213,6 +221,7 @@ export function summaryOf(deps: EngineDeps, info: VaultInfo): VaultSummaryValue 
   return {
     ...base,
     state,
+    keysLocked,
     vaultId: id,
     locksAt: id ? s.locksAt(id) : null,
     recoveryToSave: id ? s.recoveryFor(id) : null,
@@ -234,6 +243,7 @@ export function unlockResult(r: UnlockResult): VaultUnlockResult {
   if (r.status === "wrong") return { status: "wrong", until: null, message: "That isn't right. Try again." };
   if (r.status === "locked") return { status: "locked", until: r.until, message: `Too many wrong tries. Try again at ${new Date(r.until).toLocaleTimeString()}.` };
   if (r.status === "notSetUp") return { status: "notSetUp", until: null, message: "You don't have this Vault's key yet. A custodian's device shares it when they next open the Vault." };
+  if (r.status === "needsKeys") return { status: "needsKeys", until: null, message: NEEDS_KEYS };
   if (r.status === "needsPasscode") return { status: "needsPasscode", until: null, message: null };
   return { status: "ok", until: null, message: null };
 }

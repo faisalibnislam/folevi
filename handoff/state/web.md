@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- The Vault opens with the passcode alone on any browser, on the last digit (2026-12-30, branch `claude/vault-easy-unlock`, not merged; `docs/VAULT_PLAN.md` §13).
 - Workspace logo, workspace name and profile picture (2026-12-30): every step has a time limit and ends with a reason (`lib/app/answered.ts`, `lib/app/identityImages.ts`), since Convex takes a minute to notice a connection that has gone quiet. Guarded by `test/stuck-changes.test.tsx`.
 - Screen review (2026-12-27): loading lists no longer say they are empty, and the admin fits a phone. Guarded by `e2e/ui-polish.spec.ts`.
 - Saving and sync (2026-12-24, `docs/SYNC_PROTOCOL.md`): what the device can't store or the server refuses is kept and said ("Not saved", with the reason and Copy text), two tabs no longer overwrite each other's queue, and signing out counts everything unsent. Open points: `docs/audit/REMAINING-ISSUES.md`.

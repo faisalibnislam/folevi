@@ -6880,8 +6880,13 @@ public struct VaultSummaryValue: Codable, Hashable, Sendable {
     public var moreSections: [VaultSection]
     /// The passcode lengths offered (6, 8, 12).
     public var passcodeLengths: [Int]
+    /// How many digits this person's passcode has, so the last one unlocks (null: not known yet).
+    public var passcodeDigits: Int?
+    /// This device hasn't unlocked the account's encryption keys. The passcode alone may still open the Vault (`state` says
+    /// "locked"); a forgotten passcode, a new passcode or a new recovery key needs those keys first.
+    public var keysLocked: Bool
 
-    public init(state: VaultState, vaultId: String? = nil, personal: Bool, local: Bool, role: String, autoLockMinutes: Int, locksAt: Double? = nil, recoveryToSave: String? = nil, recoveryOutdated: Bool, accessReviewDue: Bool, custodiansNameCustodians: Bool, moreSections: [VaultSection], passcodeLengths: [Int]) {
+    public init(state: VaultState, vaultId: String? = nil, personal: Bool, local: Bool, role: String, autoLockMinutes: Int, locksAt: Double? = nil, recoveryToSave: String? = nil, recoveryOutdated: Bool, accessReviewDue: Bool, custodiansNameCustodians: Bool, moreSections: [VaultSection], passcodeLengths: [Int], passcodeDigits: Int? = nil, keysLocked: Bool) {
         self.state = state
         self.vaultId = vaultId
         self.personal = personal
@@ -6895,6 +6900,8 @@ public struct VaultSummaryValue: Codable, Hashable, Sendable {
         self.custodiansNameCustodians = custodiansNameCustodians
         self.moreSections = moreSections
         self.passcodeLengths = passcodeLengths
+        self.passcodeDigits = passcodeDigits
+        self.keysLocked = keysLocked
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -6912,6 +6919,8 @@ public struct VaultSummaryValue: Codable, Hashable, Sendable {
         try container.encode(self.custodiansNameCustodians, forKey: .custodiansNameCustodians)
         try container.encode(self.moreSections, forKey: .moreSections)
         try container.encode(self.passcodeLengths, forKey: .passcodeLengths)
+        try container.encode(self.passcodeDigits, forKey: .passcodeDigits)
+        try container.encode(self.keysLocked, forKey: .keysLocked)
     }
 }
 

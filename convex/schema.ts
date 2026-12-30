@@ -90,7 +90,7 @@ const scoped = {
 export const vVaultRole = v.union(v.literal("custodian"), v.literal("member"));
 /** Who did something, for the Vault's log. */
 export const vVaultLogRole = v.union(v.literal("owner"), v.literal("custodian"), v.literal("member"), v.literal("recipient"), v.literal("link"), v.literal("system"));
-export const vVaultGrantLayer = v.union(v.literal("passcode"), v.literal("recovery"), v.literal("custodian"));
+export const vVaultGrantLayer = v.union(v.literal("passcode"), v.literal("recovery"), v.literal("custodian"), v.literal("pin"));
 export const vVaultPendingReason = v.union(v.literal("added"), v.literal("reset"), v.literal("rotation"));
 /** What a vault item is (password items, and Files & Notes' notes and files). */
 export const vVaultItemKind = v.union(
@@ -3148,7 +3148,9 @@ export default defineSchema({
     version: v.number(),
     /**
      * passcode: the inner layer sealed again with their passcode key; recovery: with their vault recovery key;
-     * custodian: only the inner layer, from a custodian's device, until the person sets their passcode.
+     * custodian: only the inner layer, from a custodian's device, until the person sets their passcode;
+     * pin: the vault key sealed with a key from their passcode alone (no account layer), then sealed again with the
+     * server's own key, and given out only for the right `pinProof` (docs/VAULT_PLAN.md §13).
      */
     layer: vVaultGrantLayer,
     /** The person's account epoch the inner layer was sealed to. */
@@ -3157,6 +3159,10 @@ export default defineSchema({
     /** The passcode layer's salt and key-function parameters (the device needs them to unwrap). */
     passcodeSalt: v.optional(v.bytes()),
     kdf: v.optional(v.object({ m: v.number(), t: v.number(), p: v.number() })),
+    /** passcode: how many digits it has (6, 8 or 12), so a device can unlock on the last one. */
+    digits: v.optional(v.number()),
+    /** pin: a keyed hash (the server's secret) of the proof a device must show to be given `wrapped`. */
+    pinProof: v.optional(v.string()),
     grantedBy: v.id("profiles"),
     createdAt: v.number(),
   })
@@ -3186,6 +3192,8 @@ export default defineSchema({
     ...scoped,
     profileId: v.id("profiles"),
     failures: v.number(),
+    /** Wrong passcodes in a row on devices without the account key (the server checks these itself). */
+    pinFailures: v.optional(v.number()),
     lockedUntil: v.optional(v.number()),
     lockouts: v.number(),
     updatedAt: v.number(),

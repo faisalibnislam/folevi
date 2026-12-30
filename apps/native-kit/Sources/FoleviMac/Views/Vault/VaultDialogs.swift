@@ -44,6 +44,7 @@ struct VaultDialogHost: View {
         case .preview(let files, let index): PreviewDialog(model: model, files: files, index: index)
         case .emptyTrash: EmptyTrashDialog(model: model)
         case .changePasscode: ChangePasscodeDialog(model: model)
+        case .biometrics: BiometricsDialog(model: model)
         case .transfer(let what): VaultTransferDialog(model: model, what: what)
         }
     }
@@ -863,9 +864,52 @@ private struct ChangePasscodeDialog: View {
             do {
                 let r = try await model.client.command(.vaultChangePasscode(vaultId: vaultId, current: cur, next: next))
                 if r.status == "ok" {
+                    if VaultBiometrics.isOn(vaultId: vaultId) { _ = await VaultBiometrics.turnOn(vaultId: vaultId, passcode: next) }
                     model.toast("Passcode changed", tone: .success)
                     model.dialog = nil
                 } else { error = r.message }
+            } catch { self.error = VaultModel.message(error) }
+            busy = false
+        }
+    }
+}
+
+/// Turning Touch ID or Face ID on for the Vault: it stands in for the passcode, so the passcode comes first.
+private struct BiometricsDialog: View {
+    @Bindable var model: VaultModel
+    @State private var passcode = ""
+    @State private var busy = false
+    @State private var error: String?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        WebDialog("Unlock with \(VaultBiometrics.name)", width: 448, close: { model.dialog = nil }) {
+            VStack(alignment: .leading, spacing: 16) {
+                GateText("Type your Vault passcode. This \(VaultBiometrics.device) then asks for \(VaultBiometrics.name) instead.")
+                PasscodeInput(label: "Passcode", value: $passcode, digits: model.value?.passcodeDigits, autoFocus: true) { save() }
+                if let error { Text(error).foregroundStyle(VS.color("danger", scheme)).webText(VS.style("vault.health.body", scheme).text) }
+            }
+        } footer: {
+            WebButton("Cancel") { model.dialog = nil }
+            WebButton(busy ? "Checking…" : "Turn on", variant: .primary) { save() }.disabled(passcode.isEmpty || busy)
+        }
+    }
+
+    private func save() {
+        guard let vaultId = model.vaultId, !passcode.isEmpty, !busy else { return }
+        busy = true
+        error = nil
+        let p = passcode
+        Task { @MainActor in
+            do {
+                // The passcode opens the Vault (already open: it only proves the passcode).
+                let r = try await model.client.command(.vaultUnlock(vaultId: vaultId, passcode: p))
+                if r.status == "ok", await VaultBiometrics.turnOn(vaultId: vaultId, passcode: p) {
+                    model.biometricsOn = true
+                    model.dialog = nil
+                } else {
+                    error = r.status == "ok" ? "This \(VaultBiometrics.device) couldn't keep it. Try again." : r.message
+                }
             } catch { self.error = VaultModel.message(error) }
             busy = false
         }

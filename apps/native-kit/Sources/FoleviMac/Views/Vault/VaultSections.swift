@@ -924,6 +924,9 @@ struct VaultSettingsView: View {
                 row(.keyRound, "Passcode", "What you type to open the Vault.") {
                     WebButton("Change passcode…") { model.dialog = .changePasscode }
                 }
+                if VaultBiometrics.available {
+                    row(.lockKeyhole, "Unlock with \(VaultBiometrics.name)", "On this \(VaultBiometrics.device) only. The Vault still locks itself after its idle minutes.") { biometricsSwitch }
+                }
                 row(.lifeBuoy, "Recovery key", "Opens the Vault if you forget the passcode. A new key replaces the old one.") {
                     WebButton("Make a new key") {
                         model.run { _ = try await model.client.command(.vaultNewRecoveryKey(vaultId: vaultId)) }
@@ -1016,6 +1019,17 @@ struct VaultSettingsView: View {
 
     // MARK: the web's look
 
+    /// This device's own: Touch ID or Face ID instead of the passcode.
+    private var biometricsSwitch: some View {
+        FoleviSwitch("Unlock with \(VaultBiometrics.name)", on: model.biometricsOn) { on in
+            if on { model.dialog = .biometrics } else {
+                VaultBiometrics.turnOff(vaultId: vaultId)
+                model.biometricsOn = false
+            }
+        }
+        .onAppear { model.biometricsOn = VaultBiometrics.isOn(vaultId: vaultId) }
+    }
+
     @ViewBuilder private var webBody: some View {
         let label = VS.style("vault.settings.label", scheme)
         let hint = VS.style("vault.settings.hint", scheme)
@@ -1050,6 +1064,16 @@ struct VaultSettingsView: View {
                             model.toast("Saved")
                         }
                     }
+                }
+            }
+            if VaultBiometrics.available {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Unlock with \(VaultBiometrics.name)").webText(label.text).foregroundStyle(label.color.color)
+                        Text("On this \(VaultBiometrics.device) only. The Vault still locks itself after its idle minutes.").webText(hint.text).foregroundStyle(hint.color.color)
+                    }
+                    Spacer(minLength: 0)
+                    biometricsSwitch
                 }
             }
             VStack(alignment: .leading, spacing: 8) {

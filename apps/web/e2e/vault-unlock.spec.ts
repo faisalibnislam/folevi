@@ -2,9 +2,9 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { APP, createWorkspace, newPerson, switchTo } from "./helpers";
 import { PASSPHRASE, hideDevOverlay, turnOnEncryption } from "./e2ee-helpers";
 
-// The Vault on a browser without the account's encryption keys (components/vault/VaultEncryptionStep.tsx): one card
-// with the ways to unlock, unlocked in place, then the trust choice and straight on to the Vault passcode, never
-// another page. On the dev backend with a fresh account: encrypting a workspace gives it keys, a recovery key and a
+// The Vault on a browser without the account's encryption keys (docs/VAULT_PLAN.md §13): the passcode alone opens it.
+// Only a forgotten passcode (or a new one) needs those keys: one card with the ways to unlock
+// (components/vault/VaultEncryptionStep.tsx), unlocked in place, then the trust choice, never another page. On the dev backend with a fresh account: encrypting a workspace gives it keys, a recovery key and a
 // passphrase (Personal stays Standard, so nothing else asks first); the Personal Vault is set up on that browser.
 
 const PASSCODE = "246813";
@@ -42,51 +42,95 @@ async function lockedVault(browser: Browser) {
   return { context, other, fresh, recoveryKey };
 }
 
-/** The one card, its ways to unlock (a passkey on the web), and no second card inside it. */
+/** The one card for encryption, reached by forgetting the passcode: its ways to unlock (a passkey on the web), and no second card inside it. */
+async function forgot(page: Page) {
+  await expect(page.getByRole("heading", { name: "The Vault is locked" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Forgot your passcode?" }).click();
+  await unlockCard(page);
+}
 async function unlockCard(page: Page) {
-  const title = page.getByRole("heading", { name: "Unlock the Vault on this browser" });
-  await expect(title).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Your Vault is end-to-end encrypted. This browser needs your account's encryption keys once, then your Vault passcode.")).toBeVisible();
-  for (const name of ["Approve from another device", "Use a passkey", "Enter passphrase", "Enter recovery key"]) await expect(page.getByRole("button", { name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Unlock the Vault on this browser" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("To choose a new passcode, unlock your account's encryption on this browser first. Then enter your Vault recovery key.")).toBeVisible();
+  for (const name of ["Approve from another device", "Use a passkey", "Enter passphrase", "Enter recovery key", "Use the passcode"]) await expect(page.getByRole("button", { name })).toBeVisible();
   await expect(page.getByRole("region", { name: "Unlock your encrypted notes" })).toHaveCount(0);
 }
 
-/** After the keys: the trust choice in the same card, then the passcode, then the open Vault. */
-async function trustThenPasscode(page: Page) {
+const open = (page: Page) => expect(page.getByRole("tab", { name: "Files & Notes" })).toBeVisible({ timeout: 30_000 });
+
+/** After the keys: the trust choice in the same card, then the Vault's recovery key and a new passcode. */
+async function trustThenRecovery(page: Page) {
   const choice = page.getByRole("radiogroup", { name: "Your notes are unlocked" });
   await expect(choice).toBeVisible({ timeout: 30_000 });
-  await shot(page, "unlock-3-trust");
   await choice.getByRole("radio", { name: /^Trust this browser/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "The Vault is locked" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("Vault recovery key")).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(/\/vault/);
-  await shot(page, "unlock-4-passcode");
-  await page.getByLabel("Passcode").fill(PASSCODE);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "Files & Notes" })).toBeVisible({ timeout: 30_000 });
 }
 
-test("the locked Vault unlocks in place with the passphrase", async ({ browser }) => {
-  test.setTimeout(600_000);
+test("a new browser opens the Vault with the passcode alone, on the last digit", async ({ browser }) => {
+  test.setTimeout(180_000);
   const { context, other, fresh } = await lockedVault(browser);
-  await unlockCard(fresh);
-  await shot(fresh, "unlock-1-card");
+  await expect(fresh.getByRole("heading", { name: "The Vault is locked" })).toBeVisible({ timeout: 30_000 });
+  await shot(fresh, "pin-1-locked");
+  const field = fresh.getByLabel("Passcode");
+  // A wrong one says so and is cleared, ready to type again.
+  await field.pressSequentially("111111");
+  await expect(fresh.getByRole("alert").filter({ hasText: "That isn't right. Try again." })).toBeVisible({ timeout: 30_000 });
+  await expect(field).toHaveValue("");
+  await shot(fresh, "pin-2-wrong");
+  // Nothing pressed after the last digit.
+  await field.pressSequentially(PASSCODE);
+  await open(fresh);
+  await shot(fresh, "pin-3-open");
+  // It's really open: a password can be added and read.
+  await fresh.getByRole("tab", { name: "Passwords & Credentials" }).click();
+  await fresh.getByRole("button", { name: "Add", exact: true }).click();
+  const add = fresh.getByRole("dialog", { name: "Add to the Vault" });
+  await add.getByLabel("Title").fill("Opened by passcode");
+  await add.getByRole("button", { name: "Save" }).click();
+  await expect(fresh.getByRole("region", { name: "Opened by passcode" })).toBeVisible({ timeout: 30_000 });
+  // The account's keys are still not on this browser, so a new passcode asks for them first.
+  await fresh.getByRole("button", { name: "More in the Vault" }).click();
+  await fresh.getByRole("menuitemradio", { name: "Settings" }).click();
+  await fresh.getByRole("button", { name: "Change passcode…" }).click();
+  await expect(fresh.getByRole("dialog", { name: "Unlock encryption on this browser" })).toBeVisible();
+  await shot(fresh, "pin-4-needs-keys");
+  await fresh.keyboard.press("Escape");
+  // Reloading locks it; the passcode opens it again.
+  await fresh.goto(`${APP}/vault`);
+  await fresh.getByLabel("Passcode").pressSequentially(PASSCODE);
+  await open(fresh);
+  await Promise.all([context.close(), other.close()]);
+});
+
+test("a forgotten passcode asks for encryption in the same card: the passphrase", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { context, other, fresh } = await lockedVault(browser);
+  await forgot(fresh);
+  await shot(fresh, "forgot-1-card");
+  // Back to the passcode without unlocking anything.
+  await fresh.getByRole("button", { name: "Use the passcode" }).click();
+  await forgot(fresh);
   await fresh.getByRole("button", { name: "Enter passphrase" }).click();
   // A wrong one says what to do next, and the card stays.
   await fresh.getByLabel("Encryption passphrase").fill("not the passphrase");
   await fresh.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(fresh.getByRole("alert").filter({ hasText: "That passphrase didn't unlock your notes. Check it and try again." })).toBeVisible({ timeout: 30_000 });
-  await shot(fresh, "unlock-2-wrong");
   await fresh.getByLabel("Encryption passphrase").fill(PASSPHRASE);
   await fresh.getByRole("button", { name: "Unlock", exact: true }).click();
-  await trustThenPasscode(fresh);
+  await trustThenRecovery(fresh);
+  await shot(fresh, "forgot-2-recovery");
+  // Remembered it after all: the passcode opens it with the keys here too.
+  await fresh.getByRole("button", { name: "Use the passcode" }).click();
+  await fresh.getByLabel("Passcode").pressSequentially(PASSCODE);
+  await open(fresh);
   await Promise.all([context.close(), other.close()]);
 });
 
-test("the locked Vault unlocks in place with the recovery key", async ({ browser }) => {
-  test.setTimeout(600_000);
+test("a forgotten passcode asks for encryption in the same card: the recovery key", async ({ browser }) => {
+  test.setTimeout(180_000);
   const { context, other, fresh, recoveryKey } = await lockedVault(browser);
-  await unlockCard(fresh);
+  await forgot(fresh);
   await fresh.getByRole("button", { name: "Enter recovery key" }).click();
   // Not shaped like a recovery key: what one looks like.
   await fresh.getByLabel("Recovery key").fill("ABCD");
@@ -98,6 +142,6 @@ test("the locked Vault unlocks in place with the recovery key", async ({ browser
   await fresh.getByRole("button", { name: "Enter recovery key" }).click();
   await fresh.getByLabel("Recovery key").fill(recoveryKey);
   await fresh.getByRole("button", { name: "Unlock", exact: true }).click();
-  await trustThenPasscode(fresh);
+  await trustThenRecovery(fresh);
   await Promise.all([context.close(), other.close()]);
 });

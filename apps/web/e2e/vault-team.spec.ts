@@ -37,7 +37,6 @@ async function unlock(page: Page, passcode: string) {
   await page.goto(`${APP}/vault`);
   await expect(page.getByRole("heading", { name: "The Vault is locked" })).toBeVisible({ timeout: 30_000 });
   await page.getByLabel("Passcode").fill(passcode);
-  await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByRole("tab", { name: "Passwords & Credentials" })).toBeVisible({ timeout: 60_000 });
 }
 
@@ -147,7 +146,6 @@ test("a team Vault: a member gets the key from the owner's device; an outsider o
   // Unlocked in the same page (a reload locks the Vault), then back to the note.
   await owner.page.getByRole("navigation", { name: "Folio" }).getByRole("link", { name: "Vault" }).click();
   await owner.page.getByLabel("Passcode").fill("482913");
-  await owner.page.getByRole("button", { name: "Unlock" }).click();
   await expect(owner.page.getByRole("tab", { name: "Passwords & Credentials" })).toBeVisible({ timeout: 60_000 });
   await owner.page.goBack();
   await expect(owner.page.getByRole("heading", { name: "Root passwords" })).toBeVisible({ timeout: 30_000 });

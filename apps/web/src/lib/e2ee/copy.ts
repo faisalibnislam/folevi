@@ -231,6 +231,9 @@ export const copy = {
   vaultUnlock: {
     title: (device: string) => `Unlock the Vault on ${device}`,
     body: (device: string) => `Your Vault is end-to-end encrypted. ${device.charAt(0).toUpperCase()}${device.slice(1)} needs your account's encryption keys once, then your Vault passcode.`,
+    keysTitle: (device: string) => `Unlock encryption on ${device}`,
+    keysBody: "Changing your passcode or recovery key needs your account's encryption keys on this device.",
+    forgotBody: (device: string) => `To choose a new passcode, unlock your account's encryption on ${device} first. Then enter your Vault recovery key.`,
     touchIdTitle: "Use Touch ID next time?",
     touchIdBody: "This Mac asks for Touch ID instead of your passphrase before it opens your encrypted notes and your Vault's keys. You can change this in Settings.",
     touchIdOn: "Use Touch ID",

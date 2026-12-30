@@ -9,7 +9,7 @@ import { useAppState } from "@/lib/app/state";
 import { getKeySession, sessionImpl } from "@/lib/e2ee/keys/session";
 import { useKeySession } from "@/lib/e2ee/keys/useKeys";
 import { setup } from "@/lib/e2ee/keys/setup";
-import { libraryVaultActor, vaultSessions, type VaultClient } from "@/lib/vault/keys";
+import { libraryVaultActor, passcodeOnlyActor, vaultSessions, type VaultClient } from "@/lib/vault/keys";
 import { useBackendMode } from "@/lib/mode";
 import { errorMessage } from "@/components/ui/Toast";
 import { DEVICE_EVENTS_FOR_UI, type VaultDeviceEvent } from "./events";
@@ -37,7 +37,8 @@ export function useVaultBinding() {
       return;
     }
     if (state !== "unlocked") {
-      vaultSessions().bind(convex as unknown as VaultClient, null);
+      // Signed in without the account's keys: the passcode alone can still open the Vault (docs/VAULT_PLAN.md §13).
+      vaultSessions().bind(convex as unknown as VaultClient, state === "locked" || state === "unlocking" ? passcodeOnlyActor(profile.id) : null);
       return;
     }
     try {

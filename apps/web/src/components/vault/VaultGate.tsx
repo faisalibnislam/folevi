@@ -4,7 +4,7 @@
 // recovery key, or unlocking encryption on this device first (in place, then straight on to the passcode). Nothing
 // of the Vault is drawn before this.
 import { useConvex, useMutation } from "convex/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/convex/api";
 import { useAppState } from "@/lib/app/state";
@@ -36,6 +36,7 @@ const fromBeforePins = (passcode: string) => /\D/.test(passcode) || passcode.len
 
 function resultMessage(r: UnlockResult): string | null {
   if (r.status === "wrong") return "That isn't right. Try again.";
+  if (r.status === "needsKeys") return "The passcode alone doesn't open the Vault on this device yet. Choose another way to unlock.";
   if (r.status === "locked") return `Too many wrong tries. Try again at ${new Date(r.until).toLocaleTimeString()}.`;
   if (r.status === "notSetUp") return "You don't have this Vault's key yet. A custodian's device shares it when they next open the Vault.";
   return null;
@@ -60,6 +61,7 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
   const [mode, setMode] = useState<"passcode" | "recovery">("passcode");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const running = useRef(false);
   // Setting the Vault up, or choosing a passcode for it the first time: kept outside this form, which a redraw of the
   // page can replace halfway through.
   const workKey = `${profile.id} ${JSON.stringify(scope)}`;
@@ -81,16 +83,23 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
   }, [waiting, convex, profile.id]);
 
   const run = async (fn: () => Promise<UnlockResult | void>) => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
       const r = await fn();
       const msg = r ? resultMessage(r) : null;
-      if (msg) setError(msg);
+      if (msg) {
+        setError(msg);
+        // Ready to type again.
+        setPasscode("");
+      }
       else if (r?.status === "ok") onOpen();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };
@@ -104,13 +113,20 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
     );
   }
 
-  // Encryption on this device comes first (the Vault's keys are sealed to the account's), in this same card.
-  if (encryption === "locked" || encryption === "unlocking" || encryptionStep === "started") {
+  // The passcode alone opens the Vault (docs/VAULT_PLAN.md §13). Encryption on this device comes first only when it
+  // can't: the Vault has no passcode layer yet, or the passcode is forgotten and the recovery key resets it.
+  const passcodeOnly = info.exists && info.passcodeOnly;
+  if (((encryption === "locked" || encryption === "unlocking") && !(passcodeOnly && mode === "passcode")) || encryptionStep === "started") {
     const device = vaultDevice();
     return (
       <Card icon={<Lock size={20} />} title={copy.vaultUnlock.title(device)}>
-        <p>{copy.vaultUnlock.body(device)}</p>
+        <p>{passcodeOnly ? copy.vaultUnlock.forgotBody(device) : copy.vaultUnlock.body(device)}</p>
         <VaultEncryptionStep onStart={() => setEncryptionStep("started")} onDone={() => setEncryptionStep("done")} />
+        {passcodeOnly && encryption !== "unlocked" ? (
+          <Button variant="quiet" onClick={() => (setMode("passcode"), setEncryptionStep("idle"), setError(null))}>
+            Use the passcode
+          </Button>
+        ) : null}
       </Card>
     );
   }
@@ -207,6 +223,8 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
     );
   }
 
+  const digits = info.passcodeDigits ?? undefined;
+  const unlock = (passcode: string) => void run(() => vaultSessions().unlock(info.id, { passcode }));
   return (
     <Card icon={<Lock size={20} />} title="The Vault is locked">
       {encryptionStep === "done" ? <VaultTouchIdOffer /> : null}
@@ -223,11 +241,22 @@ export function VaultGate({ info, onOpen }: { info: Info; onOpen: () => void }) 
             return;
           }
           if (mode === "recovery" && !next) return;
-          void run(() => (mode === "passcode" ? vaultSessions().unlock(info.id, { passcode }) : vaultSessions().changePasscode(info.id, { recoveryText: recovery }, next!)));
+          if (mode === "passcode") unlock(passcode);
+          else void run(() => vaultSessions().changePasscode(info.id, { recoveryText: recovery }, next!));
         }}
       >
         {mode === "passcode" ? (
-          <PasscodeField label="Passcode" value={passcode} onChange={setPasscode} autoFocus />
+          <PasscodeField
+            label="Passcode"
+            value={passcode}
+            digits={digits}
+            autoFocus
+            onChange={(v) => {
+              setPasscode(v);
+              // The last digit unlocks.
+              if (digits && v.length === digits && v !== passcode) unlock(v);
+            }}
+          />
         ) : (
           <>
             <label className="block">

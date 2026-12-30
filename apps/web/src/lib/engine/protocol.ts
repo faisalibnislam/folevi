@@ -3282,6 +3282,13 @@ export interface VaultSummaryValue {
   moreSections: VaultSection[];
   /** The passcode lengths offered (6, 8, 12). */
   passcodeLengths: number[];
+  /** How many digits this person's passcode has, so the last one unlocks (null: not known yet). */
+  passcodeDigits: number | null;
+  /**
+   * This device hasn't unlocked the account's encryption keys. The passcode alone may still open the Vault (`state` says
+   * "locked"); a forgotten passcode, a new passcode or a new recovery key needs those keys first.
+   */
+  keysLocked: boolean;
 }
 
 /** A field of an item kind (lib/vault/items.ts ITEM_KINDS). `type`: text, secret, url, date, multiline, totp. */

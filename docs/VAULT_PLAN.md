@@ -16,7 +16,7 @@ order of work. Section 11 lists the smaller points the owner accepted.
 | Access to a team Vault | Only people the owner or a custodian adds. Joining the workspace doesn't open it. Workspace admins have no access unless added. Guests never. |
 | Roles | **Owner** (the workspace owner, always a custodian). **Custodian**: everything (add, edit, delete, share anything, add and remove members, move things out, export, read the whole log). **Member**: view everything, add passwords, notes and files, edit or delete only what they added, read their own log entries. |
 | Who names custodians | A Vault setting the owner chooses: "Only the owner names custodians" (custodians add members) or "Custodians can name custodians too". |
-| Passcode | Each person sets their own. It and the person's own encryption keys open the Vault together. First open: choose a passcode and save a recovery key. |
+| Passcode | Each person sets their own. It alone opens the Vault, on any device they're signed in on (§13, the owner, 2026-12-30; before that it and the person's own encryption keys opened it together). First open: choose a passcode and save a recovery key. |
 | Forgotten passcode | Either the person's own recovery methods, or any custodian re-grants access. Folevi can never open a Vault. |
 | Auto-lock | After 5 minutes idle (custodians can set 1 to 30 for the team Vault), when the tab closes, the computer sleeps or the person signs out. |
 | Sharing a note | With workspace members who aren't in the Vault, with people outside the workspace (a Folevi account, end-to-end encrypted, with an expiry date), and by one-time secret link (works once or until it expires). Folders are never shared. |
@@ -60,9 +60,10 @@ Note key NK(doc, v)               vault notes are sealed notes, their keys wrapp
 File key FK(file)                 as today, wrapped by the owning note's or item's key
 ```
 
-- **Two things to open it.** The person's account private key lives only on their trusted devices; the
-  passcode lives only in their head. The server holds the doubly wrapped grant and can't try passcodes,
-  because it never has the account key. Someone with an unlocked laptop still needs the passcode.
+- **On a trusted device, two things open it.** The person's account private key lives only on their trusted
+  devices; the passcode lives only in their head. The server can't try passcodes against this doubly wrapped
+  grant, because it never has the account key. Someone with an unlocked laptop still needs the passcode.
+- **On any other device, the passcode alone opens it** (§13), through a second grant the server guards.
 - **Always encrypted.** A Standard workspace's Vault is end-to-end encrypted all the same. Opening a Vault the
   first time makes the person's encryption keys quietly if they have none (their own notes stay at their
   current level) and asks them to save a recovery key.
@@ -235,7 +236,8 @@ One release, built in this order so each part is tested on the one before it.
 2. **Passcode.** A PIN of 6, 8 or 12 digits, each person's choice (6 to start): the owner's decision on
    2026-10-27, replacing "at least 8 characters, no 4 or 6 digit PINs". A stolen, unlocked laptop plus a
    short PIN is the weakest point, so a longer PIN is offered. Passcodes from before must change to a PIN at
-   the next unlock. Touch ID or a passkey as a second way to unlock can come after the first release.
+   the next unlock. Touch ID or a passkey as a second way to unlock can come after the first release (Face ID and
+   Touch ID: §13).
 3. **At least two custodians.** Warn the owner while they're the only custodian ("If you lose
    your recovery key, nobody can open the team Vault").
 4. **Access reviews.** Every 90 days, custodians get a reminder to check who has access.
@@ -284,3 +286,49 @@ Still to do before release:
 
 - **An outside security review (§11.7). Required before the `vault` flag goes on in production.**
 - Follow-ups: a Vault email template, and approximate location from the sign-in IP.
+
+## 13. Opening with the passcode alone (the owner, 2026-12-30)
+
+The owner's request: "make vault unlocking very easy, just passcode or face id or fingerprint (ios/mac)". Asked what a
+new device should do, with the trade-off below spelled out, the owner chose **passcode only, everywhere**.
+
+**What a person sees**
+
+- One passcode box. The last digit unlocks (the server keeps how many digits the passcode has).
+- The same on a new browser, iPhone, iPad or Mac: no approval, passphrase or account recovery key first.
+- After a passcode unlock on a device with Face ID or Touch ID, one question: use it next time? From then on it's asked
+  for when the Vault's page opens. It isn't asked for by itself right after an open Vault locks.
+- The account's encryption keys are still needed on a device to reset a forgotten passcode, choose a new passcode, make
+  a new recovery key, or open items other people shared. Those screens ask for them there and then.
+
+**How it works.** A third kind of grant, layer `pin`, beside `passcode` and `recovery`:
+
+```
+Argon2id(passcode, own salt, m = 64 MiB, t = 3, p = 1)
+ ├─ HKDF "vault/pin"        → key that seals VK straight (no account layer). Never leaves the device
+ └─ HKDF "vault/pin-proof"  → proof the device shows the server
+```
+
+- The device asks for the salt (`vaultKeys.pin`), makes the proof and sends it (`vaultKeys.pinUnlock`). The server
+  answers with the sealed key only when the proof is right, so being signed in as someone isn't enough to take it away
+  and guess.
+- **The server counts wrong tries itself.** 5 in a row lock the person out for 15 minutes, then an hour each time. 20 in
+  a row delete the `pin` grant and tell the person and the custodians; the next passcode unlock on a device with the
+  account key puts it back. Unlocking on a trusted device doesn't reset this count.
+- **At rest** the sealed key is sealed again (AES-GCM) and the proof kept as a keyed hash, both under a key from
+  `FOLEVI_HASH_SALT`, which is in the server's environment and not in the database.
+- It opens only the Vault. The account key, and so encrypted notes, stay out of reach of the passcode.
+- A new passcode, a reset, leaving the Vault or a new key version ends the old `pin` grant.
+- A Vault from before gets its `pin` grant at the next passcode unlock on a device with the account key.
+- **Changing `FOLEVI_HASH_SALT` turns this off for everyone** until they next unlock on a trusted device.
+
+**What it costs, plainly.** Before this, nobody could try passcodes without the person's account key. Now someone with
+both the database and the server's secrets could guess a passcode offline, and a 6 digit PIN has only a million values. A
+copy of the database alone isn't enough. 8 and 12 digits stay on offer for people who want more. The site and help say
+that the servers keep a locked copy of the key; they must not say that nobody but the person could ever open a Vault.
+
+**Face ID and Touch ID** (`FoleviScreens/Vault/VaultBiometrics.swift`): the passcode is kept in the device's own
+Keychain, readable only after Face ID or Touch ID with the faces or fingers enrolled when it was turned on, never synced
+or backed up. On the Mac this needs the signed app's Keychain group.
+
+The outside security review (§11.7) must cover this section too.

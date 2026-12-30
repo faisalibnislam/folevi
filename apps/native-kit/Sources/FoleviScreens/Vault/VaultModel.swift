@@ -36,8 +36,14 @@ public final class VaultModel {
     @ObservationIgnored public var mayClose: (() -> Bool)?
     /// This device's encryption (`e2ee.state`), for the Vault's first step on a device without the account's keys.
     @ObservationIgnored public lazy var e2ee: ValueStore<E2eeStateValue> = client.watch(.e2eeState)
-    /// This device started unlocking encryption on this screen: once it's unlocked, the passcode card offers Touch ID.
+    /// This device started unlocking encryption on this screen.
     public var encryptionUnlockedHere = false
+    /// Just opened with the passcode on a device with Face ID or Touch ID: whether to use that next time.
+    public var biometricsOffer: BiometricsOffer?
+    /// Whether Face ID or Touch ID opens this Vault here (the Vault's Settings read and change it).
+    public var biometricsOn = false
+    /// The Vault was open on this screen and locked again: Face ID or Touch ID then waits to be asked for.
+    public private(set) var lockedHere = false
     @ObservationIgnored private var stores: [String: AnyObject] = [:]
     @ObservationIgnored private var openedFor: String?
 
@@ -66,6 +72,7 @@ public final class VaultModel {
     public func summaryChanged() {
         guard isOpen else {
             if openedFor != nil {
+                lockedHere = true
                 for s in stores.values { (s as? any Cancellable)?.cancel() }
                 stores = [:]
                 openedFor = nil
@@ -76,6 +83,7 @@ public final class VaultModel {
             return
         }
         openedFor = vaultId
+        lockedHere = false
     }
 
     public func open(_ s: VaultSection) {
@@ -141,6 +149,8 @@ public enum VaultDialog: Identifiable {
     case preview(files: [VaultItemRow], index: Int)
     case emptyTrash
     case changePasscode
+    /// Turning Face ID or Touch ID on asks for the passcode it stands in for.
+    case biometrics
     /// Import and export (the Mac's Settings).
     case transfer(VaultTransfer)
 
@@ -156,6 +166,7 @@ public enum VaultDialog: Identifiable {
         case .preview(let f, let i): return "preview-\(f[i].id)"
         case .emptyTrash: return "emptyTrash"
         case .changePasscode: return "changePasscode"
+        case .biometrics: return "biometrics"
         case .transfer(let t): return "transfer-\(t.id)"
         }
     }

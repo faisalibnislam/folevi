@@ -13,6 +13,7 @@ import { isFeatureEnabled } from "./lib/flags";
 import { AUTO_LOCK_RANGE, isScopeOwner, newVaultFields, requireVault, vaultOfScope, vaultRoleOf, type VaultRole } from "./lib/vault/access";
 import { appendLog, genesisHash } from "./lib/vault/log";
 import { vVaultClient } from "./lib/vault/validators";
+import { pinOf } from "./vaultKeys";
 
 /**
  * The Vault of a place as the caller sees it, for the sidebar and the Vault page: null when they have no
@@ -52,6 +53,10 @@ export const get = query({
       keyVersion: vault.keyVersion,
       /** This person can unlock now (they have a grant for the current key). */
       hasAccessKey: grant !== null,
+      /** Their passcode alone opens it on a device without the account's keys (vaultKeys.pinUnlock). */
+      passcodeOnly: grant !== null && (await pinOf(ctx, vault, profile._id)) !== null,
+      /** How many digits their passcode has (null: not known yet), so the last one unlocks. */
+      passcodeDigits: grant?.digits ?? null,
       /** A custodian shared the key: they choose their passcode to finish (vaultKeys.setPasscode). */
       needsPasscode: grant === null && fromCustodian,
       /** Waiting for a custodian's device to share the key with them. */

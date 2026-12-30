@@ -25,6 +25,12 @@ public final class DemoEngine {
     /// The Vault and this Mac's encryption (screens.mjs --vault-unlock): the Vault's state, this Mac's keys, and an
     /// approval from another device under way. No Vault until a script sets one.
     public var vaultState: VaultState = .none
+    /// The Vault opens with the passcode alone here: this device has no account keys.
+    public var vaultKeysLocked = false
+    public var vaultPasscodeDigits: Int? = 6
+    /// The demo Vault's passcode, and the ones it was asked with.
+    public var vaultPasscode = "246810"
+    public private(set) var vaultUnlocks: [String] = []
     public var e2eeLock: E2eeLockState = .unlocked
     public var approval: E2eeApprovalState = .idle
     public var approvalCode: String?
@@ -145,7 +151,7 @@ public final class DemoEngine {
         switch name {
         case "session": return try .from(session)
         case "vault.summary":
-            return try .from(VaultSummaryValue(state: vaultState, vaultId: vaultState == .none ? nil : "01JVAULT000000000000000001", personal: true, local: false, role: "owner", autoLockMinutes: 5, recoveryOutdated: false, accessReviewDue: false, custodiansNameCustodians: false, moreSections: [.health, .activity, .trash, .settings], passcodeLengths: [6, 8, 12]))
+            return try .from(VaultSummaryValue(state: vaultState, vaultId: vaultState == .none ? nil : "01JVAULT000000000000000001", personal: true, local: false, role: "owner", autoLockMinutes: 5, recoveryOutdated: false, accessReviewDue: false, custodiansNameCustodians: false, moreSections: [.health, .activity, .trash, .settings], passcodeLengths: [6, 8, 12], passcodeDigits: vaultPasscodeDigits, keysLocked: vaultState == .encryptionLocked || vaultKeysLocked))
         case "e2ee.state":
             return try .from(E2eeStateValue(state: e2eeLock, approval: approval, approvalCode: approvalCode, methods: [.approve, .passphrase, .recovery], device: "this Mac"))
         case "places.list": return try .from(placesValue)
@@ -429,6 +435,14 @@ public final class DemoEngine {
                 return try .from(E2eeUnlockResult(status: .badFormat, message: "A recovery key has 36 letters and numbers in 9 groups of 4. Check it and try again."))
             }
             return try .from(E2eeUnlockResult(status: .wrong, message: recovery ? "That recovery key didn't unlock your notes. Check it and try again." : "That passphrase didn't unlock your notes. Check it and try again."))
+        case "vault.unlock":
+            // The web engine's answers (lib/engine/vault.ts unlockResult).
+            vaultUnlocks.append(args["passcode"]?.string ?? "")
+            guard args["passcode"]?.string == vaultPasscode else {
+                return try .from(VaultUnlockResult(status: "wrong", until: nil, message: "That isn't right. Try again."))
+            }
+            vaultState = .open
+            return try .from(VaultUnlockResult(status: "ok", until: nil, message: nil))
         case "e2ee.approval.start":
             approval = .waiting
             approvalCode = nil

@@ -4,8 +4,8 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
-- Touch ID opens the Vault, and the passcode unlocks on its last digit (2026-12-30, branch `claude/vault-easy-unlock`, not merged or released). Not tried with a real finger.
-- The Mac is on 1.14.98 (published 2026-12-27): the new DMG window (`apps/mac/dmg`, the sharp Irises cover with a taped paper note) and PR 304's web fixes.
+- Touch ID opens the Vault, and the passcode unlocks on its last digit (2026-12-30, PR 312, released in 1.15.98). Not tried with a real finger.
+- The Mac is on 1.15.98 (published 2026-12-30). 1.14.98 (2026-12-27) brought the new DMG window (`apps/mac/dmg`, the sharp Irises cover with a taped paper note) and PR 304's web fixes.
 - **Connected apps in Settings (2026-12-26, released in 1.14.97):** the Edit and Share permissions, what each app and token does and did, and pages shared with you for a token. Changes shows a proposal's summary with Accept and Reject; the lines it changes show on the web only.
 - **Look and bugs, every screen (2026-12-24, PR 298, released in 1.13.97):** one typeface, one page bar, one pair of edges, readable dark mode, drops that work on macOS 27, a rebuilt inspector and Columns. List of problems: `docs/audit/MAC-UI-AUDIT-2026-12-24.md`; rules: the top of `docs/MAC_NATIVE_LOOK.md`. Photograph every screen with `node apps/mac/scripts/tour.mjs`.
 - **Web features on the Mac (2026-12-23, branch `claude/mac-web-parity`):** workspace logo and the rest of `docs/MAC_WEB_PARITY.md`, which also lists what is left. Released in 1.13.96; not tried on a real account.

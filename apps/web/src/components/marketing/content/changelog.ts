@@ -14,6 +14,34 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: "1.15.98",
+    name: "Open the Vault with a passcode or a touch",
+    date: "2026-12-30",
+    label: "December 30, 2026",
+    intro: "The Vault opens with just your passcode, or with Touch ID on a Mac.",
+    groups: [
+      {
+        title: "Vault",
+        items: [
+          "A new device asks only for your passcode, with no approval, passphrase or recovery key first",
+          "The Vault opens as soon as you type the last digit",
+          "On a Mac with Touch ID, your fingerprint opens the Vault. Turn it on when Folevi asks, or in the Vault’s Settings",
+        ],
+      },
+      {
+        title: "Apps and the API",
+        items: ["Apps can connect to the REST API with an Allow button, set up webhooks, and make notes from templates"],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Changing a workspace’s logo or name, or your profile picture, no longer waits forever when the connection drops",
+          "Float this note works in Chrome again",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.14.98",
     name: "A new Mac download window",
     date: "2026-12-27",

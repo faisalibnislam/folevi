@@ -10,8 +10,8 @@ const newer = (a: string, b: string) => {
 };
 
 describe("changelog page entries", () => {
-  test("the newest entry is 1.14.98 and its date is the page's latest", () => {
-    expect(RELEASES[0]!.version).toBe("1.14.98");
+  test("the newest entry is 1.15.98 and its date is the page's latest", () => {
+    expect(RELEASES[0]!.version).toBe("1.15.98");
     expect(LATEST_RELEASE_DATE).toBe(RELEASES[0]!.date);
   });
 

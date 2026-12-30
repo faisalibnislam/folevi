@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { useToast, errorMessage } from "@/components/ui/Toast";
 import { Card } from "./Card";
 import { Select } from "@/components/ui/Select";
-import { uploadIdentityImage } from "@/lib/app/identityImages";
+import { answered } from "@/lib/app/answered";
+import { setProfilePicture } from "@/lib/app/identityImages";
 import { IdentityImageField } from "./IdentityImageField";
 import { IdentityImageRows } from "@/components/iphone/IdentityImageRows";
 import { useIphoneLook } from "@/lib/iphone";
@@ -31,7 +32,6 @@ export function AccountSection() {
   const { profile, timeZone } = useAppState();
   const convex = useConvex();
   const update = useMutation(api.users.updateProfile);
-  const setAvatar = useMutation(api.users.setAvatar);
   const removeAvatar = useMutation(api.users.removeAvatar);
   const toast = useToast();
   const [name, setName] = useState(profile.displayName);
@@ -60,12 +60,9 @@ export function AccountSection() {
           initial={profile.displayName}
           name={profile.displayName || "Your name"}
           detail={profile.email}
-          onUpload={async (file) => {
-            const fileId = await uploadIdentityImage(convex, { kind: "avatar", file });
-            await setAvatar({ fileId });
-          }}
+          onUpload={(file) => setProfilePicture(convex, file)}
           onRemove={async () => {
-            await removeAvatar({});
+            await answered(removeAvatar({}));
           }}
         />
         <IosSection header="Profile" footer="Your email is your sign-in address. Contact support to change it.">
@@ -99,13 +96,9 @@ export function AccountSection() {
             shape="circle"
             src={profile.avatarUrl ?? null}
             initial={profile.displayName}
-            onUpload={async (file) => {
-              // The server stores it in your Personal (your personal storage), whichever context is open.
-              const fileId = await uploadIdentityImage(convex, { kind: "avatar", file });
-              await setAvatar({ fileId });
-            }}
+            onUpload={(file) => setProfilePicture(convex, file)}
             onRemove={async () => {
-              await removeAvatar({});
+              await answered(removeAvatar({}));
             }}
           />
         </div>

@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "version": "1.15.98",
+      "build": 135,
+      "released": "2026-12-30T12:34:33+06:00",
+      "type": "update",
+      "summary": "The Vault opens with just your passcode, Touch ID or Face ID.",
+      "added": [
+        "On a Mac with Touch ID, your fingerprint opens the Vault. Folevi asks once after you unlock with the passcode, and the Vault's Settings have a switch.",
+        "A new device opens the Vault with the passcode alone, with no approval, passphrase or recovery key first.",
+        "The REST API connects apps with an Allow button, sets up webhooks, and makes notes from templates."
+      ],
+      "improved": [
+        "The Vault opens as soon as you type the last digit of your passcode."
+      ],
+      "fixed": [
+        "Changing a workspace's logo or name, or your profile picture, no longer waits forever when the connection drops. It says what went wrong.",
+        "On the web, Float this note works in Chrome again."
+      ],
+      "tag": "v1.15.98"
+    },
+    {
       "version": "1.14.98",
       "build": 134,
       "released": "2026-12-27T08:23:53+06:00",

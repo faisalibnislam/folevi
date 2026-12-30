@@ -18,6 +18,7 @@ const columns: Array<{ title: string; links: Array<{ label: string; href: string
       { label: "Changelog", href: "/changelog" },
       { label: "Blog", href: "/blog" },
       { label: "Compare", href: "/compare" },
+      { label: "Brand", href: "/brand" },
     ],
   },
   {

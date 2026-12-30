@@ -898,7 +898,7 @@ private struct PhoneVaultBiometricsSheet: View {
                     .webText(PV.style("gate.body", scheme).text)
                     .foregroundStyle(PV.style("gate.body", scheme).color.color)
                     .fixedSize(horizontal: false, vertical: true)
-                PhonePasscodeInput(label: "Passcode", value: $passcode, autoFocus: true) { save() }
+                PhonePasscodeInput(label: "Passcode", value: $passcode, digits: model.value?.passcodeDigits, autoFocus: true) { save() }
                 if let error { Text(error).webText(PV.style("health.body", scheme).text).foregroundStyle(PV.color("danger", scheme)) }
                 WebButton(busy ? "Checking…" : "Turn on", variant: .primary) { save() }.disabled(busy || passcode.isEmpty)
             }

@@ -8,6 +8,9 @@
 //   reaches a person as a double wrap: sealed to their account X25519 key (FLS1), then sealed again (FLV1 0x03)
 //   with a key from their passcode (Argon2id → HKDF "vault/passcode") or from their vault recovery key
 //   (HKDF "vault/recovery"). A custodian's grant is only the inner layer until the person adds their passcode.
+//   The PIN layer (docs/VAULT_PLAN.md §13) is a second way for a device without the account key: VK sealed straight
+//   with a key from the passcode (HKDF "vault/pin"). The server gives it out only for the right proof (HKDF
+//   "vault/pin-proof" of the same Argon2id output), so it never sees the passcode or the key.
 //
 // Every context is built here so ciphertext moved to another Vault, version, person or item fails to open.
 import { utf8 } from "../../bytes";
@@ -49,6 +52,8 @@ export const vaultCtx = {
   passcode: (vaultId: string, keyVersion: number, profileId: string) => c("passcode", part(vaultId, "vault id"), version(keyVersion), part(profileId, "profile id")),
   /** The inner layer sealed again with the person's vault recovery key (FLV1 0x03). */
   recovery: (vaultId: string, keyVersion: number, profileId: string) => c("recovery", part(vaultId, "vault id"), version(keyVersion), part(profileId, "profile id")),
+  /** VK sealed with a key from the person's passcode alone (FLV1 0x03): opens the Vault without the account key. */
+  pin: (vaultId: string, keyVersion: number, profileId: string) => c("pin", part(vaultId, "vault id"), version(keyVersion), part(profileId, "profile id")),
   /** An item key wrapped by VK "vault/wrap". */
   itemKey: (vaultId: string, itemId: string, keyVersion: number) => c("item-key", part(vaultId, "vault id"), part(itemId, "item id"), version(keyVersion)),
   /** An item's secrets (passwords, keys, hidden fields), sealed with its item key. */
@@ -98,6 +103,20 @@ export async function vaultPasscodeKey(passcode: string, kdf: Argon2idParams, on
   const raw = await passphraseKdfBytes(passcode, kdf, onProgress);
   try {
     return await importAead(await hkdf(raw, "vault/passcode"));
+  } finally {
+    raw.fill(0);
+  }
+}
+
+/**
+ * The PIN layer's two halves from one Argon2id run: `key` seals the vault key and never leaves the device; `proof`
+ * goes to the server, which hands the sealed key out only when it's right. Neither gives the other.
+ */
+export async function vaultPinKeys(passcode: string, kdf: Argon2idParams, onProgress?: (f: number) => void): Promise<{ key: AeadKey; proof: Uint8Array }> {
+  const raw = await passphraseKdfBytes(passcode, kdf, onProgress);
+  try {
+    const [key, proof] = await Promise.all([hkdf(raw, "vault/pin").then(importAead), hkdf(raw, "vault/pin-proof")]);
+    return { key, proof };
   } finally {
     raw.fill(0);
   }
@@ -170,6 +189,23 @@ export async function openVaultGrant(
 /** Re-opens just the inner layer from a passcode or recovery grant (to wrap it again with a new passcode). */
 export async function innerOfGrant(wrapped: Uint8Array, outer: { kind: "passcode" | "recovery"; key: AeadKey }, g: VaultGrantFor): Promise<Uint8Array> {
   return await openRecord(outer.key, outer.kind === "passcode" ? vaultCtx.passcode(g.vaultId, g.keyVersion, g.profileId) : vaultCtx.recovery(g.vaultId, g.keyVersion, g.profileId), wrapped);
+}
+
+/** The PIN layer: the vault key itself, sealed with the passcode's key (no account layer). */
+export async function wrapWithPin(vk: Uint8Array, pinKey: AeadKey, g: VaultGrantFor): Promise<Uint8Array> {
+  need32(vk, "A vault key");
+  return await sealRecord(pinKey, g.keyVersion, vaultCtx.pin(g.vaultId, g.keyVersion, g.profileId), vk);
+}
+
+/** Opens a PIN layer to the vault key and checks it against the server's check value. */
+export async function openPinGrant(wrapped: Uint8Array, pinKey: AeadKey, g: VaultGrantFor, check: Uint8Array): Promise<Uint8Array> {
+  const vk = await openRecord(pinKey, vaultCtx.pin(g.vaultId, g.keyVersion, g.profileId), wrapped);
+  if (vk.length === 32) {
+    const keys = await deriveVaultKeys(vk);
+    if (constantTimeEqual(keys.check, check)) return vk;
+  }
+  vk.fill(0);
+  throw new E2eeError("This vault key doesn't match the Vault.");
 }
 
 // ---- A library's Vault (no account: docs/MAC_REBUILD_PLAN.md §5.6) ----

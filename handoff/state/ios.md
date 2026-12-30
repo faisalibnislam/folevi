@@ -4,6 +4,7 @@ Keep this short and true: rewrite it when things change, and put history in `han
 
 ## Current state
 
+- The Vault opens with the passcode alone on a new device, on the last digit; the iPad's wide layout has Face ID and Touch ID too (2026-12-30, branch `claude/vault-easy-unlock`, not merged or on TestFlight). Not tried on a real device.
 - Mobile editing pass (2026-12-24, branch `claude/mobile-editing`): `docs/audit/EDITOR-AUDIT.md`. Selected text is formatted from the bar on the keyboard; text iOS changes without a key press goes through `iosInput.ts`. On TestFlight in 1.13.96 (131). Seen in the simulator only.
 - Delete workspace and Delete account work again (2026-12-23; the typed name or email was never sent). On TestFlight in 1.13.96 (131). A workspace logo still can't be changed here; the engine command (`workspace.setLogo`) exists.
 - Move or copy to workspace (2026-12-21, `MoveOrCopySheet`): notes and folders, on iPhone and iPad. On TestFlight in 1.12.96, not tried on a device.

@@ -24,6 +24,8 @@
       6,
       8,
       12
-    ]
+    ],
+    "passcodeDigits": 6,
+    "keysLocked": false
   }
 }

@@ -15,6 +15,7 @@ export const EVENT_LABELS: Record<string, string> = {
   "key.adopted": "Took up the new Vault key",
   "passcode.set": "Set their passcode",
   "passcode.changed": "Changed their passcode",
+  "passcode.anyDevice": "Turned on opening with the passcode alone",
   "passcode.reset": "Reset their passcode with the recovery key",
   "recovery.set": "Saved a recovery key",
   "recovery.changed": "Made a new recovery key",

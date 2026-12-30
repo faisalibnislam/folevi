@@ -61,3 +61,4 @@
 - [Consistent type sizes](consistent-type-sizes-2026-11-28.md): 2026-11-28, the same role is the same size everywhere; a card's time is one size (--type-card-time) on note and folder cards, no "Edited" word
 - [Platforms paused 2026-11-28](platforms-paused-2026-11-28.md): Android, Windows and Linux apps paused and shown as Coming soon; Mac, iOS (iPhone, iPad, Duo), Folevi Server and web stay; desktop parity on hold
 - [Folevi Server paused 2026-12-15](server-paused-2026-12-15.md): self-hosting paused and shown as Coming soon; only web, Mac and iOS are offered
+- [Vault passcode only](vault-passcode-only-2026-12-30.md): 2026-12-30, the Vault opens with the passcode alone on any device, or Face ID and Touch ID; no encryption step first

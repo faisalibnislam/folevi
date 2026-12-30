@@ -31,22 +31,15 @@ enum VS {
     }
 }
 
-extension EnvironmentValues {
-    /// This Mac's Touch ID, for the passcode card's offer after unlocking encryption here.
-    @Entry var vaultTouchId: TouchIdHook? = nil
-}
-
 struct VaultScreen: View {
     @MadeOnce private var model: VaultModel
     let path: String
-    /// The frame the Vault's dialogs are presented on (FrameSheets), and its Touch ID.
+    /// The frame the Vault's dialogs are presented on (FrameSheets).
     let frame: FrameModel
-    let touchId: TouchIdHook?
 
     init(frame: FrameModel, path: String) {
         self.path = path
         self.frame = frame
-        touchId = frame.touchId
         _model = MadeOnce(wrappedValue: VaultModel(client: frame.client, feedback: ScreenFeedback(toast: { [weak frame] t in
             frame?.toast(t.message, tone: t.tone == .error ? .error : t.tone == .success ? .success : .info)
         }), section: VaultSection(path: path)))
@@ -82,7 +75,7 @@ struct VaultScreen: View {
                 }
             }
             #endif
-            .environment(\.vaultTouchId, touchId)
+            .vaultBiometricsOffer(model)
             .accessibilityIdentifier("screen.vault")
     }
 }
@@ -493,6 +486,8 @@ struct PasscodeInput: View {
     @Binding var value: String
     var digits: Int?
     var autoFocus = false
+    /// The last digit is in (only with `digits`).
+    var onComplete: () -> Void = {}
     var onSubmit: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focused: Bool
@@ -510,7 +505,9 @@ struct PasscodeInput: View {
             }
             SecureField("", text: Binding(get: { value }, set: { v in
                 let clean = digits == nil ? v : String(v.filter(\.isNumber).prefix(digits!))
+                let done = digits != nil && clean.count == digits && clean != value
                 value = clean
+                if done { onComplete() }
             }))
             .textFieldStyle(.plain)
             .textContentType(.oneTimeCode)
@@ -597,6 +594,8 @@ private struct VaultGateView: View {
     @State private var mode = "passcode"
     @State private var busy = false
     @State private var error: String?
+    /// Touch ID or Face ID asked by itself once each time the locked card shows.
+    @State private var askedBiometrics = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -630,7 +629,7 @@ private struct VaultGateView: View {
                     errorLine
                     WebButton(busy ? "Opening…" : "Set passcode and open", variant: .primary) {
                         guard let next, let id = summary.vaultId else { return }
-                        go { try await model.client.command(.vaultFinishPasscode(vaultId: id, passcode: next)) }
+                        go(passcode: next) { try await model.client.command(.vaultFinishPasscode(vaultId: id, passcode: next)) }
                     }
                     .disabled(busy || next == nil)
                 }
@@ -645,7 +644,7 @@ private struct VaultGateView: View {
                         HStack(spacing: 8) {
                             WebButton(busy ? "Opening…" : "Save passcode and open", variant: .primary) {
                                 guard let next, let id = summary.vaultId else { return }
-                                go {
+                                go(passcode: next) {
                                     let r = try await model.client.command(.vaultChangePasscode(vaultId: id, current: old, next: next))
                                     if r.status != "ok" { self.old = nil }
                                     return r
@@ -656,6 +655,14 @@ private struct VaultGateView: View {
                         }
                     }
                 }
+            } else if summary.keysLocked && mode == "recovery" {
+                // A new passcode is sealed to the account's keys, so those come first here.
+                let device = model.e2ee.value?.device ?? "this Mac"
+                GateCard(icon: .lock, title: "Unlock the Vault on \(device)") {
+                    GateText("To choose a new passcode, unlock your account's encryption on \(device) first. Then enter your Vault recovery key.")
+                    EncryptionStep(model: model)
+                    WebButton("Use the passcode", variant: .quiet) { mode = "passcode"; error = nil }
+                }
             } else {
                 locked
             }
@@ -664,11 +671,15 @@ private struct VaultGateView: View {
 
     private var locked: some View {
         let actions = VS.style("vault.gate.actions", scheme)
+        let id = summary.vaultId ?? ""
+        let biometrics = VaultBiometrics.isOn(vaultId: id)
         return GateCard(icon: .lock, title: "The Vault is locked") {
-            if model.encryptionUnlockedHere { TouchIdOffer(model: model) }
             VStack(alignment: .leading, spacing: 12) {
+                if biometrics && mode == "passcode" {
+                    WebButton("Unlock with \(VaultBiometrics.name)", icon: VaultBiometrics.icon) { unlockWithBiometrics() }.disabled(busy)
+                }
                 if mode == "passcode" {
-                    PasscodeInput(label: "Passcode", value: $passcode, autoFocus: true) { unlock() }
+                    PasscodeInput(label: "Passcode", value: $passcode, digits: summary.passcodeDigits, autoFocus: true, onComplete: { unlock() }) { unlock() }
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Vault recovery key").webText(VS.style("vault.gate.label", scheme).text).foregroundStyle(VS.style("vault.gate.label", scheme).color.color)
@@ -713,6 +724,13 @@ private struct VaultGateView: View {
                 }
             }
         }
+        .task(id: id) {
+            guard asksByItself, VaultBiometrics.isOn(vaultId: id) else { return }
+            askedBiometrics = true
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            unlockWithBiometrics()
+        }
     }
 
     @ViewBuilder private var errorLine: some View {
@@ -721,12 +739,30 @@ private struct VaultGateView: View {
         }
     }
 
+    /// Asked by itself when the person opens the Vault's page, never when an open Vault locked itself (nobody asked for
+    /// a system prompt then) or while the app is behind another.
+    private var asksByItself: Bool {
+        #if os(macOS)
+        guard NSApp?.isActive == true else { return false }
+        #endif
+        return !askedBiometrics && !model.lockedHere
+    }
+
+    private func unlockWithBiometrics() {
+        guard let id = summary.vaultId, !busy else { return }
+        error = nil
+        Task { @MainActor in
+            error = await model.unlockWithBiometrics(vaultId: id) { busy = true }
+            busy = false
+        }
+    }
+
     private func unlock() {
         guard let id = summary.vaultId else { return }
         if mode == "passcode" {
-            guard !passcode.isEmpty else { return }
+            guard !passcode.isEmpty, !busy else { return }
             let p = passcode
-            go {
+            go(passcode: p) {
                 let r = try await model.client.command(.vaultUnlock(vaultId: id, passcode: p))
                 if r.status == "oldPasscode" {
                     self.old = p
@@ -738,7 +774,7 @@ private struct VaultGateView: View {
         } else {
             guard let next, !recovery.isEmpty else { return }
             let key = recovery
-            go { try await model.client.command(.vaultReset(vaultId: id, recoveryKey: key, passcode: next)) }
+            go(passcode: next) { try await model.client.command(.vaultReset(vaultId: id, recoveryKey: key, passcode: next)) }
         }
     }
 
@@ -752,13 +788,21 @@ private struct VaultGateView: View {
         }
     }
 
-    private func go(_ work: @escaping @MainActor () async throws -> VaultUnlockResult) {
+    /// Runs an unlock; once it opens with `passcode`, Touch ID or Face ID is offered (or the passcode it keeps follows).
+    private func go(passcode opened: String, _ work: @escaping @MainActor () async throws -> VaultUnlockResult) {
         busy = true
         error = nil
+        let id = summary.vaultId
         Task { @MainActor in
             do {
                 let r = try await work()
-                if r.status != "ok" && r.status != "oldPasscode" { error = r.message }
+                if r.status == "ok" {
+                    if let id { await model.opened(vaultId: id, passcode: opened) }
+                } else if r.status != "oldPasscode" {
+                    error = r.message
+                    // Ready to type again.
+                    passcode = ""
+                }
             } catch { self.error = VaultModel.message(error) }
             busy = false
         }
@@ -940,49 +984,6 @@ private struct ErrorLine: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         Text(text).webText(VS.style("vault.gate.body", scheme).text).foregroundStyle(VS.color("danger", scheme)).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Right after this Mac unlocked encryption: Touch ID next time instead of the passphrase (VaultTouchIdOffer).
-private struct TouchIdOffer: View {
-    @Bindable var model: VaultModel
-    /// Answered here: turned on, or "Not now".
-    @State private var answered = false
-    @State private var busy = false
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.vaultTouchId) private var touchId
-
-    /// Shown while this Mac has Touch ID and it isn't on yet.
-    private var shown: Bool {
-        guard !answered, let s = touchId?.status() else { return false }
-        return s.available && !s.on
-    }
-
-    var body: some View {
-        Group {
-            if shown {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Use Touch ID next time?").webText(VS.style("vault.gate.label", scheme).text).foregroundStyle(VS.style("vault.gate.title", scheme).color.color)
-                    GateText("This Mac asks for Touch ID instead of your passphrase before it opens your encrypted notes and your Vault's keys. You can change this in Settings.")
-                    HStack(spacing: 8) {
-                        WebButton("Use Touch ID", variant: .primary, size: .sm) {
-                            guard let hook = touchId, !busy else { return }
-                            busy = true
-                            Task { @MainActor in
-                                if let on = try? await hook.turnOn() { answered = on }
-                                busy = false
-                            }
-                        }
-                        .disabled(busy)
-                        WebButton("Not now", variant: .quiet, size: .sm) { answered = true }
-                    }
-                    .padding(.top, 10)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: VS.style("vault.gate.input", scheme).radius, style: .continuous).fill(VS.color("surface-sunken", scheme)))
-            }
-        }
     }
 }
 

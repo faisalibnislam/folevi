@@ -1,6 +1,6 @@
 "use client";
 // The Vault's Activity (its log), People (team Vault) and Settings (docs/VAULT_PLAN.md §7, §9).
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { useQuery } from "@/lib/convex/queries";
 import { useId, useState } from "react";
 import { CheckCircle2, Download, KeyRound, LifeBuoy, Lock, Search, ShieldAlert, ShieldCheck, Timer, UserPlus, Users, X } from "lucide-react";
@@ -17,6 +17,9 @@ import { vaultSessions } from "@/lib/vault/keys";
 import { logFile, logVerdict } from "@/lib/vault/transfer";
 import { eventLabel } from "./events";
 import { ImportExport } from "./ImportExport";
+import { bindNow, useVaultBinding } from "./useVault";
+import { vaultDevice, VaultEncryptionStep } from "./VaultEncryptionStep";
+import { copy } from "@/lib/e2ee/copy";
 import { NewPasscode, PasscodeField } from "./PasscodeFields";
 import { ROW_TILE, SettingsGroup, SettingsRow } from "./SettingsRows";
 
@@ -271,6 +274,13 @@ export function VaultSettings({ info }: { info: Info }) {
   const run = (p: Promise<unknown>, ok: string) => void p.then(() => toast.show(ok), (e) => toast.show(errorMessage(e), { tone: "error" }));
   const manage = info.role !== "member";
   const [changing, setChanging] = useState(false);
+  // Opened with the passcode alone: a new passcode or recovery key is sealed to the account's keys, so those come first.
+  const convex = useConvex();
+  const { profile } = useAppState();
+  const encryption = useVaultBinding();
+  const needsKeys = encryption === "locked" || encryption === "unlocking";
+  const [keysFor, setKeysFor] = useState<"passcode" | "recovery" | null>(null);
+  const newRecovery = () => void vaultSessions().newRecoveryKey(info.id).catch((e) => toast.show(errorMessage(e), { tone: "error" }));
   return (
     <section aria-label="Vault settings" className="max-w-3xl space-y-6 text-subheadline">
       {/* Where the Vault stands, and the one thing you might want right now: lock it. */}
@@ -306,12 +316,12 @@ export function VaultSettings({ info }: { info: Info }) {
       ) : null}
       <SettingsGroup title="Passcode and recovery">
         <SettingsRow icon={KeyRound} name="Passcode" hint="What you type to open the Vault.">
-          <Button onClick={() => setChanging(true)}>
+          <Button onClick={() => (needsKeys ? setKeysFor("passcode") : setChanging(true))}>
             Change passcode…
           </Button>
         </SettingsRow>
         <SettingsRow icon={LifeBuoy} name="Recovery key" hint="Opens the Vault if you forget the passcode. A new key replaces the old one.">
-          <Button onClick={() => void vaultSessions().newRecoveryKey(info.id).catch((e) => toast.show(errorMessage(e), { tone: "error" }))}>
+          <Button onClick={() => (needsKeys ? setKeysFor("recovery") : newRecovery())}>
             Make a new key
           </Button>
         </SettingsRow>
@@ -325,6 +335,23 @@ export function VaultSettings({ info }: { info: Info }) {
       ) : null}
       <ImportExport vaultId={info.id} canExport={info.role !== "member"} />
       {changing ? <ChangePasscodeDialog vaultId={info.id} onClose={() => setChanging(false)} /> : null}
+      {keysFor ? (
+        <Dialog open onClose={() => setKeysFor(null)} title={copy.vaultUnlock.keysTitle(vaultDevice())}>
+          <div className="space-y-4 pb-2 text-subheadline text-muted">
+            <p>{copy.vaultUnlock.keysBody}</p>
+            <VaultEncryptionStep
+              onStart={() => undefined}
+              onDone={() => {
+                const what = keysFor;
+                setKeysFor(null);
+                bindNow(convex, profile.id);
+                if (what === "passcode") setChanging(true);
+                else newRecovery();
+              }}
+            />
+          </div>
+        </Dialog>
+      ) : null}
     </section>
   );
 }

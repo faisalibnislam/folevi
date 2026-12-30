@@ -14,7 +14,7 @@ import FoleviEngine
 import FoleviScreens
 
 extension View {
-    func phoneVaultDialogs(model: VaultModel, state: PhoneVaultState, menus: PhoneMenus) -> some View {
+    func phoneVaultDialogs(model: VaultModel, menus: PhoneMenus) -> some View {
         modifier(PhoneVaultDialogs(model: model, menus: menus))
     }
 }
@@ -72,6 +72,8 @@ private struct PhoneVaultDialogs: ViewModifier {
         case .note(let row): PhoneVaultNote(model: model, row: row)
         case .preview(let files, let index): PhoneVaultPreview(model: model, files: files, index: index)
         case .changePasscode: PhoneVaultChangePasscode(model: model)
+        // (The iPhone's Settings ask in their own sheet: PhoneVaultBiometricsSheet.)
+        case .biometrics: EmptyView()
         // (Only the Mac's Settings offers these.)
         case .transfer: EmptyView()
         case .emptyTrash: EmptyView()

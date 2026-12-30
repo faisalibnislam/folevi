@@ -10,10 +10,12 @@ import { fromHex, toHex, utf8 } from "../src/bytes";
 import {
   deriveVaultKeys,
   forceBackend,
+  importAead,
   innerOfGrant,
   LIBRARY_VAULT_PERSON,
   linkWrapKey,
   openLibraryVaultKey,
+  openPinGrant,
   openRecord,
   openSealed,
   openVaultGrant,
@@ -23,6 +25,7 @@ import {
   vaultCtx,
   vaultPasscodeKey,
   vaultPasswordMac,
+  vaultPinKeys,
   vaultRecoveryKey,
   wrapLibraryVaultKey,
   wrapWithPasscode,
@@ -69,6 +72,7 @@ async function compute(): Promise<Vectors> {
   const opts = { nonce: IN.nonce, compress: false as const };
   const inner = await sealTo(account.publicKey, vaultCtx.grant(g.vaultId, g.keyVersion, g.profileId), IN.vk, { ephemeral: eph, nonce: IN.nonce });
   const passcodeKey = await vaultPasscodeKey(IN.passcode, IN.kdf);
+  const pin = await vaultPinKeys(IN.passcode, IN.kdf);
   return {
     check: toHex(keys.check),
     passwordMac: await vaultPasswordMac(keys.mac, IN.password),
@@ -78,6 +82,9 @@ async function compute(): Promise<Vectors> {
     // The outer layers as wrapWithPasscode and wrapWithRecovery make them, with a fixed nonce.
     grantPasscode: toHex(await sealRecord(passcodeKey, g.keyVersion, vaultCtx.passcode(g.vaultId, g.keyVersion, g.profileId), inner, opts)),
     grantRecovery: toHex(await sealRecord(await vaultRecoveryKey(IN.recovery), g.keyVersion, vaultCtx.recovery(g.vaultId, g.keyVersion, g.profileId), inner, opts)),
+    // The passcode-only layer: the vault key itself, and the proof the server checks before giving it out.
+    grantPin: toHex(await sealRecord(pin.key, g.keyVersion, vaultCtx.pin(g.vaultId, g.keyVersion, g.profileId), IN.vk, opts)),
+    pinProof: toHex(pin.proof),
     // A library's Vault (no account): the passcode and recovery layers straight around the vault key, for "library".
     libraryGrantPasscode: toHex(await sealRecord(passcodeKey, g.keyVersion, vaultCtx.passcode(g.vaultId, g.keyVersion, LIBRARY_VAULT_PERSON), IN.vk, opts)),
     libraryGrantRecovery: toHex(await sealRecord(await vaultRecoveryKey(IN.recovery), g.keyVersion, vaultCtx.recovery(g.vaultId, g.keyVersion, LIBRARY_VAULT_PERSON), IN.vk, opts)),
@@ -86,6 +93,7 @@ async function compute(): Promise<Vectors> {
       grant: vaultCtx.grant(g.vaultId, g.keyVersion, g.profileId),
       passcode: vaultCtx.passcode(g.vaultId, g.keyVersion, g.profileId),
       recovery: vaultCtx.recovery(g.vaultId, g.keyVersion, g.profileId),
+      pin: vaultCtx.pin(g.vaultId, g.keyVersion, g.profileId),
       libraryPasscode: vaultCtx.passcode(g.vaultId, g.keyVersion, LIBRARY_VAULT_PERSON),
       libraryRecovery: vaultCtx.recovery(g.vaultId, g.keyVersion, LIBRARY_VAULT_PERSON),
       itemKey: vaultCtx.itemKey(IN.vaultId, IN.itemId, IN.keyVersion),
@@ -159,6 +167,20 @@ describe("vault vectors", () => {
     expect(toHex(await openVaultGrant(viaRec, { kind: "recovery", key: await vaultRecoveryKey(IN.recovery) }, account, g, check))).toBe(toHex(IN.vk));
     const keys = await deriveVaultKeys(IN.vk);
     await expect(openRecord(keys.wrap, vaultCtx.itemKey("VAULT02", IN.itemId, IN.keyVersion), fromHex(f.itemKeyWrap!))).rejects.toThrow();
+  });
+
+  it("the passcode-only layer opens with its own key, not the account's or the passcode layer's, and its proof gives nothing away", async () => {
+    const f = JSON.parse(readFileSync(fixturePath, "utf8")) as Vectors;
+    const g = { vaultId: IN.vaultId, keyVersion: IN.keyVersion, profileId: IN.profileId };
+    const check = (await deriveVaultKeys(IN.vk.slice())).check;
+    const { key, proof } = await vaultPinKeys(IN.passcode, IN.kdf);
+    expect(toHex(proof)).toBe(f.pinProof);
+    expect(toHex(await openPinGrant(fromHex(f.grantPin!), key, g, check))).toBe(toHex(IN.vk));
+    await expect(openPinGrant(fromHex(f.grantPin!), await vaultPasscodeKey(IN.passcode, IN.kdf), g, check)).rejects.toThrow();
+    await expect(openPinGrant(fromHex(f.grantPin!), await importAead(proof.slice()), g, check)).rejects.toThrow();
+    await expect(openPinGrant(fromHex(f.grantPin!), key, { ...g, profileId: "PROFILE02" }, check)).rejects.toThrow();
+    await expect(openPinGrant(fromHex(f.grantPin!), key, { ...g, keyVersion: 4 }, check)).rejects.toThrow();
+    await expect(openPinGrant(fromHex(f.grantPin!), key, g, fromHex("00".repeat(16)))).rejects.toThrow();
   });
 
   it("a library's Vault grants open to the vault key by passcode and by recovery key, and nowhere else", async () => {

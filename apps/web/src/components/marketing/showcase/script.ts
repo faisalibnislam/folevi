@@ -338,11 +338,7 @@ const vault: Chapter = async (ctx, { pointer, phone, still }) => {
   await click(ctx, pointer, field);
   pointer.show(false);
   await typeInField(ctx, field, SHOWCASE_PASSCODE);
-  await sleep(ctx, 200);
-  const unlock = byText("main button", /^(Unlock|Open)/);
-  if (unlock) await click(ctx, pointer, unlock);
-  else pressKey(field, "Enter");
-  // The passwords, once the passcode has opened the Vault's key.
+  // The last digit opens it: the passwords, once the passcode has opened the Vault's key.
   const passwords = await waitFor(ctx, () => byText("main button, main [role=tab], main a", /Passwords/), 8000);
   await sleep(ctx, still ? 0 : 500);
   await click(ctx, pointer, passwords);

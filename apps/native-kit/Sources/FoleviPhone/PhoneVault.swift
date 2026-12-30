@@ -29,19 +29,10 @@ extension EnvironmentValues {
     @Entry var phoneVaultWidth: CGFloat = 370
 }
 
-/// What the phone's Vault keeps beside the model: the Face ID offer after a passcode unlock.
-@MainActor
-@Observable
-final class PhoneVaultState {
-    /// Just unlocked with the passcode on a device with Face ID that isn't on for this Vault: ask once.
-    var faceIdOffer: (vaultId: String, passcode: String)?
-}
-
 public struct PhoneVaultScreen: View {
     @Bindable var model: VaultModel
     let menus: PhoneMenus
     let back: () -> Void
-    @State private var state = PhoneVaultState()
     @State private var moreFrame = PhoneFrameBox()
     @State private var width: CGFloat = 370
     @Environment(\.colorScheme) private var scheme
@@ -87,28 +78,10 @@ public struct PhoneVaultScreen: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width - content.padding.left - content.padding.right } action: { width = $0 }
         }
         .onChange(of: model.summary.value) { _, _ in model.summaryChanged() }
-        .phoneVaultDialogs(model: model, state: state, menus: menus)
-        .alert(faceIdTitle, isPresented: Binding(get: { state.faceIdOffer != nil }, set: { if !$0 { state.faceIdOffer = nil } })) {
-            Button("Use \(VaultBiometrics.name)") {
-                guard let offer = state.faceIdOffer else { return }
-                state.faceIdOffer = nil
-                Task { @MainActor in
-                    if await VaultBiometrics.turnOn(vaultId: offer.vaultId, passcode: offer.passcode) {
-                        model.toast("\(VaultBiometrics.name) opens the Vault on this \(VaultBiometrics.device) now.", tone: .success)
-                    }
-                }
-            }
-            Button("Not now", role: .cancel) {
-                if let id = state.faceIdOffer?.vaultId { VaultBiometrics.decline(vaultId: id) }
-                state.faceIdOffer = nil
-            }
-        } message: {
-            Text("This \(VaultBiometrics.device) asks for \(VaultBiometrics.name) instead of your passcode to open the Vault. You can turn it off in the Vault's Settings.")
-        }
+        .phoneVaultDialogs(model: model, menus: menus)
+        .vaultBiometricsOffer(model)
         .accessibilityIdentifier("screen.vault")
     }
-
-    private var faceIdTitle: String { "Open the Vault with \(VaultBiometrics.name)?" }
 
     // MARK: header (ViewChrome's row under the large title: the subtitle, then Lock and ⋯, wrapping)
 
@@ -165,7 +138,7 @@ public struct PhoneVaultScreen: View {
                 PhoneVaultTabs(model: model)
                 PhoneVaultSectionView(model: model, menus: menus)
             } else if v.state != .none {
-                PhoneVaultGate(model: model, state: state, summary: v)
+                PhoneVaultGate(model: model, summary: v)
             } else {
                 PhoneVaultEmpty(icon: .lock, title: "No Vault here", message: "This workspace's Vault is only for the people its owner or custodians add.")
             }
@@ -477,6 +450,8 @@ struct PhonePasscodeInput: View {
     @Binding var value: String
     var digits: Int?
     var autoFocus = false
+    /// The last digit is in (only with `digits`).
+    var onComplete: () -> Void = {}
     var onSubmit: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
     @FocusState private var focused: Bool
@@ -494,7 +469,10 @@ struct PhonePasscodeInput: View {
                 }
             }
             SecureField("", text: Binding(get: { value }, set: { v in
-                value = digits.map { String(v.filter(\.isNumber).prefix($0)) } ?? v
+                let clean = digits.map { String(v.filter(\.isNumber).prefix($0)) } ?? v
+                let done = digits != nil && clean.count == digits && clean != value
+                value = clean
+                if done { onComplete() }
             }))
             .keyboardType(digits == nil ? .default : .numberPad)
             .textContentType(nil)
@@ -567,7 +545,6 @@ struct PhoneNewPasscode: View {
 
 private struct PhoneVaultGate: View {
     @Bindable var model: VaultModel
-    let state: PhoneVaultState
     let summary: VaultSummaryValue
     @State private var passcode = ""
     @State private var next: String?
@@ -637,6 +614,14 @@ private struct PhoneVaultGate: View {
                         }
                     }
                 }
+            } else if summary.keysLocked && mode == "recovery" {
+                // A new passcode is sealed to the account's keys, so those come first here.
+                let device = model.e2ee.value?.device ?? "this \(VaultBiometrics.device)"
+                PhoneGateCard(icon: .lock, title: "Unlock the Vault on \(device)") {
+                    PhoneGateText("To choose a new passcode, unlock your account's encryption on \(device) first. Then enter your Vault recovery key.")
+                    PhoneVaultEncryptionStep(model: model)
+                    WebButton("Use the passcode", styleName: "phone.vault.gate.forgot", variant: .quiet) { mode = "passcode"; error = nil }
+                }
             } else {
                 locked
             }
@@ -653,7 +638,7 @@ private struct PhoneVaultGate: View {
                     WebButton("Unlock with \(VaultBiometrics.name)", icon: VaultBiometrics.icon, styleName: "phone.vault.gate.forgot", variant: .secondary) { unlockWithBiometrics() }
                 }
                 if mode == "passcode" {
-                    PhonePasscodeInput(label: "Passcode", value: $passcode, autoFocus: !biometrics) { unlock() }
+                    PhonePasscodeInput(label: "Passcode", value: $passcode, digits: summary.passcodeDigits, autoFocus: !biometrics, onComplete: { unlock() }) { unlock() }
                 } else {
                     VStack(alignment: .leading, spacing: PV.style("gate.label", scheme).margin.bottom) {
                         Text("Vault recovery key").webText(PV.style("gate.label", scheme).text).foregroundStyle(PV.style("gate.label", scheme).color.color)
@@ -702,7 +687,8 @@ private struct PhoneVaultGate: View {
             }
             #endif
             // Face ID straight away when it's on (once per showing; the button asks again).
-            guard VaultBiometrics.isOn(vaultId: id), !askedBiometrics, !PV.noKeyboard else { return }
+            // Not right after an open Vault locked: Lock would open it again at once.
+            guard VaultBiometrics.isOn(vaultId: id), !askedBiometrics, !model.lockedHere, !PV.noKeyboard else { return }
             askedBiometrics = true
             try? await Task.sleep(for: .milliseconds(350))
             unlockWithBiometrics()
@@ -717,20 +703,9 @@ private struct PhoneVaultGate: View {
 
     private func unlockWithBiometrics() {
         guard let id = summary.vaultId, !busy else { return }
+        error = nil
         Task { @MainActor in
-            guard let stored = await VaultBiometrics.passcode(vaultId: id) else { return }
-            busy = true
-            error = nil
-            do {
-                let r = try await model.client.command(.vaultUnlock(vaultId: id, passcode: stored))
-                if r.status == "wrong" || r.status == "oldPasscode" {
-                    // The passcode changed on another device: Face ID can't open it any more.
-                    VaultBiometrics.turnOff(vaultId: id)
-                    error = "\(VaultBiometrics.name) is off for this Vault: its passcode changed. Unlock with the passcode to turn it on again."
-                } else if r.status != "ok" {
-                    error = r.message
-                }
-            } catch { self.error = VaultModel.message(error) }
+            error = await model.unlockWithBiometrics(vaultId: id) { busy = true }
             busy = false
         }
     }
@@ -738,7 +713,7 @@ private struct PhoneVaultGate: View {
     private func unlock() {
         guard let id = summary.vaultId else { return }
         if mode == "passcode" {
-            guard !passcode.isEmpty else { return }
+            guard !passcode.isEmpty, !busy else { return }
             let p = passcode
             go(passcode: p) {
                 let r = try await model.client.command(.vaultUnlock(vaultId: id, passcode: p))
@@ -767,21 +742,19 @@ private struct PhoneVaultGate: View {
     }
 
     /// Runs an unlock; once it opens with `passcode`, Face ID is offered (or its stored passcode follows the change).
-    private func go(passcode: String, _ work: @escaping @MainActor () async throws -> VaultUnlockResult) {
+    private func go(passcode opened: String, _ work: @escaping @MainActor () async throws -> VaultUnlockResult) {
         busy = true
         error = nil
         let id = summary.vaultId
         Task { @MainActor in
             do {
                 let r = try await work()
-                if r.status == "ok", let id {
-                    if VaultBiometrics.isOn(vaultId: id) {
-                        _ = await VaultBiometrics.turnOn(vaultId: id, passcode: passcode)
-                    } else if VaultBiometrics.shouldOffer(vaultId: id) {
-                        state.faceIdOffer = (id, passcode)
-                    }
+                if r.status == "ok" {
+                    if let id { await model.opened(vaultId: id, passcode: opened) }
                 } else if r.status != "oldPasscode" {
                     error = r.message
+                    // Ready to type again.
+                    passcode = ""
                 }
             } catch { self.error = VaultModel.message(error) }
             busy = false
@@ -976,88 +949,6 @@ struct WebButtonLabel: View {
         .padding(s.padding.edgeInsets)
         .frame(height: s.height)
         .webBox(pair)
-    }
-}
-
-// MARK: Face ID
-
-/// Face ID (or Touch ID) to open the Vault on this iPhone or iPad: the passcode kept in this device's Keychain,
-/// readable only after Face ID with the faces enrolled when it was turned on (`biometryCurrentSet`), never synced
-/// or backed up (`WhenPasscodeSetThisDeviceOnly`). Offered once after a passcode unlock; off in the Vault's
-/// Settings. The Vault still locks itself after its idle minutes; Face ID only stands in for typing the passcode.
-@MainActor
-enum VaultBiometrics {
-    private static let service = "com.folevi.ios.vault-unlock"
-
-    private static var type: LABiometryType {
-        let c = LAContext()
-        _ = c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
-        return c.biometryType
-    }
-
-    static var available: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
-    static var name: String {
-        switch type {
-        case .touchID: return "Touch ID"
-        case .opticID: return "Optic ID"
-        default: return "Face ID"
-        }
-    }
-    /// (The web's icons have no face or fingerprint: the keyhole lock.)
-    static var icon: WebIcon { .lockKeyhole }
-    static var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
-
-    private static func query(_ vaultId: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: vaultId]
-    }
-
-    /// Whether a passcode is kept for this Vault (asked without Face ID: the item's existence only).
-    static func isOn(vaultId: String) -> Bool {
-        guard !vaultId.isEmpty, available else { return false }
-        let context = LAContext()
-        context.interactionNotAllowed = true
-        var q = query(vaultId)
-        q[kSecUseAuthenticationContext as String] = context
-        let status = SecItemCopyMatching(q as CFDictionary, nil)
-        return status == errSecSuccess || status == errSecInteractionNotAllowed
-    }
-
-    static func shouldOffer(vaultId: String) -> Bool {
-        available && !UserDefaults.standard.bool(forKey: "folevi.vault.biometrics.declined.\(vaultId)")
-    }
-
-    static func decline(vaultId: String) { UserDefaults.standard.set(true, forKey: "folevi.vault.biometrics.declined.\(vaultId)") }
-
-    /// Keeps `passcode` behind Face ID (replacing one kept before). False if the device refused.
-    static func turnOn(vaultId: String, passcode: String) async -> Bool {
-        guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil) else { return false }
-        SecItemDelete(query(vaultId) as CFDictionary)
-        var add = query(vaultId)
-        add[kSecAttrAccessControl as String] = access
-        add[kSecValueData as String] = Data(passcode.utf8)
-        let ok = SecItemAdd(add as CFDictionary, nil) == errSecSuccess
-        if ok { UserDefaults.standard.removeObject(forKey: "folevi.vault.biometrics.declined.\(vaultId)") }
-        return ok
-    }
-
-    static func turnOff(vaultId: String) { SecItemDelete(query(vaultId) as CFDictionary) }
-
-    /// The kept passcode, after Face ID; nil when cancelled, failed or not kept.
-    static func passcode(vaultId: String) async -> String? {
-        let context = LAContext()
-        context.localizedCancelTitle = "Use Passcode"
-        var q = query(vaultId)
-        q[kSecReturnData as String] = true
-        q[kSecUseAuthenticationContext as String] = context
-        q[kSecUseOperationPrompt as String] = "Open the Vault"
-        let request = q
-        return await withCheckedContinuation { done in
-            DispatchQueue.global(qos: .userInitiated).async {
-                var out: CFTypeRef?
-                let status = SecItemCopyMatching(request as CFDictionary, &out)
-                done.resume(returning: status == errSecSuccess ? (out as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil)
-            }
-        }
     }
 }
 #endif

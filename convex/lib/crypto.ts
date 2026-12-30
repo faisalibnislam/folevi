@@ -75,6 +75,20 @@ export async function openSecret(sealed: string, purpose: string): Promise<strin
   return new TextDecoder().decode(plain);
 }
 
+/** `sealSecret` for bytes: iv (12) then AES-GCM, under a key only the server's environment holds. */
+export async function sealBytes(plain: ArrayBuffer, purpose: string): Promise<ArrayBuffer> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await sealingKey(purpose), plain));
+  const out = new Uint8Array(12 + sealed.length);
+  out.set(iv);
+  out.set(sealed, 12);
+  return out.buffer;
+}
+
+export async function openBytes(sealed: ArrayBuffer, purpose: string): Promise<ArrayBuffer> {
+  return await crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(sealed.slice(0, 12)) }, await sealingKey(purpose), sealed.slice(12));
+}
+
 /** URL-safe random token with `bytes` of entropy. */
 export function randomToken(bytes = 32): string {
   const buf = new Uint8Array(bytes);

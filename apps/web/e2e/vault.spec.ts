@@ -104,11 +104,10 @@ test("set up a Personal Vault, add a password, lock and unlock it, and see it al
   await expect(passcodeBox).toHaveAttribute("data-lpignore", "true");
   expect(await passcodeBox.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("disc");
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  // The last digit unlocks, with nothing to press.
   await page.getByLabel("Passcode").fill("000000");
-  await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "That isn't right" })).toBeVisible();
   await page.getByLabel("Passcode").fill("246810");
-  await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByRole("button", { name: /^Bank/ })).toBeVisible({ timeout: 60_000 });
 
   // The log: every step, the failed unlock too, and it verifies.

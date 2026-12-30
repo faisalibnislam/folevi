@@ -1172,7 +1172,7 @@ export const FEATURES: Feature[] = [
       },
     ],
     faq: [
-      { q: "Can Folevi read my Vault?", a: "No. The Vault is always end-to-end encrypted and opens with a passcode only you know." },
+      { q: "Can Folevi read my Vault?", a: "No. Items are encrypted on your device before they are sent, and Folevi never receives your passcode. Its servers keep a locked copy of the Vault’s key that only the right passcode opens, with a limit on wrong tries. A 12 digit passcode is much harder to guess than a 6 digit one." },
       { q: "Can I import from another password manager?", a: "Yes. Folevi imports CSV exports from 1Password, Bitwarden, LastPass, Chrome, Safari and Firefox." },
     ],
     related: ["security-and-privacy", "app-lock", "team-workspaces"],

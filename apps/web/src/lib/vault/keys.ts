@@ -3,6 +3,7 @@
 // telling the server each time, for the log. The server's half is convex/vaultKeys.ts; the cryptography is in
 // @folevi/local-store/e2ee (vault.ts). Nothing here is written to IndexedDB or localStorage.
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
+import { ConvexError } from "convex/values";
 import { ulid } from "@folevi/editor-schema";
 import {
   checkVaultPasscode,
@@ -12,13 +13,16 @@ import {
   LIBRARY_VAULT_PERSON,
   newRecoveryKey,
   newVaultKey,
+  openPinGrant,
   openVaultGrant,
   parseRecoveryKey,
   randomBytes,
   sealVaultKeyTo,
   vaultPasscodeKey,
+  vaultPinKeys,
   vaultRecoveryKey,
   wrapWithPasscode,
+  wrapWithPin,
   wrapWithRecovery,
   type VaultGrantFor,
   type VaultKeys,
@@ -45,6 +49,11 @@ export interface VaultActor {
   profileId: string;
   epoch: number;
   account: X25519KeyPair | null;
+  /**
+   * Signed in on a device that hasn't unlocked the account's encryption keys (`account` is null): the Vault opens with
+   * the passcode alone (unlockWithPin), and anything that seals to the account key asks for those keys first.
+   */
+  keysLocked?: boolean;
   /** This device's id (for the log). */
   deviceId?: string;
 }
@@ -66,7 +75,7 @@ interface Open {
 
 export type LockHow = "manual" | "idle" | "tab" | "sleep" | "signout";
 
-export type UnlockResult = { status: "ok" } | { status: "wrong" } | { status: "locked"; until: number } | { status: "needsPasscode" } | { status: "notSetUp" };
+export type UnlockResult = { status: "ok" } | { status: "wrong" } | { status: "locked"; until: number } | { status: "needsPasscode" } | { status: "notSetUp" } | { status: "needsKeys" };
 
 /** Where an action came from, for the Vault's log (convex/lib/vault/validators.ts vVaultClient). */
 export function vaultClientInfo(o: { deviceId?: string; sessionId?: string } = {}) {
@@ -90,6 +99,9 @@ const grantFor = (vaultId: string, keyVersion: number, profileId: string): Vault
 /** The actor of a library's Vault (no account). */
 export const libraryVaultActor = (deviceId?: string): VaultActor => ({ profileId: LIBRARY_VAULT_PERSON, epoch: 0, account: null, ...(deviceId ? { deviceId } : {}) });
 
+/** The actor on a device that's signed in but hasn't unlocked the account's encryption keys. */
+export const passcodeOnlyActor = (profileId: string): VaultActor => ({ profileId, epoch: 0, account: null, keysLocked: true });
+
 /** A grant's inner layer: the vault key sealed to the account key, or (a library's Vault) the vault key itself. */
 async function innerFor(vk: Uint8Array, actor: VaultActor, g: VaultGrantFor): Promise<Uint8Array> {
   return actor.account ? await sealVaultKeyTo(vk, actor.account.publicKey, g) : vk.slice();
@@ -106,6 +118,9 @@ async function openInner(inner: Uint8Array, actor: VaultActor, g: VaultGrantFor,
   }
   return vk;
 }
+
+/** What needs the account's encryption keys, asked for on a device that only has the passcode. */
+export const NEEDS_KEYS = "This device needs your encryption keys first. Lock the Vault, then choose “Forgot your passcode?” to unlock them.";
 
 /** Problems with a passcode before anything slow runs, or null. */
 export const passcodeProblem = (passcode: string) => checkVaultPasscode(passcode);
@@ -133,6 +148,7 @@ class VaultSessions {
     this.client = client;
     // No account for a moment (the key session between states): keep what's open. Another person: lock everything.
     if (!actor) return;
+    if (actor.keysLocked && !actor.deviceId && this.actor?.profileId === actor.profileId && this.actor.deviceId) actor = { ...actor, deviceId: this.actor.deviceId };
     if (this.actor && actor.profileId !== this.actor.profileId) this.lockAll("signout");
     this.actor = actor;
     this.wire();
@@ -179,6 +195,53 @@ class VaultSessions {
   private need(): { client: VaultClient; actor: VaultActor } {
     if (!this.client || !this.actor) throw new Error("Set up encryption on this device first.");
     return { client: this.client, actor: this.actor };
+  }
+
+  /** `need`, for what seals to or opens with the account key. */
+  private needKeys(): { client: VaultClient; actor: VaultActor } {
+    const n = this.need();
+    if (n.actor.keysLocked) throw new ConvexError({ code: "e2ee_locked_session", message: NEEDS_KEYS });
+    return n;
+  }
+
+  /** The PIN layer for these keys: what lets the passcode alone open the Vault on a new device (docs/VAULT_PLAN.md §13). */
+  private async pinLayer(vaultId: string, passcode: string, raw: Map<number, Uint8Array>, profileId: string) {
+    const salt = randomBytes(16);
+    const { key, proof } = await vaultPinKeys(passcode, { name: "argon2id", ...KDF, salt });
+    const grants = [];
+    for (const [version, vk] of raw) grants.push({ version, wrapped: wire(await wrapWithPin(vk, key, grantFor(vaultId, version, profileId))) });
+    return { salt: wire(salt), kdf: KDF, proof: wire(proof), grants };
+  }
+
+  /** Adds the PIN layer after an unlock with the account key, when the Vault doesn't have it. Never holds the unlock up. */
+  private async addPin(vaultId: string, passcode: string) {
+    const o = this.open.get(vaultId);
+    if (!o || !this.client || !this.actor?.account || passcodeProblem(passcode)) return;
+    const { client, actor } = this;
+    const raw = new Map<number, Uint8Array>();
+    try {
+      for (const [version, box] of o.raw) raw.set(version, await box.use(async (vk) => vk.slice()));
+      const pin = await this.pinLayer(vaultId, passcode, raw, actor.profileId);
+      await client.mutation(api.vaultKeys.setPin, { vaultId, pin, digits: passcode.length, client: this.info(vaultId) });
+    } finally {
+      for (const vk of raw.values()) vk.fill(0);
+    }
+  }
+
+  /** Opens with the passcode alone: this device proves it knows the passcode, and the server then hands the key over. */
+  private async unlockWithPin(vaultId: string, passcode: string, onProgress?: (f: number) => void): Promise<UnlockResult> {
+    const { client, actor } = this.need();
+    const p = await client.query(api.vaultKeys.pin, { vaultId });
+    if (!p) return { status: "needsKeys" };
+    const { key, proof } = await vaultPinKeys(passcode, { name: "argon2id", ...p.kdf, salt: bytes(p.salt) }, onProgress);
+    const r = await client.mutation(api.vaultKeys.pinUnlock, { vaultId, proof: wire(proof), client: this.info() });
+    if (r.status === "off") return { status: "needsKeys" };
+    if (r.status === "wrong") return { status: "wrong" };
+    if (r.status === "locked") return { status: "locked", until: r.lockedUntil };
+    const raw = new Map<number, Uint8Array>();
+    for (const g of r.grants) raw.set(g.version, await openPinGrant(bytes(g.wrapped), key, grantFor(vaultId, g.version, actor.profileId), bytes(g.check)));
+    await this.adopt(vaultId, raw, r.keyVersion, r.role, r.autoLockMinutes);
+    return { status: "ok" };
   }
 
   /** Activity keeps an open Vault open; tab close, sleep and long hiding lock it. */
@@ -230,7 +293,7 @@ class VaultSessions {
   async setUp(vaultId: string, passcode: string, onProgress?: (f: number) => void): Promise<{ recoveryText: string }> {
     const problem = passcodeProblem(passcode);
     if (problem) throw new Error(problem);
-    const { client, actor } = this.need();
+    const { client, actor } = this.needKeys();
     const vk = newVaultKey();
     const g = grantFor(vaultId, 1, actor.profileId);
     const keys = await deriveVaultKeys(vk);
@@ -239,11 +302,13 @@ class VaultSessions {
     const passcodeKey = await vaultPasscodeKey(passcode, { name: "argon2id", ...KDF, salt }, onProgress);
     const recovery = newRecoveryKey();
     const recoveryKey = await vaultRecoveryKey(recovery.bytes);
+    const pin = actor.account ? await this.pinLayer(vaultId, passcode, new Map([[1, vk]]), actor.profileId) : null;
     await client.mutation(api.vaultKeys.setUp, {
       vaultId,
       check: wire(keys.check),
-      passcode: { version: 1, epoch: actor.epoch, wrapped: wire(await wrapWithPasscode(inner, passcodeKey, g)), salt: wire(salt), kdf: KDF },
+      passcode: { version: 1, epoch: actor.epoch, wrapped: wire(await wrapWithPasscode(inner, passcodeKey, g)), salt: wire(salt), kdf: KDF, digits: passcode.length },
       recovery: { version: 1, epoch: actor.epoch, wrapped: wire(await wrapWithRecovery(inner, recoveryKey, g)) },
+      ...(pin ? { pin } : {}),
       client: this.info(),
     });
     recovery.bytes.fill(0);
@@ -257,6 +322,7 @@ class VaultSessions {
   async unlock(vaultId: string, secret: { passcode: string } | { recoveryText: string }, onProgress?: (f: number) => void): Promise<UnlockResult> {
     const { client, actor } = this.need();
     const way = "passcode" in secret ? "passcode" : "recovery";
+    if (actor.keysLocked) return "passcode" in secret ? await this.unlockWithPin(vaultId, secret.passcode, onProgress) : { status: "needsKeys" };
     let recoveryBytes: Uint8Array | null = null;
     if ("recoveryText" in secret) {
       recoveryBytes = parseRecoveryKey(secret.recoveryText);
@@ -304,12 +370,15 @@ class VaultSessions {
       const grants = [];
       for (const [version, inner] of inners) {
         const g = grantFor(vaultId, version, actor.profileId);
-        grants.push({ version, epoch: actor.epoch, wrapped: wire(await wrapWithPasscode(inner, passcodeKey, g)), salt: wire(salt), kdf: KDF });
+        grants.push({ version, epoch: actor.epoch, wrapped: wire(await wrapWithPasscode(inner, passcodeKey, g)), salt: wire(salt), kdf: KDF, digits: (secret as { passcode: string }).passcode.length });
       }
-      await client.mutation(api.vaultKeys.setPasscode, { vaultId, grants, reason: "rotation", client: this.info() });
+      const pin = actor.account && !passcodeProblem((secret as { passcode: string }).passcode) ? await this.pinLayer(vaultId, (secret as { passcode: string }).passcode, raw, actor.profileId) : null;
+      await client.mutation(api.vaultKeys.setPasscode, { vaultId, grants, reason: "rotation", ...(pin ? { pin } : {}), client: this.info() });
+      if (pin) r.pinReady = true;
     }
     await this.adopt(vaultId, raw, r.keyVersion, r.role, r.autoLockMinutes);
-    await client.mutation(api.vaultKeys.unlockResult, { vaultId, ok: true, way, client: this.info(vaultId) });
+    await client.mutation(api.vaultKeys.unlockResult, { vaultId, ok: true, way, ...("passcode" in secret ? { digits: secret.passcode.length } : {}), client: this.info(vaultId) });
+    if ("passcode" in secret && !r.pinReady) void this.addPin(vaultId, secret.passcode).catch(() => undefined);
     return { status: "ok" };
   }
 
@@ -320,7 +389,7 @@ class VaultSessions {
   async finishWithPasscode(vaultId: string, passcode: string, onProgress?: (f: number) => void): Promise<UnlockResult> {
     const problem = passcodeProblem(passcode);
     if (problem) throw new Error(problem);
-    const { client, actor } = this.need();
+    const { client, actor } = this.needKeys();
     const r = await client.mutation(api.vaultKeys.unlock, { vaultId, way: "passcode", client: this.info() });
     if (r.locked) return { status: "locked", until: r.lockedUntil };
     if (!r.fromCustodian.length) return { status: "notSetUp" };
@@ -333,9 +402,10 @@ class VaultSessions {
       const g = grantFor(vaultId, grant.version, actor.profileId);
       const inner = bytes(grant.wrapped);
       raw.set(grant.version, await openInner(inner, actor, g, checks.get(grant.version)!));
-      grants.push({ version: grant.version, epoch: actor.epoch, wrapped: wire(await wrapWithPasscode(inner, passcodeKey, g)), salt: wire(salt), kdf: KDF });
+      grants.push({ version: grant.version, epoch: actor.epoch, wrapped: wire(await wrapWithPasscode(inner, passcodeKey, g)), salt: wire(salt), kdf: KDF, digits: passcode.length });
     }
-    await client.mutation(api.vaultKeys.setPasscode, { vaultId, grants, reason: "first", client: this.info() });
+    const pin = await this.pinLayer(vaultId, passcode, raw, actor.profileId);
+    await client.mutation(api.vaultKeys.setPasscode, { vaultId, grants, reason: "first", pin, client: this.info() });
     await this.adopt(vaultId, raw, r.keyVersion, r.role, r.autoLockMinutes);
     await client.mutation(api.vaultKeys.unlockResult, { vaultId, ok: true, way: "passcode", client: this.info(vaultId) });
     return { status: "ok" };
@@ -349,6 +419,7 @@ class VaultSessions {
     const problem = passcodeProblem(next);
     if (problem) throw new Error(problem);
     const { client, actor } = this.need();
+    if (actor.keysLocked) return { status: "needsKeys" };
     const way = "passcode" in proof ? "passcode" : "recovery";
     const recoveryBytes = "recoveryText" in proof ? parseRecoveryKey(proof.recoveryText) : null;
     if ("recoveryText" in proof && !recoveryBytes) return { status: "wrong" };
@@ -357,12 +428,16 @@ class VaultSessions {
     const salt = randomBytes(16);
     const nextKey = await vaultPasscodeKey(next, { name: "argon2id", ...KDF, salt }, onProgress);
     const grants = [];
+    // The vault keys themselves, for the new passcode's PIN layer (a library's Vault has none).
+    const raw = new Map<number, Uint8Array>();
+    const checks = new Map(r.keys.map((k) => [k.version, bytes(k.check)]));
     try {
       for (const grant of r.grants) {
         const g = grantFor(vaultId, grant.version, actor.profileId);
         const key = way === "passcode" ? await vaultPasscodeKey((proof as { passcode: string }).passcode, { name: "argon2id", ...grant.kdf!, salt: bytes(grant.salt!) }) : await vaultRecoveryKey(recoveryBytes!);
         const inner = await innerOfGrant(bytes(grant.wrapped), { kind: way, key }, g);
-        grants.push({ version: grant.version, epoch: actor.epoch, wrapped: wire(await wrapWithPasscode(inner, nextKey, g)), salt: wire(salt), kdf: KDF });
+        grants.push({ version: grant.version, epoch: actor.epoch, wrapped: wire(await wrapWithPasscode(inner, nextKey, g)), salt: wire(salt), kdf: KDF, digits: next.length });
+        if (actor.account) raw.set(grant.version, await openInner(inner, actor, g, checks.get(grant.version)!));
       }
     } catch {
       const res = await client.mutation(api.vaultKeys.unlockResult, { vaultId, ok: false, way, client: this.info(vaultId) });
@@ -370,13 +445,15 @@ class VaultSessions {
     } finally {
       recoveryBytes?.fill(0);
     }
-    await client.mutation(api.vaultKeys.setPasscode, { vaultId, grants, reason: way === "recovery" ? "reset" : "changed", client: this.info(vaultId) });
+    const pin = raw.size ? await this.pinLayer(vaultId, next, raw, actor.profileId) : null;
+    for (const vk of raw.values()) vk.fill(0);
+    await client.mutation(api.vaultKeys.setPasscode, { vaultId, grants, reason: way === "recovery" ? "reset" : "changed", ...(pin ? { pin } : {}), client: this.info(vaultId) });
     return this.isOpen(vaultId) ? { status: "ok" } : await this.unlock(vaultId, { passcode: next });
   }
 
   /** A new vault recovery key (the Vault must be open). Returns its text; the old one stops working. */
   async newRecoveryKey(vaultId: string): Promise<{ recoveryText: string }> {
-    const { client, actor } = this.need();
+    const { client, actor } = this.needKeys();
     const o = this.open.get(vaultId);
     if (!o) throw new Error("Open the Vault first.");
     const recovery = newRecoveryKey();

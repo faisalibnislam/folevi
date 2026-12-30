@@ -101,7 +101,7 @@ export const peopleArticles: DocArticle[] = [
     published: HELP_REWRITE,
     updated: HELP_REWRITE,
     faq: [
-      { q: "Can Folevi read what is in my Vault?", a: "No. Items are encrypted on your device before they are saved, and the Vault opens only with your passcode or your Vault recovery key." },
+      { q: "Can Folevi read what is in my Vault?", a: "No. Items are encrypted on your device before they are sent, and Folevi never receives your passcode. Its servers keep a locked copy of the Vault’s key that only the right passcode opens, with a limit on wrong tries." },
       { q: "Which password managers can I import from?", a: "A CSV from 1Password, Bitwarden, LastPass, Chrome, Safari or Firefox, or a Folevi Vault backup. Import is on the web for now." },
     ],
     body: () => (
@@ -111,6 +111,13 @@ export const peopleArticles: DocArticle[] = [
           <li>Choose a passcode: a PIN of 6, 8 or 12 digits.</li>
           <li>Save the Vault recovery key somewhere safe, away from this device.</li>
         </ol>
+        <h2 id="open">Open it</h2>
+        <p>
+          Type your passcode. The Vault opens on the last digit, on any device where you’re signed in. On an iPhone, iPad or Mac with Face ID or Touch ID, Folevi asks once whether to use that next time. You can change it in Vault Settings.
+        </p>
+        <p>
+          Five wrong passcodes in a row lock the Vault for 15 minutes. A 12 digit passcode is much harder to guess than a 6 digit one. If you forget it, choose <strong>Forgot your passcode?</strong> and use your Vault recovery key.
+        </p>
         <Fig caption="The Vault, with its sections and a few items.">
           <VaultMock />
         </Fig>

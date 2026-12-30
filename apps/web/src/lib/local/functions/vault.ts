@@ -40,7 +40,7 @@ interface MetaRow {
   keyVersion: number;
   check: string | null;
   autoLockMinutes: number;
-  passcode: { version: number; wrapped: string; salt: string; kdf: Kdf }[];
+  passcode: { version: number; wrapped: string; salt: string; kdf: Kdf; digits?: number }[];
   recovery: { version: number; wrapped: string }[];
   failures: number;
   lockouts: number;
@@ -198,6 +198,9 @@ defineLocal(api.vault.get, "query", async (ctx) => {
     role: "owner" as const,
     keyVersion: m.keyVersion,
     hasAccessKey,
+    // (No account, so no keys to be without: the passcode is always all it takes.)
+    passcodeOnly: false,
+    passcodeDigits: m.passcode.find((g) => g.version === m.keyVersion)?.digits ?? null,
     needsPasscode: false,
     waitingForKey: false,
     hasRecovery: m.recovery.some((g) => g.version === m.keyVersion),
@@ -234,6 +237,8 @@ function checkKdf(kdf: Kdf) {
   if (!Number.isInteger(kdf.m) || kdf.m < 65536 || kdf.m > 1 << 20 || !Number.isInteger(kdf.t) || kdf.t < 3 || kdf.t > 64 || !Number.isInteger(kdf.p) || kdf.p < 1 || kdf.p > 16) fail("invalid_argument", "Unsupported passcode settings.");
 }
 
+const digitsOf = (digits: number | undefined) => (digits !== undefined && [6, 8, 12].includes(digits) ? { digits } : {});
+
 function checkWrap(b: Bytes) {
   if (size(b) < 32 || size(b) > 4096) fail("invalid_argument", "Invalid key data.");
 }
@@ -251,7 +256,7 @@ defineLocal(api.vaultKeys.setUp, "mutation", async (ctx, args) => {
     ...m,
     keyVersion: 1,
     check: b64(args.check),
-    passcode: [{ version: 1, wrapped: b64(args.passcode.wrapped), salt: b64(args.passcode.salt), kdf: args.passcode.kdf }],
+    passcode: [{ version: 1, wrapped: b64(args.passcode.wrapped), salt: b64(args.passcode.salt), kdf: args.passcode.kdf, ...digitsOf(args.passcode.digits) }],
     recovery: [{ version: 1, wrapped: b64(args.recovery.wrapped) }],
   });
   return null;
@@ -274,13 +279,16 @@ defineLocal(api.vaultKeys.unlock, "mutation", async (ctx, args) => {
     fromCustodian: [],
     autoLockMinutes: m.autoLockMinutes,
     role: "owner" as const,
+    pinReady: true,
   };
 });
 
 defineLocal(api.vaultKeys.unlockResult, "mutation", async (ctx, args) => {
   const m = await requireVault(ctx, args.vaultId);
   if (args.ok) {
-    if (m.failures) put(ctx, "meta", { ...m, failures: 0 });
+    // (And the passcode's length, for one from before it was kept.)
+    const learn = args.digits !== undefined && m.passcode.some((g) => g.digits === undefined);
+    if (m.failures || learn) put(ctx, "meta", { ...m, failures: 0, passcode: learn ? m.passcode.map((g) => ({ ...g, ...digitsOf(g.digits ?? args.digits) })) : m.passcode });
     return { lockedUntil: null };
   }
   const failures = m.failures + 1;
@@ -306,7 +314,7 @@ defineLocal(api.vaultKeys.setPasscode, "mutation", async (ctx, args) => {
   checkWrap(g.wrapped);
   checkKdf(g.kdf);
   if (size(g.salt) !== 16) fail("invalid_argument", "Invalid key data.");
-  put(ctx, "meta", { ...m, failures: 0, passcode: [{ version: g.version, wrapped: b64(g.wrapped), salt: b64(g.salt), kdf: g.kdf }] });
+  put(ctx, "meta", { ...m, failures: 0, passcode: [{ version: g.version, wrapped: b64(g.wrapped), salt: b64(g.salt), kdf: g.kdf, ...digitsOf(g.digits) }] });
   return null;
 });
 

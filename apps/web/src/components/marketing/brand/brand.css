@@ -166,9 +166,51 @@
 /* Demos: something new comes in, sync lines flow, and the chosen item is outlined. */
 .brand-enter { animation: brand-enter 260ms var(--mk-ease); }
 @keyframes brand-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.brand-flow { stroke: var(--mk-violet-strong); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 3 24; animation: brand-flow 1.8s linear infinite paused; }
-[data-run="true"] .brand-flow { animation-play-state: running; }
-@keyframes brand-flow { to { stroke-dashoffset: -27; } }
+/* How it fits together (OverviewLab.tsx): one stage in fixed pixels, scaled to its width. */
+.brand-sync { --trip: cubic-bezier(0.5, 0, 0.4, 1); --w: 400px; container-type: inline-size; aspect-ratio: 400 / 630; background: radial-gradient(90% 80% at 50% 0%, #fff, transparent 70%), color-mix(in oklab, var(--accent) 22%, #F5F5F7); transition: background-color 300ms; }
+.brand-sync-in { position: absolute; left: 0; top: 0; width: var(--w); height: 630px; transform-origin: 0 0; transform: scale(tan(atan2(100cqw, var(--w)))); }
+.brand-sync-line { stroke: color-mix(in oklab, var(--accent) 45%, #fff); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1 2; animation: brand-sync-draw 900ms var(--mk-ease) 250ms both; }
+.brand-sync-glow { stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 0.4 2; animation: brand-sync-glow var(--leg) var(--trip) both; }
+.brand-sync-glow[data-leg="down"] { animation-direction: reverse; }
+.brand-sync-slip { offset-path: var(--tall); offset-rotate: 0deg; box-shadow: var(--shadow-floating); animation: brand-sync-slip var(--leg) var(--trip) both; }
+.brand-sync-slip[data-leg="down"] { animation-direction: reverse; }
+.brand-sync-hub { left: 200px; top: 300px; transform: translate(-50%, -50%); }
+.brand-sync-ring { background: var(--accent); animation: brand-sync-ring 900ms ease-out both; }
+.brand-sync-device { left: 0; top: 0; transform-origin: 50% 100%; transform: translate(calc(var(--tx) - 50%), calc(var(--ty) - 100%)) scale(var(--ts)); transition: transform 700ms var(--mk-ease), opacity 400ms; cursor: pointer; }
+.brand-sync-device[data-off="true"] { opacity: 0; pointer-events: none; }
+.brand-sync-body { filter: drop-shadow(0 14px 16px rgb(0 0 0 / 0.16)); transition: translate 300ms var(--mk-ease); }
+.brand-sync-device:hover .brand-sync-body { translate: 0 -5px; }
+.brand-sync-device[data-from="true"] .brand-sync-body { translate: 0 -5px; }
+.brand-sync-base { background: linear-gradient(#E9E9EC, #B9B9C0); }
+/* Names keep one size, whatever the device is scaled to. */
+.brand-sync-name { top: 100%; font-size: calc(14px / var(--ts)); line-height: 1; padding-top: calc(8px / var(--ts)); transform: translateX(-50%); }
+.brand-sync-sam { left: 150px; top: calc(124px + var(--row) * 24px); background: #C2416B; opacity: 0; transform: translate(26px, 22px); transition: opacity 250ms, transform 450ms var(--mk-ease); }
+[data-from="true"] .brand-sync-sam { opacity: 1; transform: none; }
+.brand-task-box { box-shadow: inset 0 0 0 1.5px #B4B4BC; transition: background-color 200ms, box-shadow 200ms; }
+.brand-task-box svg { color: #fff; clip-path: inset(0 100% 0 0); transition: clip-path 260ms var(--mk-ease) 80ms; }
+.brand-task-text { transition: color 260ms; }
+.brand-task-text::after { content: ""; position: absolute; left: 0; right: 0; top: 52%; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: 0 50%; transition: transform 320ms var(--mk-ease) 60ms; }
+.brand-task[data-done="true"] .brand-task-box { background: var(--accent); box-shadow: none; animation: brand-task-pop 380ms var(--mk-ease); }
+.brand-task[data-done="true"] .brand-task-box svg { clip-path: inset(0); }
+.brand-task[data-done="true"] .brand-task-text { color: #8A8A93; }
+.brand-task[data-done="true"] .brand-task-text::after { transform: none; }
+@keyframes brand-sync-draw { from { stroke-dashoffset: 1; opacity: 0; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes brand-sync-glow { from { stroke-dashoffset: 0.4; } to { stroke-dashoffset: -1; } }
+@keyframes brand-sync-slip { from { offset-distance: 0%; transform: scale(0.5); } 25%, 75% { transform: none; } to { offset-distance: 100%; transform: scale(0.5); } }
+@keyframes brand-sync-ring { from { opacity: 0.45; } to { opacity: 0; transform: scale(1.22, 1.42); } }
+@keyframes brand-task-pop { 40% { transform: scale(1.3); } }
+@media (min-width: 640px) {
+  .brand-sync { --w: 1000px; aspect-ratio: 1000 / 490; }
+  .brand-sync-in { height: 490px; }
+  .brand-sync-hub { left: 500px; top: 76px; }
+  .brand-sync-slip { offset-path: var(--wide); }
+  .brand-sync-device { transform: translate(calc(var(--x) - 50%), calc(var(--y) - 100%)) scale(var(--s)); }
+  .brand-sync-name { font-size: calc(15px / var(--s)); padding-top: calc(12px / var(--s)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-sync :is(.brand-sync-line, .brand-task-box) { animation: none !important; }
+  .brand-sync :is(.brand-sync-device, .brand-sync-body, .brand-sync-sam, .brand-task-box, .brand-task-box svg, .brand-task-text, .brand-task-text::after) { transition: none; }
+}
 .brand-pick[aria-checked="true"], .brand-pick[aria-pressed="true"] { color: var(--color-accent-ink); background: var(--color-accent); }
 .brand-line { transition: background-color 140ms; }
 @media (hover: hover) { .brand-line:hover { background: var(--mk-well); } }

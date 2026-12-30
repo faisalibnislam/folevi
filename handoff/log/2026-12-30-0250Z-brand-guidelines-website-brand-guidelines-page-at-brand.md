@@ -16,6 +16,8 @@ animation loops by itself, coded HTML in place of screenshots, highly optimized 
   against captures. `LazyScreen.tsx` fetches them near the viewport. They don't follow the app by themselves.
 - Heavy pictures are drawn only near the viewport by `useNear.ts`. Don't use `content-visibility: auto` on this page: with
   the logo's SVG animation it crashed the tab in Chrome 156 (the older test Chromium didn't show it).
+- `OverviewLab.tsx` ("How it fits together"): one note on every device; a ticked task travels to the hub and on to the others.
+  Two fixed-size stages (wide, and tall for phones) scaled to their width; pressing a device ticks a task there.
 - Phones: rows to swipe (`Rail.tsx`), wide screens keep a readable size and pan, artwork by width (`art.ts`).
 - `Goods.tsx` and `Social.tsx` (owner's requests, 2026-12-30): stationery, merchandise, social posts and ads. The photographs
   are of blank things, generated with ChatGPT (`public/brand/guide/`, two sizes each); `Scene.tsx` lays the real logo, artwork

@@ -76,7 +76,7 @@ export const E2EE_ROUTES: Record<string, Route> = {
   // The Vault seals with its own keys on the device (docs/VAULT_PLAN.md §3), never a space key: the router has
   // nothing to do for it, whatever the space's level. Listed function by function so a new one is classified.
   ...each(pass, "vault", "get create updateSettings"),
-  ...each(pass, "vaultKeys", "setUp unlock unlockResult lock setPasscode setRecovery requestReset pending grant"),
+  ...each(pass, "vaultKeys", "setUp unlock unlockResult pin pinUnlock setPin lock setPasscode setRecovery requestReset pending grant"),
   ...each(pass, "vaultItems", "list open create update history restoreVersion remove restore importBatch exportPage reuse breachRange"),
   ...each(pass, "vaultLog", "list record exportPage verify"),
   ...each(pass, "vaultPeople", "list add setRole remove reviewed keyHolders rotate"),
